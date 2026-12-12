@@ -11,10 +11,12 @@ class Plot(StrEnum):
     FILE = "file"
     RASTER = "raster"
     HEX = "hex"
+    TABLE = "table" # (bits as rows, `RASTER`'s data)
     SPECTRUM = "spectrum"
     WATERFALL = "waterfall"
     IQ = "iq"
     CONSTELLATION = "constellation"
+    SLICER = "slicer"
 
 def _nfft(n, most):
     return min(most, 1 << (max(n, 1).bit_length() - 1))
@@ -71,3 +73,25 @@ def values(x, start, count):
     cplx = np.iscomplexobj(x)
     y = np.asarray(y, np.complex64 if cplx else np.float32)
     return {"start": start, "count": int(len(y)), "total": int(len(x)), "complex": cplx}, y.tobytes()
+
+def sliced(x, Fs, sps, start, count, mode=None, offset=None, level=None):
+    """A window of samples read as bits by hand (rpps.analysis.modulation.slicer): -> ({"start", "count", "total", "mode",
+    "modes", "sps", "offset" [samples from the layer's first, of the first bit decided in the window], "threshold",
+    "opening", "bits"}, the trace as float32 then a byte a bit)"""
+    from ..analysis.modulation import slicer
+    start = max(0, min(int(start), len(x)))
+    w = x[start:start + max(0, min(int(count), settings.plots.POINTS))]
+    cplx = np.iscomplexobj(x)
+    modes = list(slicer.MODES) if cplx else ["real"]
+    sps = float(sps) if sps and sps >= 1 else float(settings.plots.SLICE_SPS)
+    if mode not in modes:
+        mode = slicer.best(w, sps, Fs) if cplx and len(w) > 2*sps else modes[0]
+    y = slicer.trace(w, mode, Fs, sps)
+    head = {"start": start, "count": int(len(y)), "total": int(len(x)), "mode": mode, "modes": modes, "sps": sps,
+            "bits": 0, "offset": None, "threshold": None, "opening": None}
+    if len(y) < 2*sps:
+        return head, y.astype(np.float32).tobytes()
+    inside = None if offset is None else (float(offset) - start) % sps
+    s = slicer.slice(y, sps, inside, 0.0 if mode == "differential" and level is None else level)
+    head.update(bits=int(len(s.bits)), offset=start + s.offset, threshold=s.threshold, opening=s.opening)
+    return head, y.astype(np.float32).tobytes() + s.bits.tobytes()

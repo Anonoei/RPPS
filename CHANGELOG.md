@@ -10,7 +10,7 @@ what to use instead.
 
 - `rpps serve` (experimental): monitor runs in a browser, and a workbench to take samples, symbols or bits apart.
 - `rpps monitor`: one id a signal, long runs on wide bands without running out of memory, known channels tried at once.
-- Bursts: `rpps bursts` finds, groups and tries every burst of a capture; a Bursts tab learns time plans.
+- Bursts: `rpps bursts` finds, groups and tries every burst of a capture; the Workbench's burst map and **Find bursts** learn time plans.
 - Transmitters that mimic real ones for many more profiles (DMR, GSM, 802.11n, D-STAR, M17, NXDN, YSF and more).
 - New profiles: DME, VDL Mode 3 and 4, GBAS, VDES, TETRA uplink, DVB-RCS, DECT-2020, Wireless M-Bus, 802.15.4 sub-GHz.
 - Faster receiving: Viterbi, a polyphase filter bank for wide streams, DVB-S, 802.11b, identify.
@@ -100,19 +100,34 @@ what to use instead.
 - Workbench: streams and recordings as sources, boxes drawn or surveyed and cut out, preview, undo, packet analysis.
 - Runs and stops `rpps monitor`, and opens a signal it found. The page's address keeps its view and settings.
 - A **Bursts** tab: systems, channels and time plans, with **Demodulate** to put a system's steps in the chain.
+- By hand, as URH does: a **slicer** view reads a demodulated signal as bits (threshold, bit length and first instant
+  estimated, then yours, with a draggable threshold), spans dragged on a trace are muted, deleted or all that is kept,
+  and a **table** view shows bits, hex and text side by side, compares every row with one, and names fields on them.
+  Each is a step of the chain, so it is saved with the profile. **Suggest fields** names a table's fields from what
+  changes between its rows (counters, ids, lengths, flags, the CRC or checksum); named fields show their values per row.
+  **Is it a check?** tries the CRCs and sums on picked bits. Slicing complex samples adds the demodulator first (or reads
+  DPSK as each symbol against the one before). Erased spans follow their material when the part looked at moves.
+- A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
+  into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
 - No password: it listens on this machine only.
 
 #### Analysis
 - `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of a
   capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
 - `analysis.burst.Trial.cut_steps`, `Group.records`, `Group.index`; `analysis.spectrum.hopping.spacing`.
-- `analysis.chain.Chain` (the workbench from a script) and `analysis.Region` (a band and time of a capture).
+- `analysis.chain.Chain` (the workbench from a script) and `analysis.Region` (a band and time of a capture); its `erase`
+  (spans muted or deleted, as a step) and `label` (fields of frames named, read by a header made of them).
+- `analysis.modulation.slicer`: a demodulated signal read as bits by hand (`slice`, `threshold`, `eye`, `edges`, `trace`,
+  `index`) and the steps that give the same bits (`steps`). `framing.messages.suggest`, `check_at` and `Chain.suggest`, `check`: the fields of
+  frames as `label` takes them, and whether bits are a check.
 - `rp.analysis.survey(band=)` (`rpps survey --band`) looks inside one band. `Survey.lines` keeps tones and spurs.
 - `SignalID.symbol_steps()` and `SignalID.systems`; `rp.sync.find_symbol` (LTE and NR cell search).
 - `framing.checksum.search`, `framing.messages.read` and `cut`, `Messages.header` (`rpps bursts --messages`).
 - Umbrella tags (`wifi`, `dvb`, `cellular`, `aviation` and more) to list by or narrow a blind search.
 
 #### Profiles
+- Steps `signal level` (a level taken away, a gain) and `signal erase` (spans muted or deleted); `sync timing` method `fixed`
+  takes a `sps` that is not whole (it reads between the samples) and an `offset` that is not.
 - Aviation and maritime: `dme/pair`, `dme/x`, `dme/y_reply`, `dme/y_interrogation`, `vdl3/burst`, `vdl4/gfsk`,
   `gbas/vdb`, `vdes/ter`, `vdes/ter_11`, `vdes/ter_14`, `vdes/ter_17`, `link16/pulse`.
 - Land mobile and short range: `tetra/uplink`, `tetra/uplink_f`, `tetra/uplink_hd`, `wmbus/t1`, `wmbus/c1_a`,

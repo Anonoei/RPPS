@@ -79,9 +79,14 @@ def _preamble_timing(m, rep, ctx):
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
-    """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on)"""
+    """Every `sps`-th sample from sample `offset`, as symbols: instants that are known (a grid frames were cut on); a
+    `sps` that is not whole reads between the samples (linearly)"""
     from ... import signal
-    st = signal.sample.down.Decimate(_sps(m, ctx, "fixed timing"), m.get("offset", 0))
+    sps, offset = float(_sps(m, ctx, "fixed timing")), m.get("offset", 0)
+    if abs(sps - round(sps)) < 1e-9:
+        st = signal.sample.down.Decimate(round(sps), int(round(offset)))
+    else:
+        st = signal.sample.down.FractionalSpline(1/sps, start=offset)
     st.GIVES = Rep.SYMBOLS
     return st
 
@@ -735,7 +740,7 @@ declare_methods("timing",
     "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
     "gpu": "bool on the GPU", "name": NAME},
     known={"sps": SPS, "anchor": "str the preamble step whose find starts the grid"},
-    fixed={"sps": SPS, "offset": "int the first sample taken"},
+    fixed={"sps": SPS, "offset": "float the first sample taken"},
     preamble={"sps": SPS, "sequence": "str the preamble's word", "word": "int|str or inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "gate": "float the correlation coefficient a find needs",
     "hold": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME,

@@ -8,11 +8,13 @@
 
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
 `workbench` (the file, the steps applied to it and the searches), `bursts` (every burst of the workbench's file, its
-systems, their time plans and receive steps), `work` (recordings and `rpps monitor` runs, each a
+systems, their time plans and receive steps), `generator` (a message made into samples by a profile's transmitter, and
+sent), `work` (recordings and `rpps monitor` runs, each a
 process of its own), `plots` (the numbers a plot takes), `views` (what each
 view says over the socket), `server` (the page and one websocket a browser), `static/` (the page: plain JavaScript,
 nothing to build; `shell.js` and a script a view). No signal processing is done here: the steps run as a profile, and the
-searches and spectra are rpps.analysis. Nothing imports this package but the command line.
+searches, spectra, slicing and naming of fields are rpps.analysis (`modulation.slicer`, `chain.Chain.erase` and `label`).
+Nothing imports this package but the command line.
 
 **The socket.** The server first sends {"type": "state", "view"} of every view, then {"type": "work"} (the recordings
 and runs there are, the run going and what it last said), again whenever it changes; every message names its view.
@@ -27,8 +29,11 @@ Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the
 "meta": a SigMF recording's metadata as text) and then the file as one binary message opens it; "source" {"fs", "sps"},
 "search" {"mod"}, "apply" {"layer"}, "add" {"step" | "steps"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
 "to"}, "rotate" {"layer", "degrees", "invert"} (first {"type": "moved"}: where those symbols now are), "build" {"mod"}
-(search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to every browser; "view" {"pane", "layer", "plot", "start", "count", "mod"} gives {"type":
-"data"} and then the plot's numbers as a binary message (`workbench.Workbench.view`); "messages" {"pane", "layer"};
+(search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to every browser; "view" {"pane", "layer", "plot", "start", "count", "mod", "opts"} gives {"type":
+"data"} and then the plot's numbers as a binary message (`workbench.Workbench.view`; "slicer": opts {"mode", "sps",
+"offset", "threshold"}, the trace as float32 then a byte a bit; "table": the bits as "raster" gives them);
+"demodulate" {"layer", "mode"}, "slice" {"layer", "sps", "offset", "threshold"}, "erase" {"layer", "spans", "delete"}
+and "label" {"layer", "fields", "length"} add the steps they say (`Workbench.demodulate`, `slice`, `erase`, `label`); "suggest" {"layer", "length"} gives {"type": "fields", "fields", "check", "length"} (`Workbench.suggest`); "check" {"layer", "start", "bits", "length"} gives {"type": "checked", "found", "text", "covers"} (`Workbench.check`); "messages" {"pane", "layer"};
 "save" {"name"} gives {"type": "saved"}. "preview" {"step" | "found"} adds a last layer marked "preview" until
 "discard" or a change; "open_found" {"layer"} opens the profile a search named; "record" {a stream's,
 "seconds"}, "again" and "open" {"name"} (a recording) change the file. "live" (as "record"; seconds: the window)
@@ -36,7 +41,12 @@ watches a stream: a state with "live", then {"type": "live", "layers", "tick"} a
 until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
 "text"}.
-Bursts (a page that is the workbench with the burst map and systems added): "bursts_find" looks through the workbench's file (a new state: its bursts and systems); "bursts_plan"
+Generator (its own view): "gen_form" {"profile"} gives {"type": "form", "rate", "fields", "bursts"}; "gen_make" {"profile",
+"rate", "kind": "hex" | "text" | "random", "data", "fields", "repeat", "gap", "sweeps", "fuzz"} gives {"type": "made",
+"name", "text"}, a recording of the work folder that "open" takes into the workbench; "gen_send" {"name", a stream's
+"device", "cf", and "gain": the transmit gain, "repeat"} gives {"type": "sent"}, and a refusal unless the server was
+begun with `--allow-tx`. The state says whether it was ("tx").
+Bursts (a part of the workbench page: its burst map and systems): "bursts_find" looks through the workbench's file (a new state: its bursts and systems); "bursts_plan"
 {"group"} gives {"type": "plan"}, "bursts_try" {"group"} {"type": "trial"}, "bursts_save" {"group", "name"} writes the
 plan learned into `--dest`, "bursts_demod" {"group"} puts that system's receive steps in the workbench's chain, and
 "bursts_open" {"burst"} cuts that burst out in the workbench.
@@ -46,7 +56,8 @@ No message carries a path of the server's: recordings and runs go by the names "
 
 **Who may look.** There is no password: whoever reaches the port sees what is decoded off the air, can record from the
 radios this machine reaches and run monitors on them, have it connect out or listen for raw samples, and can save profiles into `--dest` (never a "class" step, which
-runs code of its own). So the server listens on the loopback address unless
+runs code of its own). It transmits only if begun with `--allow-tx`, which the command line refuses with any address but the
+loopback one (a click would transmit for anyone who could reach it). So the server listens on the loopback address unless
 told otherwise, and answers only its own page, by an address of its own (`server.Server`): another web page open in the
 same browser can't use it.
 """

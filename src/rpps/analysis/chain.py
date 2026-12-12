@@ -8,6 +8,8 @@
     c.move(2, 0)               # reorder; c.remove(0) takes one away, c.replace(0, step) changes one
     c.cut(rp.analysis.Region(100e3, 300e3, 2.0, 3.5))      # that band and time of the input
     c.rotate(2, 90)            # layer 2's symbols a quarter turn counterclockwise
+    c.erase(0, [(600, 1100)])  # that span of layer 0's samples muted (delete=True: taken out)
+    c.label(3, [{"name": "count", "start": 8, "bits": 8, "type": "counter"}], 32)   # fields of 32-bit frames named
     c.start_from("ax25/afsk1200")      # a shipped (or your own) profile's chain, to see how far the input gets
     c.open_found(0)            # the profile a search named, on the signal it found
     c.preview({"signal": "conjugate"})     # the layer a step would give, nothing changed
@@ -23,7 +25,8 @@ else frames (`framing.marked`, then `framing.messages.cut`); of messages their f
 `search` and `build` take `progress`, called with an rp.events.Event as they go, and every change that runs steps emits
 them (`with rp.events.watching(print):`). A callback that raises stops the work: a stopped `build` keeps the furthest
 chain it had run, any other change is not made.
-`cut` takes an rp.analysis.Region out of samples; `rotate` turns symbols or inverts a spectrum. `rpps serve` shows a Chain in a browser.
+`cut` takes an rp.analysis.Region out of samples; `rotate` turns symbols or inverts a spectrum; `erase` mutes or deletes spans of samples
+as `signal erase` steps; `label` names the fields of frames and reads each by a header made of them. `rpps serve` shows a Chain in a browser.
 """
 import contextlib
 import functools
@@ -69,6 +72,48 @@ VERBS = {("code", "block"): "Decode", ("code", "conv"): "Decode", ("code", "scra
          ("signal", "bandstop"): "Band-stop"} # what a step does, in words (else its kind)
 
 FRAMES, RECUT, ALIGN = "Cut into frames", "Cut here", "Line up" # (what an item's "button" says; `build` knows them by it)
+
+LABELS = ("address", "length", "counter", "checksum", "data", "constant", "id", "flags") # what a named field can be said to be
+
+def _joined(spans):
+    """Spans [first, stop] (stop None: the end) sorted, those that touch or overlap made one"""
+    out = []
+    for a, b in sorted(spans, key=lambda s: (s[0], float("inf") if s[1] is None else s[1])):
+        if out and (out[-1][1] is None or a <= out[-1][1]):
+            out[-1][1] = None if out[-1][1] is None or b is None else max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+def _header(fields, length):
+    """(a link header definition naming `fields` of frames `length` bits long, and what it says in words); ValueError
+    for a field that is badly named, overlaps another or leaves the frame"""
+    import re
+    entries, at, named, seen = [], 0, [], set()
+    for f in sorted(fields, key=lambda f: int(f["start"])):
+        name, start, bits, kind = str(f["name"]).strip(), int(f["start"]), int(f["bits"]), f.get("type") or "data"
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ValueError(f"{name!r} is not a name: letters, digits and _, not starting with a digit")
+        if name in seen:
+            raise ValueError(f"two fields are called {name}")
+        if kind not in LABELS:
+            raise ValueError(f"{kind!r} is none of {', '.join(LABELS)}")
+        if bits < 1 or start < at:
+            raise ValueError(f"{name}: bits {start} to {start + bits - 1} overlap the field before it" if bits >= 1 else f"{name} has no bits")
+        if start + bits > length:
+            raise ValueError(f"{name} ends at bit {start + bits}: the frames are {length} bits long")
+        seen.add(name)
+        if start > at:
+            entries.append({"name": f"bits_{at}", "bits": start - at})
+        entries.append({"name": name, "bits": bits})
+        named.append(f"{name} ({kind}, bits {start} to {start + bits - 1})")
+        at = start + bits
+    if not named:
+        raise ValueError("no field named")
+    said = ", ".join(named)
+    return ({"base": "header", "type": "link", "order": "msb", "framed": True, "length": length, "fields": entries,
+             "payload": f"length - {at}", "comment": f"Fields named in the rpps workbench: {said}"},
+            f"named {len(named)} field{'s'*(len(named) != 1)}: {said}")
 
 def words(step):
     """A step in a few words"""
@@ -362,6 +407,25 @@ class Chain:
             new.Fs, new.sps = self.input.Fs, self.input.sps
             self.input, self.span = new, span
 
+    def _follow(self, steps, was):
+        """`steps` with the spans of their erase steps moved as the part of the record looked at moved from starting at
+        sample `was`: a span is of the material it was drawn on, not of the first samples of whatever is looked at. A
+        span wholly before the new start is dropped (and its step with the last of them)"""
+        moved = self.input.start - was
+        if not moved:
+            return steps
+        out = []
+        for k, s in enumerate(steps):
+            if s.get("signal") != "erase":
+                out.append(s)
+                continue
+            ratio = self.layers[k]["Fs"]/self.input.Fs if k < len(self.layers) and self.layers[k]["Fs"] else 1.0
+            by = int(round(moved*ratio))
+            spans = [[max(0, a - by), None if b is None else b - by] for a, b in s["spans"] if b is None or b - by > 0]
+            if spans:
+                out.append({**s, "spans": spans})
+        return out
+
     def cut(self, region, layer=0):
         """Take a Region out: its time becomes the part of the record looked at, its band steps after `layer`, in place
         of those that came after it (a band too wide to resample is left alone). A search of what that gives keeps to
@@ -378,7 +442,9 @@ class Chain:
                 start, count = region.span(i.Fs, i.total)
                 if count < settings.chain.SHORTEST:
                     raise ValueError(f"the record holds {i.total/i.Fs:g} s: take {settings.chain.SHORTEST} samples or more of it")
+                was = i.start
                 self.look_at((start, count))
+                steps = self._follow(steps, was)
                 said.append(f"{len(self.input.data)/i.Fs:.4g} s from {start/i.Fs:.4g} s")
             if region.low is not None or region.high is not None:
                 if (band := region.steps(Fs, sps)) is None:
@@ -397,6 +463,120 @@ class Chain:
             if (region.low is not None or region.high is not None) and band is not None:
                 self._bands[json.dumps(steps)] = (high - low)/2
         return "cut out " + ", ".join(said)
+
+    def erase(self, layer, spans, delete=False):
+        """Spans of layer's samples muted (set to zero) or, with `delete`, taken out: [(first, stop)] positions among
+        its samples (stop None: the end), as steps (`signal erase`) after it, in front of those that followed. A layer
+        has at most one of each at its place, a mute first: spans added to it join those there, as positions among
+        the samples they all are given. -> what was done, in words"""
+        if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] not in (Kind.SAMPLES, Kind.SYMBOLS):
+            raise ValueError("only samples or symbols are erased")
+        if not spans:
+            raise ValueError("no span to erase")
+        spans = [[int(a), None if b is None else int(b)] for a, b in spans]
+        if any(a < 0 or (b is not None and b <= a) for a, b in spans):
+            raise ValueError("a span is from a position to a later one")
+        with self.lock:
+            steps = list(self.steps)
+            def here(want):
+                k = layer
+                while k < len(steps) and steps[k].get("signal") == "erase":
+                    if bool(steps[k].get("delete")) == want:
+                        return k
+                    k += 1
+                return None
+            k = here(delete)
+            if k is not None:
+                spans = _joined(steps[k]["spans"] + spans)
+                steps[k] = {**steps[k], "spans": spans}
+            else:
+                spans = _joined(spans)
+                mutes = here(False) if delete else None # (a delete comes after the mute there)
+                at = layer + (1 if delete and mutes is not None else 0)
+                steps.insert(at, {"signal": "erase", "spans": spans, **({"delete": True} if delete else {})})
+            self._rebuild(steps)
+            if error := next((y["error"] for y in self.layers if y["error"]), None):
+                raise ValueError(error)
+        return f"{'deleted' if delete else 'muted'} {len(spans)} span{'s'*(len(spans) != 1)}"
+
+    def _rows(self, layer, length=None):
+        """(the bit rows of layer's frames, their length): messages cut out (their frames, else their payloads), or bits
+        in rows of `length`"""
+        if not 0 <= layer < len(self.layers):
+            raise ValueError("no such layer")
+        y = self.layers[layer]
+        found = [m for m in y["messages"] if m["frame"] or m["payload"]]
+        if found:
+            rows = [np.unpackbits(np.frombuffer(bytes.fromhex(m["frame"] or m["payload"]), np.uint8))[:m["frame_bits"] if m["frame"] else m["bits"]]
+                    for m in found]
+            return rows, length or len(rows[0])
+        if y["rep"] != Kind.BITS or not length or int(length) < 1:
+            raise ValueError("fields are named in messages cut out, or in bits with the length of a frame")
+        bits = np.asarray(y["data"]).astype(np.uint8).reshape(-1)
+        n = len(bits)//int(length)
+        return list(bits[:n*int(length)].reshape(n, int(length))), int(length)
+
+    def suggest(self, layer, length=None):
+        """The fields of layer's frames as `label` takes them, from what changes between frames
+        (rpps.analysis.framing.messages.suggest: constants, counters, ids, lengths, flags, the CRC or checksum, the rest
+        data). -> {"fields": [...], "check": the check found in words or None, "length": the frames' length in bits}"""
+        from .framing import messages
+        rows, length = self._rows(layer, length)
+        if len(rows) < 4:
+            raise ValueError(f"{len(rows)} frames: it takes 4 to tell fields from chance")
+        fields, check = messages.suggest(rows)
+        return {"fields": fields, "check": check, "length": sum(f["bits"] for f in fields)}
+
+    def check(self, layer, start, bits, length=None):
+        """What the `bits` bits from bit `start` of layer's frames are, if a check: the CRC or checksum they carry
+        (rpps.analysis.framing.messages.check_at). -> {"found": whether, "text": in words, "covers": the first bit it
+        covers}"""
+        from .framing import messages
+        rows, _ = self._rows(layer, length)
+        fit = messages.check_at(rows, int(start), int(bits))
+        if fit is None:
+            return {"found": False, "text": f"bits {start} to {int(start) + int(bits) - 1} are not a CRC or checksum these rows share", "covers": None}
+        return {"found": True, "text": str(fit), "covers": int(fit.start)}
+
+    def label(self, layer, fields, length=None):
+        """Name the fields of layer's frames: fields [{"name", "start", "bits", "type"}] (bits from the frame's start, in
+        order, not overlapping; type: what the field is, one of `LABELS`) become a link header definition, and a
+        `link header` step reads each frame by it, in place of the step that cut the frames out (its "message" kept
+        off), or after bits that are frames of `length` already. Bits between the fields are named `bits_<first>`; those
+        after the last are the payload. -> what was done, in words"""
+        if not 0 <= layer < len(self.layers):
+            raise ValueError("no such layer")
+        y = self.layers[layer]
+        last = self.steps[layer - 1] if layer else {}
+        framed = "message" in last
+        if length is None:
+            rows = [m for m in y["messages"] if m["frame"] or m["payload"]]
+            length = None if not rows else rows[0]["frame_bits"] if rows[0]["frame"] else rows[0]["bits"]
+        if length is None or int(length) < 1:
+            raise ValueError("how many bits long are the frames?")
+        length = int(length)
+        if not framed and y["rep"] != Kind.BITS:
+            raise ValueError("fields are named in bits, or in messages cut out of them")
+        header, comment = _header(fields, length)
+        name = f"wb{secrets.token_hex(4)}"
+        from .result import Guess
+        Guess("header", header).save(name, self.scratch)
+        step = {"link": "header", "name": f"guess/{name}", "length": length}
+        with self.lock:
+            before = self.steps, self.layers, self.found
+            if framed and layer == len(self.steps): # (the step that cut them is where they are read)
+                steps = [*self.steps[:-1], {k: v for k, v in last.items() if k != "message"}, step]
+            else:
+                steps = [*self.steps[:layer], step, *self.steps[layer:]]
+            self._rebuild(steps)
+            error = next((y["error"] for y in self.layers if y["error"]), None)
+            if error and "gives CHANNEL" in error: # (a link takes data bits: channel bits are said to be them)
+                self._rebuild([*steps[:layer], {"code": "uncoded"}, *steps[layer:]])
+                error = next((y["error"] for y in self.layers if y["error"]), None)
+            if error:
+                self.steps, self.layers, self.found = before
+                raise ValueError(error)
+        return comment
 
     def rotate(self, layer, degrees=0.0, invert=False):
         """Turn a layer's symbols counterclockwise by `degrees` more, or invert the spectrum of its samples or symbols

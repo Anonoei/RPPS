@@ -230,6 +230,79 @@ rpps serve practice/qpsk_hdlc.cf32 --fs 4M --dest my_config
    messages, the constellation after **Recover carrier** and the file's spectrum, as pictured above.
 3. Name it under **Profile** (`mine/downlink`), press **Save**, and run it with the `rpps rx` line it gives.
 
+## By hand
+
+What the page gives for a signal the searches do not read, the way URH does. Each is a step of the chain, so it is kept
+in the profile you save and repeated on another capture. From a script: the example below.
+
+**The slicer** (a view of samples, beside spectrum and I/Q): the layer drawn as a trace, with a threshold, the bits and
+where each is decided. Of complex samples the trace is **amplitude**, **frequency** or **phase** (the one that opens the
+eye the most is chosen), or **differential**: the cosine of how far the phase turned over one bit, with the carrier's
+offset taken out, for DPSK (+1 the phase held, -1 it flipped; **Slice ▸** adds each symbol against the one before, turned
+back by the offset, then *Demap*); of real samples (after an FM or AM demodulator) it is as it is.
+
+- **per bit** (samples a bit), **first at** (where the first is decided) and **threshold** (above it a bit is 1) start
+  as estimates from the signal: where the eye is most open, and half way between the two levels. Type any of them, or
+  drag the dashed line (the threshold) up or down; **Auto** estimates all three again. The ticks and digits move with them.
+- **Demodulate ▸** (complex samples) adds the AM or FM demodulator for the mode chosen: FM with the modulation index its
+  two tones give. The next layer is real, and can be sliced.
+- **Slice ▸** adds the steps that read the bits as drawn: *Level* (the threshold made zero), *Recover timing*
+  with a fixed grid (the bit length, which may be a fraction of a sample, and the first instant) and *Demap*. The bits are
+  the next layer. Of complex samples it adds the demodulator of the mode drawn first (amplitude or frequency), so
+  **Demodulate ▸** is only for looking at the real signal. The first instant is placed by where the signal crosses the
+  threshold, over all of it, where bits are too square to have an eye.
+
+**Spans.** Drag across an I/Q or slicer trace to pick a span (its first and last sample are shown). **Mute** sets it to zero,
+**Delete** takes it out, **Keep only** takes out all but it: *Erase* steps (`signal erase`) placed in front of the steps
+that follow, which are run again. A span's positions are those of the samples the step is given, so another capture
+is erased at the same places: use it for a glitch, another transmitter's burst or the silence before the signal. Mutes
+and deletes made at one place join those there. When you cut out another time of the file (or set where to read from),
+the spans move with the material they were drawn on; one that is then before the part looked at is dropped.
+
+**The table** (a view of bits, and of messages): a row each, as many bits as the number beside it says (or a message),
+as bits, hex and text. A byte under the pointer lights in all three; click a bit and shift-click another to pick
+bits (their value in every row is shown beside it).
+
+- Click a row's number to make it the **reference**: bits that differ from it are red. **only what differs** leaves just the
+  columns where any row differs, which is what a counter, an address or a check looks like among constant ones.
+- With bits picked, give them a name and say what they are (address, length, counter, checksum, data, constant, id,
+  flags) and press **Name bits**. **Read by names ▸** adds a *Read header* step that reads each row by them: a header
+  definition saved with the profile, the messages given with those fields. The frames are cut out first (*Find frames*, or
+  bits already in rows of the length shown). Bits between the fields are named `bits_<first>`, those after the last are
+  the payload. **Clear** forgets the names, the reference and the bits picked.
+- **Suggest fields** names them for you, from what changes between the rows: constants, counters, ids, lengths, a few
+  values (flags), the CRC or checksum the rows carry (a *checksum* field, which of the shipped CRCs or sums it is is said
+  beside the button) and the rest as data. They are the same names you would give: rename or drop any, then **Read by
+  names ▸**. **Is it a check?** takes the bits picked as the check field and tries every CRC and checksum on the rows with
+  it: if one explains them, they are named a *checksum* (the fields they overlap give way), else it says so. With names,
+  each row also shows what its fields say (counters, lengths, ids and flags in decimal, the rest in hex). Channel bits (the demap's) are said to be data bits for
+  the header (a *Uncoded* step goes first). Save the profile and the **Generator** lists its fields to set, on a chain that
+  goes from samples to bits (the modulation and framing of what you took apart are then what it transmits).
+
+```python
+--8<-- "examples/by_hand.py"
+```
+
+## The generator
+
+The **Generator** tab makes the samples of a message as a profile's transmitter sends it, what `rpps tx` does: the
+profile, the data (text, hex or random bytes), and the header fields to set, the rest being the profile's own. Under
+**Several frames**: the frame repeated, a gap, **Sweep a field** (`src=edges`, `seq=0..15`, `payload_bytes=1..8`: a frame
+for each value, `rp.profile.fuzz`; separated by `;`), and frames made wrong at random. **Make** writes a recording into the
+work folder; **Open in workbench** looks at it there (spectrum, waterfall, constellation) and runs a receive chain on it, to
+check the profile receives what it sends.
+
+It does not transmit unless started so, on this machine's own address (`--allow-tx` with `--host 0.0.0.0` is refused):
+
+```
+rpps serve --allow-tx
+```
+
+Then a **Send** box takes a radio (as any stream: a driver, or `HOST/b210-0`), a frequency, a transmit gain (a
+fraction 0-1 or decibels) and how many times, all said: nothing is assumed. A recording made since the server began
+can be sent, once you tick that you may transmit it on that frequency. Transmit only where you may, at a level you have
+checked into a cable or a dummy load first.
+
 ## A signal nobody has named
 
 A monitor says what it can of a signal it has no profile for ("unknown: demodulate: FM, FSK or CPM"). To go on from
@@ -249,11 +322,11 @@ bursts there are, so **Record** or keep a longer stretch if three are not enough
 
 ## Bursts, time plans and frequency plans
 
-The **Bursts** tab is the workbench with the bursts added: the same file, steps, views and boxes, with a map of every
-burst above the views and the systems they make above the steps. It is for what comes and goes: TDMA, hoppers, remotes.
-It looks through the whole file (its first minute), at every frequency at once.
+The bursts are part of the **Workbench**, not a page of their own: **Find bursts** (above the steps) looks through the
+open file (its first minute), at every frequency at once, and then a map of every burst appears above the views, with the
+systems they make above the steps. It is for what comes and goes: TDMA, hoppers, remotes.
 
-![The Bursts tab: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
+![The burst map in the Workbench: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
 
 1. Open a file, then press **Find bursts**. Each burst is drawn on time (across) against frequency
    (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
@@ -288,5 +361,5 @@ ssh -L 8350:127.0.0.1:8350 user@host rpps serve run/
 
 `--host 0.0.0.0` listens on every address instead. **There is no password** and the connection is not encrypted: anyone
 who can reach the port sees what was decoded off the air, can open files and save profiles, and can use the radios this
-machine reaches (record from them, run monitors on them; it never transmits), and can have it connect to a host and
+machine reaches (record from them, run monitors on them; it transmits only with `--allow-tx`), and can have it connect to a host and
 port, or listen on a port, for raw samples. Only on a network you trust. (Other web pages in your own browser are kept out: the server answers its own page, by an address of its own.)

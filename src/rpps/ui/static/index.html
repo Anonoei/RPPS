@@ -14,7 +14,7 @@
     <span id="tabs" hidden>
         <button type="button" data-tab="monitor">Monitor</button>
         <button type="button" data-tab="workbench">Workbench</button>
-        <button type="button" data-tab="bursts">Bursts</button>
+        <button type="button" data-tab="generator">Generator</button>
     </span>
     <span id="folder"></span>
     <span id="source" class="muted"></span>
@@ -87,7 +87,7 @@
 </div>
 <div class="body" id="view-workbench" hidden>
     <div class="side">
-        <div id="bursts-side" class="of-bursts">
+        <div id="bursts-side">
             <div class="actions">
                 <button type="button" id="bursts-find" title="every burst of the file, at every frequency">Find bursts</button>
             </div>
@@ -192,7 +192,7 @@
         </section>
     </div>
     <div class="main">
-        <details id="bursts-top" class="of-bursts" open>
+        <details id="bursts-top" open hidden>
             <summary>Burst map</summary>
             <div class="toolbar">
                 <span id="bursts-where" class="muted">time across, frequency up: wheel zooms, drag moves, click a burst, double-click cuts it out</span>
@@ -228,6 +228,50 @@
         </details>
     </div>
 </div>
+<div class="body" id="view-generator" hidden>
+    <div class="main">
+        <section class="group">
+            <h4>Message</h4>
+            <form id="gen" class="rows">
+                <label><span>Profile</span><input id="gen-profile" list="gen-profiles" placeholder="family/mode, as zwave/r2" autocomplete="off" required
+                    title="the transmitter whose steps the message goes through, as rpps tx"></label>
+                <datalist id="gen-profiles"></datalist>
+                <label><span>Rate</span><input id="gen-rate" placeholder="40k" autocomplete="off"
+                    title="bits or symbols a second at the profile's first step (what rpps tx --rate says); the profile's own where it says one"></label>
+                <label><span>Data</span><select id="gen-kind"><option value="text">text</option><option value="hex">hex</option><option value="random">random bytes</option></select></label>
+                <textarea id="gen-data" rows="3" placeholder="the payload: the frame's header and checks are made by the profile"></textarea>
+                <details open><summary>Header fields <small class="muted" id="gen-said"></small></summary>
+                    <div id="gen-fields"></div>
+                </details>
+                <details><summary>Several frames</summary>
+                    <label><span>Repeat</span><input id="gen-repeat" type="number" min="1" value="1" title="the frame this many times, one after another"></label>
+                    <label><span>Gap</span><input id="gen-gap" placeholder="10ms" autocomplete="off" title="seconds of quiet after a frame"></label>
+                    <label><span>Sweep a field</span><input id="gen-sweep" placeholder="field=all | edges | 0..15 | 1,2,3" autocomplete="off"
+                        title="a frame for each value of a header field (rpps tx --sweep): all, edges, lo..hi, a,b,c; payload_bytes sweeps its length"></label>
+                    <label><span>Made wrong</span><input id="gen-fuzz" type="number" min="0" value="0" title="this many frames made wrong at random (rpps tx --fuzz)"></label>
+                </details>
+                <div class="actions"><button id="gen-make">Make</button></div>
+            </form>
+            <div id="gen-made" class="muted"></div>
+            <div class="actions" id="gen-after" hidden>
+                <button type="button" id="gen-open" title="look at the samples in the workbench: spectrum, waterfall, constellation, and the steps that read them back">Open in workbench</button>
+            </div>
+        </section>
+        <section class="group" id="gen-tx" hidden>
+            <h4>Send</h4>
+            <div id="gen-radio" class="stream tune"></div>
+            <label class="stack"><span>Transmit gain</span><input id="gen-gain" placeholder="0.1, or 10dB" autocomplete="off"></label>
+            <label class="stack"><span>Times</span><input id="gen-times" type="number" min="1" value="1"></label>
+            <label title="transmit only where, and what, you are allowed to"><input type="checkbox" id="gen-ok"> I may transmit this on that frequency</label>
+            <div class="actions"><button type="button" id="gen-send" disabled>Send</button></div>
+            <div id="gen-sent" class="muted"></div>
+        </section>
+        <section class="group" id="gen-notx" hidden>
+            <h4>Send</h4>
+            <small class="muted">This server only makes recordings. To transmit them from here start it with <code>rpps serve --allow-tx</code>, on its own address.</small>
+        </section>
+    </div>
+</div>
 <footer>
     <span id="dot" class="status disconnected"></span>
     <span id="link">connecting…</span>
@@ -237,5 +281,6 @@
 <script src="monitor.js"></script>
 <script src="workbench.js"></script>
 <script src="bursts.js"></script>
+<script src="generator.js"></script>
 </body>
 </html>

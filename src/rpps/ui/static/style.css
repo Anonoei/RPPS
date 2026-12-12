@@ -204,7 +204,6 @@ fieldset.stream { border: none; margin: 0; padding: 0; min-width: 0; }
 .entry button { margin-left: auto; padding: 0 4px; font-size: 0.75rem; visibility: hidden; }
 .entry:hover button, .entry button:focus-visible { visibility: visible; }
 /* the bursts view */
-#view-workbench:not(.bursting) .of-bursts { display: none; }
 #bursts-top { flex: none; border-bottom: 1px solid var(--border); }
 #bursts-top summary { cursor: pointer; font-size: 0.8rem; padding: 2px 6px; }
 #bursts-top .toolbar { flex-wrap: wrap; }
@@ -222,3 +221,41 @@ button.system small { grid-column: 2; }
 #system-text, #system-trial { margin: 4px 0; overflow-wrap: anywhere; }
 #channels th:nth-child(n), #channels td:nth-child(n) { width: auto; text-align: right; }
 #plan-slots { padding: 3px 6px; overflow-wrap: anywhere; }
+/* the table of bits, hex and text, and the slicer's bar */
+.content.table { overflow: auto; }
+table.bytes { border-collapse: collapse; font-family: monospace; font-size: 0.8rem; width: auto; }
+table.bytes th { position: sticky; top: 0; z-index: 1; padding: 1px 6px; text-align: left; width: auto; }
+table.bytes td { padding: 0 6px; vertical-align: top; border-bottom: 1px solid var(--border-muted); text-align: left; width: auto; white-space: normal; }
+table.bytes { width: auto; }
+table.bytes tr { cursor: default; }
+table.bytes td.number { color: var(--text-muted); cursor: pointer; text-align: right; width: 3em; }
+table.bytes tr.reference td.number { color: var(--warning); }
+table.bytes td.bits { word-break: break-all; min-width: 12em; max-width: 64em; }
+table.bytes td.hexes, table.bytes td.texts { max-width: 32em; word-break: break-all; }
+table.bytes .b { cursor: pointer; color: var(--text-muted); }
+table.bytes .b.byte { margin-left: 0.45em; }
+table.bytes .b.gap { margin-left: 0.7em; }
+table.bytes .b:first-child { margin-left: 0; }
+table.bytes .b.diff { color: var(--danger); font-weight: bold; }
+table.bytes .field { border-bottom: 2px solid var(--info); color: var(--text); }
+table.bytes .picked { background: var(--highlight); color: var(--text); }
+table.bytes .hot { background: var(--border); color: var(--text); }
+table.bytes .h { margin-right: 0.45em; }
+table.bytes td.value { color: var(--text-muted); white-space: nowrap; }
+table.bytes .chip, table.bytes .got { display: inline-block; margin-right: 6px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; font-size: 0.72rem; }
+.type-address { border-color: hsl(200 40% 55%) !important; } .type-length { border-color: hsl(40 45% 55%) !important; }
+.type-counter { border-color: hsl(120 35% 55%) !important; } .type-checksum { border-color: hsl(0 40% 60%) !important; }
+.type-data { border-color: hsl(260 35% 65%) !important; } .type-constant { border-color: hsl(170 35% 50%) !important; }
+.type-id { border-color: hsl(300 35% 60%) !important; } .type-flags { border-color: hsl(80 40% 50%) !important; }
+.pane .toolbar { flex-wrap: wrap; }
+.pane .toolbar label { white-space: nowrap; font-size: 0.78rem; }
+.pane .toolbar input[type=number] { width: 7em; }
+/* the generator */
+#view-generator { overflow: auto; }
+#view-generator .group { margin: 8px; max-width: 60em; }
+#view-generator .rows label { grid-template-columns: 10em minmax(0, 1fr); }
+#view-generator textarea { width: 100%; box-sizing: border-box; background: var(--bg-light); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; font-family: monospace; }
+#gen-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 4px 12px; }
+#gen-fields label { display: grid; grid-template-columns: 9em minmax(0, 1fr); align-items: center; }
+#gen-fields small { grid-column: 1 / -1; }
+body.offline :is(#view-generator button, #view-generator input, #view-generator select) { opacity: 0.45; pointer-events: none; }

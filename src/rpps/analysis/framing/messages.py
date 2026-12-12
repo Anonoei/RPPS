@@ -210,3 +210,49 @@ def read(frames, groups=None, checks=True):
             else:
                 checksum = None
     return Messages(types, rows, crc, checksum)
+
+_NAMED = {"constant": "constant", "counter": "counter", "id": "id", "length": "length", "enum": "flags"} # a field's kind -> what to call it
+
+def suggest(frames, groups=None):
+    """The fields of frames of one length, as a person names them: ({"name", "start", "bits", "type"} in order, the
+    check found or None). `fields.map` gives the kinds (a constant, counter, id, length or a few values), the rest is
+    "data", and the CRC or checksum searched over the frames (the longest length among them, if they differ) is a
+    "checksum" field, taking its bits from any field it lay over. The names are `<type>_<first bit>`; what
+    `analysis.chain.Chain.label` takes"""
+    rows = _frames(frames)
+    lengths = np.array([len(r) for r in rows])
+    L = int(np.bincount(lengths).argmax())
+    rows = [r for r, n in zip(rows, lengths) if n == L]
+    if groups is not None:
+        groups = np.asarray(groups)[lengths == L]
+    fm = _fields.map(rows, groups=groups)
+    fit = _crc.search(rows) or _checksum.search(rows)
+    owner = np.full(L, -1)
+    for k, f in enumerate(fm.fields):
+        owner[f.start:f.stop] = k
+    if fit is not None:
+        end = L - fit.tail
+        owner[max(0, end - fit.width):end] = -2
+    out, a = [], 0
+    while a < L:
+        b = a + 1
+        while b < L and owner[b] == owner[a]:
+            b += 1
+        k = int(owner[a])
+        kind = "checksum" if k == -2 else "data" if k == -1 else _NAMED.get(fm.fields[k].kind, "data")
+        out.append({"name": f"{kind}_{a}", "start": a, "bits": b - a, "type": kind})
+        a = b
+    return out, None if fit is None else str(fit)
+
+def check_at(frames, start, bits):
+    """The CRC or checksum that the `bits` bits from bit `start` of frames carry, searched with the frames cut off after
+    them (the field is then their end: the search has one place to look in, not all). -> (the fit, as a CRCFit or
+    ChecksumFit, which covers from `fit.start`) or None where none of that width explains the frames"""
+    rows = [r[:start + bits] for r in _frames(frames) if len(r) >= start + bits]
+    if len(rows) < 4 or bits < 1:
+        return None
+    crc = _crc.search(rows, widths=[bits])
+    if crc is not None and crc.tail == 0:
+        return crc
+    sums = _checksum.search(rows)
+    return sums if sums is not None and sums.width == bits and sums.tail == 0 else None

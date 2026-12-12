@@ -26,7 +26,7 @@ The kinds:
 
     signal   filter (a definition), lowpass / highpass / bandpass / bandstop (designed in Hz: cutoff + taps, or transition +
              atten_db), decimate, resample (up/down), channelize (freq, width), shift (freq), conjugate (spectral inversion),
-             dc_block, deemphasis
+             dc_block, deemphasis, level (a threshold made zero, a gain), erase (spans muted or deleted)
     every    class: your own operator by module path, in the category it does ("class", "args"; wave: "tx_class")
     sync     timing, carrier, equalize, agc (methods), frame (a physical header's preamble, a word or a complex
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:

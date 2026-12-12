@@ -1,5 +1,5 @@
 "use strict";
-// The bursts view: the workbench (its steps, views and boxes: workbench.js) with every burst of its file on time against
+// The bursts of the workbench's file (a part of the workbench page: workbench.js): every burst on time against
 // frequency, their systems, and one system's bursts folded on its frame
 
 {
@@ -124,6 +124,7 @@ function planned() {
 }
 
 function redraw() {
+    $("bursts-top").hidden = !found;
     side();
     planned();
     map();
@@ -225,14 +226,14 @@ $("plan-save").addEventListener("submit", e => {
     e.preventDefault();
     shell.send({type: "bursts_save", group: chosen, name: $("plan-name").value.trim()});
 });
-window.addEventListener("resize", () => { if (shell.is("bursts")) redraw(); });
+window.addEventListener("resize", () => { if (shell.is("workbench")) redraw(); });
 // (the map or the fold opened or shut: what is under them is another height)
 for (const id of ["bursts-top", "folding"]) $(id).addEventListener("toggle", () => window.dispatchEvent(new Event("resize")));
 
 shell.view("bursts", {
     handle: msg => SAID[msg.type]?.(msg),
-    link: () => shell.part("workbench").link(),
+    link: () => ({}),
     reopen() {},
-    shown() { redraw(); shell.part("workbench").shown(); },
+    shown() { redraw(); },
 });
 }

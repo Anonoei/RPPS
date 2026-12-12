@@ -39,6 +39,16 @@ class plots: # rpps.ui.plots
     LABELS = 256 # A constellation of more points than this is drawn without its bits
     POINTS = 1 << 16 # Samples or symbols sent to be drawn as they are, at most
     BOXES = 100 # Signals of a survey drawn, the strongest
+    SLICE_SPS = 8.0 # Samples a bit the slicer starts from where the layer has none
+
+class generator: # rpps.ui.generator
+    SECONDS = 30.0 # Of samples a recording made holds, at most
+    BYTES = 1 << 16 # Random bytes asked for, at most
+    REPEAT = 1000 # Frames one after another in a recording, at most
+    VARIANTS = 2000 # Frames a sweep or fuzz makes, at most
+    GAP = 0.01 # Seconds of quiet after a frame where the profile does not say
+    KEPT = 8 # Recordings made that can still be sent
+    SENDS = 100 # Times a recording is sent at once, at most
 
 class workbench: # rpps.ui.workbench (and source)
     BITS = 1 << 23 # Bits of a file looked at, from its start

@@ -21,6 +21,20 @@ def _dc_block(spec, ctx):
     from ... import signal
     return signal.DCBlock(**_given(spec, ("r",)))
 
+@register_step("signal", "level")
+@_one
+def _level(spec, ctx):
+    """A level taken away and a gain: the threshold of a demodulated signal made its zero"""
+    from ... import signal
+    return signal.Level(**_given(spec, ("level", "gain")))
+
+@register_step("signal", "erase")
+@_one
+def _erase(spec, ctx):
+    """Spans of the samples (positions among those it is given) muted, or with `delete` taken out"""
+    from ... import signal
+    return signal.Erase(_need(spec, "spans", "signal erase"), spec.get("delete", False))
+
 @register_step("signal", "deemphasis")
 @_one
 def _deemphasis(spec, ctx):
@@ -106,4 +120,7 @@ declare_steps("signal",
                 "phase": "float the subcarrier's turns at the first sample"},
     conjugate={},
     dc_block={"r": "float the pole's radius"},
+    level={"level": "float the value taken away (a slicer's threshold)", "gain": "float the factor after it"},
+    erase={"spans": "list! [first, stop] positions among the samples it is given (stop null: the end)",
+           "delete": "bool take them out instead of setting them to zero"},
     deemphasis={"tau": "float time constant [s]"})

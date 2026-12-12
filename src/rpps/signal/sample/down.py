@@ -57,24 +57,25 @@ def interpolate_stream(samples, st, step, kind="linear"):
     return out.astype(buf.dtype, copy=False)
 
 class FractionalSpline(Downsample):
-    __slots__ = ("ratio", "kind")
+    __slots__ = ("ratio", "kind", "start")
     """Fractional resampling by linear interpolation: ratio is the output rate over the input rate
 
     The read position carries across blocks, so any block length gives the same stream. There is no anti-alias
     filter: low-pass first (`rp.signal.filters.low_pass`) when decimating a signal that isn't oversampled.
     """
-    def __init__(self, ratio: float, kind="linear"):
-        """kind: "linear", or "cubic" for a smoother result"""
+    def __init__(self, ratio: float, kind="linear", start: float = 0.0):
+        """kind: "linear", or "cubic" for a smoother result; start: the input position of the first output"""
         if not ratio > 0:
             raise ValueError("Resample ratio must be positive")
         if kind not in ("linear", "cubic"):
             raise ValueError("kind must be linear or cubic")
         self.ratio = ratio
         self.kind = kind
+        self.start = float(start)
 
     def new_state(self, meta):
         # pos: where the next output sits in tail+block, in input samples
-        return SimpleNamespace(tail=None, pos=1.0 if self.kind == "cubic" else 0.0)
+        return SimpleNamespace(tail=None, pos=max(self.start, 1.0 if self.kind == "cubic" else 0.0))
 
     def run(self, samples):
         """One-shot (stateless) resampling"""

@@ -19,6 +19,16 @@ class checks: # rpps.analysis.code.conv.checks
     PERIODS = 3   # Windows tried past the shortest that has a check: a longer one can have lighter checks
     BASIS = 10    # Basis vectors combined (every subset of them) for lighter checks
 
+class slicer: # rpps.analysis.modulation.slicer
+    BINS = 256 # Levels the threshold is searched among
+    SYMBOLS = 400 # Bits the eye is measured over, from the start
+    PHASES = 64 # Instants of a bit the eye is searched at
+    FLAT = 0.02 # An eye whose openings differ by less than this share of the best has no shape to find its middle by
+    CROSSINGS = 8 # `edges`: fewer crossings of the threshold say nothing
+    AGREE = 0.5 # and crossings that agree on a phase less than this much are not an edge
+    SHARP = 0.8 # crossings that agree this much place the bit by themselves, over all the signal
+    OPEN = 0.8 # How far up from the least to the best opening still counts as the eye's open part
+
 class mother: # rpps.analysis.code.conv.mother
     SCREEN = 2.5  # z the annihilators of a configured code must reach (hard or soft) at an alignment for it to be decoded
 

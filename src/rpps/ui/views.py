@@ -13,6 +13,7 @@ from .. import __version__, events
 from ..analysis.chain import Input, Kind
 from . import settings, work
 from .bursts import Finding
+from .generator import Generator
 from .folder import Folder, plain
 from .work import From, Work
 from .workbench import Workbench, forms, profiles
@@ -29,6 +30,12 @@ class Ask(StrEnum):
     CUT = "cut"
     PROFILE = "profile"
     ROTATE = "rotate"
+    DEMODULATE = "demodulate"
+    SLICE = "slice"
+    ERASE = "erase"
+    LABEL = "label"
+    SUGGEST = "suggest"
+    CHECK = "check"
     SOURCE = "source"
     APPLY = "apply"
     ADD = "add"
@@ -58,6 +65,9 @@ class Ask(StrEnum):
     BURSTS_SAVE = "bursts_save"
     BURSTS_OPEN = "bursts_open"
     BURSTS_DEMOD = "bursts_demod"
+    GEN_FORM = "gen_form"   # (the generator's, from here)
+    GEN_MAKE = "gen_make"
+    GEN_SEND = "gen_send"
 
 class Say(StrEnum):
     """What the server says of the workbench"""
@@ -78,6 +88,11 @@ class Say(StrEnum):
     BOXES = "boxes" # what a survey of a layer found
     PLAN = "plan"   # a system's burst time plan
     TRIAL = "trial" # what a system is
+    FORM = "form"   # what a profile's transmitter takes
+    MADE = "made"   # a recording made of a message
+    SENT = "sent"   # and sent
+    CHECKED = "checked" # what bits picked are, as a check
+    FIELDS = "fields" # the fields suggested for a layer's frames
 
 class Monitor:
     """A monitor's folder: followed, and the messages of the signal each browser chose; and the runs of the work folder,
@@ -244,6 +259,12 @@ class _Work:
 def _said(text):
     return {"type": Say.SAID, "text": text}
 
+def _fields(found):
+    return {"type": Say.FIELDS, **found}
+
+def _checked(found):
+    return {"type": Say.CHECKED, **found}
+
 def _step(m):
     return int(m["step"]),
 
@@ -259,6 +280,15 @@ WORK = {
     Ask.PROFILE: _Work("Opening a profile", "start_from", lambda m: (str(m["name"]),), after=_said),
     Ask.ROTATE: _Work("Rotating", "rotate", lambda m: (int(m["layer"]), float(m.get("degrees", 0)), bool(m.get("invert"))),
                     before=lambda moved: {"type": Say.MOVED, **moved}), # (before the state: the views follow the symbols)
+    Ask.DEMODULATE: _Work("Demodulating", "demodulate", lambda m: (int(m["layer"]), str(m["mode"]), m.get("sps")), after=_said, still=True),
+    Ask.SLICE: _Work("Slicing", "slice", lambda m: (int(m["layer"]), float(m["sps"]), float(m["offset"]), float(m["threshold"]), m.get("mode")),
+                     after=_said, still=True),
+    Ask.ERASE: _Work("Erasing", "erase", lambda m: (int(m["layer"]), [(int(a), None if b is None else int(b)) for a, b in m["spans"]],
+                                                    bool(m.get("delete"))), after=_said, still=True),
+    Ask.LABEL: _Work("Naming fields", "label", lambda m: (int(m["layer"]), list(m["fields"]), m.get("length")), after=_said, still=True),
+    Ask.SUGGEST: _Work("Looking for fields", "suggest", lambda m: (int(m["layer"]), m.get("length")), after=_fields, still=True),
+    Ask.CHECK: _Work("Looking for a check", "check", lambda m: (int(m["layer"]), int(m["start"]), int(m["bits"]), m.get("length")),
+                     after=_checked, still=True),
     Ask.SOURCE: _Work("Reading again", "set_source", lambda m: (m.get("fs"), m.get("sps"), m.get("start"), m.get("seconds")),
                       still=True),
     Ask.APPLY: _Work("Adding", "apply", lambda m: (int(m["layer"]),)),
@@ -615,7 +645,8 @@ class Bench:
         if not 0 <= layer < len(self.bench.drawn()):
             return # (asked before the browser heard the chain got shorter, or another file came)
         head, data = await asyncio.to_thread(self.bench.view, layer, str(msg["plot"]), int(msg.get("start", 0)),
-                                             int(msg.get("count", 0)), str(msg.get("mod") or "") or None)
+                                             int(msg.get("count", 0)), str(msg.get("mod") or "") or None,
+                                             msg.get("opts") if isinstance(msg.get("opts"), dict) else None)
         await self._say(ws, server, {"type": Say.DATA, "pane": msg.get("pane"), **head})
         await ws.send(data) # (a browser's words are taken one at a time: these follow what says they are)
 
@@ -770,9 +801,62 @@ class Bursts:
         except Exception as e:
             await server.send(ws, {"type": Say.ERROR, "view": "bursts", "text": str(e) or type(e).__name__})
 
+class Compose:
+    """The generator: a message composed for a profile's transmitter, made into a recording (opened in the workbench to
+    look at), and, where the server was started to, sent (rpps.ui.generator)"""
+    def __init__(self, work_, allow_tx=False):
+        self.generator = Generator(work_, allow_tx)
+        self.browsers = set()
+        self._busy = False
+
+    async def start(self):
+        self._profiles = await asyncio.to_thread(profiles)
+
+    def _state(self):
+        return {"type": Say.STATE, "view": "generator", "profiles": self._profiles, "tx": self.generator.allow_tx}
+
+    async def join(self, ws, server):
+        self.browsers.add(ws)
+        await server.send(ws, self._state())
+
+    def leave(self, ws):
+        self.browsers.discard(ws)
+
+    async def follow(self, server):
+        pass
+
+    async def message(self, ws, msg, server):
+        kind = msg.get("type")
+        g = self.generator
+        if self._busy:
+            await server.send(ws, {"type": Say.ERROR, "view": "generator", "text": "one thing at a time: wait for the last"})
+            return
+        self._busy = True
+        try:
+            if kind == Ask.GEN_FORM:
+                got = await asyncio.to_thread(g.form, str(msg["profile"]))
+                await server.send(ws, {"type": Say.FORM, "view": "generator", "profile": msg["profile"], **got})
+            elif kind == Ask.GEN_MAKE:
+                fields = msg.get("fields") if isinstance(msg.get("fields"), dict) else {}
+                args = (str(msg["profile"]), msg.get("rate"), str(msg.get("kind") or "hex"), str(msg.get("data", "")))
+                fuzz = int(work.number(msg.get("fuzz") or 0, "made wrong", -1))
+                sweeps = msg.get("sweeps") if isinstance(msg.get("sweeps"), dict) else {}
+                if sweeps or fuzz:
+                    name, said = await asyncio.to_thread(g.sweep, *args, sweeps, fields, fuzz, int(msg.get("seed") or 0), msg.get("gap"))
+                else:
+                    name, said = await asyncio.to_thread(g.make, *args, fields, msg.get("repeat"), msg.get("gap"), int(msg.get("seed") or 0))
+                await server.send(ws, {"type": Say.MADE, "view": "generator", "name": name, "text": said})
+            elif kind == Ask.GEN_SEND:
+                said = await asyncio.to_thread(g.send, str(msg["name"]), work.stream({**msg, "via": "radio"}), msg.get("repeat"))
+                await server.send(ws, {"type": Say.SENT, "view": "generator", "text": said})
+        except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            await server.send(ws, {"type": Say.ERROR, "view": "generator", "text": str(e) or type(e).__name__})
+        finally:
+            self._busy = False
+
 class App:
     """The views of a path: a folder is a monitor's, a file opens in the workbench, None: nothing yet"""
-    def __init__(self, path=None, format=None, dest=None, work_folder="rpps_work", **held):
+    def __init__(self, path=None, format=None, dest=None, work_folder="rpps_work", allow_tx=False, **held):
         if path is not None:
             path = Path(path)
             if not path.exists():
@@ -783,7 +867,8 @@ class App:
         self.monitor = Monitor(path if folder else None, self.work, self.bench)
         # (the page opens on the view of the first state it is sent)
         self.bursts = Bursts(self.bench)
-        self.views = ((self.monitor, self.bench) if folder else (self.bench, self.monitor)) + (self.bursts,)
+        self.compose = Compose(self.work, allow_tx)
+        self.views = ((self.monitor, self.bench) if folder else (self.bench, self.monitor)) + (self.bursts, self.compose)
 
     async def start(self):
         for view in self.views:
@@ -805,7 +890,8 @@ class App:
 
     async def message(self, ws, msg, server):
         of = {self.monitor: (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.RUN, Ask.DEVICES),
-              self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD)}
+              self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD),
+              self.compose: (Ask.GEN_FORM, Ask.GEN_MAKE, Ask.GEN_SEND)}
         view = next((view for view, takes in of.items() if msg.get("type") in takes), self.bench)
         await view.message(ws, msg, server)
 
@@ -816,3 +902,4 @@ class App:
         await self.bench.follow(server)
         await self.monitor.follow(server)
         await self.bursts.follow(server)
+        await self.compose.follow(server)

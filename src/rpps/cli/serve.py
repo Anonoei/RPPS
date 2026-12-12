@@ -9,10 +9,13 @@ def cmd_serve(args):
     from rpps import _config
     from rpps.ui.server import serve
     own = [p for p in _config.roots() if p != _config.PATH_CONFIG]
+    if args.allow_tx and args.host not in ("127.0.0.1", "localhost", "::1"):
+        print("--allow-tx: the page transmits for whoever reaches it, with no password: only on this machine's own address", file=sys.stderr)
+        return 1
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
-              work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps)
+              work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps, allow_tx=args.allow_tx)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError) as e:
@@ -38,5 +41,7 @@ def add_serve(sub):
                    "runs it starts (default: rpps_work)")
     p.add_argument("--host", default="127.0.0.1", help="the address to listen on (default: this machine only; 0.0.0.0: "
                    "all, to anyone on the network)")
+    p.add_argument("--allow-tx", action="store_true", help="let the Generator tab transmit what it makes, out of a radio you "
+                   "name (off: it only makes recordings); only with the default address. Transmit where you may")
     p.add_argument("--port", type=int, help="default: settings.server.PORT (8350)")
     p.set_defaults(fn=cmd_serve)

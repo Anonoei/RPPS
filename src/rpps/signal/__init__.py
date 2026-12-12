@@ -7,6 +7,7 @@
     PFBank      the whole band in equal channels (polyphase), any run of them put together again: a signal's samples
     channel     the simulated medium between transmitter and receiver: AWGN, offsets, multipath, fading
     DCBlock, Deemphasis, Conjugate   conditioning: DC removal, FM de-emphasis, spectral inversion
+    Level, Erase   a threshold made zero (and a gain); spans of the stream muted or deleted
     Subcarrier  phase modulation by a sine subcarrier (PCM/PSK/PM), a `signal subcarrier` step's transmit side
     loops       second class: DCBlock and Deemphasis as per-sample loops (the same output; C++ kernels)
 """
@@ -16,5 +17,5 @@ from . import channel
 from .channelize import channelize, baseband, Channelize
 from .fftbank import FFTBank
 from .pfbank import PFBank
-from .condition import DCBlock, Deemphasis, Conjugate, Subcarrier
+from .condition import DCBlock, Deemphasis, Conjugate, Subcarrier, Level, Erase
 from . import loops

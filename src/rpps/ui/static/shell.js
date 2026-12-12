@@ -19,7 +19,7 @@ const shell = (() => {
 
     const params = text => Object.fromEntries(new URLSearchParams(text));
     const opened = {query: params(location.search), hash: params(location.hash.slice(1))};
-    let wanted = ["monitor", "workbench", "bursts"].includes(opened.query.view) ? opened.query.view : null;
+    let wanted = ["monitor", "workbench", "generator"].includes(opened.query.view) ? opened.query.view : null;
 
     function save(push = false) {
         if (!active || wanted) return; // (the view asked for has not come yet)
@@ -36,17 +36,18 @@ const shell = (() => {
         if (here.has(view) && view !== active) show(view);
     });
 
-    // the element each view is: the bursts view is the workbench with the burst map and systems added
-    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", bursts: "view-workbench"};
+    // the element each view is; a part (the bursts of the workbench's file) has no page of its own
+    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", generator: "view-generator"};
+    const PARTS = {bursts: "workbench"}; // a part -> the view it is in
 
     function show(name) {
         active = name;
         document.title = `rpps · ${name}`;
         for (const id of new Set(Object.values(BODIES))) $(id).hidden = id !== BODIES[name];
-        $("view-workbench").classList.toggle("bursting", name === "bursts");
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
         views.get(name).shown();
+        for (const [part, of] of Object.entries(PARTS)) if (of === name) views.get(part)?.shown();
     }
 
     // whether the server is there: said in the footer, and across the top once it has not been. Without it what is on
@@ -81,7 +82,7 @@ const shell = (() => {
             if (msg.type === "show") { show(msg.view); save(true); return; }
             if (msg.type === "devices") { devices(msg); return; }
             if (msg.version) $("version").textContent = `RPPS ${msg.version}`;
-            if (msg.type === "state") {
+            if (msg.type === "state" && !PARTS[msg.view]) {
                 here.add(msg.view);
                 if (msg.view === wanted) { wanted = null; show(msg.view); }
                 else if (!active) show(msg.view); // (the first the server sends is the view of what it serves)
@@ -118,7 +119,7 @@ const shell = (() => {
         const [kind, format, fmt] = ($("format").value || "::").split(":");
         send({type: "upload", name: file.name, kind, format, fmt, meta: meta ? await meta.text() : null});
         ws.send(data);
-        if (BODIES[active] !== "view-workbench") show("workbench"); // (the bursts view takes a file too)
+        if (active !== "workbench") show("workbench");
     }
 
     $("open").addEventListener("click", () => $("file").click());

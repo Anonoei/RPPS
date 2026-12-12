@@ -48,3 +48,23 @@ def test_lengths_split_and_a_damaged_frame_is_marked(rng):
     m = messages.read(frames)
     assert sorted(t.length for t in m.types) == [40, 56]
     assert "(check fails)" in str(m)
+
+def test_suggest_names_the_fields_and_the_checksum(rng):
+    frames, _ = traffic(rng, ack=False)
+    fields, check = messages.suggest(frames)
+    assert check is not None and "sum8" in check
+    assert fields[-1] == {"name": "checksum_48", "start": 48, "bits": 8, "type": "checksum"}
+    assert fields[0]["type"] == "constant" and any(f["type"] == "counter" for f in fields)
+    assert [f["start"] + f["bits"] for f in fields[:-1]] == [f["start"] for f in fields[1:]] # (no gap, no overlap)
+    assert sum(f["bits"] for f in fields) == 56
+
+def test_suggest_takes_the_commonest_length(rng):
+    frames, _ = traffic(rng, ack=False)
+    fields, _ = messages.suggest([*frames, bits([1, 2, 3])])
+    assert sum(f["bits"] for f in fields) == 56
+
+def test_check_at_finds_the_check_where_it_is_picked(rng):
+    frames, _ = traffic(rng, ack=False)
+    fit = messages.check_at(frames, 48, 8)
+    assert fit is not None and fit.algorithm == "sum8" and fit.start == 0
+    assert messages.check_at(frames, 40, 8) is None and messages.check_at(frames, 0, 8) is None

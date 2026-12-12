@@ -5,13 +5,14 @@
 
 const CATEGORIES = ["signal", "sync", "wave", "symbol", "code", "link"];
 // the views a layer can be seen in: a pane starts on the one at its place
-const SHOWN_AS = {file: "whole file"};
-const VIEWS = {samples: ["spectrum", "waterfall", "iq", "constellation", "file"], symbols: ["constellation", "iq", "spectrum"],
-               bits: ["raster", "hex", "messages"], messages: ["messages"]};
+const SHOWN_AS = {file: "whole file", slicer: "slicer (by hand)", table: "table"};
+const VIEWS = {samples: ["spectrum", "waterfall", "iq", "slicer", "constellation", "file"], symbols: ["constellation", "iq", "spectrum"],
+               bits: ["raster", "hex", "messages", "table"], messages: ["messages", "table"]};
 const SEARCH = {samples: ["Identify signals", "the signals here, and the steps that give their symbols"],
                 symbols: ["Look for a code", "a code these symbols carry, or what each turn of them demaps to"],
                 bits: ["Search these bits", "codes, scramblers, HDLC and frames in what the last step gave"],
                 messages: ["Read the messages", "the fields these messages share, and the check they carry"]};
+const TABLE_ROWS = 200; // rows of the table asked for
 const SHOWN = 40; // entries of the picker drawn: more are found by typing
 const LIST = 12; // choices past this are typed with a list; settings past this have a finder
 const opened = new Set(); // the kinds whose "more settings" are open
@@ -51,7 +52,9 @@ function keep() {
 }
 // a view of one layer: pin null follows the layer chosen on the left. prefer: the view chosen for each kind of layer
 function pane({prefer = {}, pin = null, width = 256, spans = {iq: 400, constellation: 4000}, bits = ""} = {}) {
-    return {id: 0, prefer, pin, width, spans, bits, type: null, rep: null, shown: null, box: null};
+    // sel: a span dragged on a trace [first, last]; sl: the slicer's controls; ref: the table's reference row (null: none)
+    return {id: 0, prefer, pin, width, spans: {slicer: 2000, ...spans}, bits, type: null, rep: null, shown: null, box: null,
+            sel: null, sl: null, ref: null, only: false, picked: null, rows: null};
 }
 
 const el = (tag, text, cls) => {
@@ -148,7 +151,7 @@ function stated(msg) {
     if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
     else if (chained(state.layers).length > before) { adding = false; editing = null; }
     if (another) kept.clear();
-    if (changed) { asked.clear(); seen.clear(); $("surveyed").textContent = ""; }
+    if (changed) { asked.clear(); seen.clear(); $("surveyed").textContent = ""; for (const p of panes) p.sel = p.picked = null; }
     if (changed && editing !== 0) {
         // (the settings stay open while the step they are of stays where it is)
         const now = edited && state.layers.length === steps ? state.layers[editing].step : null;
@@ -285,6 +288,24 @@ const HEARD = {
     },
     idle: () => { busy(null); restored(); },
     said: msg => { $("built").textContent = msg.text; },
+    checked: msg => {
+        if (!checking) return;
+        const {key, pane, a, b} = checking;
+        checking = null;
+        $("built").textContent = msg.text;
+        if (!msg.found) return;
+        const mine = {name: `checksum_${a}`, start: a, bits: b - a + 1, type: "checksum"};
+        labelled.set(key, [...(labelled.get(key) ?? []).filter(f => f.start + f.bits <= a || f.start > b), mine].sort((x, y) => x.start - y.start));
+        if (panes.includes(pane)) again(pane);
+    },
+    fields: msg => {
+        if (!suggesting) return;
+        labelled.set(suggesting.key, msg.fields);
+        $("built").textContent = `${msg.fields.length} fields suggested` + (msg.check ? `; ${msg.check}` : "; no checksum found") + ": rename or clear them, then Read by names";
+        const p = suggesting.pane;
+        suggesting = null;
+        if (panes.includes(p)) again(p);
+    },
     data: msg => {
         awaiting = panes.find(p => p.id === msg.pane) || null;
         if (awaiting) awaiting.shown = msg;
@@ -313,7 +334,7 @@ function binary(buffer) {
     draw(p);
 }
 
-const here = () => shell.is("workbench") || shell.is("bursts"); // (the bursts view is this one with more)
+const here = () => shell.is("workbench");
 
 function header() {
     if (!here()) return;
@@ -735,8 +756,12 @@ function frame(p, rep, type) {
         input.addEventListener("change", () => { go(Math.min(most, Math.max(least, Number(input.value) || value))); keep(); look_at(p); });
         head.append(input);
     };
-    if (type === "raster") amount(p.width, 8, 8192, "bits a row: set it to a frame's length and its constant columns line up", v => { p.width = v; });
+    if (type === "raster" || type === "table") amount(p.width, 8, 8192, "bits a row: set it to a frame's length and its constant columns line up", v => { p.width = v; });
     if (type in p.spans) amount(p.spans[type], 16, 65536, `${rep} drawn`, v => { p.spans[type] = v; });
+    p.sel = p.sl = p.edit = null;
+    if (type === "slicer") slicer_bar(p, head);
+    if (type === "iq" || type === "slicer") editor(p, head);
+    if (type === "table") table_bar(p, head);
     const turns = type === "constellation" && rep === "symbols";
     const picks = rep === "samples" && (type in BOXED || type === "file");
     if (turns) turner(p, head);
@@ -750,8 +775,13 @@ function frame(p, rep, type) {
     body.title = "";
     body.ondblclick = type in BOXED ? e => retune(p, e) : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
-    if (!["hex", "messages"].includes(type)) {
+    if (type === "table") body.title = "click a bit to start a field, shift-click to end it; click a row's number to compare the others with it";
+    if (!["hex", "messages", "table"].includes(type)) {
         body.append(el("canvas"));
+        if (type === "iq" || type === "slicer") {
+            body.title = "drag to pick a span to mute or delete" + (type === "slicer" ? "; drag the dashed line to move the threshold" : "");
+            selectable(p, body);
+        }
         if (type === "raster") body.title = "scroll to move (shift: sideways); the strip above is how far each column is from half ones";
         if (type === "raster" || type in p.spans) {
             body.title = body.title || "scroll to move";
@@ -888,17 +918,20 @@ function look_at(p) {
     if (turned) turned.value = l.turned ?? 0;
     if (l.error) p.box.querySelector(".where").textContent = l.error;
     if (!shell.online()) { recall(p, at, type); return; }
-    if (type === "messages") { shell.send({type: "messages", pane: p.id, layer: at}); return; }
+    p.rows = null;
+    if (type === "messages" || (type === "table" && l.messages)) { shell.send({type: "messages", pane: p.id, layer: at}); return; }
     const start = Math.max(0, Math.floor(Number($("start").value) || 0));
     const count = type === "hex" ? 128 * 200 : type === "raster" ? p.width * Math.ceil((body.clientHeight || 400) / cell(p, body)) :
-        p.spans[type] ?? 0;
-    shell.send({type: "view", pane: p.id, layer: at, plot: type, start, count, mod: type === "constellation" ? p.bits : ""});
+        type === "table" ? p.width * TABLE_ROWS : p.spans[type] ?? 0;
+    const opts = type === "slicer" ? slicer_ask(p, at) : undefined;
+    shell.send({type: "view", pane: p.id, layer: at, plot: type, start, count, mod: type === "constellation" ? p.bits : "", opts});
 }
 
 // a view without the server: what it last sent of it
 function recall(p, at, type) {
-    const had = seen.get(`${at} ${type}`);
-    if (type === "messages") {
+    const told = type === "messages" || (type === "table" && state.layers[at].messages);
+    const had = seen.get(`${at} ${told ? "messages" : type}`);
+    if (told) {
         if (had) items(p, had);
         else p.box.children[1].replaceChildren();
     } else {
@@ -933,6 +966,18 @@ function draw(p, turn = 0) {
         (p.type === "hex" ? hex : raster)(p, body, new Uint8Array(buffer), start, count);
         return;
     }
+    if (p.type === "table") {
+        const {count, start, total, buffer} = p.shown;
+        p.said = l.error ?? (count ? `bits ${start} to ${start + count} of ${total}` : `no bits (of ${total})`);
+        const bytes = new Uint8Array(buffer), width = p.width, rows = [];
+        for (let i = 0; i < count; i += width) {
+            const row = new Uint8Array(Math.min(width, count - i));
+            for (let k = 0; k < row.length; k++) row[k] = (bytes[(i + k) >> 3] >> (7 - ((i + k) & 7))) & 1;
+            rows.push(row);
+        }
+        table(p, body, rows, start / width);
+        return;
+    }
     const canvas = body.querySelector("canvas");
     canvas.width = body.clientWidth;
     canvas.height = body.clientHeight;
@@ -944,6 +989,7 @@ function draw(p, turn = 0) {
     if (!count || !canvas.width || !canvas.height) return;
     PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, colour, turn);
     if (p.type in p.spans) where.textContent = `${l.rep} ${start} to ${start + count} of ${total}`;
+    if (p.type === "iq" || p.type === "slicer") marked(p, g, canvas.width, canvas.height, colour);
     boxed(p);
 }
 
@@ -1143,6 +1189,334 @@ function line(g, count, x, y) {
     g.stroke();
 }
 
+// ---- a span dragged on a trace of samples: muted, deleted, or all there is but it
+
+const sample_at = (p, x, w) => p.shown.start + Math.round(Math.max(0, Math.min(1, x / w)) * Math.max(0, p.shown.count - 1));
+
+function selectable(p, body) {
+    body.onpointerdown = e => {
+        if (!p.shown || e.button !== 0 || !p.shown.count) return;
+        const r = body.querySelector("canvas").getBoundingClientRect();
+        if (p.type === "slicer" && p.sl.line !== undefined && Math.abs(e.clientY - r.top - p.sl.line) < 6) {
+            // (the threshold is dragged, not a span)
+            body.setPointerCapture(e.pointerId);
+            let last = 0;
+            body.onpointermove = ev => {
+                p.sl.threshold.value = String(Number(p.sl.value_at(ev.clientY - r.top).toPrecision(4)));
+                if (performance.now() - last > 80) { last = performance.now(); look_at(p); }
+            };
+            body.onpointerup = () => { body.onpointermove = body.onpointerup = null; look_at(p); };
+            return;
+        }
+        const from = sample_at(p, e.clientX - r.left, r.width);
+        let moved = false;
+        body.setPointerCapture(e.pointerId);
+        body.onpointermove = ev => {
+            if (!moved && Math.abs(ev.clientX - e.clientX) < 4) return; // (a click is not a span)
+            moved = true;
+            const to = sample_at(p, ev.clientX - r.left, r.width);
+            p.sel = [Math.min(from, to), Math.max(from, to)];
+            draw(p);
+        };
+        body.onpointerup = () => {
+            body.onpointermove = body.onpointerup = null;
+            if (!moved) p.sel = null;
+            draw(p);
+        };
+    };
+}
+
+function editor(p, head) {
+    const note = el("span", "drag across the trace to pick a span", "muted");
+    const erase = (delete_, keep) => () => {
+        if (!p.sel || !p.shown) return;
+        const [a, b] = p.sel;
+        const spans = keep ? [[0, a], [b + 1, null]].filter(([x, y]) => y === null || y > x) : [[a, b + 1]];
+        $("note").textContent = "";
+        shell.send({type: "erase", layer: p.shown.layer, spans, delete: delete_});
+    };
+    const buttons = [button("Mute", erase(false, false)), button("Delete", erase(true, false)), button("Keep only", erase(true, true))];
+    buttons[0].title = "set the span to zero: a step (Erase), so it is kept in the profile";
+    buttons[1].title = "take the span out of the signal";
+    buttons[2].title = "take out everything but the span";
+    p.edit = {note, buttons};
+    head.append(...buttons, note);
+}
+
+// the span picked, drawn over a trace, and what the editor may do with it
+function marked(p, g, w, h, colour) {
+    const e = p.edit;
+    if (e) {
+        e.note.textContent = p.sel ? `${p.sel[0]} to ${p.sel[1]} (${p.sel[1] - p.sel[0] + 1})` : "drag across the trace to pick a span";
+        for (const b of e.buttons) b.disabled = !p.sel || !shell.online();
+    }
+    if (!p.sel || !p.shown) return;
+    const {start, count} = p.shown, n = Math.max(1, count - 1), x = i => (i - start) / n * w;
+    g.globalAlpha = 0.25;
+    g.fillStyle = colour("warning");
+    g.fillRect(x(p.sel[0]), 0, Math.max(2, x(p.sel[1]) - x(p.sel[0])), h);
+    g.globalAlpha = 1;
+}
+
+// ---- the slicer: a demodulated signal read as bits by hand
+
+function slicer_bar(p, head) {
+    const number = (title, text) => {
+        const input = el("input");
+        input.type = "number";
+        input.step = "any";
+        input.title = title;
+        input.style.width = "7em";
+        input.addEventListener("change", () => look_at(p));
+        const label = el("label", `${text} `);
+        label.append(input);
+        head.append(label);
+        return input;
+    };
+    const mode = el("select");
+    mode.title = "what the samples are read as";
+    mode.addEventListener("change", () => { p.sl.offset.value = p.sl.threshold.value = ""; look_at(p); });
+    head.append(mode);
+    const sps = number("samples a bit: the layer's own where empty", "per bit");
+    const offset = number("where the first bit is decided, in samples of the layer: where the eye is most open where empty", "first at");
+    const threshold = number("above it a bit is 1 (drag the dashed line): half way between the two levels where empty", "threshold");
+    const auto = button("Auto", () => { sps.value = offset.value = threshold.value = ""; look_at(p); });
+    auto.title = "estimate all three again";
+    const fail = text => { $("note").textContent = text; };
+    const demod = button("Demodulate ▸", () => {
+        if (!["amplitude", "frequency"].includes(p.sl.mode.value)) { fail("choose amplitude or frequency (differential is sliced as it is: Slice)"); return; }
+        $("note").textContent = "";
+        shell.send({type: "demodulate", layer: p.shown.layer, mode: p.sl.mode.value, sps: sps.value || p.shown.sps});
+    });
+    demod.title = "add the demodulator (AM or FM) as a step: the next layer is real, and can be sliced";
+    const apply = button("Slice ▸", () => {
+        const s = p.shown, step = Number(sps.value || s.sps);
+        if (!s || s.offset === null) { fail("nothing to slice here: too few samples"); return; }
+        const first = ((Number(offset.value || s.offset) % step) + step) % step;
+        $("note").textContent = "";
+        shell.send({type: "slice", layer: s.layer, sps: step, offset: first, threshold: Number(threshold.value || s.threshold), mode: p.sl.mode.value});
+    });
+    apply.title = "add steps that read these bits (Level, Recover timing with a fixed grid, Demap): they stay in the profile";
+    head.append(auto, demod, apply);
+    p.sl = {mode, sps, offset, threshold, demod, apply, layer: null, line: undefined, value_at: () => 0};
+}
+
+// what the slicer asks of the server: its settings, blank (to be estimated) for a layer it was not on
+function slicer_ask(p, at) {
+    const s = p.sl;
+    if (!s) return undefined;
+    if (s.layer !== at) {
+        s.layer = at;
+        s.sps.value = s.offset.value = s.threshold.value = "";
+        s.mode.replaceChildren();
+    }
+    return {mode: s.mode.value, sps: s.sps.value, offset: s.offset.value, threshold: s.threshold.value};
+}
+
+// ---- the table: bits, hex and text side by side, rows compared with one, fields named
+
+const LABEL_TYPES = ["address", "length", "counter", "checksum", "data", "constant", "id", "flags"];
+const labelled = new Map(); // "file layer length" -> the fields named there: [{name, start, bits, type}]
+const table_rows = p => Math.max(8, Math.min(TABLE_ROWS, Math.floor(settings_cells / p.width)));
+const settings_cells = 24000; // bits drawn as cells at most
+
+let checking = null; // the table asking whether bits picked are a check: {key, pane, a, b}
+let suggesting = null; // the table asking for fields: {key, pane}
+const fields_of = p => labelled.get(`${state.file} ${p.tbl?.layer} ${p.tbl?.length}`) ?? [];
+
+function table_bar(p, head) {
+    const only = el("input");
+    only.type = "checkbox";
+    only.addEventListener("change", () => { p.only = only.checked; again(p); });
+    const only_label = el("label", "only what differs ");
+    only_label.title = "show only the bit columns that differ from the reference row (click a row's number to make it the reference)";
+    only_label.append(only);
+    const name = el("input");
+    name.placeholder = "field name";
+    name.size = 10;
+    const kind = el("select");
+    kind.title = "what the field is";
+    kind.append(...LABEL_TYPES.map(t => el("option", t)));
+    const add = button("Name bits", () => {
+        if (!p.picked) { $("note").textContent = "click the field's first bit, and shift-click its last"; return; }
+        const [a, b] = [Math.min(p.picked.a, p.picked.b), Math.max(p.picked.a, p.picked.b)];
+        const now = fields_of(p), mine = {name: name.value.trim(), start: a, bits: b - a + 1, type: kind.value};
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(mine.name)) { $("note").textContent = "a name: letters, digits and _"; return; }
+        if (now.some(f => f.name === mine.name)) { $("note").textContent = `${mine.name} is a field already`; return; }
+        if (now.some(f => f.start < a + mine.bits && a < f.start + f.bits)) { $("note").textContent = "those bits are in a field already"; return; }
+        $("note").textContent = "";
+        labelled.set(`${state.file} ${p.tbl.layer} ${p.tbl.length}`, [...now, mine].sort((x, y) => x.start - y.start));
+        name.value = "";
+        p.picked = null;
+        again(p);
+    });
+    add.title = "name the bits picked (click the first, shift-click the last)";
+    const apply = button("Read by names ▸", () => {
+        const fields = fields_of(p);
+        if (!fields.length || !p.tbl) { $("note").textContent = "name some bits first"; return; }
+        $("note").textContent = "";
+        shell.send({type: "label", layer: p.tbl.layer, fields, length: p.tbl.length});
+        labelled.delete(`${state.file} ${p.tbl.layer} ${p.tbl.length}`);
+    });
+    apply.title = "add a step that reads every row by the names: a header, saved with the profile";
+    const guess = button("Suggest fields", () => {
+        if (!p.tbl) return;
+        suggesting = {key: `${state.file} ${p.tbl.layer} ${p.tbl.length}`, pane: p};
+        shell.send({type: "suggest", layer: p.tbl.layer, length: p.tbl.length});
+    });
+    const check = button("Is it a check?", () => {
+        if (!p.tbl || !p.picked) { $("note").textContent = "pick the bits of the field first: click its first bit, shift-click its last"; return; }
+        const [a, b] = [Math.min(p.picked.a, p.picked.b), Math.max(p.picked.a, p.picked.b)];
+        checking = {key: `${state.file} ${p.tbl.layer} ${p.tbl.length}`, pane: p, a, b};
+        shell.send({type: "check", layer: p.tbl.layer, start: a, bits: b - a + 1, length: p.tbl.length});
+    });
+    check.title = "try every CRC and checksum on the rows, with the bits picked as the check; if one explains them it is named a checksum";
+    guess.title = "name the fields from what changes between the rows: constants, counters, ids, lengths, flags, a CRC or checksum, data";
+    const wipe = button("Clear", () => { labelled.delete(`${state.file} ${p.tbl?.layer} ${p.tbl?.length}`); p.ref = null; p.picked = null; again(p); });
+    wipe.title = "forget the names, the reference row and the bits picked";
+    head.append(only_label, guess, check, name, kind, add, apply, wipe);
+}
+
+const again = p => { if (p.rows) table(p, p.box.children[1], p.rows.rows, p.rows.first, p.tbl); };
+
+function table_of_messages(p, msg) {
+    const rows = msg.items.map(m => {
+        const hex = m.frame || m.payload || "", n = m.frame ? m.frame_bits : m.bits;
+        const bytes = (hex.match(/../g) || []).map(h => parseInt(h, 16)), row = new Uint8Array(Math.min(n ?? bytes.length * 8, bytes.length * 8));
+        for (let i = 0; i < row.length; i++) row[i] = (bytes[i >> 3] >> (7 - (i & 7))) & 1;
+        return row;
+    }).slice(0, table_rows(p));
+    p.said = `${rows.length} messages` + (msg.items.length > rows.length ? ` of ${msg.items.length}` : "");
+    table(p, p.box.children[1], rows, 0, {layer: msg.layer, length: rows[0]?.length ?? 0});
+}
+
+const textual = b => b >= 32 && b < 127 ? String.fromCharCode(b) : "·";
+const bits_value = (row, a, b) => {
+    if (b >= row.length) return null;
+    let v = 0n;
+    for (let i = a; i <= b; i++) v = (v << 1n) | BigInt(row[i]);
+    return v;
+};
+
+function table(p, body, rows, first, at = null) {
+    p.rows = {rows, first};
+    p.tbl = at ?? {layer: p.shown?.layer ?? layer_of(p), length: p.width};
+    const width = Math.max(0, ...rows.map(r => r.length)), fields = fields_of(p), ref = p.ref === null ? null : rows[p.ref - first];
+    // the columns that differ from the reference, in any row
+    let columns = [...Array(width).keys()];
+    if (ref && p.only) columns = columns.filter(c => rows.some(r => c < r.length && r[c] !== ref[c]));
+    const table = el("table", undefined, "bytes");
+    const cells = []; // per row: {bits: Map(c -> el), hex: [el], text: [el]}
+    const field_at = c => fields.find(f => c >= f.start && c < f.start + f.bits);
+    const head = el("tr");
+    head.append(el("th", "#"));
+    const names = el("th", undefined, "namesrow");
+    head.append(names, el("th", "hex"), el("th", "text"));
+    if (p.picked) head.append(el("th", "value"));
+    if (fields.length) head.append(el("th", "fields"));
+    table.append(head);
+    const hot = {on: []};
+    rows.forEach((row, r) => {
+        const tr = el("tr", undefined, p.ref === first + r ? "reference" : "");
+        const number = el("td", String(first + r), "number");
+        number.title = "click to compare the other rows with this one";
+        number.addEventListener("click", () => { p.ref = p.ref === first + r ? null : first + r; again(p); });
+        const bitcell = el("td", undefined, "bits"), hexcell = el("td", undefined, "hexes"), textcell = el("td", undefined, "texts");
+        const mine = {bits: new Map(), hex: [], text: []};
+        let last = -2;
+        for (const c of columns) {
+            if (c >= row.length) continue;
+            const b = el("span", String(row[c]), "b");
+            b.dataset.r = r;
+            b.dataset.c = c;
+            if (c % 8 === 0 && !p.only) b.classList.add("byte");
+            if (p.only && c !== last + 1) b.classList.add("gap");
+            last = c;
+            if (ref && row[c] !== ref[c]) b.classList.add("diff");
+            const f = field_at(c);
+            if (f) {
+                b.classList.add("field", `type-${f.type}`);
+                b.title = `${f.name} (${f.type})`;
+            }
+            mine.bits.set(c, b);
+            bitcell.append(b);
+        }
+        if (!p.only) {
+            for (let k = 0; k * 8 < row.length; k++) {
+                let v = 0;
+                for (let i = 0; i < 8; i++) v = (v << 1) | (row[k * 8 + i] ?? 0);
+                const h = el("span", v.toString(16).padStart(2, "0"), "h"), t = el("span", textual(v), "t");
+                h.dataset.r = t.dataset.r = r;
+                h.dataset.k = t.dataset.k = k;
+                mine.hex.push(h);
+                mine.text.push(t);
+                hexcell.append(h);
+                textcell.append(t);
+            }
+        } else {
+            hexcell.textContent = textcell.textContent = "";
+        }
+        tr.append(number, bitcell, hexcell, textcell);
+        if (p.picked) {
+            const [a, b] = [Math.min(p.picked.a, p.picked.b), Math.max(p.picked.a, p.picked.b)], v = bits_value(row, a, b);
+            tr.append(el("td", v === null ? "" : `${v} (0x${v.toString(16)})`, "value"));
+        }
+        if (fields.length) { // what each named field says in this row, by its type
+            const cell = el("td", undefined, "decoded");
+            for (const f of fields) {
+                const v = bits_value(row, f.start, f.start + f.bits - 1);
+                if (v === null) continue;
+                const text = ["counter", "length", "id", "flags", "address"].includes(f.type) ? `${v}` : `0x${v.toString(16).padStart(Math.ceil(f.bits / 4), "0")}`;
+                cell.append(el("span", `${f.name}=${text}`, `got type-${f.type}`));
+            }
+            tr.append(cell);
+        }
+        cells.push(mine);
+        table.append(tr);
+    });
+    // the names of the fields, over the first row
+    for (const f of fields) {
+        const chip = el("span", `${f.name} · ${f.type} · ${f.start}${f.bits > 1 ? `–${f.start + f.bits - 1}` : ""}`, `chip type-${f.type}`);
+        names.append(chip);
+    }
+    if (!fields.length) names.textContent = "";
+    const paint = () => { // the bits picked
+        for (const row of cells) for (const b of row.bits.values()) b.classList.remove("picked");
+        if (!p.picked) return;
+        const [a, b] = [Math.min(p.picked.a, p.picked.b), Math.max(p.picked.a, p.picked.b)];
+        for (const row of cells) for (let c = a; c <= b; c++) row.bits.get(c)?.classList.add("picked");
+    };
+    table.addEventListener("click", e => {
+        const c = e.target.dataset?.c;
+        if (c === undefined) return;
+        const at = Number(c);
+        p.picked = e.shiftKey && p.picked ? {a: p.picked.a, b: at} : {a: at, b: at};
+        again(p); // (the value column follows)
+    });
+    // a byte under the pointer lights in the three columns
+    table.addEventListener("pointerover", e => {
+        for (const x of hot.on) x.classList.remove("hot");
+        hot.on = [];
+        const t = e.target, r = t.dataset?.r;
+        if (r === undefined) return;
+        const k = t.dataset.k !== undefined ? Number(t.dataset.k) : Math.floor(Number(t.dataset.c) / 8), mine = cells[Number(r)];
+        for (let c = k * 8; c < k * 8 + 8; c++) if (mine.bits.has(c)) hot.on.push(mine.bits.get(c));
+        if (mine.hex[k]) hot.on.push(mine.hex[k], mine.text[k]);
+        for (const x of hot.on) x.classList.add("hot");
+    });
+    const top = body.scrollTop;
+    body.replaceChildren(table);
+    body.scrollTop = top;
+    paint();
+    let said = p.said ?? "";
+    if (p.picked) {
+        const a = Math.min(p.picked.a, p.picked.b), b = Math.max(p.picked.a, p.picked.b);
+        said += ` · bits ${a}${b > a ? `–${b}` : ""} picked (${b - a + 1})`;
+    }
+    if (ref) said += ` · compared with row ${p.ref}`;
+    p.box.querySelector(".where").textContent = said;
+}
+
 const PLOTS = {
     spectrum(p, g, w, h, buffer, colour) {
         const db = new Float32Array(buffer);
@@ -1192,6 +1566,58 @@ const PLOTS = {
             g.lineWidth = 1;
         }
         p.box.querySelector(".where").textContent += `, ${Number((state.total / p.shown.Fs).toPrecision(4))} s in all`;
+    },
+    slicer(p, g, w, h, buffer, colour) {
+        const {count, bits: n, offset, sps, threshold, opening, modes, mode, start} = p.shown, s = p.sl;
+        const y = new Float32Array(buffer, 0, count), bits = new Uint8Array(buffer, count * 4, n ?? 0);
+        if (s.mode.options.length !== modes.length) s.mode.replaceChildren(...modes.map(m => el("option", m)));
+        s.mode.value = mode;
+        const complex = modes.length > 1;
+        s.demod.hidden = !complex;
+        s.apply.hidden = complex;
+        s.sps.placeholder = Number(sps.toPrecision(5));
+        if (offset !== null) {
+            if (!s.sps.value) s.sps.value = String(Number(sps.toPrecision(6)));
+            if (!s.offset.value) s.offset.value = String(Number(offset.toPrecision(6)));
+            if (!s.threshold.value) s.threshold.value = String(Number(threshold.toPrecision(4)));
+        }
+        let lo = Infinity, hi = -Infinity;
+        for (const v of y) { if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (threshold !== null) { lo = Math.min(lo, threshold); hi = Math.max(hi, threshold); }
+        const pad = (hi - lo) * 0.08 || 1, top = 16, low = 12;
+        lo -= pad;
+        hi += pad;
+        const at = v => top + (h - top - low) * (hi - v) / (hi - lo), x = i => i * w / Math.max(1, count - 1);
+        // the bits: a tick where each is decided, its digit above when there is room
+        if (offset !== null) {
+            const room = sps * w / Math.max(1, count - 1);
+            g.strokeStyle = colour("border-muted");
+            g.fillStyle = colour("text");
+            g.textAlign = "center";
+            g.font = "12px monospace";
+            for (let k = 0; k < n; k++) {
+                const px = x(offset - start + k * sps);
+                line(g, 2, i => px, i => i ? h - low : top);
+                if (room >= 9) g.fillText(String(bits[k]), px, 12);
+            }
+            g.textAlign = "left";
+            g.font = "11px monospace";
+        }
+        g.strokeStyle = colour("info");
+        line(g, count, i => x(i), i => at(y[i]));
+        if (threshold !== null) {
+            g.strokeStyle = colour("warning");
+            g.setLineDash([5, 4]);
+            line(g, 2, i => i * w, () => at(threshold));
+            g.setLineDash([]);
+            s.line = at(threshold);
+            s.value_at = py => hi - (py - top) / (h - top - low) * (hi - lo);
+        } else {
+            s.line = undefined;
+        }
+        g.fillStyle = colour("text-muted");
+        const read = {real: "as it is", amplitude: "amplitude", frequency: "frequency (Hz)", phase: "phase (rad)", differential: "cos of the phase change a bit"}[mode];
+        g.fillText(`${read}${n !== undefined && offset !== null ? `  ${n} bits, eye ${Math.round(100 * Math.max(0, opening))}% open` : ""}`, 4, h - 2);
     },
     iq(p, g, w, h, buffer, colour) {
         const v = new Float32Array(buffer), step = p.shown.complex ? 2 : 1, n = v.length / step, top = reach(v);
@@ -1251,6 +1677,7 @@ function readable(hex) {
 }
 
 function items(p, msg) {
+    if (p.type === "table") { table_of_messages(p, msg); return; }
     if (p.type !== "messages") return;
     const body = p.box.children[1], all = state.layers[msg.layer]?.messages ?? 0;
     p.box.querySelector(".where").textContent = all > msg.items.length ? `the first ${msg.items.length} of ${all} messages` : `${msg.items.length} messages`;

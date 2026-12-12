@@ -22,6 +22,7 @@ full.
 | mftdma.py | An MF-TDMA network: the burst time plan and clock read from the forward link (DVB-RCS2 tables in GSE), each return burst decoded and named by its slot and terminal; then a plan learned from the bursts | [Profiles](guide/profiles.md#burst-time-plans) |
 | list_definitions.py | Every shipped definition, as `python -m rpps ls` prints them | [Definitions](guide/definitions.md) |
 | integrating.py | `rp.sync.Lock` found once and followed on later blocks; `rp.profile.Decoder` from a band at another rate and offset to `Message` records | [Building on RPPS](guide/integrating.md#a-lock-and-a-profiles-messages) |
+| by_hand.py | A signal taken apart by hand: a demodulated signal read as bits (`slicer`), a span erased, fields of frames named | [In a browser](guide/ui.md#by-hand) |
 | unknown_signal.py | `rp.analysis`: survey a capture, then name the profile for each signal or say what is unsolved | [Unknown signals](guide/unknown-signals.md) |
 
 These need more than the package:

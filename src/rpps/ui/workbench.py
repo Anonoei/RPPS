@@ -232,11 +232,75 @@ class Workbench(chain.Chain):
                 count = len(self.input.data) if seconds is None else int(round(float(seconds)*Fs))
                 if first >= self.input.total or count < settings.workbench.SHORTEST:
                     raise ValueError(f"the file holds {self.input.total/Fs:g} s: take {settings.workbench.SHORTEST} samples or more of it")
+                was = self.input.start
                 self.look_at((first, count))
+                self.steps = self._follow(self.steps, was)
             self._rebuild(self.steps, anew=True)
 
     cut = _undoable(chain.Chain.cut)
     rotate = _undoable(chain.Chain.rotate)
+    erase = _undoable(chain.Chain.erase)
+    label = _undoable(chain.Chain.label)
+
+    def _real(self, layer):
+        y = self.layers[layer] if 0 <= layer < len(self.layers) else None
+        if y is None or y["rep"] != Kind.SAMPLES:
+            raise ValueError("only samples are sliced")
+        return y
+
+    def _demod(self, y, mode, sps):
+        """The step that makes complex samples y real as `mode` reads them (slicer.MODES): "amplitude" (am) or
+        "frequency" (fm, with the index its two tones give)"""
+        from ..analysis.modulation import slicer
+        x = y["data"][:settings.plots.POINTS*8]
+        sps = float(sps or y["sps"] or settings.workbench.SPS)
+        if mode == "amplitude":
+            return {"wave": "am"}
+        if mode == "frequency":
+            return {"wave": "fm", "sps": round(sps, 6), "h": round(slicer.index(slicer.trace(x, "frequency", y["Fs"]), sps, y["Fs"]), 6)}
+        raise ValueError(f"{mode}: amplitude or frequency (phase is read by a carrier recovery and a demap)")
+
+    @_undoable
+    def demodulate(self, layer, mode, sps=None):
+        """A step after `layer` (those that followed it are replaced) that makes its complex samples real, to slice by
+        hand: "amplitude" (am) or "frequency" (fm, with the index its two tones give). -> what was done, in words"""
+        y = self._real(layer)
+        if not np.iscomplexobj(y["data"][:settings.plots.POINTS*8]):
+            raise ValueError("these samples are real already")
+        step = self._demod(y, mode, sps)
+        self.set_steps([*self.steps[:layer], step])
+        return chain.words(step)
+
+    @_undoable
+    def slice(self, layer, sps, offset, threshold, mode=None):
+        """The steps that read bits off the real samples of `layer` as the slicer shows them (rpps.analysis.modulation.
+        slicer.steps), in place of those that followed it. Of complex samples, `mode` ("amplitude" or "frequency", the
+        trace that was sliced) is the demodulator that goes first. -> what was done, in words"""
+        from ..analysis.modulation import slicer
+        y = self._real(layer)
+        sps, offset, threshold = float(sps), float(offset), float(threshold)
+        if not sps >= 1:
+            raise ValueError("a bit takes a sample at least")
+        ahead, turn = [], None
+        if np.iscomplexobj(y["data"]) and mode == "differential":
+            turn = slicer.bias(y["data"][:settings.plots.POINTS*8], sps) # (DPSK: each symbol against the one before, no level)
+        elif np.iscomplexobj(y["data"]):
+            if mode not in ("amplitude", "frequency"):
+                raise ValueError("choose amplitude, frequency or differential to slice complex samples: the phase itself is read by a carrier recovery and a demap")
+            ahead = [self._demod(y, mode, sps)]
+            # (the threshold is of the trace drawn: the demodulator's output has its own scale, found from the two)
+            self.set_steps([*self.steps[:layer], *ahead])
+            got, n = self.layers[layer + 1]["data"], settings.plots.POINTS*8
+            drawn = slicer.trace(y["data"][:n], mode, y["Fs"])
+            m = min(len(drawn), len(got))
+            if m < 2 or not np.isrealobj(got):
+                raise ValueError("too few samples to slice")
+            (a, b), *_ = np.linalg.lstsq(np.stack((drawn[:m], np.ones(m)), 1), np.asarray(got[:m], np.float64), rcond=None)
+            threshold = float(a*threshold + b)
+        # (positions are those of the samples drawn: from the part of the layer the page looked at, which is all of it)
+        self.set_steps([*self.steps[:layer], *ahead, *slicer.steps(sps, offset, threshold, turn)])
+        return (f"{chain.words(ahead[0])}, " if ahead else "") + f"sliced at {sps:.6g} samples a bit from {offset:.6g}" + \
+            (f", each against the one before" if turn is not None else f", above {threshold:.4g}")
 
     def select(self, layer, f_low, f_high, t_low, t_high, whole=False):
         """A box dragged on a waterfall, cut out (`cut`): of layer's samples (whole: of the whole file's), f_low to
@@ -344,16 +408,17 @@ class Workbench(chain.Chain):
         return name, [[round(float(p.real), 5), round(float(p.imag), 5), "".join("1" if b else "0" for b in word)]
                       for p, word in zip(at, bits.reshape(len(points), -1))]
 
-    def view(self, layer, plot, start=0, count=0, mod=None):
-        """Layer's data from `start` for a plot -> (what it is, the bytes). plot: "raster" or "hex" (a layer of bits,
+    def view(self, layer, plot, start=0, count=0, mod=None, opts=None):
+        """Layer's data from `start` for a plot -> (what it is, the bytes). plot: "raster", "hex" or "table" (a layer of bits,
         packed, first bit the most significant), "spectrum", "waterfall", "iq" or "constellation" (rpps.ui.plots)"""
         Plot = plots.Plot
-        read = {Plot.FILE: self._view_file, Plot.RASTER: self._view_bits, Plot.HEX: self._view_bits,
+        read = {Plot.FILE: self._view_file, Plot.RASTER: self._view_bits, Plot.HEX: self._view_bits, Plot.TABLE: self._view_bits,
                 Plot.SPECTRUM: self._view_spectrum, Plot.WATERFALL: self._view_waterfall,
-                Plot.IQ: self._view_iq, Plot.CONSTELLATION: self._view_constellation}.get(plot)
+                Plot.IQ: self._view_iq, Plot.CONSTELLATION: self._view_constellation,
+                Plot.SLICER: self._view_slicer}.get(plot)
         if read is None:
             raise ValueError(f"no plot {plot!r}")
-        more, data = read(layer, start, count, mod)
+        more, data = read(layer, start, count, mod, **({"opts": opts} if plot == Plot.SLICER else {}))
         return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data
 
     def _soft(self, layer):
@@ -392,6 +457,14 @@ class Workbench(chain.Chain):
         if mod != "-": # ("-": without the bits)
             more["mod"], more["labels"] = self.labels(layer, mod)
         return more, data
+
+    def _view_slicer(self, layer, start, count, mod, opts=None):
+        y, o = self.drawn()[layer], opts or {}
+        if y["rep"] != Kind.SAMPLES:
+            return {"count": 0, "bits": 0}, b""
+        number = lambda k: None if o.get(k) in (None, "") else float(o[k])
+        return plots.sliced(y["data"], y["Fs"], number("sps") or y["sps"], start, count, o.get("mode"), number("offset"),
+                            number("threshold"))
 
     def survey(self, layer, start=0):
         """The signals rp.analysis.survey finds in layer's samples from `start` (as a plot is drawn from there):
