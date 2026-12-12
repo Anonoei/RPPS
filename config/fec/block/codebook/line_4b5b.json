@@ -1,0 +1,11 @@
+{
+  "type": "codebook",
+  "comment": [
+    "4B5B, the code of FDDI and 100BASE-TX: each 4-bit nibble is a 5-bit word starting with at most one zero and",
+    "ending with at most two, so never four zeros in a row.",
+    "The control symbols (idle, start and end of stream) are not data and not here"
+  ],
+  "ref": "ANSI X3.148 (FDDI PMD) table of data symbols; IEEE 802.3 clause 24 table 24-1",
+  "tags": [],
+  "words": ["11110", "01001", "10100", "10101", "01010", "01011", "01110", "01111", "10010", "10011", "10110", "10111", "11010", "11011", "11100", "11101"]
+}

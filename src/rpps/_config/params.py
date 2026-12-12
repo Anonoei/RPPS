@@ -216,9 +216,17 @@ def _gf2mod(x, g):
 def _bitrev(x, n):
     """The low `n` bits of `x` in reverse order"""
     return int(format(int(x), f"0{int(n)}b")[::-1], 2)
+def _prn16(x, key, rounds=1):
+    """A 16-bit pseudo-random number: `rounds` times the bits of each byte of `x` reversed, then x = (17 x + key) mod 2^16
+    (a channel selection's generator)"""
+    x, key = int(x) & 0xFFFF, int(key) & 0xFFFF
+    for _ in range(int(rounds)):
+        x = (_bitrev(x & 255, 8) | _bitrev(x >> 8, 8) << 8)
+        x = (17*x + key) & 0xFFFF
+    return x
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
           "log2": _math.log2, "popcount": lambda v: bin(v).count("1"),
-          "gf2mod": _gf2mod, "bitrev": _bitrev,
+          "gf2mod": _gf2mod, "bitrev": _bitrev, "prn16": _prn16,
           "arange": lambda n: _np.arange(int(n)), "isin": _np.isin, "choose": _np.where, # (arrays: a resource map's cells)
           "column": lambda name, col: _column(name, col), # (a table's column, in row order)
           "row": lambda name, key: _row(name, key), # (a table's row by its key, the key left out)

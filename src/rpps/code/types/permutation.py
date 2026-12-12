@@ -36,6 +36,20 @@ says the direction) or its per-block "shift" (`rpps.code.types.interleave`). Eve
                   "from"): x[p0][p1]. A dithered relative prime interleaver is a `concat` of the dither with a "count",
                   a `polynomial`, and a dither again
 
+Rule-driven matrices and random ones (item i of the output is item p(i) of the input):
+
+    prime_matrix  a rectangular matrix written by rows and read by columns, each row's columns permuted by a power of a
+                  primitive root of a prime p (the turbo interleaver of TS 25.212 4.2.3.2.3). "rows": [[largest n, rows], ...]
+                  (the first whose n is large enough; null: any), "primes": [[p, primitive root], ...], "fixed": [{"from": a,
+                  "to": b, "p": p}] (an n in a..b uses p and p columns), "patterns": [{"n": [[a, b], ...] or absent for
+                  the rest, "rows": R or absent, "T": [...]}, ...] (the first to match picks the inter-row order). The
+                  smallest p with n <= rows (p + 1), the columns p - 1, p or p + 1 as n fits; n of the matrix's size or
+                  less is padded and pruned
+    triangular    n = m (m + 1)/2 items written row by row into rows of 1, 2 ... m items ("decreasing": m ... 1) and read
+                  column by column
+    s_random      a pseudo-random permutation where items closer than "spread" (default sqrt(n/2) rounded down) apart
+                  stay at least that far apart, drawn from "seed" (numpy's default generator): the seed is the table
+
 Matrices written one way and read another (item i of the output is item p(i) of the input):
 
     zigzag        rail fence: the input is written along a zigzag over "rails" rails (2 or more) and read rail by rail;
@@ -57,6 +71,7 @@ Algebraic constructions:
 `permutation(spec)` makes one from a spec or a list.
 """
 import functools
+import math
 
 import numpy as np
 
@@ -294,7 +309,92 @@ def rowcol(length, cols, col_perm=None, fill="front", row_perm=None):
     from .interleave import rowcol as make
     return make(int(length), int(cols), col_perm, fill, row_perm)
 
-GENERATORS = {"cyclic": cyclic, "rowcol": rowcol, "lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
+def _primes_over(lo, count):
+    out, c = [], lo
+    while len(out) < count:
+        c += 1
+        if c > 1 and all(c % f for f in range(2, int(c**0.5) + 1)):
+            out.append(c)
+    return out
+
+def prime_matrix(n, rows, primes, patterns, fixed=()):
+    n = int(n)
+    R = next((int(r) for top, r in rows if top is None or n <= top), None)
+    if R is None:
+        raise ValueError(f"prime_matrix: no rows for n = {n}")
+    root = {int(p): int(v) for p, v in primes}
+    pick = next((f for f in fixed if f["from"] <= n <= f["to"]), None)
+    if pick is not None:
+        p = int(pick["p"])
+        C = p
+    else:
+        p = next((q for q in sorted(root) if n <= R*(q + 1)), None)
+        if p is None:
+            raise ValueError(f"prime_matrix: n = {n} is larger than the primes allow")
+        C = p - 1 if n <= R*(p - 1) else p if n <= R*p else p + 1
+    s = [1]
+    for j in range(1, p - 1):
+        s.append(s[-1]*root[p] % p)
+    q = [1]
+    while len(q) < R:
+        c = q[-1] + 1
+        while c <= 6 or math.gcd(c, p - 1) != 1 or any(c % f == 0 for f in range(2, int(c**0.5) + 1)):
+            c += 1
+        q.append(c)
+    patt = next(x for x in patterns if ("n" not in x or any(a <= n <= b for a, b in x["n"])) and ("rows" not in x or x["rows"] == R))
+    T = patt["T"]
+    if sorted(T) != list(range(R)):
+        raise ValueError(f"prime_matrix: an inter-row pattern is a permutation of the {R} rows")
+    r = [0]*R
+    for i in range(R):
+        r[T[i]] = q[i]
+    U = []
+    for i in range(R):
+        u = [s[(j*r[i]) % (p - 1)] - (1 if C == p - 1 else 0) for j in range(p - 1)]
+        if C == p:
+            u.append(0)
+        elif C == p + 1:
+            u += [0, p]
+        U.append(u)
+    if C == p + 1 and n == R*C:
+        U[R - 1][p], U[R - 1][0] = U[R - 1][0], U[R - 1][p]
+    out = []
+    for j in range(C):
+        for i in range(R):
+            k = T[i]*C + U[T[i]][j]
+            if k < n:
+                out.append(k)
+    return np.asarray(out, dtype=np.int64)
+
+def triangular(n, decreasing=False):
+    n = int(n)
+    m = (int(round((8*n + 1)**0.5)) - 1)//2
+    if m*(m + 1)//2 != n:
+        raise ValueError(f"triangular: n is a triangle number m (m + 1)/2, not {n}")
+    lens = [m - r if decreasing else r + 1 for r in range(m)]
+    start = np.concatenate(([0], np.cumsum(lens)))
+    out = [start[r] + c for c in range(m) for r in range(m) if c < lens[r]]
+    return np.asarray(out, dtype=np.int64)
+
+def s_random(n, seed, spread=None):
+    n = int(n)
+    S = int(np.sqrt(n/2)) if spread is None else int(spread)
+    if S < 1 or n < 2*S + 1:
+        raise ValueError(f"s_random: a spread of 1 or more, and n over twice it, not {S} for n = {n}")
+    rng = np.random.default_rng(int(seed))
+    while True:
+        left, out = list(rng.permutation(n)), []
+        while left:
+            for k, c in enumerate(left):
+                if all(abs(c - out[j]) >= S for j in range(max(0, len(out) - S), len(out))):
+                    out.append(left.pop(k))
+                    break
+            else:
+                break
+        if not left:
+            return np.asarray(out, dtype=np.int64)
+
+GENERATORS = {"prime_matrix": prime_matrix, "triangular": triangular, "s_random": s_random, "cyclic": cyclic, "rowcol": rowcol, "lfsr": lfsr, "congruential": congruential, "bit_reversed": bit_reversed, "polynomial": polynomial,
               "twist": twist, "concat": concat, "inverse": inverse,
               "rotated": rotated, "row_multiply": row_multiply, "zigzag": zigzag, "diagonal": diagonal, "stepped": stepped,
               "compose": compose, "arp": arp, "welch_costas": welch_costas, "takeshita_costello": takeshita_costello}

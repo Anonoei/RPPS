@@ -122,3 +122,44 @@ def test_a_free_mask_comes_out_as_16_bits_after_the_message():
     assert np.array_equal(sent, known.encoder.encode(msg))
     got = np.asarray(free.decoder.decode(np.where(sent, -4.0, 4.0))).astype(bool)
     assert len(got) == 55 and np.array_equal(got, np.r_[msg, rnti])
+
+def _literal_pc_encode(code, c):
+    """5.3.1.2's pseudo-code, written out: the shift register of five bits through every index"""
+    qi = set(code.info.tolist()) | set(code.pcpos.tolist())
+    qpc = set(code.pcpos.tolist())
+    u, y, k = [0]*code.N, [0]*5, 0
+    for n in range(code.N):
+        y = [y[1], y[2], y[3], y[4], y[0]]
+        if n in qi:
+            if n in qpc:
+                u[n] = y[0]
+            else:
+                u[n] = int(c[k])
+                k += 1
+                y[0] ^= u[n]
+    return np.array(u, np.uint8)
+
+@pytest.mark.parametrize("K,E,pcwm", [(22, 256, 0), (20, 512, 1), (25, 400, 1)])
+def test_parity_check_bits(K, E, pcwm):
+    """n_PC = 3 parity bits: n_PC - n_PC^wm at the least reliable of the K + 3 positions, the rest at minimum row weight;
+    the encoder is the standard's register, and the list decoder (which forces them) still corrects errors"""
+    code = nrp.polar_rm(rp.logger.Logger(), K, E, TABLES, nmax=10, interleave=False, pc=3, pcwm=pcwm)
+    qi = np.sort(np.r_[code.info, code.pcpos])
+    assert len(code.info) == K and len(code.pcpos) == 3 and len(qi) == K + 3
+    least = [q for q in nrp.sequence(code.N, TABLES["sequence"]) if q in set(qi.tolist())][:3 - pcwm]
+    assert set(least) <= set(code.pcpos.tolist()) <= set(qi.tolist())
+    if pcwm: # (the other: the minimum row weight among the most reliable K)
+        top = [q for q in nrp.sequence(code.N, TABLES["sequence"]) if q in set(qi.tolist())][3:]
+        extra = [q for q in code.pcpos.tolist() if q not in least]
+        assert len(extra) == 1 and bin(extra[0]).count("1") == min(bin(q).count("1") for q in top)
+    rng = np.random.default_rng(K)
+    m = rng.integers(0, 2, K).astype(np.uint8)
+    u = _literal_pc_encode(code, m)
+    d = np.zeros(code.N, np.uint8)
+    d[:] = u
+    from rpps.code.types.polar import encode_u
+    y = encode_u(d)[code.J]
+    e = y[np.arange(E) % code.N] if E >= code.N else (y[code.N - E:] if code.punctured else y[:E])
+    assert np.array_equal(code.encode(m), e.astype(bool))
+    llr = (1 - 2.0*e) * 4 + rng.normal(0, 1.0, E)
+    assert np.array_equal(code.decode(llr), m.astype(bool))

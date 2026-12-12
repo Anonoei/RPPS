@@ -30,7 +30,7 @@
     {"sync": "spread", "sequence": "barker11", "hold": 2},
     {"symbol": "keying", "id": "map", "name": "barker11", "phase": "bpsk", "noise": "estimate"},
     {"code": "scramble", "name": "feedthrough/ieee80211b_short"},
-    {"sync": "delimit", "id": "sfd", "word": "0x05CF", "bits": 16, "order": "lsb"},
+    {"sync": "delimit", "id": "sfd", "sequence": "ieee80211b_short_sfd"},
     {"link": "header", "id": "plcp", "name": "ieee80211b_plcp_short"}
   ],
   "controls": {

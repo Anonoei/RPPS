@@ -12,7 +12,8 @@
     "G": {"comment": "bits sent", "example": 30000},
     "bg": {"default": 1, "comment": "base graph"},
     "qm": {"default": 2, "comment": "bits a symbol"},
-    "rv": {"default": 0, "comment": "redundancy version"}
+    "rv": {"default": 0, "comment": "redundancy version"},
+    "lbrm": {"default": 0, "comment": "TBS_LBRM: limited buffer rate matching (0: the whole buffer)"}
   },
   "derive": {
     "kcb": "8448 if bg == 1 else 3840",
@@ -23,7 +24,14 @@
   },
   "code": {"expr": "'block/ldpc/nr_bg1' if bg == 1 else 'block/ldpc/nr_bg2'"},
   "length": {"param": "B"},
-  "args": {"kp": {"param": "kp"}, "kb": {"param": "kb"}, "rv": {"param": "rv"}, "qm": {"param": "qm"}},
+  "args": {
+    "kp": {"param": "kp"},
+    "kb": {"param": "kb"},
+    "rv": {"param": "rv"},
+    "qm": {"param": "qm"},
+    "lbrm": {"param": "lbrm"},
+    "blocks": {"param": "C"}
+  },
   "per_block": {"e": {"each": "qm*(q//C) if i < C - q % C else qm*((q + C - 1)//C)", "n": {"param": "C"}}},
   "check": "crc24_lte_b"
 }

@@ -51,7 +51,10 @@
           "beam": "beam",
           "reserved2": "reserved2",
           "seq": "seq",
-          "dst": "dst"
+          "dst": "dst",
+          "offset": "offset",
+          "mask_bytes": "mask_bytes",
+          "mask": "mask"
         },
         "start": {"frame": "frame_bits"}
       }

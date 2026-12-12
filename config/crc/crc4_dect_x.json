@@ -1,0 +1,15 @@
+{
+  "type": "crc",
+  "comment": [
+    "DECT X-CRC, 2-level modulation: g(x) = x^4 + 1 over the selected scrambled B-field bits, the remainder sent as",
+    "the X-field"
+  ],
+  "ref": "ETSI EN 300 175-3 6.2.5.4",
+  "tags": ["dect-classic"],
+  "width": 4,
+  "poly": "0x1",
+  "init": "0x0",
+  "refin": false,
+  "refout": false,
+  "xorout": "0x0"
+}

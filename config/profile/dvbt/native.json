@@ -90,14 +90,14 @@
     {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
     {"code": "interleave", "name": "block/dvbt_bit", "args": {"v": {"expr": "constellation.v"}}},
     {"code": "conv", "name": {"param": "rate.conv"}},
-    {"sync": "align", "id": "packets", "period": 204, "pattern": [184, 71, 71, 71, 71, 71, 71, 71], "name": "packets"},
+    {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
     {"code": "interleave", "name": "forney/12_17"},
     {"code": "block", "name": "rs/204_188"},
     {
       "sync": "align",
       "id": "frames",
       "period": 188,
-      "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+      "pattern": {"sequence": "dvbs_sync"},
       "name": "frames",
       "start": "pattern"
     },

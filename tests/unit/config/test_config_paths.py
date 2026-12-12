@@ -53,7 +53,7 @@ def test_the_blind_tools_try_a_paths_definitions_and_what_they_use(hf):
     assert blind("profile") == {"mine": ["tv"]} # (its parent is only extended)
     assert blind("fec") == {"block/rs": ["204_188"], "conv/k7_171_133": ["1_2"]}
     assert blind("interleave") == {"forney": ["12_17"]} and blind("constellation") == {"psk": ["qpsk"]}
-    assert blind("sequence") == {"recurrence": ["dvb_energy"]} # (what a used scrambler uses)
+    assert blind("sequence") == {"recurrence": ["dvb_energy"], "word": ["dvbs_sync"]} # (what a used scrambler and align step use)
     assert blind("ofdm") == {}
     assert rp.load("fec/block/rs/ccsds_255_223") is not None # (by name, every directory)
     rp.select_paths(None)

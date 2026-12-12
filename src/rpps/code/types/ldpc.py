@@ -20,6 +20,13 @@ def gallager(n, wc=3, wr=6, seed=0):
     return np.vstack([base] + [base[:, rng.permutation(n)] for _ in range(wc-1)])
 
 
+def _extra_row(row):
+    """A check of a definition's "extra": the codeword positions it sums, each a position or a [first, past the last] range"""
+    out = []
+    for item in row:
+        out += list(range(int(item[0]), int(item[1]))) if isinstance(item, (list, tuple)) else [int(item)]
+    return out
+
 def _circulants(entry, z):
     """The shifts of one block of a quasi-cyclic matrix: none (-1, None, []), one, or a list of them added mod 2 (a shift
     listed an even number of times cancels)"""
@@ -137,7 +144,9 @@ class ldpc(CodeType):
     def _from_config(cls, log, obj):
         """Parity checks as dense rows ("h"), sparse lists ("checks" + "n"), a DVB-S2 style address "table", a quasi-cyclic
         matrix of "shifts" lifted by "z" (IEEE 802.11n/ac, 802.16e, 5G NR style: each entry a right shift of the z x z identity,
-        -1 or null a zero block), or a "gallager" construction"""
+        -1 or null a zero block; "zeros": codeword positions fixed to 0, "extra": more checks, each a list of positions
+        and [first, past the last] ranges: what a matrix of less rank than rows needs to be a code with a systematic
+        encoder), or a "gallager" construction"""
         from .ira import ira_checks
         forms = ("shifts", "table", "checks", "h", "gallager")
         if not any(f in obj for f in forms):
@@ -148,12 +157,13 @@ class ldpc(CodeType):
             raise ConfigError("ldpc: needs 'k', the message bits of its 'table'")
         if "shifts" in obj:
             n, checks = qc_checks(obj["shifts"], obj["z"])
+            checks = [*checks, *([int(p)] for p in obj.get("zeros", ())), *map(_extra_row, obj.get("extra", ()))]
             k = obj.get("k", n - len(checks))
             return cls(log, n, checks, k, obj.get("systematic", "head"), obj.get("iters", 50), obj.get("alpha", 0.8))
         if "table" in obj:
-            n, checks = obj["n"], ira_checks(obj["n"], obj["k"], obj["table"], obj.get("group", 360))
+            n, checks = obj["n"], ira_checks(obj["n"], obj["k"], obj["table"], obj.get("group", 360), obj.get("m1"))
             code = cls(log, n, checks, obj.get("k"), obj.get("systematic"), obj.get("iters", 50), obj.get("alpha", 0.8))
-            if obj.get("systematic") == "head": # The accumulator encodes it directly; elimination would need a dense G
+            if obj.get("systematic") == "head" and obj.get("m1") is None: # The accumulator encodes it directly; elimination would need a dense G
                 code._ira = (obj["table"], obj.get("group", 360))
             return code
         elif "checks" in obj:

@@ -1,0 +1,13 @@
+{
+  "type": "word",
+  "comment": [
+    "DVB-S transport packet sync bytes in a group of eight packets:",
+    "0xB8 (the sync byte inverted, which starts the energy dispersal's period), then seven times 0x47, one byte at the",
+    "start of each 188-byte packet"
+  ],
+  "ref": "EN 300 421 4.4.1, 4.4.2",
+  "tags": ["dvb-s"],
+  "word": "0xB847474747474747",
+  "bits": 64,
+  "order": "msb"
+}

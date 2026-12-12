@@ -19,6 +19,7 @@
     "ais": {"comment": "Automatic Identification System (maritime VHF)", "ref": "ITU-R M.1371", "in": ["maritime"]},
     "amateur": {"comment": "Amateur radio modes"},
     "atsc": {"comment": "ATSC 1.0 8VSB digital television", "ref": "ATSC A/53", "in": ["broadcast"]},
+    "atsc3": {"comment": "ATSC 3.0 (NextGen TV)", "ref": "ATSC A/322", "in": ["broadcast"]},
     "aviation": {"comment": "Aircraft and air traffic links: data links, surveillance, navigation aids"},
     "ax.25": {"comment": "AX.25 amateur packet radio", "ref": "AX.25 v2.2", "in": ["amateur"]},
     "ble": {"comment": "Bluetooth Low Energy", "ref": "Bluetooth Core Vol 6", "in": ["bluetooth"]},

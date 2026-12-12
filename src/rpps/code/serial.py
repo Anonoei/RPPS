@@ -61,9 +61,10 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   "zero_fill": symbols of virtual zero fill after the message (VDL Mode 2, GBAS)
     Every block decoder leaves `errors` per codeword after a decode: bits (RS: symbols) corrected, -1 for a failure.
       bch         "n", "k", "t", "m": 16, "poly": "0x1002D"
-      ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (DVB-S2 address
+      ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (+ "m1": ATSC 3.0 type A, two-part parity; DVB-S2 address
                   table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block, a list
-                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS)
+                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS; "zeros": positions fixed to 0 and "extra": more
+                  checks, for a matrix of less rank than rows)
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
                   "schedule": "layered" | "flooding", "osd" (an order or {...} as above): decode with ordered
                   statistics what belief propagation does not
@@ -127,18 +128,18 @@ _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": 
 _fec("rs_soft", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
     "basis": "str the symbols' basis", "beta": "int", "chase": "int unreliable symbols tried", "factor": "float",
     "margin": "float", "seed": "int", "trials": "int decodes tried"})
-_fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list parity addresses", "group": "int bits a group",
-    "checks": "list each check's bits", "h": "list dense checks", "shifts": "list quasi-cyclic shifts", "z": "int their size",
+_fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list parity addresses", "group": "int bits a group", "m1": "int bits of the first parity part (two-part parity)",
+    "checks": "list each check's bits", "h": "list dense checks", "shifts": "list quasi-cyclic shifts", "z": "int their size", "zeros": "list codeword positions fixed to 0", "extra": "list more checks: positions and [first, past the last] ranges",
     "gallager": "dict a random construction", "alpha": "float min-sum scaling", "iters": "int iterations",
     "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
     "systematic": "str where the message is"})
 _fec("lifted_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
     "systematic": "int! its systematic columns", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph", "k0": "list! each redundancy version's start",
-    "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
+    "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "lbrm": "int TBS_LBRM (Ncb from it)", "blocks": "int code blocks C of the transport block", "qm": "int bits a symbol",
     "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
 _fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
     "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "free": "bool the mask is read, not known", "ones": "int ones before",
-    "tables": "dict! the sequence, interleaver and subblock tables"})
+    "pc": "int parity-check bits", "pcwm": "int of them at minimum row weight", "tables": "dict! the sequence, interleaver and subblock tables"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",

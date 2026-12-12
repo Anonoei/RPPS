@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.code.types.permutation import permutation
 from support.signals import bits
 
 # --- block interleavers ---------------------------------------------------------------------------------------
@@ -52,3 +53,25 @@ def test_a_filled_forney_interleaver_starts_as_a_running_one(rng):
     assert np.array_equal(cut, sent)
     back = code.decode(sent)
     assert np.array_equal(back[:row*20], bits[:row*20])
+
+# ---- triangular and S-random
+
+def test_triangular_writes_rows_of_one_to_m_and_reads_columns():
+    p = permutation({"kind": "triangular", "n": 10})
+    # rows: [0] [1 2] [3 4 5] [6 7 8 9]; columns: 0 1 3 6 | 2 4 7 | 5 8 | 9
+    assert p.tolist() == [0, 1, 3, 6, 2, 4, 7, 5, 8, 9]
+    q = permutation({"kind": "triangular", "n": 6, "decreasing": True})
+    # rows: [0 1 2] [3 4] [5]; columns: 0 3 5 | 1 4 | 2
+    assert q.tolist() == [0, 3, 5, 1, 4, 2]
+    with pytest.raises(ValueError):
+        permutation({"kind": "triangular", "n": 11})
+
+@pytest.mark.parametrize("n,spread", [(100, None), (500, 12), (40, 3)])
+def test_s_random_keeps_close_items_apart_and_repeats_with_its_seed(n, spread):
+    p = permutation({"kind": "s_random", "n": n, "seed": 7, "spread": spread} if spread else {"kind": "s_random", "n": n, "seed": 7})
+    S = spread or int(np.sqrt(n/2))
+    assert sorted(p.tolist()) == list(range(n))
+    assert all(abs(int(p[i]) - int(p[j])) >= S for i in range(n) for j in range(max(0, i - S + 1), i))
+    again = permutation({"kind": "s_random", "n": n, "seed": 7, "spread": spread} if spread else {"kind": "s_random", "n": n, "seed": 7})
+    assert np.array_equal(p, again)
+    assert not np.array_equal(p, permutation({"kind": "s_random", "n": n, "seed": 8, **({"spread": spread} if spread else {})}))

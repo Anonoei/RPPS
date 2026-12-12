@@ -66,6 +66,23 @@ def test_noise_and_failed_frames_match_the_serial_runner(s2):
     rx.close()
     assert np.array_equal(got, want)
 
+def test_output_starts_where_the_serial_runners_does_when_the_stream_starts_late(s2):
+    """A stream that begins at sample 100000 (a seek): the first output item sits at the serial runner's position, not at 0"""
+    p, x, o, data, dfl = s2
+    starts = []
+    for rx in (p.rx(), p.rx(parallel=rp.parallel.Parallel("inline"))):
+        st, firsts = None, []
+        for k, c in enumerate(np.array_split(x, 4)):
+            d = rp.Data(c, Fs=o.Fs, sps=4, delay=o.delay, stream=st, flush=k == 3)
+            if st is None:
+                d.meta.stream.pos = d.meta.pos = 100_000
+            st = d.stream
+            y = rx(d)
+            if len(y):
+                firsts.append(y.meta.pos)
+        starts.append(firsts[0])
+    assert starts[0] > 0 and starts[1] == starts[0]
+
 def test_frame_cut_short_is_reported_and_the_next_frames_decode(s2):
     p, x, o, data, dfl = s2
     cut = 4*5000

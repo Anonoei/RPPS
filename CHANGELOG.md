@@ -166,6 +166,25 @@ what to use instead.
 - OFDM maps: `covers`, `scale`, `copy`. FEC `codebook`; checksum `lfsr`; scrambler `clear`; words `solve`.
 - `"receive_only"`, `"idle"` and `"loopback"` on profiles; `squelch` methods (`rp.sync.NoiseSquelch`).
 
+#### Codes, sequences and links
+- Codes: UMTS turbo (`block/turbo/umts`, prime-matrix interleaver; not checked against another implementation), CCSDS C2 LDPC
+  (`block/ldpc/ccsds_c2`, all 28 rows of annex C), ATSC 3.0 LDPC tables (24 codes, `atsc3`), 4B5B and 8b/10b data
+  characters (an fsm trellis with more than 255 branches into a state decodes in Python).
+- NR polar parity-check bits (`pc`, `pcwm`: numpy list decoder only), limited-buffer rate matching (`lbrm`, `blocks`) and
+  `lifted_ldpc.harq` for redundancy versions; permutation kinds `triangular` and `s_random`.
+- `rp.link.Trailer`: ISSY and DNP after each packet and null packets deleted (EN 302 307-1 annex D).
+- Sequence words `dvbs_sync`, `dvbs2_sof`, `ieee80211b_sfd`, `ieee80211b_short_sfd`; align `pattern`, headers' `preamble` and
+  physical headers' `known` take `{"sequence": name}`.
+- `BlockLS` `sps`/step key: half-symbol taps; `Squelch(relative=True)` (thresholds under the signal's peak, a centred
+  window) used first in `dmr/voice`; `pattern/gps_l1cp` (TMBOC through a segment's time-multiplexed `subcarrier`).
+- DECT: `recurrence/dect_scramble`, `crc/crc4_dect_x` and 2-level B-field headers `dect_b_full`, `dect_b_half`,
+  `dect_b_long640`, `dect_b_long672`, `dect_b_double`; header `fcs` takes `select` (payload bits covered) and `sent` (over the whitened payload).
+- Z-Wave multicast MPDUs (offset, mask bytes, node mask) in `zwave/r2` and `r3`.
+- Expression function `prn16(x, key, rounds)`: BLE channel selection #2 as a plan hop (checked against the core spec's sample data).
+- DAB packet mode: `header/link/dab_packet`, `dab_fec_packet` and `block/chain/dab_fec` (the RS (204,188) FEC frame).
+- **Not validated** against real signals: all of the above (written out from the standards' text and tables, and for BLE
+  channel selection the core spec's sample data).
+
 #### Library
 - `rp.parallel.Channels` runs `ccsds/tm_rs` wholly on a GPU (about 4x the host at 32 channels) and `ccsds/aos`
   up to its header: a delimiter takes LLRs there where what follows decides hard anyway.
@@ -242,6 +261,7 @@ what to use instead.
 - `adsb/mode_s` read nothing half a sample off its 2 MS/s grid.
 - `ieee80211b` read almost nothing of real packets (carrier, timing, CCK alignment).
 - `meteor/lrpt_oqpsk` failed depending on where the signal started or on its data.
+- A parallel runner's output started at position 0 when the stream began later (a seek); it starts where the serial runner's does.
 - `vdes/ter_*` and the Bluetooth BR profiles read nothing or little with noise on the signal.
 - `dmr/voice` after quiet; `lora/*` frames read early at high SNR; `acars/vhf` through `rp.profile.Decoder`.
 - HE-SIG-A and U-SIG's CRC-4 had the wrong polynomial.

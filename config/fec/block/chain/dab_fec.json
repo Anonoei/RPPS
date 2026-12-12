@@ -1,0 +1,11 @@
+{
+  "type": "chain",
+  "comment": [
+    "DAB packet mode FEC frame (EN 300 401 5.3.5): the 2256 bytes of an Application Data Packet Set (any packets",
+    "filling it) in, the same bytes and the 192 bytes of the RS Data Table out (the FEC packets' data fields, 9 x 22",
+    "bytes less 6 padding)"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 5.3.5",
+  "tags": ["dab"],
+  "parts": [{"code": "interleave/block/dab_fec_in"}, {"code": "block/concat/dab_fec_rows"}]
+}

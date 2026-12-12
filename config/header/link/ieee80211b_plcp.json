@@ -23,5 +23,5 @@
   "crc": "crc16_genibus",
   "fcs": {"crc": "crc32_ieee", "over": "payload"},
   "payload": "((length*signal//80 - (service//128 if signal == 110 else 0))*8 if signal > 20 else length*signal//10) - 32",
-  "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16}
+  "preamble": {"ones": 128, "sequence": "ieee80211b_sfd"}
 }

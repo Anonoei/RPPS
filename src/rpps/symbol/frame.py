@@ -249,6 +249,9 @@ class Header(_Frame):
             if k not in obj:
                 raise ConfigError(f"header {name}: needs '{k}'")
         known = obj.get("known") or {"bits": 0, "n": 0}
+        if "sequence" in known: # (a `sequence` word, the bits as sent)
+            from .. import sequence
+            known = {"bits": int(sequence.load(known["sequence"]).value), "n": len(sequence.load(known["sequence"]).bits)}
         code = obj["code"]
         return Header(name, load_mod(obj["constellation"]), obj.get("phase", 0), obj.get("rotate", 0),
                       _bits(known["bits"], int(known["n"])), code["rows"], code["n"], code.get("scramble"),

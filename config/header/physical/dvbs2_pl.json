@@ -14,7 +14,7 @@
   "phase": 45,
   "rotate": 90,
   "cycle": 2,
-  "known": {"bits": "0x18D2E82", "n": 26},
+  "known": {"sequence": "dvbs2_sof"},
   "code": {
     "n": 64,
     "rows": ["0xC300CCF00CF3F3F3", "0x3333333333333333", "0x0F0F0F0F0F0F0F0F", "0x00FF00FF00FF00FF", "0x0000FFFF0000FFFF", "0x00000000FFFFFFFF", "0xFFFFFFFFFFFFFFFF", "0x5555555555555555"],

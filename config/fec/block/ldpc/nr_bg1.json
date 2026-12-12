@@ -27,7 +27,12 @@
     "rv": {"default": 0, "comment": "redundancy version 0-3"},
     "qm": {"default": 1, "comment": "modulation order of the bit interleaver (2 QPSK, 4 16QAM, ...)"},
     "z": {"default": 0, "comment": "lifting size (0: the smallest that holds K')"},
-    "kb": {"default": 0, "comment": "columns the lifting size is picked for (0: 22)"}
+    "kb": {"default": 0, "comment": "columns the lifting size is picked for (0: 22)"},
+    "lbrm": {
+      "default": 0,
+      "comment": "TBS_LBRM: limited buffer rate matching, Ncb = floor(TBS_LBRM / (C 2/3)) (0: the whole buffer)"
+    },
+    "blocks": {"default": 1, "comment": "C: the transport block's code blocks, for Ncb"}
   },
   "derive": {"kbs": "kb if kb else 22"},
   "kp": {"param": "kp"},
@@ -447,5 +452,7 @@
       [67, 0, 0, 0, 0, 0, 0, 0, 0]
     ]
   ],
-  "kb": {"param": "kbs"}
+  "kb": {"param": "kbs"},
+  "lbrm": {"param": "lbrm"},
+  "blocks": {"param": "blocks"}
 }

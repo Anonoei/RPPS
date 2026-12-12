@@ -17,19 +17,60 @@ class Squelch(Stage):
     section), so a brief dip doesn't close it. It opens where the level is over the open threshold, closes where it is at
     or under the close one, and in between stays as it was: the last of those events, carried forward (no loop over the
     samples).
+
+    `relative`: the thresholds are dB under the level the signal has had (the highest the level reached, held for
+    `hold` samples and falling by e per `hold` after), not under 1.0, and the level is the power averaged over `window`
+    samples centred on each: bursts of a keyed transmitter whose level is not known, the noise between them and on
+    their power ramps (a ramp's low samples are mostly noise, and a frequency discriminator turns them into spikes that
+    outweigh the symbols in a timing estimator) gated out. The output is the input delayed by half the window (added to
+    meta.delay; at the stream's end it comes out too), so the gate sees what is after a sample as well as before it.
     """
-    __slots__ = ("open_db", "close_db", "alpha")
-    def __init__(self, threshold_db=-40.0, hysteresis_db=3.0, alpha=0.01):
+    __slots__ = ("open_db", "close_db", "alpha", "relative", "hold", "window")
+    def __init__(self, threshold_db=-40.0, hysteresis_db=3.0, alpha=0.01, relative=False, hold=1e5, window=7):
         self.open_db = threshold_db
         self.close_db = threshold_db - hysteresis_db
         self.alpha = alpha
+        self.relative, self.hold = bool(relative), float(hold)
+        self.window = int(window) + 1 - int(window) % 2 # (odd: centred on a sample)
 
     def new_state(self, meta):
-        return SimpleNamespace(mean=RunningMean(self.alpha), z=None, is_open=False)
+        return SimpleNamespace(mean=RunningMean(self.alpha), z=None, is_open=False, ref=0.0, lines={}, mh=None, n=0,
+                               avg=np.full(self.window, 1.0/self.window))
+
+    def _reference(self, level, st):
+        """The level's peak, held and decaying: max over k <= n of level[k] d^(n-k), in chunks"""
+        d = np.exp(-1.0/self.hold)
+        out = np.empty(len(level))
+        for a in range(0, len(level), 1024):
+            seg = level[a:a + 1024]
+            k = np.arange(len(seg))
+            scaled = np.maximum.accumulate(seg*d**(-k))*d**k
+            out[a:a + 1024] = np.maximum(scaled, st.ref*d**(k + 1))
+            st.ref = out[a + len(seg) - 1]
+        return out
+
+    def _relative(self, x, st, meta):
+        from ..signal.filters.filter import FIR
+        lag = (self.window - 1)//2
+        if meta.flush: # (what the delay holds comes out)
+            x = np.concatenate((x, np.zeros(lag, x.dtype)))
+        power, st.mh = FIR.stream(np.abs(x).astype(np.float64)**2, st.avg, st.mh) # (centred on the sample lag back)
+        ref = self._reference(power, st)
+        lo, hi = 10**(self.close_db/10)*ref, 10**(self.open_db/10)*ref
+        is_open = gate(power, lo, hi, st.is_open)
+        if len(is_open):
+            st.is_open = bool(is_open[-1])
+        buf = np.concatenate((st.lines.get("x", np.zeros(lag, x.dtype)), x)) # (the delay's zeros before the first block)
+        out, st.lines["x"] = buf[:len(power)], buf[len(power):]
+        st.n += len(x)
+        meta.delay += lag/meta.Fs
+        return np.where(is_open, out, np.zeros((), out.dtype))
 
     def step(self, samples, st, meta):
-        lo, hi = 10**(self.close_db/10), 10**(self.open_db/10)
         x = np.asarray(samples)
+        if self.relative:
+            return self._relative(x, st, meta)
+        lo, hi = 10**(self.close_db/10), 10**(self.open_db/10)
         level, st.z = st.mean.run(np.abs(x).astype(np.float64)**2, st.z)
         is_open = gate(level, lo, hi, st.is_open)
         if len(is_open):

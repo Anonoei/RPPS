@@ -1,0 +1,9 @@
+{
+  "type": "word",
+  "comment": "IEEE 802.11b long PLCP start frame delimiter 0xF3A0, 16 bits sent least significant bit first",
+  "ref": "IEEE 802.11-2020 16.2.3.3",
+  "tags": ["ieee-802.11b"],
+  "word": "0xF3A0",
+  "bits": 16,
+  "order": "lsb"
+}

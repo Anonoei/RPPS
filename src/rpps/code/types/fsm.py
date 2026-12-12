@@ -184,7 +184,7 @@ class fsm(CodeType):
             soft = x.dtype.kind == "f"
         steps, cost_of = self._prepare(x, soft)            # (W, T, m)
         W, T = steps.shape[:2]
-        if _accel.native is not None:
+        if _accel.native is not None and self.trellis.pred_state[0].shape[1] <= 255: # (the kernel's decision is a byte)
             return self._finish(x, soft, *self._native_paths(steps, W))
         pm = np.zeros((W, self.S)) if self.start is None else np.full((W, self.S), np.inf)
         if self.start is not None:

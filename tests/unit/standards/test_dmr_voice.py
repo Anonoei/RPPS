@@ -231,3 +231,21 @@ def test_a_base_station_sends_the_cach_and_idles_the_other_slot(slot):
     lag = 125 # (the pulse's delay: symbol k at sample 125 + 10 k)
     keep = slice(200, len(b) - 200) # (both ends: the transmitter's start, and the frame after the last not sent)
     assert np.abs(a[lag:lag + len(b)][keep] - b[keep]).max() < 0.01 # (the reference's noise)
+
+@pytest.mark.parametrize("snr_db", [50, 40, 30])
+def test_a_mobile_is_received_with_noise_between_its_bursts(snr_db):
+    """The carrier is off between a mobile's bursts, and what a receiver hears there is noise, not zeros: the relative
+    squelch ahead of the discriminator keeps the noise of the gaps and of the power ramps out of the timing (before it,
+    tens of the six hundred vocoder bits a superframe came out wrong at 50 dB)"""
+    rng = np.random.default_rng(6)
+    lcs = [bytes(rng.integers(0, 256, 9, dtype=np.uint8))]
+    voices = [[rng.integers(0, 2, 216).astype(np.uint8) for _ in range(6)] for _ in range(2)]
+    x = transmitted("ms_voice", 5, lcs[0], voices)
+    x = np.concatenate((np.zeros(3000, x.dtype), x, np.zeros(3000, x.dtype)))
+    sigma = 10**(-snr_db/20)/np.sqrt(2)
+    x = (x + sigma*(rng.normal(size=len(x)) + 1j*rng.normal(size=len(x)))).astype(x.dtype)
+    msgs = receive("dmr/voice", x, 4800, 10, 2000)
+    assert [m.crc_ok for m in msgs if m.kind == "lc"] == [True, True]
+    got = [np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)) for m in msgs if m.kind == "voice"]
+    want = [v for s in voices for v in s]
+    assert len(got) == len(want) and sum(int(np.sum(g[:216] != w)) for g, w in zip(got, want)) <= 12

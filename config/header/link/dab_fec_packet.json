@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": [
+    "DAB packet mode FEC packet (EN 300 401 5.3.5.2): 2 header bytes (packet length 00:",
+    "24 bytes, a counter 0 to 8, the address 1022) and a 22-byte field of the RS Data Table's bytes in order, six",
+    "zeros after the 192th"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 5.3.5.2, figure 16",
+  "tags": ["dab"],
+  "fields": [{"name": "packet_length", "bits": 2}, {"name": "counter", "bits": 4}, {"name": "address", "bits": 10}],
+  "payload": 176
+}

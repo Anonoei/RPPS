@@ -144,7 +144,7 @@ def _ls(m, rep, ctx):
                                      m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5),
                                      m.get("gate", 0.5), m.get("name", "equalizer"), m.get("blind", False),
                                      m.get("blind_iters", 8), scramble=_scramble(m),
-                                     **_given(m, ("layout", "feedback", "data", "repeat")))
+                                     **_given(m, ("layout", "feedback", "data", "repeat", "sps")))
     except ValueError as e:
         raise ConfigError(f"equalize ls: {e}") from None
 
@@ -325,7 +325,14 @@ def _preamble(kind, spec, rep, ctx):
 @_sync_one("align")
 def _align(m, ctx):
     from ... import sync
-    return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=m.get("pattern"), unit=m.get("unit", 8),
+    pattern = m.get("pattern")
+    if isinstance(pattern, dict): # {"sequence": a word}: its bits, `unit` of them at each period
+        from ... import sequence
+        w, u = sequence.load(_need(pattern, "sequence", "align pattern")), m.get("unit", 8)
+        if len(w.bits) % u:
+            raise ConfigError(f"sync align: the word {pattern['sequence']!r} is {len(w.bits)} bits, not whole units of {u}")
+        pattern = [int("".join("1" if b else "0" for b in w.bits[i:i + u]), 2) for i in range(0, len(w.bits), u)]
+    return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=pattern, unit=m.get("unit", 8),
                       polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
                       publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
 
@@ -486,7 +493,7 @@ def _peak_agc(m, rep, ctx):
 def _squelch(m, rep, ctx):
     """Silence while the power is under a threshold (rpps.sync.Squelch)"""
     from ... import sync
-    return sync.Squelch(**_given(m, ("threshold_db", "hysteresis_db", "alpha")))
+    return sync.Squelch(**_given(m, ("threshold_db", "hysteresis_db", "alpha", "relative", "hold", "window")))
 
 @register_sync_method("squelch", "noise")
 def _noise_squelch(m, rep, ctx):
@@ -709,6 +716,8 @@ def _delimit(m, ctx):
         pre = _config.read(_config.find("header", m["header"], "link")).get("preamble") or {}
         h = link.load(f"header/{m['header']}")
         word, bits, order = pre.get("word"), pre.get("bits"), h.order
+        if "sequence" in pre: # (a word as sent: the bits)
+            word, bits, order = _word(pre, "sync delimit")
         if word is None:
             raise ConfigError(f"sync delimit: {m.get('header')} has no preamble word")
     else:
@@ -771,7 +780,7 @@ declare_methods("equalize",
     "blind": "bool constant modulus until the eye opens", "blind_iters": "int its passes",
     "scramble": "dict what data symbols are turned by", "layout": "str|dict known symbols to train on",
     "args": "dict the layout's params", "feedback": "int decision feedback taps", "data": "int data symbols a frame",
-    "repeat": "bool the layout repeats"},
+    "repeat": "bool the layout repeats", "sps": "int input samples a symbol (2: T/2 taps)"},
     dfe=_PROBES,
     mlse={**_PROBES, "maxlog": "bool max-log soft output", "detector": "str{mlse,dfe} the detector"},
     lms={"taps": "int taps", "mu": "float step size", "constellation": "str decisions after training",
@@ -779,7 +788,8 @@ declare_methods("equalize",
     cma={"taps": "int taps", "mu": "float step size"})
 
 declare_methods("squelch",
-    power={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing"},
+    power={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing",
+    "relative": "bool the thresholds are under the level the signal has had", "hold": "float samples that level is held", "window": "int samples the relative level is averaged over"},
     noise={"cutoff": "float the level is measured above [Hz] (default: 1.5 symbol rates)",
     "threshold_db": "float opens under (dB re the deviation squared)", "hysteresis_db": "float closes this far over",
     "span": "float symbols the level is averaged over"})

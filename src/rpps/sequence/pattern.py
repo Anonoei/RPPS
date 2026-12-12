@@ -16,7 +16,10 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
                                                                    each; "secondary": [1, -1, ...] copies of it, signed,
                                                                    as one segment (a secondary code: coherent over it);
                                                                    "subcarrier": c, a square wave of c cycles a chip
-                                                                   (sine phase) on every chip: BOC(1,1) is 1 (`sps` 2 or more)
+                                                                   (sine phase) on every chip: BOC(1,1) is 1 (`sps` 2 or more);
+                                                                   {"cycles": 1, "alt": 6, "period": 33, "at": [0, 4, 6, 29]}:
+                                                                   `alt` cycles on the chips whose index modulo `period` is in
+                                                                   `at` (a time-multiplexed BOC, GPS L1C's pilot), else `cycles`
         {"at": 0, "waveform": [1, [0, 1], ...], "weight": 2}],     samples written out
      "length": 79,               units the whole frame takes (default: up to the last segment's end)
      "data": [{"at": {"from": 7, "count": 1}, "length": 29}, ...],  where the frame's data is: what a search hands on;
@@ -171,10 +174,22 @@ def _wave(spec, unit):
         sps = int(spec.get("sps", 1))
         w = np.repeat(np.asarray(w), sps)
         if "subcarrier" in spec:
-            cycles = float(spec["subcarrier"])
-            if cycles <= 0 or sps < 2*cycles:
-                raise ValueError(f"a subcarrier of {cycles:g} cycles a chip takes {2*cycles:g} samples a chip or more, not sps {sps}")
-            w = w*np.tile(np.where(np.sin(2*np.pi*cycles*(np.arange(sps) + 0.5)/sps) >= 0, 1.0, -1.0), len(w)//sps)
+            sub = spec["subcarrier"]
+            if isinstance(sub, dict):
+                bad = set(sub) - {"cycles", "alt", "period", "at"}
+                if bad or not {"cycles", "alt", "period", "at"} <= set(sub):
+                    raise ValueError(f"a time-multiplexed subcarrier is cycles, alt, period and at, not {sorted(sub)}")
+                base, alt = float(sub["cycles"]), float(sub["alt"])
+                chips = np.arange(len(w)//sps)
+                use = np.isin(chips % int(sub["period"]), list(sub["at"]))
+                cycles = np.where(use, alt, base)
+            else:
+                base = alt = None
+                cycles = np.full(len(w)//sps, float(sub))
+            if cycles.min() <= 0 or sps < 2*cycles.max():
+                raise ValueError(f"a subcarrier of {cycles.max():g} cycles a chip takes {2*cycles.max():g} samples a chip or more, not sps {sps}")
+            phase = (np.arange(sps) + 0.5)/sps
+            w = w*np.where(np.sin(2*np.pi*cycles[:, None]*phase[None, :]) >= 0, 1.0, -1.0).reshape(-1)
         if "secondary" in spec:
             w = (np.asarray(spec["secondary"], float)[:, None]*w[None, :]).reshape(-1)
         return w

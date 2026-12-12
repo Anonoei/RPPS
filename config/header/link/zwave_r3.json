@@ -19,9 +19,23 @@
     {"name": "beam", "bits": 2},
     {"name": "reserved2", "bits": 1},
     {"name": "seq", "bits": 4},
-    {"name": "length", "bits": 8, "tx": "bits//8 + 11"},
-    {"name": "dst", "bits": 8}
+    {"name": "length", "bits": 8, "tx": "bits//8 + 11 + (mask_bytes if header_type == 2 else 0)"},
+    {"name": "dst", "bits": 8, "if": "header_type != 2"},
+    {
+      "name": "offset",
+      "bits": 3,
+      "if": "header_type == 2",
+      "comment": "multicast: the first NodeID covered is 32 x this + 1"
+    },
+    {"name": "mask_bytes", "bits": 5, "if": "header_type == 2", "comment": "multicast: bytes of the node mask (1..29)"},
+    {
+      "name": "mask",
+      "type": "bytes",
+      "bytes": "mask_bytes",
+      "if": "header_type == 2",
+      "comment": "multicast: bit j of byte i is NodeID 32 x offset + 8 i + j + 1"
+    }
   ],
   "fcs": "crc16_aug_ccitt",
-  "payload": "(length - 11)*8"
+  "payload": "(length - 11 - (mask_bytes if header_type == 2 else 0))*8"
 }

@@ -13,9 +13,9 @@ starts those changes mark; each frame goes out as a `Frame` with its parameters,
 `PlanWorker` (rpps.parallel.worker) runs the region on a batch of frames through a `BatchPlan` of kernels, from a fresh
 state per frame. A frame's output is as long as the region makes it; one that cannot be decoded is dropped and reported.
 
-Output positions count from 0 and add up frame by frame (the serial runner starts at the first frame's position scaled by
-its ratio; not done here yet), and a dropped frame gives no items and no gap. Latency is a frame, declared in
-`stream.est["parallel"]`.
+Output positions are the serial runner's: the first block's input position times the region's output per input item
+(from its operators when they say, else measured on the first frame that gives items), then counted from the items given.
+A dropped frame gives no items and no gap, as in the serial runner. Latency is a frame, declared in `stream.est["parallel"]`.
 """
 import contextvars
 import copy
@@ -28,6 +28,7 @@ import numpy as np
 from ..base.rpps import FLUSH
 from ..errors import StreamError
 from ..profile import blocks
+from ..profile.control import rate_of as _rate_of
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
 from ..sync.quality import Monitor
@@ -78,6 +79,8 @@ class ParallelRunner(Runner):
         super()._start()
         self._pend, self._pend_pos, self._cur = [], None, {}
         self._fseq, self._out_next, self._tags, self._tags_out = 0, None, None, None
+        self._ratio = None
+        self._in_start, self._lens = None, {} # (the region's input: its first block's position; the length of each frame)
         self.frames = 0
         self._spent = {} # {kernel: seconds} the region's workers spent
 
@@ -200,6 +203,8 @@ class ParallelRunner(Runner):
             raise StreamError("a parallel region does not carry per-symbol weights (Data.weights): run it without parallel")
         b, start = self.stop, D.meta.pos
         end = start + len(D)
+        if self._in_start is None:
+            self._in_start = start
         self._tags = (type(D), D.CAT, D.DT, D.REP, D.meta.state.Fs, D.meta.state.sps, D.meta.state.cf, D.meta.delay)
         mine = sorted(((int(round(ch.pos)), ch.seq, ch) for ch in self.changes
                        if ch.hop == b and any(i >= b for i in ch.fwd) and int(round(ch.pos)) <= end), key=lambda t: t[:2])
@@ -242,6 +247,7 @@ class ParallelRunner(Runner):
             for name in [n for n in values if n in self._per_row(sid)]:
                 own.setdefault(sid, {})[name] = values.pop(name)
         f = Frame(self._fseq, data, params, pos=self._pend_pos, tags=self._tags, own=own)
+        self._lens[f.seq] = len(data)
         self._pend, self._pend_pos = [], None
         self._fseq += 1
         self.frames += 1
@@ -270,10 +276,28 @@ class ParallelRunner(Runner):
         cls, cat, dt, rep = self._tags_out or (type(D), D.CAT, D.DT, D.REP)
         arrs = [r.data for r in got if len(r.data)]
         arr = np.concatenate(arrs) if arrs else np.asarray(D.data)[:0]
+        rate = self._rate(results)
+        if rate is not None and self._out_next is None:
+            self._out_next = int(round((self._in_start or 0)*rate))
         meta.pos = self._out_next or 0
-        self._out_next = (self._out_next or 0) + len(arr)
+        if self._out_next is not None:
+            self._out_next += len(arr)
         ctx = dict(D.ctx)
         ctx[FLUSH] = D.flush
         self._stream.est["parallel"] = {"frames": self.frames, "in_flight": self.sched.pending, "latency": "one frame",
                                         "spent": dict(spent)}
         return cls(arr, cat, dt, ctx, meta, rep)
+
+    def _rate(self, results):
+        """Output items per input item of the region: from its operators when each says, else what the first frame that gave
+        items measured (None until one has)"""
+        if self._ratio is None:
+            rs = [_rate_of(s.op, s.how) for s in self.slots[self.stop:]]
+            if rs and all(r is not None for r in rs):
+                self._ratio = float(np.prod(rs))
+            else:
+                for r in results:
+                    if r.status != DROPPED and len(r.data) and self._lens.get(r.seq):
+                        self._ratio = len(r.data)/self._lens[r.seq]
+                        break
+        return self._ratio

@@ -22,7 +22,10 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
                                                           "args": {...}: the definition's params (a connection's CRC init);
                                                           "over": "payload": over the payload alone (an 802.11 SERVICE
                                                           field before the checked frame; "skip": 80: leaving out its
-                                                          first 80 bits, a DV packet's voice field);
+                                                          first 80 bits, a DV packet's voice field); "select": [positions]
+                                                          (a list, or {"each": .., "n": N}): only these payload bits, in this order
+                                                          (DECT's X-field: 16 of each 64 scrambled bits); "sent": true: the check
+                                                          is over the payload as whitened on the wire, not the plain one;
                                                           "mask": bits XORed onto the check as sent; "free": "rnti": the mask is not
                                                           known, but read from the FCS as the field `rnti`, and the frame is good
                                                           where "valid" (an expression over the fields and "with": {name: number})
@@ -144,6 +147,8 @@ class Header(Pipe):
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
         self.fcs_header = True # The FCS covers the header too
         self.fcs_skip = 0
+        self.fcs_sent = False # The check is over the payload as whitened
+        self.fcs_select = None # Payload bit positions the check covers (None: the payload, less `skip`)
         fcs_args = None
         self.fcs_with = {}
         self.pvalid = None # An expression over the payload's fields too: a frame it does not hold for failed
@@ -151,7 +156,7 @@ class Header(Pipe):
         self.fcs_free = self.fcs_valid = None # A mask that is a field (an RNTI): read from the FCS, and the frame good where `valid` holds
         mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
-            if set(fcs) - {"crc", "args", "if", "over", "skip", "mask", "free", "valid", "with"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
+            if set(fcs) - {"crc", "args", "if", "over", "skip", "select", "sent", "mask", "free", "valid", "with"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
                 raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"args\": ..., \"if\": ..., "
                                   f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number, \"free\": a field name, \"valid\": an expression, \"with\": {name: number it may use}}}, not {fcs}")
             fcs_args = fcs.get("args")
@@ -165,6 +170,15 @@ class Header(Pipe):
             self.fcs_with = dict(fcs.get("with") or {})
             self.fcs_header = fcs.get("over", "frame") == "frame"
             self.fcs_skip = int(fcs.get("skip", 0)) # Bits at the start of the payload the check leaves out (a DV packet's voice field)
+            self.fcs_sent = bool(fcs.get("sent", False))
+            if self.fcs_sent and (self.fcs_header or whiten is None):
+                raise ConfigError(f"header {name}: fcs \"sent\" is a check over a whitened payload alone: it needs \"over\": \"payload\" and `whiten`")
+            if fcs.get("select") is not None:
+                if self.fcs_header or self.fcs_skip:
+                    raise ConfigError(f"header {name}: fcs \"select\" picks payload bits: it needs \"over\": \"payload\" and no \"skip\"")
+                self.fcs_select = np.asarray(fcs["select"], np.int64)
+                if self.fcs_select.ndim != 1 or (len(self.fcs_select) and self.fcs_select.min() < 0):
+                    raise ConfigError(f"header {name}: fcs \"select\" is a list of payload bit positions, 0 or more")
             if self.fcs_skip < 0 or (self.fcs_skip and self.fcs_header):
                 raise ConfigError(f"header {name}: fcs \"skip\" is a count of payload bits, for a check \"over\": \"payload\"")
             if framed and fcs.get("if") is not None:
@@ -476,8 +490,18 @@ class Header(Pipe):
         after them but a payload of fixed size, the check over both (or all payload)"""
         p = self._fixed_payload()
         return (self.fcs is not None and self.fcs_if is None and self.crc is None and not self.framed and not len(self.preamble)
-                and self.fcs_free is None and not self.fcs_skip and self.header_bits is not None and p is not None and self.whiten is None
+                and self.fcs_free is None and not self.fcs_skip and self.fcs_select is None and self.header_bits is not None and p is not None and self.whiten is None
                 and (not p or self.fcs_header or not self.header_bits) and n == self.header_bits + p + self.fcs_bits)
+
+    def _covered(self, payload):
+        """The payload bits a check over the payload alone covers"""
+        if self.fcs_sent:
+            payload = self._white(payload, 0)
+        if self.fcs_select is None:
+            return payload[self.fcs_skip:]
+        if len(self.fcs_select) and self.fcs_select.max() >= len(payload):
+            raise ValueError(f"header {self.name}: fcs select reaches payload bit {int(self.fcs_select.max())} of {len(payload)}")
+        return payload[self.fcs_select]
 
     def _fixed_payload(self):
         """The payload's bits where the definition says a number of them, else None"""
@@ -678,7 +702,7 @@ class Header(Pipe):
                     self._used(st, take)
                     if len(st.tail) < st.fb:
                         break
-                    covered = np.concatenate((st.held, st.body)) if self.fcs_header else st.body[self.fcs_skip:]
+                    covered = np.concatenate((st.held, st.body)) if self.fcs_header else self._covered(st.body)
                     if self.fcs_free is not None: # (the mask is a field: the check says nothing but where `valid` holds)
                         mask = np.asarray(self.fcs.field(covered), bool) ^ st.tail
                         st.fields[self.fcs_free] = int("".join("1" if b else "0" for b in mask), 2)
@@ -751,7 +775,7 @@ class Header(Pipe):
                 pad = np.zeros(self.length - self.header_bits - self.fcs_bits - len(payload), bool)
             hdr = self.build(v)
             head = np.concatenate((self.preamble, hdr))
-            covered = np.concatenate((hdr, payload)) if self.fcs_header else payload[self.fcs_skip:]
+            covered = np.concatenate((hdr, payload)) if self.fcs_header else self._covered(payload)
             tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
             anchor(data.meta, self, at, n_out)
             publish(data.meta, self, {**v, "bits": len(payload)}, at=at, out=n_out + len(head), span=len(payload))

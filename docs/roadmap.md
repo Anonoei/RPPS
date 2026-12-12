@@ -42,16 +42,16 @@ What is in each part of RPPS, and what is not yet. One line an item; the detail 
 ### [Code](https://github.com/Anonoei/RPPS/tree/main/src/rpps/code)
 
 - Block: repetition, Hamming, BCH, Reed-Solomon (hard, soft, dual basis), Golay, Reed-Muller, cyclic, product, any code bit by bit
-- LDPC: min-sum (DVB-S2, DVB-S2X, CCSDS AR4JA, IEEE 802.11n, 5G NR), puncturing and shortening
-- Polar (successive cancellation, list, CRC-aided) and 5G NR polar with rate matching
-- Turbo: LTE, CCSDS, DVB-RCS and RCS2 duo-binary, 3GPP2 at DVB-SH's sizes; turbo product codes
+- LDPC: min-sum (DVB-S2, DVB-S2X, CCSDS AR4JA and C2, IEEE 802.11n, 5G NR with limited-buffer rate matching and HARQ combining, ATSC 3.0 tables), puncturing and shortening
+- Polar (successive cancellation, list, CRC-aided) and 5G NR polar with rate matching and parity-check bits
+- Turbo: LTE, UMTS, CCSDS, DVB-RCS and RCS2 duo-binary, 3GPP2 at DVB-SH's sizes; turbo product codes
 - Convolutional: Viterbi, BCJR (log-MAP, max-log-MAP), trellis codes on levels (ATSC, P25), TCM
 - Soft decisions from the demodulator into the decoders; ordered statistics, sequential decoding
 
 ### [Scramblers and line codes](https://github.com/Anonoei/RPPS/tree/main/src/rpps/code/scram)
 
 - Fibonacci, Galois, V.35 scramblers
-- Line codes: NRZI, NRZ-M, Manchester, Bi-phi, delay modulation, pulse width and distance, inversion
+- Line codes: NRZI, NRZ-M, Manchester, Bi-phi, delay modulation, pulse width and distance, inversion, 4B5B, 8b/10b data characters
 - Sync markers (CCSDS ASM, preambles) attached and stripped
 
 ### [Link](https://github.com/Anonoei/RPPS/tree/main/src/rpps/link)
@@ -114,31 +114,25 @@ Checked against errorcorrectionzoo.org's realized codes, AFF3CT, liquid-dsp and 
 
 ### Codes and links
 
-- LDPC: CCSDS C2, ATSC 3.0 tables, limited-buffer rate matching (TBS_LBRM)
-- NR polar parity-check bits (uplink messages of 12-19 bits); HARQ combining across redundancy versions
-- UMTS turbo (definitions); fountain codes
-- Interleavers: triangular, UMTS prime, random (S-random)
-- Line codes: 4B5B, 8b/10b
+- ATSC 3.0's BCH outer code, interleavers and rate matching; fountain codes
+- 8b/10b K characters (comma K28.5), 4B5B control symbols, a table decoder for 8b/10b
 - FX.25
 - HDLC frames that are not whole bytes (aborted now)
 - MPEG-TS, CCSDS TM / AOS frames and space packets as sources; block-coded headers
-- Packets that cross frames with a pointer inside the data (space packets, MPE/ULE), DVB-S2 null-packet deletion or ISSY on transmit
+- DVB-S2 null-packet deletion and ISSY are `rp.link.Trailer`, not a profile step (frames are counted in the first step's items); ISSY is a counter, no BUFS
 - ROHC (RFC 5795, 3095); IPHC and compressed UDP/RTP (RFC 2507, 2508); PPP's MPPC, BSD compress, Predictor
 - LZS checked against another implementation
 
 ### Waves and sync
 
 - A burst step in a parallel region
-- A preamble `offset` with a known timing `anchor`
 - Transmit for branch profiles with no `"tx"` (OFDM training, GSM traffic and EDGE bursts: `gsm/tch_fs`, `edge_mcs5`)
 - NR in FR2, several antenna ports, UE-specific search spaces, DCI formats past 1_0
 - LTE beyond SIB1: other unicast formats, TDD special subframes, extended prefix, cells of one N_ID2
 - `lte/downlink` real time at 15.36 MS/s in short blocks (keeps up from blocks of about 17 ms)
-- A first-class carrier estimator for staggered signals; fractionally spaced block equalization
+- A first-class carrier estimator for staggered signals
 - Joint synchronization of several antennas and multi-channel sources
-- The DVB-S sync bytes, 802.11b SFD and DVB-S2 SOF as `sequence/word`
-- Matched filter fused with Oerder & Meyr
-- Timing over a keyed transmitter's bursts with noise between them (`dmr/voice` from a mobile)
+- Timing over a keyed transmitter's bursts with noise between them at 20 dB and below (`dmr/voice` from a mobile; a relative power squelch reads 30 dB and up)
 - Message positions: what a bit alignment drops before its first lock is not counted (`gps/l1ca`, `dvbs/qpsk`)
 
 ### Blind analysis
@@ -192,14 +186,14 @@ Each is tested on synthetic signals only unless it says otherwise.
 | DVB-RCS2 return | CPM, other spreading sequences, custom 8PSK / 16QAM against a real network, layer 2 |
 | DVB-SH (`dvbsh/tdm`, `dvbsh/ofdm`) | The low latency extension, the service picked from the SHIP, SHIP's CRC-32, TPS parity |
 | GSM, EDGE | Traffic and control channels beyond C0, uplink bursts, other coding schemes, USF, incremental redundancy |
-| BLE Coded (`ble/coded`) | Transmit at S=2, the data channels' access address and hop sequence |
-| DECT (`dect/rfp`, `dect/pp`) | The B-field, tail message fields, multi-carrier and multi-slot, other modulations |
+| BLE Coded (`ble/coded`) | Transmit at S=2, following a connection's hops (channel selection #1 and #2 are plan hop expressions; BIS/CIS subevents are not) |
+| DECT (`dect/rfp`, `dect/pp`) | The B-field in the profiles (2-level B-field headers exist for full, half, long and double slots), 4+-level X-CRCs, protected subfields, B-CRC, tail message fields, multi-carrier and multi-slot, other modulations |
 | TETRA (`tetra/downlink_sync`) | Other logical channels, uplink, pi/8-D8PSK and QAM, DMO, voice codec, encryption, transmit |
 | IEEE 802.15.4g (`ieee802154g/fsk`, `fsk_coded`) | Whitened coded bits, 4-FSK, mode switch, O-QPSK and OFDM PHYs, FCS in the profile |
-| GPS L2C, L5, L1C (`gps/l2c`, `gps/l5`) | L1C's TMBOC pilot, message fields beyond the first, L5 search from samples, L2 CL and Q5 pilots receiving, GPS III L2 codes past PRN 37 |
-| Z-Wave (`zwave/r1`..`r3`) | Beam frames, multicast, R1 EOF violations, short preambles, R1's 20 kHz offsets |
+| GPS L2C, L5, L1C (`gps/l2c`, `gps/l5`) | Following L1C's TMBOC pilot (`pattern/gps_l1cp` exists; needs 12 MS/s), message fields beyond the first, L5 search from samples, L2 CL and Q5 pilots receiving, GPS III L2 codes past PRN 37 |
+| Z-Wave (`zwave/r1`..`r3`) | Beam frames, config 3's own MPDU layout, R1 EOF violations, short preambles, R1's 20 kHz offsets |
 | LoRa (`lora/explicit`) | Transmit, payloads past `max_length`, SF 5 and 6, 250 and 500 kHz beyond the defaults, LoRaWAN |
-| DAB | Packet mode, data services by 32-bit SId, reconfiguration, labels, audio |
+| DAB | Packet mode's data groups and profile wiring (packet and FEC headers and the RS FEC frame exist), data services by 32-bit SId, reconfiguration, labels, audio |
 
 ### Speed
 
