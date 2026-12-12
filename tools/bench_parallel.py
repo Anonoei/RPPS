@@ -90,8 +90,12 @@ def main(argv=None):
     ap.add_argument("--front-gpu", action="store_true", help="the front's timing (mat) on the GPU")
     ap.add_argument("--timing", default="known", choices=["known", "oerder_meyr", "mat"],
                     help="the receiver's timing (mat: the matched filter fused in)")
+    ap.add_argument("--profile", action="store_true",
+                    help="with --gpu or --front-gpu: submissions, waits and the time in each shader, of one more run")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
+    if a.profile and not (a.gpu or a.front_gpu):
+        ap.error("--profile: with --gpu or --front-gpu")
     setup(a.frames, a.max_workers, a.block, a.timing, a.front_gpu)
     global GPU, BATCH
     BATCH = a.batch
@@ -117,6 +121,11 @@ def main(argv=None):
             dt = timed(lambda: p.rx(parallel=rp.parallel.Parallel("process", workers=w, max_batch=BATCH)))
             print(f"process x{w:<2}   {dt:6.2f} s  {N/dt:6.2f} frames/s  x{base/dt:.2f}")
             rec.add(f"process x{w}", N/dt, "frames/s")
+
+    if a.profile:
+        with rp._accel.gpu().profile() as cost:
+            run(p.rx(parallel=rp.parallel.Parallel("inline", gpu=GPU, max_batch=BATCH)))
+        print(f"\none run on the GPU: {cost}")
 
     total, spent = region_split()
     reg = sum(spent.values())

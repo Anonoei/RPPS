@@ -3,6 +3,7 @@
     python tools/bench_wgpu.py                      # every adapter, then the host
     python tools/bench_wgpu.py --adapter 7900       # adapters whose name holds this
     python tools/bench_wgpu.py --only chains        # or: groups, kernels
+    python tools/bench_wgpu.py --profile            # and where a chain's time goes: submissions, waits, shaders
     python tools/bench_wgpu.py --update-baseline    # keep this machine's numbers in .benchmarks/
     python tools/bench_wgpu.py --check              # exit 1 where a number got more than 5% worse
 
@@ -74,20 +75,27 @@ def host_run(p, y, channels, threads):
         out = list(pool.map(one, range(channels)))
         return channels*len(y)/(time.perf_counter() - t)/1e6, out[0]
 
-def device_run(p, y, channels, repeat):
-    """(Msample/s, one channel's output length) with every step on the GPU"""
+def device_run(p, y, channels, repeat, profile=False):
+    """(Msample/s, one channel's output length) with every step on the GPU; profile: print what one more run costs"""
     x = np.tile(y, (channels, 1))
     rx = rp.parallel.Channels(p, channels, FS, sps=SPS, block=BLOCK, messages=False)
     if rx.on_device != len(p.rx()):
         raise RuntimeError(f"{p.name}: not all on the device\n{rx.describe()}")
+    def once():
+        rx.reset()
+        return sum(len(rx(x[:, a:a + BLOCK], flush=a + BLOCK >= x.shape[1])[0]) for a in range(0, x.shape[1], BLOCK))
+
     best, n = 0.0, 0
     for k in range(repeat + 1):
-        rx.reset()
-        t, n = time.perf_counter(), 0
-        for a in range(0, x.shape[1], BLOCK):
-            n += len(rx(x[:, a:a + BLOCK], flush=a + BLOCK >= x.shape[1])[0])
+        t = time.perf_counter()
+        n = once()
         if k: # (the first compiles)
             best = max(best, x.size/(time.perf_counter() - t)/1e6)
+    if profile:
+        with rp._accel.gpu().profile() as cost:
+            once()
+        passes = -(-x.shape[1]//BLOCK)
+        print(f"{p.name} x{channels}, {passes} blocks: {cost}")
     return best, n
 
 def fir_run(gpu, channels, repeat, samples):
@@ -230,7 +238,7 @@ def chain_rows(a, where):
                 threads = min(channels, _bench.default_jobs())
                 rate, n = max(host_run(p, y, channels, threads) for _ in range(a.repeat))
             else:
-                rate, n = device_run(p, y, channels, a.repeat)
+                rate, n = device_run(p, y, channels, a.repeat, a.profile)
             got.append((f"{name} x{channels}", rate, "Msample/s", "higher", n))
     if where != "host":
         gpu = rp._accel.gpu()
@@ -276,6 +284,8 @@ def main(argv=None):
     ap.add_argument("--only", choices=("chains", "groups", "kernels"))
     ap.add_argument("--batches", type=int, nargs="+", default=[1, 4, 16, 64], help="kernels: frames a batch")
     ap.add_argument("--no-host", action="store_true", help="the GPUs only")
+    ap.add_argument("--profile", action="store_true",
+                    help="chains: also submissions, waits and the time in each shader, of one more run")
     ap.add_argument("--child", help=argparse.SUPPRESS)
     _bench.add_args(ap)
     ap.set_defaults(threshold=0.05) # (GPU rates repeat within 2%; a compiler's slow path can cost 6%)

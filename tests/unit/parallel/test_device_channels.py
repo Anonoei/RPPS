@@ -185,3 +185,17 @@ def test_a_pass_stays_on_the_device(name, dvbs, monkeypatch):
         rx(x[:, k*block:(k + 1)*block])
         assert uploads == [x[:, :block].nbytes], uploads
         assert asked == [1, 2], asked    # the rows' lengths, then the rows
+
+@needs_gpu
+def test_profile_counts_what_the_device_does(dvbs):
+    p, _, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, block=32768, messages=False)
+    with rp._accel.gpu().profile() as cost:
+        rx(x[:, :65536])
+    assert cost.submits and cost.waits and cost.up >= x[:, :65536].nbytes and cost.down
+    assert cost.kernels["viterbi.decode"][0] and "viterbi.decode" in str(cost)
+    if cost.timed:
+        assert cost.kernels["viterbi.decode"][1] > 0
+    before = cost.submits
+    rx(x[:, 65536:131072])
+    assert cost.submits == before # (nothing counted once it is over)

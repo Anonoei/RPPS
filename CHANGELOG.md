@@ -163,6 +163,8 @@ what to use instead.
 - `"receive_only"`, `"idle"` and `"loopback"` on profiles; `squelch` methods (`rp.sync.NoiseSquelch`).
 
 #### Library
+- GPU: `gpu.profile()` counts submissions, waits and the time in each shader; `tools/bench_wgpu.py` and
+  `tools/bench_parallel.py` print it with `--profile`.
 - `rp.signal.PFBank`, `rp.signal.filters.CorrelationBank`, `rpps.math.fft.rfft` and `fast_length`.
 
 ### Changed

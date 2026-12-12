@@ -10,7 +10,8 @@ submission of its dispatches (`run(steps, reads=...)`), never in one of its own
 """
 import re
 import threading
-from contextlib import nullcontext
+import time
+from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
 
@@ -42,6 +43,27 @@ class _Slot(threading.local):
     """A thread's own: working buffers by name, bind groups, where reads are mapped (dropped when the thread ends)"""
     def __init__(self):
         self.buffers, self.binds, self.kept, self.staging, self.generation = {}, {}, {}, None, 0
+
+
+class Profile:
+    """What the operations cost while `Core.profile()` is on, all threads together. submits, waits (reads of the
+    device) and wait_s (the time in them), bytes up and down, and kernels {name: [dispatches, ns on the device]} (ns 0
+    on an adapter without timestamps). str(profile): a table"""
+    def __init__(self, timed):
+        self.timed = timed
+        self.submits = self.waits = self.up = self.down = 0
+        self.wait_s = 0.0
+        self.kernels = {}
+
+    def __str__(self):
+        total = sum(ns for _, ns in self.kernels.values())
+        lines = [f"{self.submits} submissions, {self.waits} waits of {1000*self.wait_s:.1f} ms, "
+                 f"{self.up/1e6:.1f} MB up, {self.down/1e6:.1f} MB down"
+                 + (f", {total/1e6:.1f} ms in kernels" if self.timed else ", no timestamps")]
+        for name, (n, ns) in sorted(self.kernels.items(), key=lambda k: (-k[1][1], -k[1][0])):
+            share = f"{ns/1e6:9.2f} ms {100*ns/total:5.1f}%" if total else ""
+            lines.append(f"  {name:32s} {n:7d} x {share}")
+        return "\n".join(lines)
 
 
 class DeviceArray:
@@ -79,8 +101,11 @@ class Core:
         self.adapter = dict(adapter.info)
         # (the adapter's own buffer limits: the defaults stop at 128 MiB a binding, a large batch of long codes)
         want = ("max-buffer-size", "max-storage-buffer-binding-size", "max-compute-workgroup-storage-size")
-        self.device = adapter.request_device_sync(required_limits={k: adapter.limits[k] for k in want})
+        self._timed = "timestamp-query" in adapter.features
+        self.device = adapter.request_device_sync(required_limits={k: adapter.limits[k] for k in want},
+                                                  required_features=["timestamp-query"] if self._timed else [])
         self.queue = self.device.queue
+        self._tick = self._period() if self._timed else 0.0
         self.max_groups = self.device.limits["max-compute-workgroups-per-dimension"]
         self.max_binding = self.device.limits["max-storage-buffer-binding-size"]
         self.lock = threading.RLock()
@@ -90,6 +115,33 @@ class Core:
         self._slot = _Slot()
         self._kept = {} # {id: buffer} of the shared ones kept (a thread's are in its slot). Only the bind groups of kept
         self._generation = 0 # buffers are cached (an id is reused once freed); a drop makes every thread's stale
+        self._prof, self._names = None, {} # (a Profile while one is taken; {id(pipeline): its name})
+
+    def _period(self):
+        """Nanoseconds a timestamp tick (wgpu-native gives the device's ticks; wgpu-py has no call for their length)"""
+        try:
+            from wgpu.backends.wgpu_native._ffi import lib
+            return float(lib.wgpuQueueGetTimestampPeriod(self.queue._internal))
+        except (ImportError, AttributeError):
+            return 1.0
+
+    @contextmanager
+    def profile(self):
+        """`with gpu.profile() as p:` counts what runs inside (a Profile). It times each dispatch in a pass of its own
+        and reads the times back, so what runs inside is slower than outside: time a run without it"""
+        prof, before = Profile(self._timed), self._prof
+        self._prof = prof
+        try:
+            yield prof
+        finally:
+            self._prof = before
+
+    def _count(self, **counts):
+        prof = self._prof
+        if prof is not None:
+            with self.lock:
+                for name, n in counts.items():
+                    setattr(prof, name, getattr(prof, name) + n)
 
     def pipeline(self, source, entry):
         """The compute pipeline of `entry` in the file `source`.wgsl, compiled once"""
@@ -103,6 +155,7 @@ class Core:
                         code=_code(source))
                     p = self._pipelines[(source, entry)] = self.device.create_compute_pipeline(
                         layout="auto", compute={"module": module, "entry_point": entry})
+                    self._names[id(p)] = f"{source}.{entry}"
         return p
 
     def _new(self, nbytes, uniform=False):
@@ -147,6 +200,7 @@ class Core:
         if a.nbytes % 4:
             a = np.concatenate((a.reshape(-1).view(np.uint8), np.zeros(4 - a.nbytes % 4, np.uint8)))
         self.queue.write_buffer(b, 0, a)
+        self._count(up=a.nbytes)
 
     def constant(self, key, make):
         """`make()` on the device, once per key"""
@@ -222,6 +276,7 @@ class Core:
         enc = self.device.create_command_encoder()
         enc.copy_buffer_to_buffer(source, source_at, dest, dest_at, nbytes)
         self.queue.submit([enc.finish()])
+        self._count(submits=1)
 
     def take_rows(self, stage, row, other, from_row):
         """What `other`'s row `from_row` keeps (its kept()), into `stage`'s row `row`"""
@@ -239,16 +294,12 @@ class Core:
         enc = self.device.create_command_encoder()
         for b in clear:
             enc.clear_buffer(b)
+        times = None
         if steps:
-            cp = enc.begin_compute_pass()
-            for p, bg, groups in steps:
-                cp.set_pipeline(p)
-                cp.set_bind_group(0, bg)
-                if isinstance(groups[0], int):
-                    cp.dispatch_workgroups(*groups)
-                else: # (a size the device wrote: (buffer, byte offset))
-                    cp.dispatch_workgroups_indirect(*groups)
-            cp.end()
+            if self._prof is None:
+                self._pass(enc, steps)
+            else:
+                times = self._timed_passes(enc, steps)
         sizes = [int(r[2])*np.dtype(r[1]).itemsize for r in reads]
         at = np.cumsum([0] + [(n + 7)//8*8 for n in sizes]).tolist()
         total = at[-1]
@@ -262,12 +313,62 @@ class Core:
                     enc.copy_buffer_to_buffer(b, int(start[0])*np.dtype(dtype).itemsize if start else 0, slot.staging, a,
                                               (n + 3)//4*4)
         self.queue.submit([enc.finish()])
+        self._count(submits=1)
         if not total:
+            if times is not None:
+                self._add_times(times)
             return [np.zeros(0, r[1]) for r in reads]
+        t = time.perf_counter()
         slot.staging.map_sync(self._wgpu.MapMode.READ, 0, total)
+        self._count(waits=1, wait_s=time.perf_counter() - t, down=total)
+        if times is not None: # (after the wait, so that it is counted as this read's)
+            self._add_times(times)
         try:
             raw = np.frombuffer(slot.staging.read_mapped(0, total, copy=False), np.uint8)
             return [raw[a:a + n].view(r[1]).copy() for r, n, a in zip(reads, sizes, at)]
         finally:
             raw = None
             slot.staging.unmap()
+
+    def _pass(self, enc, steps, **kw):
+        cp = enc.begin_compute_pass(**kw)
+        for p, bg, groups in steps:
+            cp.set_pipeline(p)
+            cp.set_bind_group(0, bg)
+            if isinstance(groups[0], int):
+                cp.dispatch_workgroups(*groups)
+            else: # (a size the device wrote: (buffer, byte offset))
+                cp.dispatch_workgroups_indirect(*groups)
+        cp.end()
+
+    def _timed_passes(self, enc, steps):
+        """A pass a dispatch, its start and end written: the buffer they are resolved into, or None without timestamps"""
+        if not self._timed:
+            self._pass(enc, steps)
+            prof = self._prof
+            with self.lock:
+                for p, *_ in steps:
+                    prof.kernels.setdefault(self._names[id(p)], [0, 0])[0] += 1
+            return None
+        out = []
+        for a in range(0, len(steps), 2048): # (a query set holds 4096)
+            part = steps[a:a + 2048]
+            queries = self.device.create_query_set(type="timestamp", count=2*len(part))
+            U = self._wgpu.BufferUsage
+            times = self.device.create_buffer(size=16*len(part), usage=U.QUERY_RESOLVE | U.COPY_SRC)
+            for k, step in enumerate(part):
+                self._pass(enc, [step], timestamp_writes={"query_set": queries, "beginning_of_pass_write_index": 2*k,
+                                                          "end_of_pass_write_index": 2*k + 1})
+            enc.resolve_query_set(queries, 0, 2*len(part), times, 0)
+            out.append((part, times))
+        return out
+
+    def _add_times(self, times):
+        prof = self._prof
+        for part, buffer in times:
+            t = np.frombuffer(self.queue.read_buffer(buffer), np.uint64).astype(np.int64)
+            with self.lock:
+                for k, (p, *_) in enumerate(part):
+                    kernel = prof.kernels.setdefault(self._names[id(p)], [0, 0])
+                    kernel[0] += 1
+                    kernel[1] += max(0, int(t[2*k + 1] - t[2*k]))*self._tick
