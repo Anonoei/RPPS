@@ -7,6 +7,7 @@ import numpy as np
 from ...events import checkpoint
 from ...math.fft import autocorrelation
 from ... import _accel
+from ... import _work
 from ...math.gf2 import systematic
 from ...math.prob import deviance_z
 from ...code.coding import puncture_period, mismatch, cached
@@ -478,11 +479,13 @@ def scan_rs(bits, names=None, interleavers=True):
     key = ("scan_rs", digest(bits), len(bits), None if names is None else tuple(names), interleavers,
            _effort.choice("rs_decode_scan", True), settings.scans.RS_WORDS, settings.scans.RS_PROBE,
            settings.scans.RS_DECODE_PROBE, settings.scans.SCAN_BRANCHES, _config.state())
+    _work.count("scan_rs")
     return copy.deepcopy(keep(key, lambda: _scan(bits, names, interleavers))) # (a caller adds to its hypotheses' params)
 
 
 def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
+    _work.count("scan_rs_runs")
     from ..framing.marked import chance
     from ...math.prob import z_critical
     streams = {} # The bytes behind each deinterleaver, made once for both passes

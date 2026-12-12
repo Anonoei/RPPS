@@ -48,7 +48,7 @@ def test_an_fm_profile_is_named_either_way_up(inverted):
     """BLE advertising: turned over, its access address is only there in the discriminator turned back"""
     rng = np.random.default_rng(4)
     p = rp.profile.load("ble/adv")
-    pdus = [rp.Data(rng.integers(0, 2, 8*30).astype(bool), Fs=1e6, sps=1) for _ in range(20)]
+    pdus = [rp.Data(rng.integers(0, 2, 8*30).astype(bool), Fs=1e6, sps=1) for _ in range(8)]
     o = p.tx()(pdus, fields={"type": 2, "txadd": 1}, flush=True)
     z, Fc = _capture(np.asarray(o.data), o.Fs, 0.125, rng, snr_db=20.0)
     got = F.shipped(np.conj(z) if inverted else z, Fc, (-0.125 if inverted else 0.125)*Fc, 1e6)

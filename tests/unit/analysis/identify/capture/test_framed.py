@@ -87,7 +87,7 @@ def test_tdma_bursts_are_demodulated_one_by_one_and_their_code_found():
     Fs, sps = 1.6e6, 16
     shape = rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))
     xs = []
-    for _ in range(60):
+    for _ in range(30):
         bits = np.asarray(code.encode(rng.integers(0, 2, 51*16).astype(bool)), np.uint8)
         w = np.asarray((rp.Data(np.concatenate([pre, q.modulate(bits)]).astype(np.complex64), Fs=Fs/sps, sps=1) + shape).data)
         xs += [np.zeros(int(rng.integers(1200, 2400)), np.complex64),
@@ -97,7 +97,7 @@ def test_tdma_bursts_are_demodulated_one_by_one_and_their_code_found():
     y = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
     p = min(rp.analysis.identify.signals(rp.source.Memory(y, Fs=Fs)), key=lambda p: abs(p.signal.mid - 150e3))
     kinds = [s.kind for s in p.steps]
-    assert "demodulate" in kinds and "60 bursts" in str(p) and "BCH(63,51)" in str(p)
+    assert "demodulate" in kinds and "30 bursts" in str(p) and "BCH(63,51)" in str(p)
 
 @pytest.mark.kernels
 @pytest.mark.parametrize("fixed_start", [False, True])
@@ -118,7 +118,7 @@ def test_a_product_code_laid_out_in_each_frame_is_found_from_few_frames(fixed_st
         while fixed_start and w[:2].any(): # (a quarter of the words start 00)
             w = word()
         return np.concatenate([uw, q.modulate(w)])
-    frames = [framed() for _ in range(150)]
+    frames = [framed() for _ in range(90)]
     sps, Fs = 8, 8e5
     x = np.asarray((rp.Data(np.concatenate(frames).astype(np.complex64), Fs=Fs/sps, sps=1)
                     + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))).data)

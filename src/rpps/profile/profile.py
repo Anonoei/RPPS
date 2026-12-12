@@ -11,6 +11,7 @@
 import copy
 
 from .. import _config
+from .. import _work
 from ..base.types import Rep
 from ..errors import ConfigError
 from . import steps as _steps
@@ -178,6 +179,7 @@ class Profile:
 
     def _build(self):
         """The steps, built (each runner builds its own: header-driven control changes their operators)"""
+        _work.count("profile_builds")
         ctx = _steps.context(self.params, self.obj.get("defaults", {}), self._sync)
         self._ctx = ctx
         specs = list(self.obj["steps"])
@@ -540,7 +542,13 @@ class Profile:
                 made[p] = build(p)[k + 1:]
             if idle.get(p):
                 return idle[p].pop().reset()
-            post = copy.deepcopy(made[p])
+            if _work.on():
+                memo = {}
+                post = copy.deepcopy(made[p], memo)
+                _work.count("burst_copies")
+                _work.count("burst_copy_objects", len(memo))
+            else:
+                post = copy.deepcopy(made[p])
             if post and post[-1].category == "branch": # Every burst's own trunk and branches
                 run = p._branch_rx(post, None)
             else:

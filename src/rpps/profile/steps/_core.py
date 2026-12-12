@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 from ... import _config
+from ... import _work
 from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
@@ -263,6 +264,7 @@ def build(spec, rep, ctx):
         raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
     cat = cats[0]
     kind = spec[cat]
+    _work.count("step_builds")
     if kind not in REGISTRY[cat]:
         raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
                           f"(have {', '.join(sorted(REGISTRY[cat]))})")

@@ -120,4 +120,4 @@ def load(ref: str, path=None, **params):
         raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
     k, file, parts = hits[0]
     build = lambda: _config.load_obj(k, parts[-1], _config.resolve_file(file, params, f"{k}/{rest}"))
-    return _config.shared(k, file, params, build) if k == "header" else build() # (a search shares its headers: `_config.shared`)
+    return _config.shared(k, file, params, build) if k in ("header", "crc", "frame") else build() # (a search shares its headers, CRCs and frames: `_config.shared`)

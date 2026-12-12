@@ -40,9 +40,14 @@ def capture(seconds, parts):
 def lines(path):
     return [json.loads(line) for line in path.read_text().splitlines()]
 
-def follow(y, out, **kw):
+def follow(y, out, answers=None, **kw):
+    """The monitor over y; `answers`: the demod every identify call is answered with (no process pool: for a test of
+    what is not identification, which costs the most of a run)"""
     events = []
     mon = rp.analysis.Monitor(Fs, out, capture=0.3, jobs=1, report=lambda e, k, i: events.append((e, k, i)), **kw)
+    if answers is not None:
+        mon.identifier.pool.shutdown()
+        mon.identifier.pool = _Answers(answers)
     for i in range(0, len(y), 65536):
         mon.feed(y[i:i + 65536])
     mon.close()
@@ -170,6 +175,8 @@ def test_a_momentary_box_is_not_identified(tmp_path):
     said = [e for e, _, _ in events]
     assert "appeared" in said and "identified" not in said
 
+NOT_FOUND = {"profile": None, "solved": False, "unsolved": "not found in the samples taken"}
+
 class _Answers:
     """An identify pool that gives these demods, one a call"""
     def __init__(self, *demods):
@@ -214,7 +221,7 @@ def test_a_bursty_ones_samples_are_kept_though_it_is_not_identified(tmp_path):
     blip = (r.standard_normal(int(0.02*Fs)) + 1j*r.standard_normal(int(0.02*Fs))).astype(np.complex64)
     blip = np.convolve(blip, np.ones(80)/80, "same").astype(np.complex64)*20
     mon, events = follow(capture(3.0, [(blip, A, t) for t in (0.3, 1.0, 1.7, 2.4)]), tmp_path, keep=True,
-                         identify={"tags": ["ble"]}) # (few to try: identifying a blip is not what is tested)
+                         answers=NOT_FOUND) # (identifying a blip is not what is tested)
     entry = next(s for s in rp.analysis.SignalFile.load(tmp_path/"signals.json").signals if abs(s["offset"] - A) < 1e5)
     assert entry["capture"]["file"] == f"captures/{entry['id']}.sigmf"
     assert rp.source.SigMF(str(tmp_path/entry["capture"]["file"])).max_samp > 0
@@ -463,7 +470,7 @@ def test_each_signals_samples_are_kept_when_asked(tmp_path):
     assert abs(src.cf - A) < 5e4 and 1e6 < src.Fs <= Fs and src.max_samp > 0.2*src.Fs
     got = rp.analysis.identify.signals(src, seconds=0.2, blind=False)
     assert name in [g.profile_name for g in got]
-    follow(y, tmp_path/"not")
+    follow(y, tmp_path/"not", answers=NOT_FOUND)
     assert not (tmp_path/"not"/"captures").exists()
 
 def test_a_monitor_stopped_before_it_reads_says_so(monkeypatch, capsys):

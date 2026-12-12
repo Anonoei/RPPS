@@ -39,6 +39,15 @@ class CodeType:
     soft = False # Does decode() make use of LLR input (otherwise it takes hard decisions)
     unit = 1     # Bits in one of the items `num` and `den` count (Reed-Solomon counts symbols), in the bits it is given
     own_keys = () # Keys of rpps.code.types.layout this type gives its own meaning ("puncture", "shorten")
+
+    # A loaded code keeps nothing of a decode (above), so a copy of an operator (a burst's) shares it: the trellis and
+    # permutation tables of a turbo code are 1 ms to copy, and a burst's runner is made in about as much
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     def __init__(self, log, name, num, den):
         if name is None:
             name = f"{num}_{den}"

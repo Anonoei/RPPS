@@ -25,6 +25,7 @@ import re
 import numpy as np
 
 from .. import _config
+from ..code import sharing
 from ..base.rpps import Pipe, FLUSH
 from ..base.types import Category, Rep, dtype
 from ..base.data import Digital
@@ -105,8 +106,9 @@ class Try(Pipe):
         # Chains that nothing live decides are made now, and any mistake shows when the profile loads. Not within a blind
         # search (the definitions it tries are not what is being written): most of the profiles it builds never see a frame
         if not params and _config.search_memo() is None:
-            for hyp in hypotheses:
-                self._chain(hyp)
+            with sharing(): # (the definitions the hypotheses name are read once, not once a hypothesis)
+                for hyp in hypotheses:
+                    self._chain(hyp)
 
     def __deepcopy__(self, memo):
         """Another receiver's copy (a burst's, rpps.profile.burst): live values of its own; the hypotheses (read only) and

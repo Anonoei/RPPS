@@ -6,6 +6,7 @@ import numpy as np
 from .. import settings
 from ...code.coding import puncture_period
 from ... import events
+from ... import _work
 from ...math.prob import z_critical
 from ..result import Hypothesis, Report
 from ..code.conv.mother import guess_conv
@@ -49,6 +50,7 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
     layer, or random payload such as encrypted data)."""
 
     def code_layer(b, with_block=block):
+        _work.count("code_layer")
         h, t, _ = scan_rs(b)
         v = Report(h, t, None).verdict
         if v is not None:

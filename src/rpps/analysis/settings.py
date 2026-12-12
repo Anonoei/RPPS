@@ -325,7 +325,7 @@ class read: # rpps.analysis.survey.read
     JOIN_TONE_SNR = 12.0 # `join_tones`: tones at most this strong [dB, in its band] (a strong tone shows its skirts: 2-FSK at 20 dB stays two boxes),
     JOIN_TONE_DB = 6.0 # `join_tones`: two tones of one weak FSK signal as strong as each other to this [dB, each in its band],
     JOIN_TONE_NEAR = 2.0 # ... no nearer than this x the widest of them (nearer joins carriers side by side),
-    JOIN_TONE_GAP = 8.0 # ... no further apart than this x the widest of them,
+    JOIN_TONE_GAP = 30.0 # ... no further apart than this x the widest of them (FM AFSK 1200 at 8 dB: its tones 26 widths apart),
     JOIN_TONE_K = 4.0  # ... with what lies between them over the floor by this many standard errors of its mean
     HALF_GAP = 0.03    # `join_halves`, a burst cut in two: its pieces this near edge to edge (x the narrower)
     HALF_DB = 3.0      # ... and as strong as each other to this [dB, each in its band]

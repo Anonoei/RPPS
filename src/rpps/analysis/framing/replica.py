@@ -24,6 +24,7 @@ import numpy as np
 
 from ..._sentinel import SENTINEL
 from .. import settings
+from ... import _work
 from ...math import gf2
 from ..result import Hypothesis
 
@@ -81,6 +82,7 @@ class ReplicaFit:
 def _solve(a, b, start, degree, feedback=False):
     """The taps g (bit k: the coefficient of a[n-k]) and, with `feedback`, h (bit k: of b[n-k], k >= 1) with
     b[n] = sum g_k a[n-k] + sum h_k b[n-k] for every n from start + degree, as (g, h), or None"""
+    _work.count("replica_solves")
     n = np.arange(start + degree, len(a))
     if len(n) == 0:
         return None

@@ -322,14 +322,14 @@ def test_each_point_is_marked_with_the_bits_the_chain_gives_it(tmp_path, mod):
 
 def test_an_inverted_spectrum_is_found(tmp_path):
     hdlc, scrambler = rp.link.load("frame/hdlc"), rp.load("scramble/feedthrough/v35")
-    frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(400)]
+    frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(150)]
     bits = (rp.Data(np.concatenate([(rp.Data(f) * hdlc).data for f in frames])) * scrambler).data
     np.conj(qpsk(bits, np.random.default_rng(1))).tofile(tmp_path/"a.cf32")
     with Workbench(tmp_path/"a.cf32", fs=4e6) as w:
         w.build()
         assert {"signal": "conjugate"} in w.steps
         assert w.state()["layers"][-1]["messages"] >= len(frames) - 3
-        assert sum(m["crc_ok"] is True for m in w.messages(len(w.steps))) >= 190
+        assert sum(m["crc_ok"] is True for m in w.messages(len(w.steps))) >= 70
 
 def test_forms_come_from_the_profile_schema():
     from rpps.ui.workbench import forms

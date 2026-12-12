@@ -90,7 +90,7 @@ def test_a_burst_cut_in_two_is_one_to_a_monitor():
 
 def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
     """AX.25 on an FM channel at 8 dB a symbol, in a capture twice its audio rate: its tones stand apart over the floor, its
-    skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds (those where the capture shows the tones 1 kHz apart)"""
+    skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds"""
     import numpy as np
     import rpps as rp
     from rpps.analysis import settings
@@ -116,6 +116,6 @@ def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
         r = np.random.default_rng(seed + 50)
         z = z + sigma*(r.standard_normal(2*n) + 1j*r.standard_normal(2*n))
         return list(rp.analysis.survey(rp.source.Memory(z.astype(np.complex64), Fs=2*Fs))), 3000.0
-    for seed in (0, 2, 4):
+    for seed in (0, 2, 3, 4, 6, 10):
         sv, centre = survey(seed)
-        assert any(abs(b.mid - centre) < 600 and b.width > 2000 for b in sv), (seed, [(round(b.mid), round(b.width), round(b.snr, 1)) for b in sv])
+        assert any(abs(b.mid - centre) < 300 and b.width > 4000 for b in sv), (seed, [(round(b.mid), round(b.width), round(b.snr, 1)) for b in sv])

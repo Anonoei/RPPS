@@ -114,6 +114,8 @@ what to use instead.
 - No password: it listens on this machine only.
 
 #### Analysis
+- `tools/bench_boxes.py`: the survey's boxes on scenes of real transmissions with known bands (adjacent carriers, bursts, the shipped profiles' signals, FM AFSK at 8 dB, a transponder hump). `--set read.NAME=value` shows what a setting would do.
+- `tools/bench_work.py`: the work the library does counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run) with its CPU time over a calibration loop; a count that grows shows repeated work on a busy machine, where wall time does not.
 - `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of a
   capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
 - `analysis.burst.Trial.cut_steps`, `Group.records`, `Group.index`; `analysis.spectrum.hopping.spacing`.
@@ -185,6 +187,8 @@ what to use instead.
 #### Speed
 - GPU chains (`rp.parallel.Channels`) are up to twice as fast, most on few channels, with about a third less host
   CPU a block: bind groups are kept, and Reed-Solomon computes a word's syndromes a thread each.
+- A burst's receiver copy shares the loaded codes (a code keeps nothing of a decode): copying a turbo code's tables took 1 ms of each burst's runner.
+- A profile with a `try` step (Bluetooth BR's ACL, ...) reads each definition its hypotheses name once, not once a hypothesis: its `check --loopback` about 5x faster (19 s to 3.6 s for a DH5 packet); CRCs and frames are shared within a search as headers are.
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
@@ -207,7 +211,7 @@ what to use instead.
 ### Fixed
 
 #### Survey
-- The survey joins the tones of a weak FSK signal (`join.join_tones`, `settings.read.JOIN_TONE_*`): two boxes of one strength, apart by 2 to 8 of their widths, with the floor between them raised over their sum (the skirts), are one box. AX.25 on an FM channel at 8 dB a symbol read as three narrow boxes and none of them its own; it is one box again.
+- The survey joins the tones of a weak FSK signal (`join.join_tones`, `settings.read.JOIN_TONE_*`): two boxes of one strength, apart by 2 to 30 of their widths, with the floor between them raised over their sum (the skirts), are one box, weak boxes between them taken in. AX.25 on an FM channel at 8 dB a symbol read as three narrow boxes and none of them its own; it is one box again.
 
 #### Blind analysis
 - `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.

@@ -65,7 +65,7 @@ def join_keyed(sigs):
 def join_tones(c, sigs):
     """The boxes with the tones of one weak FSK signal made one: two weak boxes (JOIN_TONE_SNR: a strong tone shows its skirts) of the same strength (JOIN_TONE_DB), apart by
     JOIN_TONE_NEAR to JOIN_TONE_GAP of the wider (carriers side by side are nearer: tones leave a gap wider than themselves), with what lies between them over the floor by JOIN_TONE_K standard errors of its mean
-    (the skirts of two tones: too weak per bin to show, over the gap not), steady or switching together. Carriers of their
+    (the skirts of two tones: too weak per bin to show, over the gap not), steady or switching together. Weak boxes between them (the signal's own: the FM carrier's) are taken in; a box that is not weak stops the join. Carriers of their
     own leave the floor between them. Taken from the strongest, the nearest first; a joined box is a copy of the stronger over
     both. `c`: the spectrum read (its floor-relative power Z per bin)"""
     from ...math.spectral import periodogram_dof
@@ -87,7 +87,7 @@ def join_tones(c, sigs):
                 if id(b) in gone or b in part or abs(b.snr - first.snr) > s.JOIN_TONE_DB:
                     continue
                 gap = max(b.lo - hi, lo - b.hi)
-                wide = max(b.width, first.width, hi - lo)
+                wide = max(b.width, *(o.width for o in part)) # (the widest box, not the span the tones made: a third tone is as far from the two as from one)
                 if gap < s.JOIN_TONE_NEAR*wide or gap > s.JOIN_TONE_GAP*wide or max(hi, b.hi) - min(lo, b.lo) > s.JOIN_HZ:
                     continue
                 if b.lo >= hi:
@@ -95,7 +95,8 @@ def join_tones(c, sigs):
                 else:
                     g0, g1 = bin_at(b.hi), bin_at(lo)
                 f0, f1 = (hi, b.lo) if b.lo >= hi else (b.hi, lo)
-                if any(o is not b and o is not first and o not in part and o.lo < f1 and o.hi > f0 for o in sigs): # (a box between: not tones)
+                between = [o for o in sigs if o is not b and o is not first and o not in part and o.lo < f1 and o.hi > f0]
+                if any(id(o) in gone or o not in free for o in between): # (a box between that is no weak one: not tones; weak ones are the signal's own, taken in)
                     continue
                 if g1 - g0 < 2 or (first.bursts and b.bursts and not together(first.bursts, b.bursts)):
                     continue
@@ -103,7 +104,7 @@ def join_tones(c, sigs):
                 dof = periodogram_dof(c.nfft, c.hop, c.M, g1 - g0)
                 if z - 1.0 < s.JOIN_TONE_K*np.sqrt(2.0/dof):
                     continue
-                part.append(b)
+                part.extend([b] + between)
                 lo, hi = min(lo, b.lo), max(hi, b.hi)
                 grew = True
                 break

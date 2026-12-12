@@ -44,11 +44,13 @@ def qc_checks(base, z):
     B = [[_circulants(v, z) for v in row] for row in base]
     nb = len(B[0])
     checks = []
+    r = np.arange(z, dtype=np.int64)[:, None]
     for row in B:
         if len(row) != nb:
             raise ValueError("every row of the base matrix has the same number of blocks")
-        for r in range(z):
-            checks.append(np.array([j*z + (r + s) % z for j, block in enumerate(row) for s in block], dtype=np.int64))
+        at = np.array([(j, s) for j, block in enumerate(row) for s in block], dtype=np.int64).reshape(-1, 2) # (the block, its shift)
+        cols = at[:, 0]*z + (r + at[:, 1]) % z # (a row of the block a check: its ones, block after block)
+        checks.extend(cols)
     return nb*z, checks
 
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process

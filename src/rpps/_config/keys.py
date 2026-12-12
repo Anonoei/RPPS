@@ -1,6 +1,7 @@
 """The keys a definition or a step takes, declared and checked (rpps._config)"""
 from dataclasses import dataclass
 from ..errors import ConfigError
+from .. import _work
 from ..errors import ConfigWarning
 from . import current
 from .common import suggest, close
@@ -92,6 +93,7 @@ def load_obj(domain, name, obj, params=None, resolved=False):
     parameters are filled in already, `resolve_file`)"""
     if not resolved:
         obj = resolve(join_comments(obj, f"{domain}/{name}"), params, f"{domain}/{name}")
+    _work.count(f"loads.{domain}")
     _ensure(domain)
     d = current._DOMAINS.get(domain)
     base = str(obj.get("base", "")).lower()
