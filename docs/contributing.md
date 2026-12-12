@@ -330,7 +330,7 @@ is written for someone upgrading, not for whoever wrote the code.
 A release has these sections, in this order, leaving out those with nothing in them:
 
 ```markdown
-## 0.12.0 (Unreleased)
+## X.Y.Z (Unreleased)
 
 ### Highlights
 

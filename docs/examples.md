@@ -11,8 +11,11 @@ full.
 | operators.py | `*` encodes, `/` decodes, links made of operators, partial blocks, `Uncoded` before a link layer | [The data model](guide/data-model.md#operators-links-and-partial-blocks) |
 | soft_decisions.py | LLRs from the demodulator straight into the decoder, and what deciding early costs | [The data model](guide/data-model.md#soft-decisions) |
 | channel_and_sync.py | A simulated channel built from stages, and blind recovery with the block estimators | [Receiving](guide/receiving.md#a-simulated-channel-and-recovery-with-block-estimators) |
+| cpm.py | Continuous-phase modulation: transmit, a channel, and a soft-output coherent receiver | [Receiving](guide/receiving.md) |
 | streaming_io.py | Sources and sinks (SigMF), iterating vs by hand (`stream=`, `ctx=`), pipelined threads and their load | [Receiving](guide/receiving.md#sources-sinks-and-carried-state) |
+| channel_shm.py | Several signals at once: one process channelizes, the others each receive a channel from shared memory | [Real time](guide/real-time.md#more-than-one-signal) |
 | profile_loopback.py | A known signal from one definition: a profile transmits with header fields and receives in any block cut | [Profiles](guide/profiles.md#transmit-and-receive) |
+| testing_receivers.py | Frames made wrong on purpose, and answering what is received | [Profiles](guide/profiles.md) |
 | parallel_rx.py | A profile's frame-parallel region on threads and processes, the same output as the serial runner | [Profiles](guide/profiles.md#more-than-one-core) |
 | own_profile.py | Your own profile found in a capture, with each result as it comes | [Unknown signals](guide/unknown-signals.md#your-own-definitions) |
 | own_definitions.py | A new signal as JSON definitions in your own config directory, one profile extending another | [Definitions](guide/definitions.md#your-own-signal-in-your-own-directory) |
@@ -24,6 +27,12 @@ full.
 | integrating.py | `rp.sync.Lock` found once and followed on later blocks; `rp.profile.Decoder` from a band at another rate and offset to `Message` records | [Building on RPPS](guide/integrating.md#a-lock-and-a-profiles-messages) |
 | by_hand.py | A signal taken apart by hand: a demodulated signal read as bits (`slicer`), a span erased, fields of frames named | [In a browser](guide/ui.md#by-hand) |
 | unknown_signal.py | `rp.analysis`: survey a capture, then name the profile for each signal or say what is unsolved | [Unknown signals](guide/unknown-signals.md) |
+| finding_signals.py | Boxes on the signals in a capture, at once or block by block for a display | [Unknown signals](guide/unknown-signals.md) |
+| bursts.py | The bursts of a capture: found, grouped into systems, and tried | [Unknown signals](guide/unknown-signals.md) |
+| workbench_files.py | Files with layers you know, to take apart with `rpps serve <file>` | [In a browser](guide/ui.md#files-to-practise-on) |
+| wireshark_packets.py | Decoded packets in Wireshark, and packets back out: a profile's capture rules, pcapng, and the transmitter | [Packets](guide/wireshark.md) |
+| dvb_si.py | DVB service information out of a transport stream: the network, its services and the time | [Packets](guide/wireshark.md#dvb-service-information) |
+| packet_compression.py | IP over an HDLC link with compressed headers and payloads, from definitions alone | [Packets](guide/wireshark.md#compressed-links) |
 
 These need more than the package:
 
