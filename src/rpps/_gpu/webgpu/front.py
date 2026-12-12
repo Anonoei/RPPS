@@ -20,7 +20,7 @@ class Held:
 class Front:
     def hold(self, x):
         x = np.ascontiguousarray(x, dtype=np.complex64)
-        b = self._new(8*len(x))
+        b = self.new_buffer(8*len(x))
         if len(x):
             self.write(b, x)
         return Held(b, len(x))
@@ -57,7 +57,7 @@ class Front:
     def fir(self, x, taps):
         """`x` filtered by `taps` (the first len(x) outputs), held"""
         held = self.hold(x)
-        out = Held(self._new(8*held.n), held.n)
+        out = Held(self.new_buffer(8*held.n), held.n)
         if held.n:
             out.pending = [self.step("front", "fir", {0: self._front(a=held.n, b=len(taps)), 1: held.buffer,
                                                       2: self._taps(taps), 3: out.buffer}, (held.n + 255)//256)]

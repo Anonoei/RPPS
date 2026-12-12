@@ -14,6 +14,7 @@ class webgpu: # rpps._gpu.webgpu
     LDPC_EVERY = 4        # Iterations between looks at which codewords are done (a wait for the device each look)
     CONSTANTS_KEPT = 512  # Constant arrays (graphs, points, twiddles, taps) kept on the device before they are dropped
     BINDS_KEPT = 4096     # Bind groups, and uniform blocks, kept before they are dropped
+    STAGE_BINDS = 256     # Bind groups a stage keeps before it drops them
 
 class bench: # rpps._bench (`rpps bench`)
     REPEAT = 7    # Timed runs of each case; the fastest counts

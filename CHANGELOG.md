@@ -181,6 +181,8 @@ what to use instead.
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
+- GPU chains with few channels are up to 20% faster, and the filter over one row up to 55%, their bind groups
+  kept instead of made for every dispatch.
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.

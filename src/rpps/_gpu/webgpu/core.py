@@ -8,6 +8,7 @@ overlap or take turns is by adapter type (`operation`).
 A submission costs far more than the work of a small dispatch, and so does a wait: what an operation reads goes in the
 submission of its dispatches (`run(steps, reads=...)`), never in one of its own
 """
+import itertools
 import re
 import threading
 import time
@@ -30,11 +31,11 @@ def _code(source):
 
 
 def operation(fn):
-    """A backend operation: in turn with the other threads' on the adapter types of `settings.webgpu.ONE_AT_A_TIME`"""
+    """An operation of a backend, or of a stage of one (its `core`): in turn with the other threads' on the adapter types
+    of `settings.webgpu.ONE_AT_A_TIME`"""
     @wraps(fn)
     def run(self, *args, **kw):
-        turn = self._turn if self.adapter.get("adapter_type") in settings.webgpu.ONE_AT_A_TIME else nullcontext()
-        with turn:
+        with getattr(self, "core", self).turn():
             return fn(self, *args, **kw)
     return run
 
@@ -116,6 +117,7 @@ class Core:
         self._kept = {} # {id: buffer} of the shared ones kept (a thread's are in its slot). Only the bind groups of kept
         self._generation = 0 # buffers are cached (an id is reused once freed); a drop makes every thread's stale
         self._prof, self._names = None, {} # (a Profile while one is taken; {id(pipeline): its name})
+        self._serials = itertools.count() # (a buffer's own number: what a bind group is kept by, never used again)
 
     def _period(self):
         """Nanoseconds a timestamp tick (wgpu-native gives the device's ticks; wgpu-py has no call for their length)"""
@@ -135,6 +137,10 @@ class Core:
             yield prof
         finally:
             self._prof = before
+
+    def turn(self):
+        """Held while an operation runs: nothing on the adapter types whose threads' operations may overlap"""
+        return self._turn if self.adapter.get("adapter_type") in settings.webgpu.ONE_AT_A_TIME else nullcontext()
 
     def _count(self, **counts):
         prof = self._prof
@@ -158,10 +164,12 @@ class Core:
                     self._names[id(p)] = f"{source}.{entry}"
         return p
 
-    def _new(self, nbytes, uniform=False):
+    def new_buffer(self, nbytes, uniform=False):
         U = self._wgpu.BufferUsage
         usage = U.UNIFORM | U.COPY_DST if uniform else U.STORAGE | U.COPY_SRC | U.COPY_DST | U.INDIRECT
-        return self.device.create_buffer(size=max(16, (int(nbytes) + 3)//4*4), usage=usage)
+        b = self.device.create_buffer(size=max(16, (int(nbytes) + 3)//4*4), usage=usage)
+        b.serial = next(self._serials)
+        return b
 
     def _keep(self, b):
         self._kept[id(b)] = b
@@ -184,7 +192,7 @@ class Core:
                 slot.binds.clear()  # (bind groups hold the old one)
                 del slot.kept[id(b)]
                 b.destroy()
-            b = slot.buffers[name] = self._new(size)
+            b = slot.buffers[name] = self.new_buffer(size)
             slot.kept[id(b)] = b
         return b
 
@@ -214,7 +222,7 @@ class Core:
                 self._drop(self._constants)
                 self._graphs.clear()
             a = np.ascontiguousarray(make())
-            b = self._constants[key] = self._keep(self._new(a.nbytes))
+            b = self._constants[key] = self._keep(self.new_buffer(a.nbytes))
             self.write(b, a)
         return b
 
@@ -232,30 +240,35 @@ class Core:
         if b is None:
             if len(self._uniforms) >= settings.webgpu.BINDS_KEPT:
                 self._drop(self._uniforms)
-            b = self._uniforms[key] = self._keep(self._new(words.nbytes, uniform=True))
+            b = self._uniforms[key] = self._keep(self.new_buffer(words.nbytes, uniform=True))
             self.queue.write_buffer(b, 0, words)
         return b
 
-    def step(self, source, entry, bindings, groups):
+    def step(self, source, entry, bindings, groups, cache=None):
         """One dispatch for `run`: bindings {binding number: buffer, or (buffer, offset, size) for a part of one}, groups
-        an int, (x, y), or (buffer, byte offset) for a size the device wrote"""
+        an int, (x, y), or (buffer, byte offset) for a size the device wrote. cache: where the bind group is kept (a
+        stage's, gone with it); None: this thread's, for kept buffers only (others would be held on to)"""
         p = self.pipeline(source, entry)
         slot = self._slot
         if slot.generation != self._generation:
             slot.binds.clear()
             slot.generation = self._generation
         parts = [(i, *(b if isinstance(b, tuple) else (b, 0, None))) for i, b in bindings.items()]
-        keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for _, b, _, _ in parts)
-        key = (source, entry, tuple((i, id(b), at, size) for i, b, at, size in parts))
-        bg = slot.binds.get(key) if keep else None
+        if cache is None:
+            keep = all(self._kept.get(id(b)) is b or slot.kept.get(id(b)) is b for _, b, _, _ in parts)
+            cache, most = slot.binds if keep else None, settings.webgpu.BINDS_KEPT
+        else:
+            most = settings.webgpu.STAGE_BINDS
+        key = (source, entry, tuple((i, b.serial, at, size) for i, b, at, size in parts))
+        bg = None if cache is None else cache.get(key)
         if bg is None:
             bg = self.device.create_bind_group(layout=p.get_bind_group_layout(0), entries=[
                 {"binding": i, "resource": {"buffer": b} if size is None else {"buffer": b, "offset": at, "size": size}}
                 for i, b, at, size in parts])
-            if keep:
-                if len(slot.binds) >= settings.webgpu.BINDS_KEPT:
-                    slot.binds.clear()
-                slot.binds[key] = bg
+            if cache is not None:
+                if len(cache) >= most:
+                    cache.clear()
+                cache[key] = bg
         return p, bg, (groups, 1) if isinstance(groups, int) else groups
 
     @operation
@@ -264,6 +277,17 @@ class Core:
         got, = self.run(a.steps, clear=a.clear, reads=[(a.buffer, a.dtype, a.size)])
         a.steps, a.clear = [], []
         return got.reshape(a.shape)
+
+    def groups(self, items):
+        """Workgroups of 256 invocations each over `items` in two dimensions"""
+        n = (items + 255)//256
+        x = max(1, min(n, self.max_groups))
+        return (x, max(1, -(-n//x)))
+
+    def grid(self, groups):
+        """Workgroups as a dispatch of (x, y)"""
+        x = min(groups, self.max_groups)
+        return (x, (groups + x - 1)//x)
 
     def clear_row(self, b, row, size, value=None):
         """Row `row` of a buffer of rows of `size` bytes: zeros, or `value` (a row's array)"""

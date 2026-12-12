@@ -5,11 +5,11 @@ for the overlap not to settle the path"""
 import numpy as np
 
 from .. import settings
-from .core import DeviceArray, operation
-from .loops import Rows_
+from .core import operation
+from .stage import RowStage
 
 
-class ViterbiRows:
+class ViterbiRows(RowStage):
     """push(soft values as Rows_ of float32, flush) gives the decoded bits as Rows_ (a u32 a bit)"""
     def __init__(self, core, rows, pred, masks, inputs, puncture, invert, block, overlap, incap):
         S, n = len(inputs), int(np.max(masks)).bit_length() if puncture is None else len(puncture)
@@ -25,51 +25,66 @@ class ViterbiRows:
         if S > 256:
             raise ValueError(f"viterbi_rows: up to 256 states, not {S}")
         up = lambda v: -(-int(v)//P)*P
-        self.core, self.rows, self.n, self.P, self.per, self.S = core, int(rows), n, P, per, S
+        super().__init__(core, rows)
+        self.n, self.P, self.per, self.S = n, P, per, S
         self.D, self.L, self.incap = up(block), up(overlap), int(incap)
         self.T = self.D + 2*self.L
         self.F = (self.T//P + 1)*per + self.incap
         self.K = self.F//per*P//self.D + 1
         self.cap = self.K*self.D
-        new = core._new
         branch = np.ascontiguousarray(np.concatenate((pred, masks), axis=1), np.uint32)
         first = np.ascontiguousarray(np.stack((np.zeros(S), inputs), axis=1), np.float32)
         sign = np.ascontiguousarray(np.ones(n) if invert is None else invert, np.float32)
         self.tables = []
         for a in (branch, first, rank, sign):
-            b = new(a.nbytes)
-            core.write(b, a)
-            self.tables.append(b)
-        self.fifo = [new(4*self.rows*self.F), new(4*self.rows*self.F)]
-        self.state, self.counts, self.out = new(16*self.rows), new(4*self.rows), new(4*self.rows*self.cap)
-        start = np.zeros((self.rows, 4), np.uint32)
-        start[:, 0] = self.L//P*per # (erasures before the stream: the first block's overlap)
-        core.write(self.state, start)
-        self.start = start[0]
+            self.tables.append(self.constant(a))
+        start = np.zeros(4, np.uint32)
+        start[0] = self.L//P*per # (erasures before the stream: the first block's overlap)
+        self.fifo, self.state = self.state_of(4*self.F, pair=True), self.state_of(16, start)
+        self.counts, self.out = self.buffer(4*self.rows), self.buffer(4*self.rows*self.cap)
         words = self.rows*self.K
         self.tw = (self.T + 31)//32
-        self.llr, self.decided = new(4*words*self.T*n), new(4*words*self.tw)
+        self.llr, self.decided = self.buffer(4*words*self.T*n), self.buffer(4*words*self.tw)
         # (words in a dispatch: a multiple of 64, so each run's part of a buffer starts where a binding may)
         most = max(64, min(core.max_binding//(4*self.tw*S), settings.webgpu.VITERBI_STEPS//self.T)//64*64)
         self.most = min(most, words)
-        self.scratch = new(4*self.most*self.tw*S)
-        self.none = new(4*self.rows)
+        self.scratch = self.buffer(4*self.most*self.tw*S)
+        self.none = self.buffer(4*self.rows)
         self.chunks = -(-words//self.most)
-        self.slot, self.word = new(4*self.rows), new(4*words)
-        self.sizes = new(12*(1 + self.chunks))
+        self.slot, self.word = self.buffer(4*self.rows), self.buffer(4*words)
+        self.sizes = self.buffer(12*(1 + self.chunks))
         if 4*words*self.T*n > core.max_binding:
             raise ValueError(f"viterbi_rows: {self.rows} rows of {self.incap} values are more than this device binds")
 
+    @operation
     def push(self, soft, flush=False):
-        return self.core._viterbi_rows(self, soft, bool(flush))
-
-    def kept(self):
-        return [(self.fifo[0], 4*self.F), (self.state, 16)]
-
-    def restart(self, row):
-        """Row `row` as at the start of a stream"""
-        self.core.clear_row(self.fifo[0], row, 4*self.F)
-        self.core.clear_row(self.state, row, 16, self.start)
+        """soft: Rows_ of float32, `incap` a row at most, or None at the end"""
+        steps, data, arrived, incap = self.rows_in(soft, self.incap)
+        flush = bool(flush)
+        a, b = self.fifo.buffer, self.fifo.other
+        branch, first, rank, sign = self.tables
+        u = self.core.uniform(self.rows, incap, self.F, self.n, self.P, self.per, self.D, self.L, self.K, self.cap, int(flush), self.most, self.chunks)
+        words = self.rows*self.K
+        if incap:
+            steps.append(self.step("stream", "append", {0: u, 1: data, 2: a, 3: self.state.buffer, 4: arrived},
+                                   self.core.groups(self.rows*incap)))
+        steps.append(self.step("stream", "ready", {0: u, 3: self.state.buffer, 4: arrived, 9: self.counts}, (self.rows + 63)//64))
+        steps.append(self.step("stream", "plan", {0: u, 3: self.state.buffer, 10: self.slot, 11: self.word, 12: self.sizes}, 1))
+        p, bg, _ = self.step("stream", "cut", {0: u, 1: a, 2: self.llr, 3: self.state.buffer, 5: rank, 6: sign, 10: self.slot,
+                                               11: self.word}, 1)
+        steps.append((p, bg, (self.sizes, 0)))
+        for q, at in enumerate(range(0, words, self.most)):
+            m = min(self.most, words - at)
+            entries = [self.core.uniform(self.S, self.T, self.n, m, self.tw, 0xffffffff, self.tw),
+                       (self.llr, 4*at*self.T*self.n, 4*m*self.T*self.n), branch, first, self.scratch, (self.decided, 4*at*self.tw, 4*m*self.tw)]
+            steps.append(self.step("viterbi", "decode", dict(enumerate(entries)), (self.sizes, 12*(1 + q))))
+        steps.append(self.step("stream", "gather", {0: u, 3: self.state.buffer, 7: self.decided, 8: self.out, 10: self.slot},
+                               self.core.groups(self.rows*self.cap)))
+        steps.append(self.step("stream", "move_down", {0: u, 1: a, 2: b, 3: self.state.buffer}, self.core.groups(self.rows*self.F)))
+        steps.append(self.step("stream", "settle", {0: u, 3: self.state.buffer}, (self.rows + 63)//64))
+        self.fifo.flip()
+        self.core.run(steps)
+        return self.rows_out(self.out, self.counts, self.cap, np.uint32)
 
 
 class Stream:
@@ -78,39 +93,3 @@ class Stream:
         bits each branch sends (bit i: output i), inputs (S,); puncture (n, period) of what is sent, invert (n,) of +1 and
         -1; block and overlap in trellis steps (rounded up to whole periods); incap: the most values a push brings a row"""
         return ViterbiRows(self, rows, pred, masks, inputs, puncture, invert, block, overlap, incap)
-
-    @operation
-    def _viterbi_rows(self, v, soft, flush):
-        steps = []
-        incap, data, arrived = 0, v.none, v.none
-        if soft is not None:
-            rows, incap = soft.data.shape
-            if rows != v.rows or incap > v.incap:
-                raise ValueError(f"viterbi: {v.rows} rows of {v.incap} values at most, not {(rows, incap)}")
-            steps += soft.data.steps
-            soft.data.steps = []
-            data, arrived = soft.data.buffer, soft.counts
-        a, b = v.fifo
-        branch, first, rank, sign = v.tables
-        u = self.uniform(v.rows, incap, v.F, v.n, v.P, v.per, v.D, v.L, v.K, v.cap, int(flush), v.most, v.chunks)
-        words = v.rows*v.K
-        if incap:
-            steps.append(self.step("stream", "append", {0: u, 1: data, 2: a, 3: v.state, 4: arrived},
-                                   self._groups(v.rows*incap)))
-        steps.append(self.step("stream", "ready", {0: u, 3: v.state, 4: arrived, 9: v.counts}, (v.rows + 63)//64))
-        steps.append(self.step("stream", "plan", {0: u, 3: v.state, 10: v.slot, 11: v.word, 12: v.sizes}, 1))
-        p, bg, _ = self.step("stream", "cut", {0: u, 1: a, 2: v.llr, 3: v.state, 5: rank, 6: sign, 10: v.slot,
-                                               11: v.word}, 1)
-        steps.append((p, bg, (v.sizes, 0)))
-        for q, at in enumerate(range(0, words, v.most)):
-            m = min(v.most, words - at)
-            entries = [self.uniform(v.S, v.T, v.n, m, v.tw, 0xffffffff, v.tw),
-                       (v.llr, 4*at*v.T*v.n, 4*m*v.T*v.n), branch, first, v.scratch, (v.decided, 4*at*v.tw, 4*m*v.tw)]
-            steps.append(self.step("viterbi", "decode", dict(enumerate(entries)), (v.sizes, 12*(1 + q))))
-        steps.append(self.step("stream", "gather", {0: u, 3: v.state, 7: v.decided, 8: v.out, 10: v.slot},
-                               self._groups(v.rows*v.cap)))
-        steps.append(self.step("stream", "move_down", {0: u, 1: a, 2: b, 3: v.state}, self._groups(v.rows*v.F)))
-        steps.append(self.step("stream", "settle", {0: u, 3: v.state}, (v.rows + 63)//64))
-        v.fifo = [b, a]
-        self.run(steps)
-        return Rows_(self, DeviceArray(self, v.out, (v.rows, v.cap), np.uint32, []), v.counts)

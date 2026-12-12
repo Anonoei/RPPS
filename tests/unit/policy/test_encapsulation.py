@@ -18,13 +18,6 @@ PRIVATE_IMPORTS = """
 PRIVATE_ACCESS = """
 _bench.py _APIS
 _gpu/webgpu/core.py _internal
-_gpu/webgpu/downconvert.py _new
-_gpu/webgpu/framing.py _groups
-_gpu/webgpu/framing.py _new
-_gpu/webgpu/loops.py _new
-_gpu/webgpu/puncture.py _new
-_gpu/webgpu/rows.py _new
-_gpu/webgpu/stream.py _new
 analysis/_shipped.py _copy
 analysis/identify/_blind.py _code
 analysis/identify/_core.py _product

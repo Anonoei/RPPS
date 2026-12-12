@@ -4,7 +4,7 @@ import numpy as np
 from .. import settings
 from ...math import settings as math_settings
 from .core import DeviceArray, operation
-from .loops import Rows_
+from .stage import Rows_
 
 
 class Decode:
@@ -75,7 +75,7 @@ class Decode:
         steps.append(self.step("demap_rows", "noise",
                                {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows))
         steps.append(self.step("demap_rows", "llr", {0: u, 1: x.buffer, 2: pb, 3: lb, 4: symbols.counts, 5: var, 6: out},
-                               self._groups(rows*cap)))
+                               self.groups(rows*cap)))
         return Rows_(self, DeviceArray(self, out, (rows, cap*bps), np.float32, steps, x.clear), counts)
 
     @operation
