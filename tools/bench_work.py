@@ -8,6 +8,9 @@
 Wall time moves with whatever else the machine runs. This reads two things that do not:
   counters   `rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run, solves made. A
              count is exact for a seeded workload; one that grows is repeated work, whatever the machine is doing.
+  memory     the most the process held while the workload ran, and what that is over what it held before (its input): a
+             workload a process; --limit-gb (default 1) makes a growth beyond it an error;
+             `tools/bench_monitor.py` measures what a monitor's run keeps growing by
   CPU time   `time.process_time` (no waiting, no other process's share) over a calibration loop timed in the same
              process (an FFT, a dict loop and a copy: a slower or busier core moves both), and per input sample where
              the workload has a size.
@@ -24,6 +27,11 @@ from pathlib import Path
 
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[_v] = "1"
+
+try:
+    import resource
+except ImportError: # (Windows: no peak to read)
+    resource = None
 
 import numpy as np
 
@@ -100,6 +108,18 @@ def rx_bursts():
     p, x, Fs, sps, _ = PB.SIGNALS["ble/adv"]("ble/adv", np.random.default_rng(5), 0.26)
     return (lambda: PB.run(p, x, Fs, sps, 1 << 16)), len(x), "sample"
 
+def rx_heavy():
+    """The receivers that hold the most (a DVB-S2 frame, an LTE and an NR downlink, 802.11b): their memory is what is measured"""
+    import bench_profile as PB
+    made = []
+    for name, seconds in (("dvbs2/normal", 0.3), ("lte/downlink", 0.05), ("nr/downlink", 0.05), ("ieee80211b/1m", 0.05)):
+        if name in PB.SIGNALS:
+            made.append(PB.SIGNALS[name](name, np.random.default_rng(9), seconds))
+    def run():
+        for p, x, Fs, sps, _ in made:
+            PB.run(p, x, Fs, sps, 1 << 16)
+    return run, sum(len(m[1]) for m in made), "sample"
+
 def scan_rs():
     from rpps.analysis.identify import _scans
     rng = np.random.default_rng(3)
@@ -110,7 +130,7 @@ def scan_rs():
     return run, sum(map(len, blocks)), "bit"
 
 WORKLOADS = {"check-btbr": check_btbr, "check-many": check_many, "survey-scenes": survey_scenes, "identify-4": identify_4, "identify-tdma": identify_tdma,
-             "rx-bursts": rx_bursts, "scan-rs": scan_rs}
+             "rx-bursts": rx_bursts, "rx-heavy": rx_heavy, "scan-rs": scan_rs}
 
 def calibrate():
     """Seconds of CPU a fixed mix takes now (an FFT, a dict loop, a copy of nested lists), best of 3"""
@@ -129,29 +149,55 @@ def calibrate():
         best = min(best, time.process_time() - t)
     return best
 
+def rss():
+    """This process's resident memory now [MB]"""
+    return int(Path("/proc/self/statm").read_text().split()[1])*os.sysconf("SC_PAGE_SIZE")/2**20
+
+def reset_peak():
+    """Start the process's peak resident memory again from what it holds now (Linux); False where it can't"""
+    try:
+        Path("/proc/self/clear_refs").write_text("5")
+        return True
+    except OSError:
+        return False
+
+def peak_mb(since_reset):
+    """The most the process held [MB]: since `reset_peak` where that worked, else over its whole life (the setup counted)"""
+    if since_reset:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])/1024
+    return None if resource is None else resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024
+
 def one(name):
     """Run a workload in this process: {"cpu", "calib", "n", "unit", "counts"}"""
     from rpps import _work
     import rpps as rp # (imported before the clock: the cost of the library's own import is not the workload's)
     rp.profile.load("btbr/acl")
+    rp.analysis.survey # (the packages are imported on first use: not in the workload's time)
+    import rpps.analysis.identify, rpps.analysis.burst # noqa: F401
     calib = calibrate()
     run, n, unit = WORKLOADS[name]()
+    before, reset = rss(), reset_peak()
     with _work.counting() as c:
         t = time.process_time()
         run()
         cpu = time.process_time() - t
-    return {"cpu": cpu, "calib": calib, "n": n, "unit": unit, "counts": dict(c)}
+    peak = peak_mb(reset) # (nothing sampled: no cost)
+    return {"cpu": cpu, "calib": calib, "n": n, "unit": unit, "counts": dict(c), "peak_mb": peak,
+            "grown_mb": None if peak is None else max(peak - before, 0.0)}
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", nargs="*", choices=list(WORKLOADS), default=list(WORKLOADS))
+    ap.add_argument("--limit-gb", type=float, default=1.0, help="a workload's memory grown by more than this is an error (a profile's receive: 1 GB)")
     ap.add_argument("--one", choices=list(WORKLOADS), help=argparse.SUPPRESS)
     _bench.add_args(ap)
     a = ap.parse_args(argv)
     if a.one:
         print(json.dumps(one(a.one)))
         return 0
-    rec = _bench.Record("work")
+    rec, over = _bench.Record("work"), []
     for name in a.only:
         r = subprocess.run([sys.executable, str(HERE/"bench_work.py"), "--one", name], capture_output=True, text=True,
                            env={**os.environ, "PYTHONHASHSEED": "0"})
@@ -161,13 +207,23 @@ def main(argv=None):
         out = json.loads(r.stdout.strip().splitlines()[-1])
         rel = out["cpu"]/out["calib"]
         per = f"  {out['cpu']/out['n']*1e9:,.0f} ns/{out['unit']}" if out["n"] else ""
-        print(f"{name:<14}{out['cpu']:>7.2f} s cpu  {rel:>6.1f}x calibration{per}")
+        held = "" if out["peak_mb"] is None else f"  peak {out['peak_mb']:,.0f} MB (+{out['grown_mb']:,.0f})"
+        print(f"{name:<14}{out['cpu']:>7.2f} s cpu  {rel:>6.1f}x calibration{per}{held}")
+        if out["peak_mb"] is not None:
+            rec.add(f"{name} peak memory", out["peak_mb"], "MB", "lower", tol=max(50.0, 0.15*out["peak_mb"]))
+            rec.add(f"{name} memory grown", out["grown_mb"], "MB", "lower", tol=max(50.0, 0.15*out["grown_mb"]))
+            if out["grown_mb"] > 1024*a.limit_gb:
+                over.append(f"{name}: +{out['grown_mb']:,.0f} MB")
         for k, v in sorted(out["counts"].items()):
             print(f"    {k:<24}{v:>12,}")
         rec.add(f"{name} cpu", rel, "x calibration", "lower")
         for k, v in out["counts"].items():
             rec.add(f"{name} {k}", v, "count", "lower", tol=max(2.0, 0.02*v))
-    return _bench.finish(a, rec)
+    status = _bench.finish(a, rec)
+    if over:
+        print(f"over {a.limit_gb:g} GB: {'; '.join(over)}")
+        return 1
+    return status
 
 if __name__ == "__main__":
     sys.exit(main())

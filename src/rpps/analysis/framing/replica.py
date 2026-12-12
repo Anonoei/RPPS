@@ -79,9 +79,9 @@ class ReplicaFit:
         return (f"replica{d}: {what} (generator 0b{self.generator:b}) from bit {self.offset}; {self.checks} bits agree, "
                 f"chance 1e{self.log10_chance:.0f}")
 
-def _solve(a, b, start, degree, feedback=False):
-    """The taps g (bit k: the coefficient of a[n-k]) and, with `feedback`, h (bit k: of b[n-k], k >= 1) with
-    b[n] = sum g_k a[n-k] + sum h_k b[n-k] for every n from start + degree, as (g, h), or None"""
+def _system(a, b, start, degree, feedback):
+    """(R, pivots, cols) of the equations b[n] = sum g_k a[n-k] (+ sum h_k b[n-k]) for every n from start + degree, reduced;
+    None with no equation"""
     _work.count("replica_solves")
     n = np.arange(start + degree, len(a))
     if len(n) == 0:
@@ -95,6 +95,15 @@ def _solve(a, b, start, degree, feedback=False):
             M[:, degree + k] = b[n - k]
     M[:, cols] = b[n]
     R, pivots = gf2.rref(M)
+    return R, pivots, cols
+
+def _solve(a, b, start, degree, feedback=False):
+    """The taps g (bit k: the coefficient of a[n-k]) and, with `feedback`, h (bit k: of b[n-k], k >= 1) with
+    b[n] = sum g_k a[n-k] + sum h_k b[n-k] for every n from start + degree, as (g, h), or None"""
+    system = _system(a, b, start, degree, feedback)
+    if system is None:
+        return None
+    R, pivots, cols = system
     if cols in pivots or len(pivots) < cols:
         return None # The equations contradict, or too few of them (a start near the end, or a silent input)
     g = h = 0
@@ -108,10 +117,17 @@ def _solve(a, b, start, degree, feedback=False):
 
 def _search_one(a, b, offsets, max_degree, min_checks, feedback):
     for degree in range(1 if feedback else 0, max_degree + 1):
+        unknowns = 2*degree + 1 if feedback else degree + 1
+        starts = []
         for start in offsets:
-            unknowns = 2*degree + 1 if feedback else degree + 1
             if len(a) - start - degree - unknowns < min_checks:
                 break
+            starts.append(start)
+        # The equations of a later start are some of an earlier one's: where the latest start's contradict, so do all
+        # (one solve for the degree, not one a start)
+        if starts and (system := _system(a, b, max(starts), degree, feedback)) is not None and system[2] in system[1]:
+            continue
+        for start in starts:
             got = _solve(a, b, start, degree, feedback)
             if got is not None and got[0] != 0 and (got[0] | got[1]) >> degree & 1:
                 return got[0], got[1], degree, start, len(a) - start - degree

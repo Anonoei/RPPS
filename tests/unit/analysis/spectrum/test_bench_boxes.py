@@ -18,7 +18,7 @@ def test_a_truth_is_found_by_a_box_centred_on_it_of_about_its_width():
 
 
 def test_a_scene_has_its_truths_at_the_bands_it_was_made_with():
-    z, Fs, truth = bb.make("spaced", 0)
+    z, Fs, truth = bb.make("narrow", 0) # (the narrow scene: the wide ones take seconds to make)
     assert z.dtype == np.complex64 and len(z) == bb.N and truth
     f = np.fft.fftshift(np.fft.fftfreq(4096, 1/Fs))
     seg = z[:len(z)//4096*4096].reshape(-1, 4096)

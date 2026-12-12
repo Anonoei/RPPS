@@ -60,7 +60,7 @@ one GPU can slow another.
 |---|---|
 | `bench_finder.py` | the signal finders against synthetic scenes: detection, false boxes, placement, SNR, time |
 | `bench_boxes.py` | the survey's boxes on scenes of real transmissions with known bands (adjacent carriers, bursts, the shipped profiles' own signals, a weak FM AFSK, a transponder hump), scored as found / partial / missed, split and false boxes; `--set read.NAME=v` to see what a setting would do |
-| `bench_work.py` | the work the library does, counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run, solves made) and its CPU time over a calibration loop, on `check`, survey, identify and scan workloads, each in a process of its own: a count that grew is repeated work whatever else the machine runs; `--check` fails on it |
+| `bench_work.py` | the work the library does, counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run, solves made) its CPU time over a calibration loop and the memory it grows by (`--limit-gb`, 1 by default), on `check`, survey, identify and scan workloads, each in a process of its own: a count that grew is repeated work whatever else the machine runs; `--check` fails on it |
 | `bench_bursts.py` | the burst tooling on synthetic scenes: speed, recall, grouping, what the trial reads (LoRa frames, Z-Wave, 802.15.4g named) |
 | `bench_ident.py` | how far `rpps.analysis.identify.signals` gets on each shipped profile's signal, and whether its result receives it |
 | `bench_blind.py` | which codes and scramblers `rpps.analysis.identify` breaks, from how many symbols |

@@ -115,7 +115,7 @@ what to use instead.
 
 #### Analysis
 - `tools/bench_boxes.py`: the survey's boxes on scenes of real transmissions with known bands (adjacent carriers, bursts, the shipped profiles' signals, FM AFSK at 8 dB, a transponder hump). `--set read.NAME=value` shows what a setting would do.
-- `tools/bench_work.py`: the work the library does counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run) with its CPU time over a calibration loop; a count that grows shows repeated work on a busy machine, where wall time does not.
+- `tools/bench_work.py`: the work the library does counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run) with its CPU time over a calibration loop and the memory each workload grows by (an error past 1 GB); a count that grows shows repeated work on a busy machine, where wall time does not.
 - `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of a
   capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
 - `analysis.burst.Trial.cut_steps`, `Group.records`, `Group.index`; `analysis.spectrum.hopping.spacing`.
@@ -188,6 +188,9 @@ what to use instead.
 - GPU chains (`rp.parallel.Channels`) are up to twice as fast, most on few channels, with about a third less host
   CPU a block: bind groups are kept, and Reed-Solomon computes a word's syndromes a thread each.
 - A burst's receiver copy shares the loaded codes (a code keeps nothing of a decode): copying a turbo code's tables took 1 ms of each burst's runner.
+- Identify runs the variants of a shipped burst profile that share its preamble and delimiter only until one finds no sync word: the others, on bursts of lengths it took, are not run (a TDMA capture's 64 rates and orders of five DVB-RCS profiles: 14 s to 8 s; the profiles named are unchanged on the benchmark's burst set).
+- The replica search (bursts that are one filter of another) solves one system a degree where the latest start's equations contradict, not one a start: 32,416 solves to 34 on a TDMA capture, same fits.
+- Identify reads a signal again at other rates and constellations only where no code was found: a code found past the code scan (a product code) no longer sends it to re-run a 6 s search for the same answer (two tests 14 s to 3 s, 12 s to 2 s). A burst profile whose burst step cut none from a capture is not run again in its variants on bursts of those lengths (an FSK capture's 1,280 DVB-RCS runs: 12 s to 3.5 s).
 - A profile with a `try` step (Bluetooth BR's ACL, ...) reads each definition its hypotheses name once, not once a hypothesis: its `check --loopback` about 5x faster (19 s to 3.6 s for a DH5 packet); CRCs and frames are shared within a search as headers are.
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.

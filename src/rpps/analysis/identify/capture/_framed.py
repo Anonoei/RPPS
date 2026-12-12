@@ -8,7 +8,7 @@ from ....sync.rolloff import measured_rolloff
 import numpy as np
 
 from ...survey import centre_band
-from .... import events
+from .... import _work, events
 from ... import settings
 
 _BUILT: OrderedDict = OrderedDict() # (config state, name, params) -> (`_config.seen` of its definitions, the profile)
@@ -191,11 +191,13 @@ def _symbols(raw, det, skip=6000, max_symbols=400000, least=20000):
         z = z*np.exp(-1j*np.pi*det.drift/det.baud**2*t**2)
     return (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
 
-def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None):
+def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None, quiet=None):
     """A profile's receive on symbols z (or, with `Fs`, on samples z at that rate, `sps` a symbol: from its first
     step): ({header step id: [its fields as JSON]}, checks(...), produced(...)), None when it fails. found: a dict that
     takes the params a profile's "detect" found. syncs: a dict that
-    takes {step id: frames found} of the profile's long sync words (_sync_words)"""
+    takes {step id: frames found} of the profile's long sync words (_sync_words). quiet: a dict that takes "found": whether
+    any sync step (a preamble, a frame sync or a delimiter) found its word in any stream of the run, and "bursts": the
+    most a burst step cut (None with no burst step)"""
     from ....base import Data
     from ....base.types import Rep
     data = Data(z, sps=1, flush=True) if Fs is None else Data(z, Fs=Fs, sps=sps or 1, flush=True)
@@ -223,11 +225,57 @@ def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None):
             if step not in own:
                 heads.setdefault(step, []).append(json.dumps(fields, sort_keys=True, default=str))
         est.update(st.est)
+    if quiet is not None:
+        seen = got = False
+        for st in streams.values():
+            for e in st.est.values():
+                if isinstance(e, dict) and "found" in e:
+                    seen, got = True, got or bool(e["found"])
+                elif isinstance(e, dict) and "mode" in e and "frames" in e:
+                    seen, got = True, got or e["frames"] > 0
+        quiet["found"] = got or not seen # (no sync step to say: not quiet)
+        bursts = [st.est["burst"]["bursts"] for st in streams.values() if isinstance(st.est.get("burst"), dict)]
+        quiet["bursts"] = max(bursts) if bursts else None # (None: no burst step)
     if syncs is not None:
         for k in _sync_words(prof.obj["steps"]):
             if isinstance(est.get(k), dict) and est[k].get("frames"):
                 syncs[k] = int(est[k]["frames"])
     return heads, checks(msgs, est), produced(msgs, heads, est)
+
+SYNC_KINDS = ("preamble", "frame", "delimit")
+
+def _head(name, params):
+    """(key, (lo, hi)) of what the run of profile `name` loaded with `params` up to its last sync word depends on, for `shipped` to run no profile that
+    would find what another did not: the steps to the last preamble, frame sync or delimiter as built (the params in
+    them), the burst step's length window left out and returned [s]; None where there is no such step, or the steps
+    branch. From the definition with its params put in, without building the profile"""
+    from .... import _config
+    try:
+        steps = _config.resolve_file(_config.find("profile", name), params, f"profile/{name}")["steps"]
+    except Exception:
+        return None
+    last = [i for i, s in enumerate(steps) if s.get("sync") in SYNC_KINDS]
+    if not last or any("branch" in s or "branches" in s for s in steps):
+        return None
+    window, head = None, []
+    for s in steps[:last[-1] + 1]:
+        if s.get("sync") == "burst":
+            if "min_s" not in s or "max_s" not in s:
+                return None
+            window, s = (float(s["min_s"]), float(s["max_s"])), {k: v for k, v in s.items() if k not in ("min_s", "max_s")}
+        head.append(s)
+    return json.dumps(head, sort_keys=True, default=repr), window
+
+def _covered(window, spans):
+    """Whether the length window (lo, hi) lies within the union of `spans`; with no window (no burst step) a key seen is"""
+    if window is None:
+        return True
+    lo = window[0]
+    for a, b in sorted(spans):
+        if a > lo:
+            break
+        lo = max(lo, b)
+    return lo >= window[1]
 
 def _sync_words(steps):
     """The estimate names of the steps that find a sync word of at least settings.framed.SYNC_BITS: its being found again and again
@@ -421,6 +469,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                           n=signal.FFTBank.size(Fs, [k[0] for k in where], transition=settings.framed.EDGE))
     n = max(need for _, need in keys)
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
+    dead = {} # head key -> the burst length windows [s] a profile of it found no sync word in
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
     for n_try, (name, params, r, key) in enumerate(todo, 1):
         events.emit("trying", name, done=n_try, total=len(todo))
@@ -441,6 +490,13 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                 inputs = [resample_poly(v, f.numerator, f.denominator) if f != 1 else v for v in inputs]
         if inputs is None: # (no rate to resample to)
             continue
+        # A profile whose run to its last sync word is another's, on bursts of lengths that one took, and whose sync word
+        # that one never found, finds none either: not run (the 64 rates and orders of a code behind one preamble)
+        head = _head(name, params)
+        if head is not None and head[0] in dead and _covered(head[1], dead[head[0]]):
+            _work.count("shipped_skipped")
+            done[k_ran] = None
+            continue
         try:
             prof = _load(name, **params)
         except Exception:
@@ -452,11 +508,15 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
         elif r["input"] == "audio":
             turned = [(-inputs[-1], True)] # (the discriminator's output)
         best = None # (frames, step id, inverted, checks): the way up the sync word was found most
+        silent = head is not None
         for v, inverted in [(v, False) for v in inputs] + turned:
-            found, syncs = {}, {}
-            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found, syncs=syncs)
+            found, syncs, quiet = {}, {}, {}
+            got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found, syncs=syncs, quiet=quiet)
             if got is None:
+                silent = False
                 continue
+            # (a burst step that cut none says as much as sync steps that found nothing in what it cut)
+            silent = silent and (not quiet.get("found", True) or quiet.get("bursts") == 0)
             ver, ref = evidence(got[1], _weak(prof), _searches(prof))
             if not ver and not syncs and (wide := _reached(name, params, r["bw"], w or width)):
                 # (a box's centre is where the survey put it: a signal of sync signals here and there, its fragment's.
@@ -466,6 +526,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                 except Exception:
                     prof_w = None
                 if prof_w is not None:
+                    silent = False
                     found, syncs = {}, {}
                     got_w = _run(prof_w, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found, syncs=syncs)
                     if got_w is not None:
@@ -483,6 +544,11 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
                 if not ref and frames >= settings.framed.SYNCS and (best is None or frames > best[0]):
                     best = (frames, k, inverted, got[1])
         else:
+            if silent and best is None and not syncs:
+                if head[1] is not None:
+                    dead.setdefault(head[0], []).append(head[1])
+                else:
+                    dead.setdefault(head[0], []).append((0.0, 0.0))
             if best is not None:
                 done[k_ran] = ("synced", (name, params, {"verified": [], "refuted": [], "checks": best[3], "at": at,
                                                          "width": w, "inverted": best[2], "syncs": (best[1], best[0])}))
