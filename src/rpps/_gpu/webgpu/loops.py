@@ -52,19 +52,19 @@ class TimingRows(RowStage):
         a, b = self.fifo.buffer, self.fifo.other
         delta, relock, group, grid = self.mat or (0.0, 0, 0, 0)
         halves = sync_settings.om.HALVES if self.mat is None else sync_settings.matrack.HALVES
-        def u(drop=0, windows=0, held=self.held):
-            return self.core.uniform(self.rows, n, self.F, self.W, self.K, self.cap, self.sps, held, self.next, windows, int(flush),
+        def u(name, drop=0, windows=0, held=self.held):
+            return self.uniform_in(name, self.rows, n, self.F, self.W, self.K, self.cap, self.sps, held, self.next, windows, int(flush),
                                 int(self.dropped != 0), self.shift, drop, self.gate, self.bw, int(self.clock), float(halves),
                                 self.dropped//self.W, group, relock, grid, delta)
         if n:
-            steps.append(self.step("timing", "append", {0: u(), 1: data, 2: a}, self.core.groups(self.rows*n)))
+            steps.append(self.step("timing", "append", {0: u("append"), 1: data, 2: a}, self.core.groups(self.rows*n)))
             self.held += n
         if flush:
             whole = max(0, -(-self.held//self.W) - self.next)
         else:
             whole = max(0, (self.held - REACH - 1)//self.W - self.next)
         whole = min(whole, self.K)
-        uw = u(windows=whole, held=self.held)
+        uw = u("track", windows=whole, held=self.held)
         x_, y_ = self.core.grid(self.rows)
         steps.append(self.step("timing", "track" if self.mat is None else "track_mat", {0: uw, 1: a, 3: self.state.buffer, 4: self.rec, 5: self.counts}, (x_, y_)))
         steps.append(self.step("timing", "read_symbols", {0: uw, 1: a, 2: self.out, 4: self.rec, 5: self.counts},
@@ -73,7 +73,7 @@ class TimingRows(RowStage):
         drop = max(0, self.next - 1)*self.W # (the window before the next one stays)
         self.shift = drop
         if drop:
-            steps.append(self.step("timing", "move_down", {0: u(drop=drop, held=self.held), 1: a, 2: b},
+            steps.append(self.step("timing", "move_down", {0: u("move", drop=drop, held=self.held), 1: a, 2: b},
                                    self.core.groups(self.rows*self.F)))
             self.fifo.flip()
             self.held -= drop
@@ -161,7 +161,7 @@ class CarrierRows(RowStage):
             p, bg, _ = self.step("carrier", pad, {0: u, 1: a, 2: spec, 3: self.state.buffer, 6: arrived, 11: self.listed,
                                                   12: self.slot}, 1)
             out = [(p, bg, (self.sizes, 12*first))]
-            more, result = self.core.transform(spec, size, self.rows*per, 1.0, f"carrier{id(self)}_{tag}")
+            more, result = self.core.transform(spec, size, self.rows*per, 1.0, f"carrier{id(self)}_{tag}", self.binds)
             span = 1
             for p, bg, _ in more:
                 radix = 4 if span*4 <= size else 2

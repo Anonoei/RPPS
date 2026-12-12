@@ -222,9 +222,13 @@ fn rs_plan() {
         state[c].drop = words*8u*u.a;
     }
     let pack = (total*u.a + 255u)/256u;
-    for (var q = 0u; q <= u.e; q++) {
+    for (var q = 0u; q <= 2u*u.e; q++) { // (rs_pack's, a run's decode, then a run's syndromes: a workgroup a word)
         var m = pack;
-        if (q > 0u) { m = (min(total - min(total, (q - 1u)*u.d), u.d) + 63u)/64u; }
+        if (q > 0u) {
+            let run = (q - 1u) % u.e;
+            m = min(total - min(total, run*u.d), u.d);
+            if (q <= u.e) { m = (m + 63u)/64u; }
+        }
         let x = min(m, 65535u);
         sizes[3u*q] = x;
         sizes[3u*q + 1u] = select(0u, (m + x - 1u)/max(x, 1u), x > 0u);

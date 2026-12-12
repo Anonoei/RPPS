@@ -14,7 +14,7 @@ import numpy as np
 
 from .. import _accel
 from ..base import Stage, BitStage
-from ..base.device import bits_of, BITS
+from ..base.device import after_hard, bits_of, BITS, SOFT
 from ..math import bits as bitops
 from ..signal.filters.convolve import convolve, correlate, fft_pays, CorrelationBank
 from ..base.control import publish, anchor
@@ -809,7 +809,10 @@ class Delimiter(BitStage):
         return [(base + j, flip) for j, flip in sorted(found.items())]
 
     def device_form(self, i, gpu, rows):
-        """rpps.base.device: frames of a given length after a word of up to 64 bits"""
-        if i.kind != BITS or self.length is None or not (len(self.word) <= 64 and self._total() >= len(self.word)):
+        """rpps.base.device: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
+        if i.kind not in (BITS, SOFT) or self.length is None or not (len(self.word) <= 64
+                                                                      and self._total() >= len(self.word)):
             return None
-        return bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep, incap=i.cap), i)
+        form = bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep,
+                                        incap=i.cap), i)
+        return form if i.kind == BITS else after_hard(form, gpu)

@@ -73,9 +73,10 @@ class Decode:
         steps = list(x.steps)
         x.steps = []
         steps.append(self.step("demap_rows", "noise",
-                               {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows))
+                               {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows,
+                               symbols.binds))
         steps.append(self.step("demap_rows", "llr", {0: u, 1: x.buffer, 2: pb, 3: lb, 4: symbols.counts, 5: var, 6: out},
-                               self.groups(rows*cap)))
+                               self.groups(rows*cap), symbols.binds))
         return Rows_(self, DeviceArray(self, out, (rows, cap*bps), np.float32, steps, x.clear), counts)
 
     @operation
@@ -221,6 +222,16 @@ class Decode:
             out[a:a + m] = np.unpackbits(got.reshape(m, 4*outw), axis=1, bitorder="little")[:, :T]
         return out
 
+    @staticmethod
+    def rs_tables(exp, log):
+        """rs.wgsl's antilog and log tables from a field's: the antilogs twice over and zeros, log(0) past every sum of
+        two logs, so that a product with 0 comes out 0"""
+        ex = np.zeros(1021, np.uint32)
+        ex[:510] = np.tile(np.asarray(exp[:255], np.uint32), 2)
+        lg = np.array(log[:256], np.uint32)
+        lg[0] = 510
+        return ex, lg
+
     @operation
     def rs_decode(self, words, exp, log, nroots, fcr, prim):
         """(words corrected (W, n) uint8, errors (W,) int) of Reed-Solomon words (W, n) of GF(256) field elements, errors
@@ -231,21 +242,20 @@ class Decode:
         if not (0 < nroots <= 64 and nroots < n <= 255):
             raise ValueError(f"rs_decode: words of {n} symbols with {nroots} parity are not for this kernel")
         out, errors = np.empty((W, n), np.uint8), np.empty(W, np.int64)
-        e = np.ascontiguousarray(exp[:255], np.uint32)
-        l = np.ascontiguousarray(log, np.uint32)
+        e, l = self.rs_tables(exp, log)
         eb = self.constant(("rs_exp", e.tobytes()), lambda: e)
         lb = self.constant(("rs_log", l.tobytes()), lambda: l)
-        most = max(1, min(self.max_groups*64, self.max_binding//(4*n)))
+        most = max(1, min(self.max_groups*64, self.max_binding//(4*max(n, nroots))))
         for a in range(0, W, most):
             x = words[a:a + most]
             m = len(x)
             xb = self.upload("rs_x", x)
             yb, ab = self.buffer("rs_y", 4*m*n), self.buffer("rs_errors", 4*m)
-            groups = (m + 63)//64
-            gx = min(groups, self.max_groups)
+            sb = self.buffer("rs_syn", 4*m*nroots)
             u = self.uniform(n, nroots, fcr, prim, m)
-            step = self.step("rs", "decode", {0: u, 1: xb, 2: eb, 3: lb, 4: yb, 5: ab}, (gx, (groups + gx - 1)//gx))
-            y, count = self.run([step], reads=[(yb, np.uint32, m*n), (ab, np.int32, m)])
+            steps = [self.step("rs", "syndromes", {0: u, 1: xb, 2: eb, 3: lb, 6: sb}, self.grid(m)),
+                     self.step("rs", "decode", {0: u, 1: xb, 2: eb, 3: lb, 4: yb, 5: ab, 6: sb}, self.grid((m + 63)//64))]
+            y, count = self.run(steps, reads=[(yb, np.uint32, m*n), (ab, np.int32, m)])
             out[a:a + m], errors[a:a + m] = y.reshape(m, n), count
         return out, errors
 

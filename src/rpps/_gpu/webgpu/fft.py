@@ -5,7 +5,7 @@ class FFT:
     def _twiddles(self, n):
         return self.constant(("twiddle", n), lambda: np.exp(-2j*np.pi*np.arange(n)/n).astype(np.complex64))
 
-    def transform(self, first, n, rows, sign, name):
+    def transform(self, first, n, rows, sign, name, cache=None):
         """Stages of the FFT of `rows` rows of `n` in the buffer `first`: (steps, the buffer holding the result)"""
         a, b = first, self.buffer(f"fft_{name}1", 8*n*rows)
         tw = self._twiddles(n)
@@ -14,7 +14,7 @@ class FFT:
             radix = 4 if span*4 <= n else 2
             u = self.uniform(n, rows, span, n//(radix*span), 0, 0, 0, float(sign), 0)
             steps.append(self.step("fft", "stage4" if radix == 4 else "stage", {0: u, 1: a, 2: b, 3: tw},
-                                   self.groups(n//radix*rows)))
+                                   self.groups(n//radix*rows), cache))
             a, b = b, a
             span *= radix
         return steps, a

@@ -6,6 +6,7 @@ from .fft import FFT
 from .framing import Framing
 from .front import Front
 from .loops import Loops
+from .map import Map
 from .puncture import Puncture
 from .region import Region
 from .rows import Rows
@@ -15,5 +16,5 @@ from .wire import Wire
 
 
 class Backend(Decode, Front, FFT, Region, Track, Wire, Rows, Loops, Stream, Puncture, Framing,
-              Downconvert, Core):
+              Downconvert, Map, Core):
     name = "wgpu"

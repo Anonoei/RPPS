@@ -67,6 +67,11 @@ class Channels:
                 self._forms.append(f)
                 self._device_steps.append(f"{slot.how}{slot.op}")
                 i = f.out
+        for k, f in enumerate(self._forms): # (bits where the host gives LLRs: only where nothing later could use them)
+            if f.slices and len(self._forms) < len(slots) and not any(g.checks for g in self._forms[k + 1:]):
+                self._why = f"{slots[k].how}{slots[k].op} would give the host bits where it takes LLRs"
+                del self._forms[k:], self._device_steps[k:]
+                break
         n = len(self._forms)
         if messages and n and n == len(slots) and n - 1 in runner.units:
             self._cutter = Cutter(runner, slots[n - 1], self.channels)

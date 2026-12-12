@@ -138,15 +138,13 @@ class RsRows(_BitRows):
         self.most = min(words, max(64, min(core.max_binding//(4*self.n), settings.webgpu.RS_WORDS)//64*64))
         self.runs = -(-words//self.most)
         new = self.buffer
-        self.exp = new(4*255)
-        core.write(self.exp, np.ascontiguousarray(exp[:255], np.uint32))
-        self.log = new(4*len(log))
-        core.write(self.log, np.ascontiguousarray(log, np.uint32))
+        self.exp, self.log = (self.constant(a) for a in core.rs_tables(exp, log))
         same = np.arange(256)
         dual = np.concatenate((same if from_dual is None else from_dual, same if to_dual is None else to_dual))
         self.dual = new(4*512)
         core.write(self.dual, np.ascontiguousarray(dual, np.uint32))
-        self.first, self.word, self.sizes = new(4*self.rows), new(4*words), new(12*(1 + self.runs))
+        self.first, self.word, self.sizes = new(4*self.rows), new(4*words), new(12*(1 + 2*self.runs))
+        self.syn = new(4*words*(self.n - self.k))
         self.symbols, self.corrected, self.errors = new(4*words*self.n), new(4*words*self.n), new(4*words)
 
     def params(self):
@@ -163,7 +161,11 @@ class RsRows(_BitRows):
             entries = [core.uniform(self.n, self.n - self.k, self.fcr, self.prim, m),
                        (self.symbols, 4*at*self.n, 4*m*self.n), self.exp, self.log,
                        (self.corrected, 4*at*self.n, 4*m*self.n), (self.errors, 4*at, 4*m)]
-            steps.append(self.step("rs", "decode", dict(enumerate(entries)), (self.sizes, 12*(1 + q))))
+            nroots = self.n - self.k
+            entries.append((self.syn, 4*at*nroots, 4*m*nroots))
+            of = lambda *which: {i: entries[i] for i in which}
+            steps.append(self.step("rs", "syndromes", of(0, 1, 2, 3, 6), (self.sizes, 12*(1 + self.runs + q))))
+            steps.append(self.step("rs", "decode", of(0, 1, 2, 3, 4, 5, 6), (self.sizes, 12*(1 + q))))
         steps.append(step("rs_unpack", {2: self.out, 3: self.state.buffer, 9: self.first, 13: self.corrected, 14: self.errors,
                                         16: self.dual}, core.groups(self.rows*self.cap)))
         steps.append(step("rs_tally", {3: self.state.buffer, 9: self.first, 14: self.errors}, per_row))

@@ -18,6 +18,8 @@ fn decode(@builtin(workgroup_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3
     let S = u.S;
     for (var s = lane; s < S; s += 64u) { pm[s] = first[s].x; }
     var hist: array<u32, 4>;
+    var br: array<vec4<u32>, 4>;
+    for (var s = lane; s < S; s += 64u) { br[s/64u] = branch[s]; }
     var now = 0u;
     for (var t = 0u; t < u.T; t++) {
         workgroupBarrier();
@@ -27,7 +29,7 @@ fn decode(@builtin(workgroup_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3
         let other = 256u - now;
         var k = 0u;
         for (var s = lane; s < S; s += 64u) {
-            let b = branch[s];
+            let b = br[k];
             var c0 = pm[now + b.x] - ref_;
             var c1 = pm[now + b.y] - ref_;
             for (var i = 0u; i < u.n; i++) {

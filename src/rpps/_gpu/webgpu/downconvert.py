@@ -57,7 +57,7 @@ class DownconvertRows(RowStage):
         if not 0 < n <= self.block:
             raise ValueError(f"downconvert: 1 to {self.block} samples, not {n}")
         osc = np.ascontiguousarray(np.stack((self.phase, self.step_), axis=1))
-        u = self.core.uniform(self.rows, n)
+        u = self.uniform_in("mix", self.rows, n)
         data = self.core.buffer("down_0", 8*self.rows*n)
         steps = [self.step("downconvert", "mix_rows",
                            {0: u, 1: self.core.upload("down_in", x), 2: self.core.upload("down_osc", osc), 3: data},
@@ -68,7 +68,7 @@ class DownconvertRows(RowStage):
             out = len(range(off, n, D))
             past, after = self.past[k].flip()
             self.off[k] = off + out*D - n
-            u = self.core.uniform(self.rows, n, taps, D, off, out)
+            u = self.uniform_in(f"decimate{k}", self.rows, n, taps, D, off, out)
             y = self.core.buffer(f"down_{k + 1}", 8*self.rows*max(out, 1))
             hb = self.core.constant(("down_taps", h.tobytes()), lambda: h)
             if out:
@@ -100,7 +100,7 @@ class DownconvertRows(RowStage):
         left = total - drop
         if left > self.room:
             raise RuntimeError(f"downconvert: {left} samples held, room for {self.room}")
-        u = self.core.uniform(self.rows, n, self.held, taps, out, drop, left, self.room)
+        u = self.uniform_in("resample", self.rows, n, self.held, taps, out, drop, left, self.room)
         tail, after = self.tail.flip()
         y = self.core.buffer("down_poly", 8*self.rows*max(out, 1))
         if out:

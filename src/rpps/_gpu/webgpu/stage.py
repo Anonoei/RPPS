@@ -11,8 +11,9 @@ from .core import DeviceArray
 
 class Rows_:
     """Rows of `data` (rows, cap) on the device with how many of each are meant (`counts`, a buffer)"""
-    def __init__(self, core, data, counts):
+    def __init__(self, core, data, counts, binds=None):
         self.core, self.data, self.counts = core, data, counts
+        self.binds = binds # (the bind groups of the stage that made them: what takes them keeps its own there)
 
     def numpy(self):
         """A list of the rows, each at its length: the counts first, then only what they say is there"""
@@ -45,7 +46,7 @@ class RowStage:
 
     def __init__(self, core, rows):
         self.core, self.rows = core, int(rows)
-        self.binds, self._kept = {}, []
+        self.binds, self._kept, self._blocks = {}, [], {}
 
     def state_of(self, row, start=None, pair=False):
         """A Kept of `row` bytes a row"""
@@ -81,6 +82,18 @@ class RowStage:
         for name, value in zip(self.COUNTERS, counters, strict=True):
             setattr(self, name, value)
 
+    def uniform_in(self, name, *values):
+        """A uniform block of the stage's own buffer `name`, rewritten where the values are new: for values that differ
+        from push to push, whose bind group then stays. One content a submission"""
+        words = self.core.uniform_words(values)
+        kept = self._blocks.get(name)
+        if kept is None:
+            kept = self._blocks[name] = [self.core.new_buffer(len(words), uniform=True), None]
+        if kept[1] != words:
+            self.core.queue.write_buffer(kept[0], 0, words) # (not an upload of data: as core.uniform's)
+            kept[1] = words
+        return kept[0]
+
     def step(self, source, entry, bindings, groups):
         """core.step, the bind group kept with the stage"""
         return self.core.step(source, entry, bindings, groups, self.binds)
@@ -98,7 +111,7 @@ class RowStage:
         if rows != self.rows or n > incap:
             raise ValueError(f"{type(self).__name__}: {self.rows} rows of {incap} items at most, not {(rows, n)}")
         steps, x.data.steps = list(x.data.steps), []
-        return steps, x.data.buffer, x.counts, n
+        return steps, x.data.buffer, x.counts, n  # (no stage's rows come with buffers to zero)
 
     def samples_in(self, x, name, most=None):
         """(steps that make it, buffers to zero first, data, samples a row) of complex samples (rows, n): a DeviceArray,
@@ -117,4 +130,4 @@ class RowStage:
 
     def rows_out(self, data, counts, cap, dtype):
         """What push gives: Rows_ of the buffers `data` (rows, cap) and `counts`"""
-        return Rows_(self.core, DeviceArray(self.core, data, (self.rows, cap), dtype, []), counts)
+        return Rows_(self.core, DeviceArray(self.core, data, (self.rows, cap), dtype, []), counts, self.binds)

@@ -163,6 +163,8 @@ what to use instead.
 - `"receive_only"`, `"idle"` and `"loopback"` on profiles; `squelch` methods (`rp.sync.NoiseSquelch`).
 
 #### Library
+- `rp.parallel.Channels` runs `ccsds/tm_rs` wholly on a GPU (about 4x the host at 32 channels) and `ccsds/aos`
+  up to its header: a delimiter takes LLRs there where what follows decides hard anyway.
 - GPU: `gpu.profile()` counts submissions, waits and the time in each shader; `tools/bench_wgpu.py` and
   `tools/bench_parallel.py` print it with `--profile`.
 - `rp.signal.PFBank`, `rp.signal.filters.CorrelationBank`, `rpps.math.fft.rfft` and `fast_length`.
@@ -181,8 +183,8 @@ what to use instead.
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
-- GPU chains with few channels are up to 20% faster, and the filter over one row up to 55%, their bind groups
-  kept instead of made for every dispatch.
+- GPU chains (`rp.parallel.Channels`) are up to twice as fast, most on few channels, with about a third less host
+  CPU a block: bind groups are kept, and Reed-Solomon computes a word's syndromes a thread each.
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.

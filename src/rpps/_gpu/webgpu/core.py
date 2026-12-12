@@ -10,6 +10,7 @@ submission of its dispatches (`run(steps, reads=...)`), never in one of its own
 """
 import itertools
 import re
+import struct
 import threading
 import time
 from contextlib import contextmanager, nullcontext
@@ -228,19 +229,21 @@ class Core:
 
     def uniform(self, *values):
         """A uniform block of u32 (ints) and f32 (floats), made once per content"""
-        words = np.zeros(max(4, (len(values) + 3)//4*4), np.uint32)
-        for i, v in enumerate(values):
-            words[i] = np.float32(v).view(np.uint32) if isinstance(v, (float, np.floating)) else np.uint32(v)
         with self.lock:
-            return self._uniform(words)
+            return self._uniform(self.uniform_words(values))
+
+    @staticmethod
+    def uniform_words(values):
+        """The bytes of a uniform block of `values`, padded to whole vectors"""
+        form = "".join("f" if isinstance(v, (float, np.floating)) else "I" for v in values)
+        return struct.pack("<" + form, *values).ljust(max(16, (4*len(values) + 15)//16*16), b"\0")
 
     def _uniform(self, words):
-        key = words.tobytes()
-        b = self._uniforms.get(key)
+        b = self._uniforms.get(words)
         if b is None:
             if len(self._uniforms) >= settings.webgpu.BINDS_KEPT:
                 self._drop(self._uniforms)
-            b = self._uniforms[key] = self._keep(self.new_buffer(words.nbytes, uniform=True))
+            b = self._uniforms[words] = self._keep(self.new_buffer(len(words), uniform=True))
             self.queue.write_buffer(b, 0, words)
         return b
 

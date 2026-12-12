@@ -199,3 +199,28 @@ def test_profile_counts_what_the_device_does(dvbs):
     before = cost.submits
     rx(x[:, 65536:131072])
     assert cost.submits == before # (nothing counted once it is over)
+
+@needs_gpu
+@pytest.mark.parametrize("name,steps", (("ccsds/tm_rs", 9), ("ccsds/aos", 9)))
+def test_uncoded_frames_after_a_delimiter(name, steps):
+    """The delimiter gets LLRs: sliced to bits on the device, as Reed-Solomon after it decides hard anyway. Both senses
+    of the carrier, blocks of any size"""
+    p, rng = rp.profile.load(name), np.random.default_rng(3)
+    data = rng.integers(0, 256, 223*5*20, dtype=np.uint8).tobytes()
+    y = np.asarray(p.tx()(rp.Data(data, Fs=1e6, sps=1, flush=True))).astype(np.complex128).reshape(-1)
+    y /= np.sqrt(np.mean(np.abs(y)**2))
+    noise = np.sqrt(4*10**(-12/10)/2)
+    x = np.stack([y*np.exp(1j*turn) + noise*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+                  for turn in (0.4, 0.4 + np.pi)]).astype(np.complex64)
+    rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4, block=32768)
+    assert rx.on_device == steps, rx.describe()
+    got, a = [[], []], 0
+    while a < x.shape[1]:
+        n = int(rng.integers(1, 90_000))
+        for c, out in enumerate(rx(x[:, a:a + n], flush=a + n >= x.shape[1])):
+            got[c].append(out)
+        a += n
+    for c in range(2):
+        want = np.asarray(p.rx()(rp.Data(x[c], Fs=4e6, sps=4, flush=True)))
+        assert len(want) > 100_000
+        np.testing.assert_array_equal(np.concatenate(got[c]), want)

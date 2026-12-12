@@ -39,7 +39,7 @@ from rpps.profile.steps import DECODE
 
 import _bench
 
-PROFILES = ("dvbs/qpsk_3_4", "ccsds/tm_concat")
+PROFILES = ("dvbs/qpsk_3_4", "ccsds/tm_concat", "ccsds/tm_rs")
 BLOCK = 1 << 16
 FS, SPS = 4e6, 4
 
