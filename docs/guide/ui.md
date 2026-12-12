@@ -363,3 +363,36 @@ ssh -L 8350:127.0.0.1:8350 user@host rpps serve run/
 who can reach the port sees what was decoded off the air, can open files and save profiles, and can use the radios this
 machine reaches (record from them, run monitors on them; it transmits only with `--allow-tx`), and can have it connect to a host and
 port, or listen on a port, for raw samples. Only on a network you trust. (Other web pages in your own browser are kept out: the server answers its own page, by an address of its own.)
+
+## As a service
+
+To have it running on a machine that holds the radios, install it as a systemd service, as pysdrlib's server is:
+
+```
+rpps serve /srv/runs --work /var/lib/rpps --install-service         # at boot, as you (asks for sudo)
+systemctl daemon-reload && systemctl enable --now rpps              # what it prints to do next
+journalctl -u rpps -f                                               # its log
+rpps serve --install-service --user                                 # or when you log in, with no sudo
+```
+
+The unit runs `python -m rpps serve` with the options it was given, their paths made full, from your home (where the default
+`rpps_work` then is), starts again after a failure, and may use half the machine's memory (`--memory-max 4G`;
+`infinity` for no limit). A system service runs as the user who ran sudo, so it opens the radios that user may open
+(pysdrlib's `udev --install`). It is for Linux with systemd; elsewhere start `rpps serve` from a task of your own.
+
+The options can be a TOML file instead, their names without the dashes, which the unit reads at each start (change it, then
+`systemctl restart rpps`); what is typed after `--config` wins over the file:
+
+```toml
+# /etc/rpps/serve.toml
+path = "/srv/runs"
+host = "0.0.0.0"
+work = "/var/lib/rpps"
+```
+
+```
+rpps serve --config /etc/rpps/serve.toml --install-service
+```
+
+The page has no password (see above): `--host 0.0.0.0` is for a network you trust, and `--allow-tx` is refused there, in a
+service as on the command line.

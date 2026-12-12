@@ -22,7 +22,8 @@ python -m rpps docs [name] [--copy DIR]                    # the guides and exam
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
 python -m rpps monitor <capture or --device> --out DIR [--pcaps | --pcap -]   # every signal found, identified and received into a folder each
 python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture interfaces; rpps wireshark --install: dissector, profile
-python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui])
+python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui]);
+                                    # --config FILE for its options, --install-service [--user] for a systemd service
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 python tools/find_regression.py GOOD --bench NAME [--metric TEXT] | --test ID   # the commit a benchmark or test got worse at

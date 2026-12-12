@@ -12,6 +12,12 @@ def cmd_serve(args):
     if args.allow_tx and args.host not in ("127.0.0.1", "localhost", "::1"):
         print("--allow-tx: the page transmits for whoever reaches it, with no password: only on this machine's own address", file=sys.stderr)
         return 1
+    if not args.install_service and (args.user or args.memory_max):
+        print("--user and --memory-max go with --install-service", file=sys.stderr)
+        return 1
+    if args.install_service:
+        from . import service
+        return service.install(args.typed, args.path)
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
@@ -44,4 +50,12 @@ def add_serve(sub):
     p.add_argument("--allow-tx", action="store_true", help="let the Generator tab transmit what it makes, out of a radio you "
                    "name (off: it only makes recordings); only with the default address. Transmit where you may")
     p.add_argument("--port", type=int, help="default: settings.server.PORT (8350)")
+    p.add_argument("--config", metavar="FILE", help="options in a TOML file (their names without the dashes: host = "
+                   "\"0.0.0.0\"); those typed here win (see rpps.cli.service)")
+    p.add_argument("--install-service", action="store_true", help="install a systemd service that runs this server with "
+                   "these options, and say how to start it (a system service asks for sudo)")
+    p.add_argument("--memory-max", metavar="SIZE", help="with --install-service: the most memory the service may use, as "
+                   "systemd says (default: half the machine's; infinity: no limit)")
+    p.add_argument("--user", action="store_true", help="with --install-service: a service that starts when you log in, not "
+                   "at boot, and needs no sudo")
     p.set_defaults(fn=cmd_serve)

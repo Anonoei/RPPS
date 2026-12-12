@@ -21,12 +21,13 @@ RPPS command line interface
     python -m rpps fmt [--check] [dir]
     python -m rpps docs [name] [--copy DIR]
 
-A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine, docs, extcap, serve.
+A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine, docs, extcap, serve
+(service: its --config file and --install-service).
 """
 import argparse
 import os
 import sys
-from . import definitions, streams, analyze, machine, docs, extcap, serve
+from . import definitions, streams, analyze, machine, docs, extcap, serve, service
 
 def parser():
     """The command line's argparse parser"""
@@ -52,7 +53,16 @@ def _one_blas_thread(args):
         os.execv(sys.executable, [sys.executable] + sys.orig_argv[1:])
 
 def main(argv=None):
-    args = parser().parse_args(argv)
+    typed = list(sys.argv[1:] if argv is None else argv)
+    read = typed
+    try:
+        if typed[:1] == ["serve"] and any(a == "--config" or a.startswith("--config=") for a in typed):
+            read = service.expand(typed, parser().parse_args(typed).path is None) # (the file's options go in front of the typed ones)
+    except ValueError as e:
+        print(f"rpps serve: {e}", file=sys.stderr)
+        return 2
+    args = parser().parse_args(read)
+    args.typed = typed[1:] # (what follows the command, as typed: `serve --install-service` puts it in the unit, with the --config file by its path)
     if argv is None: # (the command line's own process: a caller's is never replaced)
         _one_blas_thread(args)
     return args.fn(args) or 0

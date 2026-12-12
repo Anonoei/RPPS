@@ -107,6 +107,8 @@ what to use instead.
   changes between its rows (counters, ids, lengths, flags, the CRC or checksum); named fields show their values per row.
   **Is it a check?** tries the CRCs and sums on picked bits. Slicing complex samples adds the demodulator first (or reads
   DPSK as each symbol against the one before). Erased spans follow their material when the part looked at moves.
+- `rpps serve --install-service [--user] [--memory-max SIZE]` installs it as a systemd service, and `--config FILE` takes its
+  options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
 - No password: it listens on this machine only.
