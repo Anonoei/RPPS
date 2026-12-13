@@ -12,6 +12,7 @@ from typing import Callable
 from .. import __version__, events
 from ..analysis.chain import Input, Kind
 from . import settings, work
+from ._log import log, refused
 from .bursts import Finding
 from .generator import Generator
 from .folder import Folder, plain
@@ -142,6 +143,7 @@ class Monitor:
         try:
             await takes[msg.get("type")](ws, msg, server)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            refused(f"monitor {msg.get('type')}", e)
             await server.send(ws, {"type": Say.ERROR, "view": "monitor", "text": str(e) or type(e).__name__})
 
     async def _select(self, ws, msg, server):
@@ -200,6 +202,7 @@ class Monitor:
             try:
                 said = {"type": Say.DEVICES, **await asyncio.to_thread(self.finder, msg.get("servers"))}
             except Exception as e:
+                refused("monitor devices", e)
                 said = {"type": Say.ERROR, "text": str(e) or type(e).__name__}
             server.push(ws, {"view": "monitor", **said})
         task = asyncio.create_task(look())
@@ -598,6 +601,7 @@ class Bench:
         except _Stopped:
             after = _said(asked.stopped)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            refused("workbench run", e)
             changed = asked.shared
             for to in list(self.browsers) if asked.shared else [ws]:
                 server.push(to, {"type": Say.ERROR, "view": "workbench", "text": str(e) or type(e).__name__})
@@ -678,6 +682,7 @@ class Bench:
                 raise ValueError(f"{self._running['what']} is running: wait for it, or stop it")
             await asyncio.to_thread(self._open, coming, data)
         except Exception as e:
+            refused("workbench upload", e)
             await self._say(ws, server, {"type": Say.ERROR, "text": str(e) or type(e).__name__})
             return
         self._everyone(server)
@@ -701,6 +706,7 @@ class Bench:
             else:
                 self._start(ws, server, kind, msg)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            refused(f"workbench {kind}", e)
             await self._say(ws, server, {"type": Say.ERROR, "text": str(e) or type(e).__name__})
 
 class Bursts:
@@ -772,6 +778,7 @@ class Bursts:
         try:
             said = await asyncio.to_thread(method, msg)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            refused(f"bursts {what}", e)
             server.push(ws, {"type": Say.ERROR, "view": "bursts", "text": str(e) or type(e).__name__})
         else:
             self._busy = None
@@ -799,6 +806,7 @@ class Bursts:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         except Exception as e:
+            refused(f"bursts {msg.get('type')}", e)
             await server.send(ws, {"type": Say.ERROR, "view": "bursts", "text": str(e) or type(e).__name__})
 
 class Compose:
@@ -850,6 +858,7 @@ class Compose:
                 said = await asyncio.to_thread(g.send, str(msg["name"]), work.stream({**msg, "via": "radio"}), msg.get("repeat"))
                 await server.send(ws, {"type": Say.SENT, "view": "generator", "text": said})
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+            refused(f"generator {kind}", e)
             await server.send(ws, {"type": Say.ERROR, "view": "generator", "text": str(e) or type(e).__name__})
         finally:
             self._busy = False

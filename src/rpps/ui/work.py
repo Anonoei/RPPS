@@ -21,6 +21,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from . import settings
+from ._log import log
 
 class From(StrEnum):
     """What a run is made on"""
@@ -86,10 +87,27 @@ def seconds(v, otherwise):
         raise ValueError("seconds: above 0")
     return otherwise if t is None else t
 
+def _not_a_server(device):
+    """ValueError where `device` is the address of a server (10.0.10.35:5555): pysdrlib takes that as a driver, and a server is
+    `HOST/` (the radio it picks) or `HOST/DRIVER`"""
+    from ..source import formats
+    pysdrlib = formats.pysdrlib()
+    from pysdrlib import devices, targets
+    if targets.is_target(device) or targets.is_stream(device) or device in devices.ls() or device in devices.families():
+        return
+    try:
+        server = targets.servers(device)
+    except ValueError:
+        return
+    if server and ("." in device or ":" in device):
+        raise ValueError(f"device: {device} is a server, not a radio: write {targets.format_target(server[0], None)} for the one it picks "
+                         f"(nearest the frequency and rate), or {targets.format_target(server[0], 'DRIVER')} for a kind of radio")
+
 def _radio(m):
     device = str(m.get("device") or "").strip()
     if not device or device.startswith("-"):
         raise ValueError("a device: a driver or target such as hackrf or sim")
+    _not_a_server(device)
     gain = str(m.get("gain") or "").strip()
     from ..source.source import parse_gain
     _units()
@@ -176,6 +194,9 @@ class Finder:
         except ImportError as e: # (no pyzmq: what is here is still listed)
             radios, problems = pysdrlib.discover(servers=[], virtual=True, quiet=True), problems + [str(e)]
         problems += [f"{server}: {e}" for server, e in errors]
+        log.info("looked for radios (%s): %d found", ", ".join(targets.short(a) for a in asked) or "this machine", len(radios))
+        for problem in problems:
+            log.warn("looking for radios: %s", problem)
         rows = [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.driver in FIXED} for r in radios]
         answering = list(dict.fromkeys(r.server for r in radios if r.server))
         rows += [{"target": f"{targets.short(s)}/", "label": f"{targets.short(s)}: the best of its radios", "state": "server",
@@ -238,16 +259,18 @@ class Work:
             raise ValueError(f"{self.running} is running: stop it first")
         out = self._new("runs", name)
         out.mkdir()
-        with open(out/"monitor.log", "wb") as log:
+        with open(out/"monitor.log", "wb") as words:
             self._process = subprocess.Popen([sys.executable, "-m", "rpps", "monitor", *args, "--out", str(out), "--keep", "--spectrum"],
-                                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+                                             stdin=subprocess.DEVNULL, stdout=words, stderr=words, start_new_session=True)
         self.running = self.last = out.name
         self.code = self._killing = None
+        log.info("run %s started: rpps monitor %s (its words: %s)", out.name, " ".join(args), out/"monitor.log")
         return out.name
 
     def stop(self):
         """Ask the run to end (it writes what it has); `poll` kills it when it has not in settings.work.STOP seconds"""
         if self._process is not None and self._killing is None:
+            log.info("run %s: asked to stop (killed after %g s if it has not)", self.running, settings.work.STOP)
             self._process.terminate()
             self._killing = time.monotonic() + settings.work.STOP
 
@@ -259,7 +282,12 @@ class Work:
             if self._killing is not None and time.monotonic() > self._killing:
                 self._kill()
             return
+        name = self.running
         self.code, self._process, self.running = self._process.returncode, None, None
+        if self.code in (0, 130, -2, -15):
+            log.info("run %s ended (%s)", name, self.code)
+        else:
+            log.warn("run %s ended with code %s; its last words:\n%s", name, self.code, "\n".join(self.log()[-settings.work.LOG_LINES:]))
 
     def log(self):
         """The last lines the newest run said"""

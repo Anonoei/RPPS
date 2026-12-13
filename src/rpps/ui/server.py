@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import settings
+from ._log import log
 from .views import App
 
 STATIC = Path(__file__).parent/"static"
@@ -40,6 +41,7 @@ class Server:
     """
     def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, work="rpps_work", **source):
         self.app = App(path, format, dest, work, **source) # (source: what the file holds, as rpps.ui.source.read takes)
+        self.path, self.allow_tx = path, bool(source.get("allow_tx"))
         self.host = host
         self.port = settings.server.PORT if port is None else port
         self.poll = settings.server.POLL if poll is None else poll
@@ -67,6 +69,19 @@ class Server:
         await self._server.wait_closed()
         self.app.close()
 
+    def describe(self):
+        """What is being served, in lines (printed when it starts)"""
+        from .. import __version__
+        from ..source import formats
+        path = None if self.path is None else Path(self.path)
+        shows = ("the workbench, with no file open" if path is None else
+                 f"the monitor folder {path.resolve()}" if path.is_dir() else f"{path.resolve()} in the workbench")
+        return [f"showing {shows}",
+                f"recordings and runs in {self.app.work.path.resolve()}",
+                f"rpps {__version__}, pysdrlib {formats.pysdrlib().__version__}",
+                "transmit is " + ("ON (--allow-tx)" if self.allow_tx else "off"),
+                "Ctrl-C stops it; what happens is logged here (--log LEVEL, --log-file FILE)"]
+
     async def forever(self):
         await self._follower
 
@@ -93,6 +108,8 @@ class Server:
     def _page(self, connection, request):
         """A plain request is for a file of the page; /ws goes on to the websocket"""
         if not self._ours(request.headers):
+            log.warn("refused a request for %s: Host %r, Origin %r is not this server's own address or page", request.path,
+                     request.headers.get("Host"), request.headers.get("Origin"))
             return self._answer(HTTPStatus.FORBIDDEN, "text/plain", b"not this server's own address or page\n")
         path = request.path.split("?")[0]
         if path == "/ws":
@@ -100,9 +117,12 @@ class Server:
         if path in FILES:
             name, kind = FILES[path]
             return self._answer(HTTPStatus.OK, kind, (STATIC/name).read_bytes())
+        log.warn("not found: %s", path)
         return self._answer(HTTPStatus.NOT_FOUND, "text/plain", b"not found\n")
 
     async def _browser(self, ws):
+        who = ws.remote_address[0] if ws.remote_address else "?"
+        log.info("browser connected from %s", who)
         try:
             await self.app.join(ws, self)
             async for text in ws:
@@ -111,11 +131,13 @@ class Server:
                         await self.app.binary(ws, text, self)
                     elif isinstance(msg := json.loads(text), dict):
                         await self.app.message(ws, msg, self)
-                except (ValueError, TypeError):
+                except (ValueError, TypeError) as e:
+                    log.warn("a message from %s could not be read: %s", who, e)
                     continue
         except self._closed:
             pass
         finally:
+            log.info("browser from %s left", who)
             self.app.leave(ws)
 
     async def send(self, ws, obj):
@@ -142,6 +164,8 @@ def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="
     async def run():
         async with Server(path, host, port, format=format, dest=dest, work=work, **source) as s:
             print(f"rpps serve: {s.url}", flush=True)
+            for line in s.describe():
+                print(f"  {line}", flush=True)
             if host not in ("127.0.0.1", "localhost", "::1"):
                 print("reachable from other machines, with no password and not encrypted: for a network you trust", flush=True)
             await s.forever()

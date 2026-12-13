@@ -20,7 +20,7 @@ rpps serve run/                                                 # in another
 
 ![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
 
-Open the address it prints. **▾ Source** folds the source and runs away, leaving Start and Stop. The page has:
+Open the address it prints. It also says what it shows and logs what happens (browsers, runs, radios looked for, refusals, faults with their traceback); `--log DEBUG` says more, `--log-file FILE` keeps it. **▾ Source** folds the source and runs away, leaving Start and Stop. The page has:
 
 - the **spectrum** now (mean, and peaks faint), about ten times a second, the signals there boxed and numbered on it.
   It needs `rpps monitor --spectrum`, which a run started from the page has. **max hold** and **min hold** keep the

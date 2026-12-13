@@ -81,6 +81,13 @@ def test_a_server_that_answers_has_a_row_that_leaves_the_choice_to_pysdrlib(offl
     assert [r["target"] for r in rows[:2]] == ["sim", "far"]
     find.close()
 
+def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
+    for bad in ("10.0.10.35:5555", "10.0.10.35", "radiohost.lan"):
+        with pytest.raises(ValueError, match=rf"{bad.replace(':5555', '')}/"): # (the default port is not written)
+            stream({"device": bad, "fs": 1e6})
+    for good in ("10.0.10.35:5555/", "10.0.10.35/b210", "tcp://10.0.10.35:5555", "hackrf", "sim", "uhd", "shm@rpps.x", "hackrf@123"):
+        assert stream({"device": good, "fs": 1e6})["device"] == good
+
 def test_record_try_and_record_again(tmp_path, offline):
     async def run():
         async with Server(port=0, poll=0.05, work=tmp_path/"work", dest=tmp_path/"cfg") as s:

@@ -120,6 +120,8 @@ what to use instead.
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
 - A server typed under **Also ask** is listed even where announcements are not heard (no zeroconf or multicast: said under the list), each server answering has a **HOST/** row that leaves the choice of its radio to pysdrlib, and the page's recordings and live views give pysdrlib the frequency and rate to choose by (`rp.source.Device(..., want={"freq", "rate"})`).
+- `rpps serve` says what it shows, the versions and whether transmit is on when it starts, and logs as it goes (`--log LEVEL`, `--log-file FILE`): browsers coming and going, runs started and ended (with their last words when one fails), radios looked for, what a request is refused for, and a fault with its traceback.
+- The stream form says how a server is written: the Device field's hint and tooltip, and an error naming `HOST/` (the radio it picks) where a bare address is typed.
 - No password: it listens on this machine only.
 
 #### Analysis

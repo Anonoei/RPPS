@@ -148,7 +148,9 @@ const shell = (() => {
     const VIAS = {radio: "Radio or server", tcp: "TCP I/Q", udp: "UDP I/Q"};
     // [name, label, the vias it is of (null: all), attributes]
     const FIELDS = [
-        ["device", "Device", ["radio"], {list: "radios", placeholder: "pick one below", required: ""}],
+        ["device", "Device", ["radio"], {list: "radios", placeholder: "pick one below, or hackrf, shm@NAME, HOST/", required: "",
+            title: "a driver (hackrf), one unit (hackrf@SERIAL), a published stream (shm@NAME), a server's radio (HOST/b210-0), or HOST/ " +
+            "to let that server choose the radio nearest the frequency and sample rate"}],
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
@@ -163,8 +165,9 @@ const shell = (() => {
         ["db", "Decibels", ["radio"], {type: "number", step: "any", required: ""}],
         ["lo", "DC leakage", ["radio"], {title: "tune the radio off and shift back, so its own spike is outside what you see; " +
             "it must have room to run faster", options: {"": "at the centre", auto: "moved out (LO offset)"}}],
-        ["servers", "Also ask", ["radio"], {placeholder: "host or host:port",
-            title: "a server that does not announce itself (those that do are found without being named)"}],
+        ["servers", "Also ask", ["radio"], {placeholder: "10.0.0.5 or 10.0.0.5:5556",
+            title: "servers to list the radios of that do not announce themselves (those that do are found without being named); " +
+            "press Enter or leave the field to look"}],
     ];
     const HOSTS = {tcp: "empty: listen", udp: "empty: all"};
     const RATES = {radio: "the radio's", tcp: "the sender's", udp: "the sender's"};
@@ -207,7 +210,11 @@ const shell = (() => {
             rows.push([row, vias]);
         };
         field("via", "Type", null, {options: VIAS});
-        for (const f of FIELDS) field(...f);
+        const hint = make("small", undefined, "muted");
+        for (const f of FIELDS) {
+            field(...f);
+            if (f[0] === "device") { box.append(hint); rows.push([hint, ["radio"]]); }
+        }
         const list = make("div", undefined, "found"), problems = make("small", undefined, "warning");
         box.append(list, problems);
         rows.push([list, ["radio"]], [problems, ["radio"]]);
@@ -237,7 +244,14 @@ const shell = (() => {
             if (e.target === inputs.via) { shape(); look(true); }
             if (e.target === inputs.servers) { e.stopPropagation(); look(true); } // (not a setting of the stream)
         });
-        inputs.device.addEventListener("input", mark);
+        // an address typed where a radio goes is a server: say how it is written (a server alone is HOST/)
+        const ADDRESS = /^[\w.-]+(:\d+)?$/;
+        const advise = () => {
+            const v = inputs.device.value.trim();
+            const known = [...$("radios").options].some(o => o.value === v);
+            hint.textContent = !known && ADDRESS.test(v) && /[.:]/.test(v) ? `A server? Write ${v}/ and it picks the radio nearest the frequency and rate, or ${v}/DRIVER` : "";
+        };
+        inputs.device.addEventListener("input", () => { mark(); advise(); });
         function mark() {
             for (const b of list.children) b.classList.toggle("chosen", b.dataset.target === inputs.device.value);
         }
@@ -257,8 +271,9 @@ const shell = (() => {
                 });
                 return b;
             }));
-            problems.textContent = said.join("; ");
+            problems.textContent = said.join("; ") || (radios.length ? "" : "No radios found here: name a server under Also ask");
             mark();
+            advise();
         }});
         const settings = () => {
             const v = name => inputs[name].disabled ? "" : inputs[name].value.trim();

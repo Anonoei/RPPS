@@ -18,6 +18,12 @@ def cmd_serve(args):
     if args.install_service:
         from . import service
         return service.install(args.typed, args.path)
+    from rpps import logger
+    try:
+        logger.enable(args.log, file=args.log_file)
+    except AttributeError:
+        print(f"--log {args.log}: one of TRACE, DEBUG, INFO, WARNING, ERROR", file=sys.stderr)
+        return 1
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
@@ -49,6 +55,9 @@ def add_serve(sub):
                    "all, to anyone on the network)")
     p.add_argument("--allow-tx", action="store_true", help="let the Generator tab transmit what it makes, out of a radio you "
                    "name (off: it only makes recordings); only with the default address. Transmit where you may")
+    p.add_argument("--log", default="INFO", metavar="LEVEL", help="what is said here as it goes: TRACE, DEBUG, INFO (browsers "
+                   "coming and going, runs, radios looked for, what is refused), WARNING or ERROR (default: INFO)")
+    p.add_argument("--log-file", metavar="FILE", help="also write the log to this file")
     p.add_argument("--port", type=int, help="default: settings.server.PORT (8350)")
     p.add_argument("--config", metavar="FILE", help="options in a TOML file (their names without the dashes: host = "
                    "\"0.0.0.0\"); those typed here win (see rpps.cli.service)")
