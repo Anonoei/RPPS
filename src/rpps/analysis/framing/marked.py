@@ -12,6 +12,7 @@ from collections import Counter
 import numpy as np
 
 from ...events import checkpoint
+from ...math import bits as mbits
 from ...math.prob import deviance_z
 from .. import settings
 from ..._sentinel import SENTINEL
@@ -91,13 +92,11 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     holding the most hits (at least `min_frames`), or None"""
     if max_errors is SENTINEL:
         max_errors = settings.marked.MAX_ERRORS
-    b = 2.0*np.asarray(bits, dtype=np.float64) - 1.0
-    m = 2.0*np.asarray(marker, dtype=np.float64) - 1.0
-    L = len(m)
-    if len(b) < min_frames*L:
+    L = len(marker)
+    if len(bits) < min_frames*L:
         return None
     checkpoint() # (a marker a call)
-    corr = np.correlate(b, m, "valid") # (a marker is at most 64 bits: N x L products, eight times the FFT's speed)
+    corr = L - 2*mbits.distance(bits, marker) # (the +-1 correlation)
     need = L - 2*max_errors - 0.5
     best = None
     for inverted in (False, True):

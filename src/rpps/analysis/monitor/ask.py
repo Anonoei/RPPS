@@ -3,14 +3,13 @@ import multiprocessing
 import os
 import signal
 import threading
-from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait as first_of
 
 import numpy as np
 
 from ... import _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
-from ..identify.capture._jobs import processes
 from ..signalfile import SignalFile
 from .channels import narrow
 from .tracks import ranked
@@ -89,6 +88,14 @@ def _pass(job, future):
 
 # ---- in the monitor
 
+def _processes(wanted, Fs, capture, live):
+    """How many of `wanted` identify processes memory holds beside what is still to be taken: the stream held (`capture`
+    seconds, the margin past them and what the reader runs ahead, complex64) and the trials' process"""
+    s, run = settings.monitor, settings.run
+    held = int((capture + (s.LIVE_MARGIN if live else s.MARGIN) + s.QUEUE)*Fs)*np.dtype(np.complex64).itemsize
+    each = run.PROCESS_BYTES + run.SAMPLE_BYTES*int(min(capture*Fs, s.IDENTIFY_SAMPLES))
+    return max(1, _memory.fits(wanted + 1, each, spare=held) - 1)
+
 class Identifier:
     """Fills in the `demod` of the signals present. file: the monitor's SignalFile; tracks: its Tracks;
     tell(event, id, **info); capture: seconds; jobs: signals identified at once; kw: identify.signals' arguments;
@@ -99,7 +106,7 @@ class Identifier:
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
-        self.jobs, self.live = processes(int(jobs), capture*Fs), live
+        self.jobs, self.live = _processes(int(jobs), Fs, capture, live), live
         self.known = [] # demods (but their offset) whose receivers have given something good
         self.keep = keep
         self.kept = {}  # id: what its entry says of the samples written ({"file", "offset": the channel's centre})
@@ -306,7 +313,7 @@ class Identifier:
     def _send(self, items, blocks):
         """Send each of the items (id, the demods to try, its entry, its future) to a process: its own channel of the blocks"""
         try:
-            cut = narrow(self.Fs, blocks, {k: (e["offset"], e["width"]) for k, _, e, _ in items})
+            cut = narrow(self.Fs, blocks, {k: (e["offset"], e["width"]) for k, _, e, _ in items}, most=settings.monitor.IDENTIFY_SAMPLES)
             for key, todo, e, future in items:
                 Fs, y = cut[key]
                 cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y)
@@ -350,6 +357,17 @@ class Identifier:
         """The entry says where the samples of signal `of` (default: its own) are"""
         if (had := self.kept.get(key if of is None else of)) is not None:
             e["capture"] = had
+
+    def finish(self, position, backlog, entry, **kw):
+        """Ask (`ask`'s arguments) and take the answers until nothing due is left, the stream standing still: the next
+        signal is asked as soon as any process is free, not when the slowest of a round is done"""
+        while True:
+            self.ask(position, backlog, entry, **kw)
+            asked = [f for t in self.tracks.values() for f in (t.job, t.trial) if f is not None]
+            if not asked:
+                return
+            first_of(asked, return_when=FIRST_COMPLETED)
+            self.answers(position, entry)
 
     def answers(self, position, entry, wait=False):
         """Take what has been found into the file (wait: all that was asked)"""

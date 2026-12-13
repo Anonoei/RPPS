@@ -120,26 +120,33 @@ class StaggeredCarrier(Stage):
         turn = np.where(pick >= 0, st.best[np.maximum(pick, 0)], np.where(back >= 0, st.best[np.maximum(back, 0)], st.turn))
         return turn[:last]
 
+    BATCH = 4096 # Windows read at once
+
     def step(self, x, st, meta):
         L = st.L
-        for a0, b, seg in track.windows(st, x, meta, L):
-            k0 = (a0//L)*L
-            Y = np.zeros(L, np.complex64)
-            Y[a0 - k0:b - k0] = seg
-            theta, slope, best, sure, shown = self._read(st, Y[None, :])
-            st.last = Y
-            st.Y, st.a = np.vstack((st.Y, Y[None, :])), np.r_[st.a, theta]
-            st.sl = np.r_[st.sl, slope]
+        ready = [(a0 - (a0//L)*L, b - (a0//L)*L, seg) for a0, b, seg in track.windows(st, x, meta, L)]
+        if ready: # (all of the block's at once: appended one by one, the waiting arrays are copied a window each)
+            Y = np.zeros((len(ready), L), np.complex64)
+            for i, (lo, hi, seg) in enumerate(ready):
+                Y[i, lo:hi] = seg
+            read = []
+            for i in range(0, len(Y), self.BATCH):
+                part = Y[i:i + self.BATCH]
+                read.append(self._read(st, part))
+                st.last = part[-1].copy()
+            theta, slope, best, sure, shown = (np.concatenate(v) for v in zip(*read))
+            st.Y, st.a, st.sl = np.concatenate((st.Y, Y)), np.r_[st.a, theta], np.r_[st.sl, slope]
             st.best, st.sure = np.r_[st.best, best], np.r_[st.sure, sure]
-            st.lo, st.hi = np.r_[st.lo, a0 - k0], np.r_[st.hi, b - k0]
-            st.shown = float(shown[0])
+            st.lo, st.hi = np.r_[st.lo, [r[0] for r in ready]], np.r_[st.hi, [r[1] for r in ready]]
+            st.shown = float(shown[-1])
         n = len(st.a) if meta.flush else max(len(st.a) - self.LOOK, 0)
         out = np.zeros(0, np.complex64)
         if n:
             turn = self._turns(st, n)
             ang = (st.a[:n] + turn*np.pi/2)[:, None] + st.sl[:n, None]*((np.arange(L) - (L - 1)/2)/L)
             rot = st.Y[:n]*np.exp(-1j*ang)
-            out = np.concatenate([r[lo:hi] for r, lo, hi in zip(rot, st.lo[:n], st.hi[:n])]).astype(np.complex64)
+            i = np.arange(L)
+            out = rot[(i >= st.lo[:n, None]) & (i < st.hi[:n, None])].astype(np.complex64)
             st.theta, st.turn = float(st.a[n - 1]), int(turn[-1])
             st.Y, st.a, st.sl, st.best, st.sure, st.lo, st.hi = st.Y[n:], st.a[n:], st.sl[n:], st.best[n:], st.sure[n:], st.lo[n:], st.hi[n:]
         track.keep(st, st.k*st.W)

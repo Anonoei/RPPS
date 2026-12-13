@@ -226,6 +226,11 @@ what to use instead.
 #### Monitor and survey
 - One id a signal for the run; clicks, noise bursts, sidelobes and split boxes are left out or joined.
 - Identify is faster and wastes less: unnamed signals aren't retried without a stronger look.
+- The monitor identifies and tries demods from at most `settings.monitor.IDENTIFY_SAMPLES` (the newest) of a wide signal's
+  channel: on a very wide stream it ran out of memory.
+- Identify reads the heads of unknown linear bursts, not every burst whole, and the 802.15.4 carrier estimator no longer
+  slows with the block's length.
+- Bursts no shipped profile names are described: the sync word they share or repeat, and their time plan.
 - A receiver is removed only while it keeps losing samples, and the monitor stops within a second (also on SIGTERM).
 - `requires` `band` keeps profiles off carriers outside their bands (`rp.profile.settings.catalogue.BANDS`).
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.

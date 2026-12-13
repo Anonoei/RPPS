@@ -628,17 +628,21 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
                 best = (e, y, df, df + r*Fs/sps)
     return best
 
-def bursts(x, Fs, names=None, baud=None, min_symbols=128, betas=(0.2, 0.25, 0.35), **kw):
+def bursts(x, Fs, names=None, baud=None, min_symbols=128, betas=(0.2, 0.25, 0.35), head=None, most=None, **kw):
     """The bursts of x (`gate`), each acquired on its own: rate (or `baud` for all), modulation, offset, timing (as a
     TDMA receiver must: every burst comes from another transmitter, with its own clock and carrier). The rate is the
     |x|^2 line within 0.7 to 1.4 times the burst's occupied bandwidth (`occupied`). What is known
     narrows each burst's search: `baud` (no rate search), `names` (the modulations to try), `betas` (the roll-offs).
-    [Burst]"""
+    head: each burst's first `head` symbols alone are acquired and demodulated (its start and stop stay the burst's):
+    enough to read a header. most: the longest `most` bursts alone. [Burst]"""
     from ...sync.acquire import detect, candidates, symmetry
     from ...sync.rate import find_baud
     x = np.asarray(x, dtype=np.complex128)
     out = []
-    for a, b in gate(x, Fs, **kw):
+    found = gate(x, Fs, **kw)
+    if most is not None:
+        found = sorted(sorted(found, key=lambda ab: ab[0] - ab[1])[:most])
+    for a, b in found:
         seg = x[a:b]
         bu = Burst(a, b)
         try:
@@ -647,6 +651,9 @@ def bursts(x, Fs, names=None, baud=None, min_symbols=128, betas=(0.2, 0.25, 0.35
                 bwb = occupied(seg, Fs) #  at fractions and multiples of it; the default search starts at Fs/16)
                 b0, _ = find_baud(seg, Fs, lo=0.7*bwb, hi=min(1.4*bwb, Fs/2.5))
                 b0 = b0 or None
+            if head is not None and b0: # (the header alone)
+                b = min(b, a + int(np.ceil(head*Fs/b0)))
+                seg = x[a:b]
             det = detect(seg, Fs, names, betas=betas, baud=b0)
             sps = Fs/baud if baud is not None else det.sps
             if len(seg)/sps >= min_symbols:

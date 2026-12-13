@@ -139,9 +139,10 @@ class Monitor:
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
         covered = self.receivers.covering()
         ids.ask_channels(self.position, self.backlog, covered)
-        ids.ask(self.position, self.backlog, self._entry, covered=covered)
-        if not self.live:
-            ids.answers(self.position, self._entry, wait=True)
+        if self.live:
+            ids.ask(self.position, self.backlog, self._entry, covered=covered)
+        else: # (a file waits: nothing due at this block is left behind)
+            ids.finish(self.position, self.backlog, self._entry, covered=covered)
         for demod, width, cut in ids.channel_answers(wait=not self.live):
             self._on_channel(demod, width, cut)
         self.receivers.keep_pace(self.clock())
@@ -198,11 +199,7 @@ class Monitor:
         found = []
         self._thread.shutdown(wait=True)
         if finish:
-            while True:
-                self.identifier.ask(self.position, self.backlog, self._entry, settled=False, covered=self.receivers.covering())
-                if not self.identifier.busy:
-                    break
-                self.identifier.answers(self.position, self._entry, wait=True)
+            self.identifier.finish(self.position, self.backlog, self._entry, settled=False, covered=self.receivers.covering())
             found += self.receivers.follow(self.position, self.backlog, self._entry)
         self.identifier.close(wait=finish)
         found += self.receiver.close(None if finish else settings.monitor.STOP)

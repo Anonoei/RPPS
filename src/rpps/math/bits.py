@@ -31,7 +31,7 @@ def hamming(a, b):
 def distance(bits, word):
     """The Hamming distance to `word` at every position of `bits` (len(bits) - len(word) + 1 of them, int): 0 where the
     word starts, len(word) where its inverse does. In C++ for words of up to 64 bits (a shift register and a popcount a
-    bit); else, and as the reference, a window by window count"""
+    bit); a longer word by its correlation; without the kernels, and as their reference, a window by window count"""
     from .. import _accel
     b = np.ascontiguousarray(bits, dtype=np.uint8)
     w = np.ascontiguousarray(word, dtype=np.uint8)
@@ -39,6 +39,9 @@ def distance(bits, word):
         return np.zeros(0, np.int64)
     if _accel.native is not None and len(w) <= 64:
         return _accel.native.bit_distance(b & 1, w & 1).astype(np.int64)
+    if len(w) > 64: # (the +-1 correlation is len(word) - 2 x the distance: exact in floats, and no window copied)
+        c = np.correlate(2.0*(b & 1) - 1.0, 2.0*(w & 1) - 1.0, "valid")
+        return ((len(w) - c)//2).astype(np.int64)
     win = np.lib.stride_tricks.sliding_window_view(b & 1, len(w))
     return np.count_nonzero(win != (w & 1)[None, :], axis=1).astype(np.int64)
 

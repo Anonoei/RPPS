@@ -14,6 +14,7 @@ class _Shipped:
         self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, boxes.centre_band)
         self._done = {} # Each profile's run on a band (_framed.shipped): another box on the same band gives the same
         self._burst_named, self._inventory = {}, {} # What the burst tooling made of each box, and its inventory
+        self.unknown = {} # box -> what was seen of bursts no profile names: their header, their time plan
         self._clean = set() # Signals a linear chain locked onto cleanly
 
     def clean(self, sig):
@@ -71,10 +72,12 @@ class _Shipped:
             if not mine:
                 return []
             g = max(mine, key=len)
-            t = burst.trial(g, self._x)
+            t = burst.trial(g, self._x, profiles="named")
         except Exception:
             return []
         if not t.named:
+            if seen := _unknown(g, t):
+                self.unknown[key] = seen
             return []
         name, params, a, b, n = next(q for q in t.profiles if q[0] == t.named)
         ev = {"at": float(g.channels[int(np.argmin(np.abs(np.asarray(g.channels) - where)))] - cf), "width": float(g.width),
@@ -87,6 +90,25 @@ class _Shipped:
     def synced(self, sig):
         """Where nothing verifies on `sig` (asked first): the profiles whose sync word is found on it again and again"""
         return [] if self(sig) else self._synced.get((sig.mid, sig.width), [])
+
+def _unknown(group, t):
+    """What bursts no shipped profile names say of themselves: the sync word they repeat (linear: trial's header;
+    else the bits they share) and the time plan their starts hold (rpps.analysis.burst.learn_plan); "" where neither"""
+    from ... import burst
+    said = []
+    for h in t.header:
+        every = f", every {h['period']} symbols" if h["period"] else ""
+        word = "".join(map(str, h["steps"][:48])) + ("..." if len(h["steps"]) > 48 else "")
+        said.append(f"sync word of {len(h['steps']) + 1} symbols{every} (turns in 1/{h['order']}: {word})")
+    if t.sync_word is not None:
+        word = "".join(map(str, t.sync_word[:48])) + ("..." if len(t.sync_word) > 48 else "")
+        said.append(f"sync word of {len(t.sync_word)} bits: {word}")
+    try:
+        plan = burst.learn_plan(group.records()).plan
+        said.append(f"time plan: {plan}")
+    except Exception: # (no frame period holds)
+        pass
+    return "; ".join(said)
 
 def _named(look, profs):
     """Each profile no definition named, tried against the shipped profiles of a fixed rate its box may be (`look`, a
@@ -101,6 +123,8 @@ def _named(look, profs):
             p.add("profile", "the shipped profiles of a fixed rate", UNSOLVED, note=f"{type(e).__name__}: {e}")
             continue
         if not got:
+            if seen := look.unknown.get((p.signal.mid, p.signal.width)):
+                p.add("profile", "bursts no shipped profile names", GUESS, note=seen)
             continue
         name, params, ev = got[0]
         import copy

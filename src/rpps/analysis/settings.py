@@ -122,6 +122,10 @@ class burst: # rpps.analysis.burst.find, .group, .trial
     GRID_TOL = 0.12    # group: a channel this close to the grid (a share of the spacing) is on it
     OVERSAMPLE = 8     # trial: a burst is cut to baseband at this many times its width, at least (a whole decimation)
     TRIAL_BURSTS = 64  # trial: bursts of a group looked at, the strongest, spread over its channels
+    HEADS = 16         # trial, profiles="named": linear bursts a header is looked for in, the longest,
+    HEAD = 512         # ... each read for this many symbols,
+    HEADER = 8         # ... and taken for one from this many shared on.
+    REPEATED = 4       # ... Where they share none: the longest this many read whole, for a word repeating inside them
     CONSTANT = 1.1     # trial: a burst's envelope kurtosis, noise taken out, under this is constant (FSK, CPM, chirps;
                        #   RRC 0.35 QPSK is 1.2-1.3)
     OOK = 2.2          # ... over this, with an envelope that falls to the noise within the burst: on-off keying
@@ -173,6 +177,8 @@ class monitor: # rpps.analysis.monitor
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
     LIVE_MARGIN = 5.0  # ... a radio: what identifying takes
     LEAST = 2**15      # Samples to identify from, at least
+    IDENTIFY_SAMPLES = 1 << 24 # ... and to identify or try a demod from, at most, the newest: a long capture of a very wide signal
+                       # is hundreds of MB a copy, several held at once, where a fraction of a second of it names it
     CHANNEL_CAPTURE = 0.5 # Seconds a profile's fixed channel is tried on (rp.profile.channels: BLE passes 7 checks in 0.25 s)
     CHANNEL_RETRY = 5.0   # Seconds between tries of a fixed channel nothing is received on
     IDENTIFY_BYTES = 3 << 29 # A radio's: what identifying one signal may take (a profile's long code search over a wide band does): a

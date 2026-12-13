@@ -82,6 +82,7 @@ class Trial:
         self.checksum = None
         self.profiles = []
         self.named = None
+        self.header = [] # linear, profiles="named": [{"steps", "order", "period"}], see `_headers`
         self.bursts = []
         self.why = []
 
@@ -190,6 +191,10 @@ class Trial:
             bits.append(f"CRC: {self.crc}")
         if self.checksum is not None:
             bits.append(f"checksum: {self.checksum}")
+        for h in self.header:
+            every = f", every {h['period']} symbols" if h["period"] else ""
+            word = "".join(map(str, h["steps"][:64])) + ("..." if len(h["steps"]) > 64 else "")
+            bits.append(f"{len(h['steps']) + 1} shared symbols{every} (turns in 1/{h['order']}: {word})")
         for n, p, a, b, f in self.profiles[:3]:
             bits.append(f"{n}{'' if not p else ' ' + str(p)}: {f} frames, {a} checks passed, {b} failed")
         bits.append(f"named {self.named}" if self.named else "not named")
@@ -220,6 +225,36 @@ def _cut(y, f, Fs, D, keep):
     Z = Y[bins]*(np.abs(j)*Fs/n <= keep)
     Z = np.fft.ifftshift(Z)
     return (np.fft.ifft(Z)/D).astype(np.complex64)
+
+def _headers(gated, Fs_b, noise):
+    """(symbol rate or None, headers) of linear bursts, from their heads: the symbols they begin with in common (one
+    header a kind of burst where lengths tell kinds apart: rpps.analysis.burst.preamble.burst_kinds), else a word that
+    repeats inside the longest (`periodic_word`). A header: {"steps": each symbol's turn from the one before, in
+    1/order of a circle (so no carrier phase is in it), "order", "period": symbols between a repeating word's, or None}"""
+    from ..framing import frames
+    from .preamble import burst_kinds, periodic_word
+    from ... import symbol as rsym
+    from ...sync.acquire import symmetry
+    s = settings.burst
+    x = _joined(gated, Fs_b, noise)
+    B = [b for b in frames.bursts(x, Fs_b, head=s.HEAD, most=s.HEADS) if b.det is not None]
+    if not B:
+        return None, []
+    baud = float(np.median([b.det.baud for b in B]))
+    mods = [b.det.mod for b in B]
+    mod = max(set(mods), key=mods.count)
+    pts = np.asarray(rsym.load(mod).points, dtype=np.complex128)
+    order = max(2, symmetry(pts))
+    def header(word, period=None):
+        turns = np.angle(word[1:]*np.conj(word[:-1]))*order/(2*np.pi)
+        return {"steps": [int(q) % order for q in np.round(turns)], "order": order, "period": period}
+    kinds, _ = burst_kinds(B, Fs_b/baud, pts, min_shared=s.HEADER)
+    out = [header(k) for k in kinds if len(k) >= s.HEADER]
+    if not out:
+        word = periodic_word(frames.bursts(x, Fs_b, names=[mod], baud=baud, most=s.REPEATED), mod, pts)
+        if word is not None:
+            out = [header(word[0], word[1])]
+    return baud, out
 
 def _pick(group, most):
     """Indices into the group's inventory: the strongest bursts, as many from each channel as there are channels"""
@@ -546,7 +581,9 @@ def _sync_word(y, start, sf):
 def trial(group, source, max_bursts=SENTINEL, profiles=True):
     """A Trial of a Group's bursts (see the module), read again from `source` (the inventory's: an array, or a source
     with peek). profiles: also run the shipped profiles that fit; "keyed": only for what `symbol_steps` receives (two-tone
-    FSK, on-off keying), and bursts of anything else are told apart and left"""
+    FSK, on-off keying), and bursts of anything else are told apart and left; "named": what says what they are (the
+    kind, the profiles that fit, else the header they share): no CRC or checksum search, and of linear bursts the
+    heads alone are read (`header`)"""
     s = settings.burst
     most = s.TRIAL_BURSTS if max_bursts is SENTINEL else int(max_bursts)
     inv = group.inventory
@@ -628,6 +665,11 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
             unit, rate, coding, words, rows = o
             t.ook = {"unit": unit, "rate": rate, "coding": coding, "words": words}
             baud = rate
+    elif profiles == "named":
+        try:
+            baud, t.header = _headers(gated, Fs_b, noise)
+        except Exception as e:
+            t.why.append(f"burst headers: {type(e).__name__}: {e}")
     elif profiles != "keyed":
         from . import demod
         x = _joined(gated, Fs_b, noise)
@@ -646,7 +688,7 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
             pays = [r[o + len(word):] for r, o in zip(used, starts)]
             pays = [p for p in pays if len(p) >= 24]
             t.payloads = pays
-            if len(pays) >= 6:
+            if len(pays) >= 6 and profiles != "named":
                 from ..framing import crc
                 try:
                     fit = crc.search(pays)
