@@ -4,13 +4,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps import _memory
 from support.lora import explicit_frame, explicit_symbols, frame, symbol, whitening
 
 BW = 125e3
-# The pattern search's arrays grow as the square of the spreading factor's transform: SF11 takes 1.8 GB, SF12 6.7 GB
-needs_8gb = pytest.mark.skipif((_memory.available() or 1e12) < 8e9, reason="SF12's explicit search takes 6.7 GB")
-
 def capture(seed, sf, snr, length=16):
     """A frame at a random time (a fraction of a sample too) and carrier offset (+-8 kHz) in noise `snr` dB below it"""
     rng = np.random.default_rng(seed)
@@ -103,7 +99,7 @@ def receive_explicit(x, sf, cuts=None, **params):
 
 @pytest.mark.parametrize("sf, cr, has_crc, ldro, length", [(7, 4, 1, 0, 16), (7, 1, 0, 0, 9), (8, 2, 1, 0, 12), (9, 3, 1, 0, 20),
                                                         (7, 4, 1, 1, 10), (10, 4, 0, 1, 7),
-                                                        pytest.param(12, 1, 1, 0, 6, marks=[pytest.mark.slow, needs_8gb])])
+                                                        pytest.param(12, 1, 1, 0, 6, marks=pytest.mark.slow)])
 def test_explicit_frames(sf, cr, has_crc, ldro, length):
     x, payload = explicit_capture(sf*100 + cr, sf, length, cr, has_crc, ldro)
     got = receive_explicit(x, sf, ldro=ldro, max_length=24)

@@ -279,10 +279,18 @@ def _current(seen):
     """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
     return seen[0] == state() and (current._FROZEN or all(_stamp(f) == t for f, t in seen[1]))
 
+def peek(path):
+    """`read(path)` without a copy of its own, for a reader that changes nothing of it (a table looked up a row at a time)"""
+    hit = current._EXPANDED.get(str(path))
+    if hit is None or not _current(hit[0]) or hit[1].get("abstract"):
+        read(path)
+        hit = current._EXPANDED[str(path)]
+    return hit[1]
+
 def stamp(file):
     """What the definition `read(file)` gives was worked out from: compare it to tell whether an object built from it
     still holds (the config state, each file of its "extends" chain and its time)"""
-    read(file)
+    peek(file)
     return current._EXPANDED[str(file)][0]
 
 @contextlib.contextmanager

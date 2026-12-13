@@ -183,6 +183,28 @@ class Runner(ChangeControl, Rerun, Reporting):
         self._flags = [(s.op, s.op.stream_flags()) for s in self.slots]
         self._start()
 
+    def front(self, cut_last=False):
+        """How many of the first slots run apart from the rest, on the stream alone: no header is read from them or drives
+        them, and nothing about them belongs to a message, a re-run or a quality monitor. What runs frame-parallel or many
+        streams at once starts from these. cut_last: a last step that cuts messages counts (whoever runs it cuts them)"""
+        from ..sync.quality import Monitor
+        if self.span is not None: # (a re-run takes checkpoints of what every step estimated)
+            return 0
+        units = [i for i in self.units if not (cut_last and i == len(self.slots) - 1)]
+        held = [self.stop, *units]
+        held += [self._header_slot(e) for e in self.entries.values()]
+        held += [i for e in self.entries.values() for sid in e.drive for i in self.step_slots.get(sid, [])]
+        # (a message carries the quality measured last: the monitor stays with the steps that emit them)
+        held += [i for i, s in enumerate(self.slots) if isinstance(s.op, Monitor)]
+        return min(held)
+
+    def after(self, n):
+        """A runner of the slots from `n` on: its input is what the first n give. This runner's slots move to it"""
+        tail = self.slots[n:]
+        for k, slot in enumerate(tail):
+            slot.index = k
+        return Runner(tail, self.name, self.entries, self.direction, profile=self.profile)
+
     def _start(self):
         """What a stream leaves in the runner, as it is before the first block"""
         self.messages, self._mseq, self._handed, self._input, self._said = [], 0, {}, (1.0, 0.0), ()

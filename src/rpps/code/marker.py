@@ -26,6 +26,7 @@ from ..base.rpps import Pipe, align, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
 from ..base.control import anchor
+from ..base.device import gpu_only
 
 class Marker(Pipe):
     CATEGORY = Category.CODE
@@ -192,8 +193,9 @@ class Marker(Pipe):
         out.errors = errors if len(pieces) == 1 else None
         return out
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a marker of a fixed spacing taken off"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a marker of a fixed spacing taken off"""
         if i.kind != BITS or self.restore or self.length is None:
             return None
         return bits_of(gpu.gather_rows(rows, self.n + self.length, np.arange(self.n, self.n + self.length), incap=i.cap), i)

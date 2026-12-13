@@ -311,20 +311,21 @@ def _odd(delays):
     return sorted(d for d, c in Counter(int(d) for d in delays).items() if c % 2 and d > 0)
 
 def fir(x, delays):
-    """y[n] = x[n] ^ XOR over d of x[n - d] (0 before the start), as uint8 0/1"""
+    """y[n] = x[n] ^ XOR over d of x[n - d] (0 before the start), as uint8 0/1; along the last axis"""
     x = np.asarray(x).astype(np.uint8) & 1
     y = x.copy()
     for d in _odd(delays):
-        if d < len(x):
-            y[d:] ^= x[:-d]
+        if d < x.shape[-1]:
+            y[..., d:] ^= x[..., :-d]
     return y
 
 def recur(u, delays, chunk=None):
     """y[n] = u[n] ^ XOR over d of y[n - d] (0 before the start), as uint8 0/1, with no loop over the bits: u is filtered by
     g(x^(2^i)) for i < k (g = 1 + sum x^d), which leaves the recursion over delays d 2^k, run `chunk` (at least the
-    shortest of them) bits at a time. `chunk`: the bits a step aims for (default about 4 sqrt(n), at least 256)"""
+    shortest of them) bits at a time. `chunk`: the bits a step aims for (default about 4 sqrt(n), at least 256). Along the
+    last axis"""
     y = np.asarray(u).astype(np.uint8) & 1
-    n, D = len(y), _odd(delays)
+    n, D = y.shape[-1], _odd(delays)
     if not D or n == 0:
         return y.copy()
     aim = max(256, 4*int(np.sqrt(n))) if chunk is None else int(chunk)
@@ -340,5 +341,5 @@ def recur(u, delays, chunk=None):
         for d in D:
             if d < b:
                 lo = max(a, d)
-                y[lo:b] ^= y[lo - d:b - d]
+                y[..., lo:b] ^= y[..., lo - d:b - d]
     return y

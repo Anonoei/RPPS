@@ -33,12 +33,42 @@ class FirRows(RowStage):
         return DeviceArray(core, out, (rows, n), np.complex64, before + steps, clear)
 
 
+class LagRows(RowStage):
+    """Each sample of rows with the one `lag` before it over a stream, by `how`: "lagged" x conj(before);
+    "discriminate" an FM discriminator's -gain arg of that; "delay_re" / "delay_im" that rail of the sample before beside
+    the other of this one; "magnitude" |x| (no sample before). A result that is real has no imaginary part. Before the
+    stream the samples are `start`. push(samples (rows, n); complex64, or a DeviceArray of them) gives a DeviceArray of
+    their shape"""
+    def __init__(self, core, rows, lag=1, gain=0.0, start=0, how="lagged"):
+        super().__init__(core, rows)
+        self.lag, self.gain, self.how = int(lag), float(gain), how
+        self.past = self.state_of(8*self.lag, np.full(self.lag, start, np.complex64), pair=True)
+
+    @operation
+    def push(self, x):
+        before, clear, data, n = self.samples_in(x, "lag_x")
+        if not n:
+            raise ValueError("lag_stream: 1 sample or more a row")
+        rows, core = self.rows, self.core
+        out = core.buffer("rows_lag", 8*rows*n)
+        u = core.uniform(rows, n, self.lag, self.gain)
+        past, after = self.past.flip()
+        used = {0: u, 1: data, 4: out} if self.how == "magnitude" else {0: u, 1: data, 3: past, 4: out}
+        steps = [self.step("rows", self.how, used, core.groups(rows*n)),
+                 self.step("rows", "keep_lag", {0: u, 1: data, 3: past, 4: after}, core.groups(rows*self.lag))]
+        return DeviceArray(core, out, (rows, n), np.complex64, before + steps, clear)
+
+
 class Rows:
     max_fir_taps = MOST_TAPS
 
     def fir_stream(self, rows, taps):
         """A FirRows"""
         return FirRows(self, rows, taps)
+
+    def lag_stream(self, rows, lag=1, gain=0.0, start=0, how="lagged"):
+        """A LagRows"""
+        return LagRows(self, rows, lag, gain, start, how)
 
     @operation
     def periodic_search(self, bits, counts, allowed, span, unit, periods, need, polarity=True, windows=96):

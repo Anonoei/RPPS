@@ -155,8 +155,10 @@ class Header(_Frame):
 
     def words(self):
         """The symbols each message's code word is sent as, after the known part: (2^k, n)"""
-        return np.array([rotating(w, self.constellation, self.phase + self.turn_deg*t, self.rotate, len(self.known_bits),
-                                  self.cycle) for w, t in zip(self.codebook, self.turned)])
+        # (the whole codebook modulated at once: one bit a symbol, and a modulation keeps nothing between calls)
+        sym = self.constellation.modulate(self.codebook.reshape(-1)).astype(np.complex128).reshape(self.codebook.shape)
+        by = [turns(self.n, self.phase + self.turn_deg*t, self.rotate, self.cycle, len(self.known_bits)) for t in (0, 1)]
+        return sym*np.where(self.turned[:, None], by[1], by[0])
 
     def encode_fields(self, values):
         """The header's symbols for these field values"""

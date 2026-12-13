@@ -132,7 +132,7 @@ python tools/register.py --fix                         # what is missing (tags, 
 | a code type | `src/rpps/code/types/<name>.py` (`CodeType`, `@register`), its import in `code/types/__init__.py`, its keys in `code/serial.py` |
 | a step kind or sync method | the operator in its package; builder and keys in one `rpps/profile/steps/` module |
 | a kernel | `csrc/rpps_native/<package>/<name>.cpp`, a `units/` include, `core/module.cpp`; the Python loop stays beside its caller (Native kernels) |
-| a device form | the operator (`device_form`) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
+| a device form | the operator (`rows_form`, with a GPU) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
 | something runners ask of operators | a default on `rpps.base.Pipe` or `Stage`, then the overrides |
 
 A stage's block-cut test uses `tests/support/blocks.py` (`run` over `cuts(n)`): the same output for any cut.
@@ -216,7 +216,7 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
   file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`) keep
   their host path, the reference.
 - **A step over many channels** (`rpps.parallel.Channels`) runs on the device when its operator declares a
-  `device_form` beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
+  `rows_form` for a GPU beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
 - **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
   within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
   `cos` are inexact, so twiddles and phase lines come from the host.

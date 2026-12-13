@@ -125,10 +125,19 @@ class Pipe:
     DECODE_GIVES = None  # The representation decoding gives, when its category doesn't tell (rpps.profile "class" steps)
     BATCH = None         # How frames share a call: "moves", "anywhere" or "rows" (rpps.profile.batch), None: one at a time
     # Optional, with no default, as having them is the point: batch_key and decode_words (many words a call), kernel
-    # (rpps.base.kernel, the parallel region) and device_form (rpps.base.device, many channels on a GPU)
+    # (rpps.base.kernel, the parallel region)
     # decode_frames(data, starts): `decode` of a block in which frames start at the item offsets `starts`, giving what
     # control(frame=...) and `decode` of each piece between them would, joined, in one call; None: not as it is set up
     # (rpps.profile.runner: a frame start costs it much more than the operator)
+
+    def rows_form(self, i, rows, gpu=None):
+        """This operator over `rows` streams of `i` (rpps.base.rows), a stage applied and any other decoded. On the host
+        (gpu None) a row at a time, unless it works on them together. gpu: the form on that backend, None where it has
+        none"""
+        if gpu is not None:
+            return None
+        from .rows import looped
+        return looped(self, i, rows)
 
     def control(self, **params):
         """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
@@ -281,11 +290,6 @@ class Stage(Pipe):
     def new_state(self, meta):
         """Create this stage's carried state"""
         return None
-
-    def rows_form(self, i, rows):
-        """This stage over `rows` streams of `i` (rpps.base.rows): a row at a time, unless it works on them together"""
-        from .rows import looped
-        return looped(self, i, rows)
 
     def step(self, samples, st, meta):
         """Process a block, returning the output. Set meta.op (the output rates) and add to meta.delay as needed"""

@@ -15,6 +15,8 @@ import numpy as np
 from pysdrlib import fft as _fft
 
 from .. import _accel, _env
+from .. import _batcher
+from . import settings
 
 _SET = None # the (threads, vector level) pysdrlib.fft was given
 
@@ -93,10 +95,32 @@ def autocorrelation(x, lags):
     n = 1 << (len(x) + lags - 1).bit_length() if lags else 1
     return np.fft.irfft(np.abs(rfft(x, n))**2, n)[:lags]
 
+def _together(name, asked, n, norm, gpu=None):
+    """The transform `name` of the rows of every array of `asked`, made as one; each array's own given back"""
+    x = asked[0] if len(asked) == 1 else np.concatenate(asked)
+    y = None if gpu is None else _on_device(name, x, n, norm, gpu)
+    if y is None:
+        y = getattr(_fft, name)(x, n, -1, norm)
+    return [y] if len(asked) == 1 else np.split(y, np.cumsum([len(a) for a in asked])[:-1])
+
+def _on_device(name, x, n, norm, gpu):
+    """`_together` on the GPU: complex64 rows alone (it computes in float32), and enough of them to pay the way there"""
+    n = x.shape[-1] if n is None else int(n)
+    if name not in ("fft", "ifft") or x.dtype != np.complex64 or norm is not None or len(x)*n < settings.fft.GPU_MIN or n < settings.fft.GPU_MIN_N:
+        return None
+    if n != x.shape[-1]: # (np.fft's: cut, or zeros after)
+        x = x[:, :n] if n < x.shape[-1] else np.pad(x, ((0, 0), (0, n - x.shape[-1])))
+    return gpu.fft_rows(x, inverse=name == "ifft")
+
 def _run(name, a, n, axis, norm, out):
     if _accel.native is None: # (the Python loops: numpy's)
         return _given(getattr(np.fft, name)(a, n, axis, norm), out)
     _follow()
+    if (batcher := _batcher.current()) is not None and out is None and isinstance(a, np.ndarray) and a.ndim in (1, 2) \
+            and axis in (-1, a.ndim - 1) and a.size <= settings.fft.BATCHED:
+        # (one of a task's: with the same transform of the other tasks, their rows after its own)
+        y = batcher.call((name, a.shape[-1], a.dtype.char, n, norm), lambda asked: _together(name, asked, n, norm, batcher.gpu), np.atleast_2d(a))
+        return y[0] if a.ndim == 1 else y
     return getattr(_fft, name)(a, n, axis, norm, out)
 
 def fft(a, n=None, axis=-1, norm=None, out=None):

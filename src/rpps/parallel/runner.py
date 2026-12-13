@@ -31,7 +31,6 @@ from ..profile import blocks
 from ..profile.control import rate_of as _rate_of
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
-from ..sync.quality import Monitor
 from . import settings
 from .frame import Frame, DROPPED
 from .scheduler import Scheduler
@@ -98,14 +97,8 @@ class ParallelRunner(Runner):
     def _ahead(self):
         """How many of the front's first slots can run on threads of their own, ahead of the others: stages that no header
         drives and that publish none of the controls, so nothing after them reaches back. 0: none, the front is one"""
-        if self.span is not None: # (a re-run takes checkpoints of what every step estimated)
-            return 0
-        held = [self.stop, *self.units]
-        held += [self._header_slot(e) for e in self.entries.values()]
-        held += [i for e in self.entries.values() for sid in e.drive for i in self.step_slots.get(sid, [])]
-        # (a message carries the quality measured last: the monitor stays with the steps that emit them)
-        held += [i for i, s in enumerate(self.slots) if s.how != STAGE or isinstance(s.op, Monitor)]
-        return min(held)
+        # (stages alone: a pipe's state travels with the data, not the stream)
+        return min([self.front(), *(i for i, s in enumerate(self.slots) if s.how != STAGE)])
 
     def _call(self, data, fields=None):
         block = self.block

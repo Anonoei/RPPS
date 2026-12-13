@@ -13,7 +13,7 @@ graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vend
     gpu = rpps._accel.gpu()                 # None without wgpu or a GPU
     profile.rx(parallel=rp.parallel.Parallel("thread", gpu=True))
     RPPS_GPU=none | wgpu                    # none: the host only; wgpu: that backend or an error (a software
-                                               # adapter, such as lavapipe, is taken only then)
+                                               # adapter, such as lavapipe, is taken only then), its kernels compiled ahead
 """
 import os
 import threading
@@ -105,7 +105,10 @@ def _open(want):
         adapter = _adapter(wgpu)
         if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):
             raise RuntimeError("no GPU adapter")
-        return Backend(wgpu, adapter)
+        backend = Backend(wgpu, adapter)
+        if want: # (asked for: it will be used, so its kernels are compiled ahead)
+            backend.prewarm()
+        return backend
     except Exception as e: # not installed, or no driver or device: the host, unless a backend was asked for
         if want:
             raise RuntimeError(f"RPPS_GPU={want}: no usable GPU ({type(e).__name__}: {e})") from None

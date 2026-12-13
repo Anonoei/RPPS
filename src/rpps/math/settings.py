@@ -12,3 +12,8 @@ class demap: # rpps.math.demap
 
 class rolling: # rpps.math.rolling
     CHUNK = 1 << 23 # Elements of the window matrix built at a time
+
+class fft: # rpps.math.fft
+    GPU_MIN = 1 << 22    # A batch goes to the GPU only with this many items (rows x length) and
+    GPU_MIN_N = 1 << 20  # transforms this long: under either, the way there and back costs more than 8 cores take
+    BATCHED = 1 << 22 # A batcher's task transforms of more items than this run alone: copying them into a batch saves nothing

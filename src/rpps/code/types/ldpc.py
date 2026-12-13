@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import numpy as np
 
-from ... import _accel, _effort
+from ... import _accel, _batcher, _effort
 from ...errors import ConfigError
 from .code_type import CodeType, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
@@ -60,6 +62,7 @@ def qc_checks(base, z):
         checks.extend(cols)
     return nb*z, checks
 
+_DEVICE_GRAPHS = {} # key -> a code as the GPU's decoder takes it, kept so that its tables there are made once
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
@@ -348,6 +351,9 @@ class ldpc(CodeType):
         layers = self.layers()
         iters = _effort.scale("iters", self.iters)
         sp = _effort.choice("check", self.check) == "sumproduct"
+        if ((batcher := _batcher.current()) is not None and batcher.gpu is not None and not sp and len(llr)
+                and self.N >= settings.gpu.LDPC_MIN_N):
+            return self._together(batcher, llr, layers, iters)
         if _accel.native is not None:
             args = (np.ascontiguousarray(llr, dtype=np.float64), self.var, self.cstart.astype(np.int64), self.deg, np.concatenate(layers), iters)
             return _accel.native.ldpc_sumproduct(*args) if sp else _accel.native.ldpc_minsum(*args, float(self.alpha))
@@ -383,6 +389,21 @@ class ldpc(CodeType):
             total[act], r[act] = t, rr
             done[act] = ~self.syndrome(t < 0).any(axis=1)
         return total < 0, done
+
+    def _together(self, batcher, llr, layers, iters):
+        """`layered` as one of a batcher's tasks with a GPU: the words every task has of this code decoded there as one
+        batch (float32, so not bit for bit the host's where a word fails)"""
+        key = ("ldpc", self.N, self.M, hash(self.var.tobytes()), hash(self.deg.tobytes()), iters, float(self.alpha))
+        graph = _DEVICE_GRAPHS.get(key)
+        if graph is None:
+            if len(_DEVICE_GRAPHS) >= settings.ldpc.LAYERS:
+                _DEVICE_GRAPHS.clear()
+            # (the whole codewords back, not the message's bits alone)
+            graph = _DEVICE_GRAPHS[key] = SimpleNamespace(var=self.var, cstart=self.cstart, deg=self.deg, M=self.M,
+                                                          alpha=self.alpha, info=np.arange(self.N), layers=lambda: layers)
+
+        return batcher.together(key, lambda x: batcher.gpu.ldpc(graph, x, iters), (np.asarray(llr, np.float32),),
+                                patience=settings.gpu.PATIENCE)
 
     def decode_words(self, bits, soft=None):
         """The whole codewords chosen, not only their messages: (LLRs (B, N) as decoded, hard decisions (B, N),

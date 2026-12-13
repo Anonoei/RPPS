@@ -9,6 +9,7 @@ from .. import settings, track
 from ..spread import despread_power
 from ... import _accel, _effort
 from ...math import interp
+from ...base.device import gpu_only
 
 R = interp.REACH # Samples the symbol interpolation reads on each side (any effort level's: one may change mid-stream)
 
@@ -278,8 +279,9 @@ class OerderMeyr(Stage):
         t = np.concatenate([(np.arange(m, m + n)*sps + v)/(1 - r) for m, n, v, r in sets])
         return interp.fractional_edge(st.buf, t - st.base, taps).astype(np.complex64)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a whole number of 4 or more samples a symbol, windows of whole symbols"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a whole number of 4 or more samples a symbol, windows of whole symbols"""
         sps = float(self.sps or i.sps or 0)
         if i.kind != SAMPLES or sps < 4 or sps != int(sps) or self.code is not None:
             return None
@@ -288,4 +290,4 @@ class OerderMeyr(Stage):
             return None
         stage = gpu.timing_rows(rows, int(sps), W, self.gate, self.bw, self.clock, block=i.cap)
         return DeviceForm(lambda x, flush: stage.push(x, flush) if x is not None or flush else None,
-                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1), stage=stage)
+                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1, i.real), stage=stage)

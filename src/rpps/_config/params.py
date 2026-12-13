@@ -5,9 +5,9 @@ import math as _math
 import warnings
 import numpy as _np
 from ..errors import ConfigError, ConfigWarning
-from .common import suggest
+from .common import suggest, _copy
 from .files import find
-from .definitions import chosen_branches, read, spliced
+from .definitions import chosen_branches, peek, read, spliced
 
 def declared(obj):
     """{name: default (None: required)} of a definition's "params": {"pci": {"default": 0, "example": 7, "comment": ...}} or {"pci": 0}"""
@@ -89,7 +89,7 @@ def _from_table(obj, values, name):
         file = find("table", spec["table"])
         if file is None:
             raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
-        t = read(file)
+        t = peek(file)
         key, columns = t.get("key"), t.get("columns", [])
         key = key[0] if isinstance(key, list) and len(key) == 1 else key
         if key not in columns:
@@ -97,7 +97,7 @@ def _from_table(obj, values, name):
         at = columns.index(key)
         for row in t.get("rows", []):
             if row[at] == values[k]:
-                values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
+                values.update({c: _copy(v) for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
                 break
 
 def _column(table, column):

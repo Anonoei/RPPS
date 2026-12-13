@@ -13,6 +13,7 @@ import re
 import struct
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from functools import wraps
 from pathlib import Path
@@ -40,6 +41,11 @@ def operation(fn):
             return fn(self, *args, **kw)
     return run
 
+
+def kernels():
+    """[(file, entry point)] of every kernel of the backend"""
+    entry = re.compile(r"@compute\s*@workgroup_size\([^)]*\)\s*fn\s+(\w+)")
+    return [(f.stem, e) for f in sorted(_DIR.glob("*.wgsl")) for e in entry.findall(_code(f.stem))]
 
 class _Slot(threading.local):
     """A thread's own: working buffers by name, bind groups, where reads are mapped (dropped when the thread ends)"""
@@ -114,7 +120,7 @@ class Core:
         self._turn = threading.RLock()
         self._pipelines, self._constants, self._uniforms = {}, {}, {}
         self._graphs = {}
-        self._slot = _Slot()
+        self._slot, self._thread = _Slot(), None
         self._kept = {} # {id: buffer} of the shared ones kept (a thread's are in its slot). Only the bind groups of kept
         self._generation = 0 # buffers are cached (an id is reused once freed); a drop makes every thread's stale
         self._prof, self._names = None, {} # (a Profile while one is taken; {id(pipeline): its name})
@@ -165,6 +171,21 @@ class Core:
                     self._names[id(p)] = f"{source}.{entry}"
         return p
 
+    def prewarm(self):
+        """Compile every kernel on a thread of its own, returned: under half a second once, so that none waits for its first
+        use. It stops early where the program ends first"""
+        def run():
+            for source, entry in kernels():
+                if not threading.main_thread().is_alive():
+                    return
+                try:
+                    self.pipeline(source, entry)
+                except Exception: # (its first use says what is wrong with it)
+                    pass
+        thread = threading.Thread(target=run, name="rpps-gpu-prewarm")
+        thread.start()
+        return thread
+
     def new_buffer(self, nbytes, uniform=False):
         U = self._wgpu.BufferUsage
         usage = U.UNIFORM | U.COPY_DST if uniform else U.STORAGE | U.COPY_SRC | U.COPY_DST | U.INDIRECT
@@ -182,6 +203,14 @@ class Core:
             del self._kept[id(b)]
         cache.clear()
         self._generation += 1
+
+    def on_own_thread(self, fn, *args):
+        """fn(*args) on a thread the backend keeps: for work asked by short-lived threads (a batcher's tasks), as buffers
+        are a thread's own and one thread keeps one set"""
+        with self.lock:
+            if self._thread is None:
+                self._thread = ThreadPoolExecutor(1)
+        return self._thread.submit(fn, *args).result()
 
     def buffer(self, name, nbytes):
         """This thread's kept buffer `name`, at least `nbytes` long"""
@@ -359,8 +388,11 @@ class Core:
 
     def _pass(self, enc, steps, **kw):
         cp = enc.begin_compute_pass(**kw)
+        last = None
         for p, bg, groups in steps:
-            cp.set_pipeline(p)
+            if p is not last: # (each call gives up the GIL, to be won back from the other threads)
+                cp.set_pipeline(p)
+                last = p
             cp.set_bind_group(0, bg)
             if isinstance(groups[0], int):
                 cp.dispatch_workgroups(*groups)

@@ -2,6 +2,8 @@ import numpy as np
 
 from .modulation import Modulation
 from ..base import Mod, dtype
+from ..base.device import DeviceForm, SYMBOLS
+from ..base.rows import Rows
 from ..base.types import Category, Rep
 
 class Differential(Modulation):
@@ -78,3 +80,33 @@ class Differential(Modulation):
         prev = both[:len(y)]
         ctx[(self, "rx")] = both[-self.lag:].copy()
         return data.derive((y*np.conj(prev)).astype(np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, ctx)
+
+    def rows_form(self, i, rows, gpu=None):
+        """`data / self` over `rows` streams of symbols (rpps.base.rows). gpu: `on` as it is now: a header's control keeps a receiver off the device"""
+        if gpu is None:
+            stage = _DifferentialRows(self, rows)
+            return DeviceForm(stage.push, i, stage=stage)
+        if i.kind != SYMBOLS or not self.on:
+            return None
+        stage = gpu.lag_stream(rows, self.lag, start=1)
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i, stage=stage)
+
+class _DifferentialRows:
+    """Differential decoding over rows: the last `lag` symbols of each beside it"""
+    def __init__(self, op, rows):
+        self.op = op
+        self.before = np.ones((rows, op.lag), np.complex128)
+
+    def restart(self, r):
+        self.before[r] = 1
+
+    def push(self, x, flush):
+        if x is None or not x.x.shape[1]:
+            return Rows(np.zeros((len(self.before), 0), np.complex64))
+        if not self.op.on: # (a header may switch it)
+            return x
+        cap, lag = x.x.shape[1], self.op.lag
+        both = np.concatenate((self.before, x.x), axis=1)
+        out = (x.x.astype(np.complex128)*np.conj(both[:, :cap])).astype(np.complex64)
+        self.before = np.take_along_axis(both, x.n[:, None] + np.arange(lag), axis=1)
+        return Rows(out, x.n.copy())

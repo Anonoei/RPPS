@@ -1,10 +1,13 @@
 """Analog demodulation, carrier modulation to baseband: AM envelope and SSB as stream stages (FM is `FMDemod`), and `demod`,
 one block at a time with its measurements (FM deviation, AM depth, SINAD)"""
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 
 from ..base import Stage
+from ..base.device import DeviceForm, SAMPLES
+from ..base.rows import Rows
 from ..signal.filters.iir import RunningMean
 from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
@@ -29,6 +32,21 @@ class AMDemod(Stage):
             return env
         mean, st.z = st.mean.run(env, st.z) # (an IIR section: no loop over the samples)
         return env - mean
+
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the envelope alone for all the rows at once (a running mean goes row by row). gpu: the envelope alone (a running mean is a recursion over the samples)"""
+        if gpu is None:
+            if self.alpha is not None or type(self).step is not AMDemod.step:
+                return super().rows_form(i, rows)
+            def push(x, flush):
+                if x is None:
+                    return Rows(np.zeros((rows, 0), np.float32))
+                return Rows(np.abs(x.x).astype(np.float32), x.n)
+            return DeviceForm(push, i)
+        if i.kind != SAMPLES or self.alpha is not None or type(self).step is not AMDemod.step:
+            return None
+        stage = gpu.lag_stream(rows, how="magnitude")
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), replace(i, real=True), stage=stage)
 
 
 class SSBDemod(FIR):

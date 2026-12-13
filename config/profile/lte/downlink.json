@@ -1807,7 +1807,8 @@
           "args.first": {"$use": "first_rb"},
           "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {"$use": "dvrb_gap"}
+          "args.dvrb": {"$use": "dvrb_gap"},
+          "args.qm": {"calc": "qm"}
         },
         "order_d": {
           "args.first": {"$use": "first_rb"},
@@ -1858,7 +1859,8 @@
           "args.first": {"$use": "first_rb"},
           "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {"$use": "dvrb_gap"}
+          "args.dvrb": {"$use": "dvrb_gap"},
+          "args.qm": {"calc": "qm"}
         },
         "order_d": {
           "args.first": {"$use": "first_rb"},
@@ -1909,7 +1911,8 @@
           "args.first": {"$use": "first_rb"},
           "args.count": {"$use": "rb_count"},
           "args.distributed": {"calc": "(1 if dci == '1C' else distributed)"},
-          "args.dvrb": {"$use": "dvrb_gap"}
+          "args.dvrb": {"$use": "dvrb_gap"},
+          "args.qm": {"calc": "qm"}
         },
         "order_d": {
           "args.first": {"$use": "first_rb"},

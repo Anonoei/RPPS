@@ -8,6 +8,7 @@ from ...base.device import DeviceIn, streamed, SYMBOLS
 from .. import settings, track
 from ...math.interp import peak
 from ...math.fft import fft
+from ...base.device import gpu_only
 
 class MPower(Stage):
     """Carrier frequency and phase of M-fold symmetric symbols by the M-th power, block estimation tracked across windows
@@ -55,6 +56,13 @@ class MPower(Stage):
 
     def __str__(self):
         return f"MPower({self.order})"
+
+    @property
+    def conjugate_symmetric(self):
+        """Whether conjugated symbols come out as the conjugate (up to the carrier's M-fold ambiguity): points that are
+        their own conjugates as a set, an offset of a whole number of pi/M"""
+        turns = self.offset*self.order/np.pi
+        return abs(turns - round(turns)) < 1e-6
 
     def control(self, order=None):
         if order is not None:
@@ -253,9 +261,10 @@ class MPower(Stage):
         return np.concatenate([_turn_back(st.buf[a - st.base:b - st.base], p, r) if p or r else
                                st.buf[a - st.base:b - st.base].astype(np.complex64) for a, b, p, r in lines])
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device"""
-        if i.kind != SYMBOLS or self.group != 16 or self.max_frequency is not None:
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's"""
+        if i.kind != SYMBOLS or i.real or self.group != 16 or self.max_frequency is not None:
             return None
         W = max(int(round(self.window*i.Fs)), int(self.min_symbols))
         stage = gpu.carrier_rows(rows, self.order, self.offset, W, self.gate, self.bw, self.relock, self.acquire,

@@ -5,7 +5,7 @@ from math import comb
 import numpy as np
 from ...math import gf2
 
-from ... import _accel, _config
+from ... import _accel, _batcher, _config
 from .code_type import CodeType, register, word_errors, as_llr
 from .soft import accepted
 from ...math.gf2 import pack_rows, unpack_rows, eliminate_packed, rref
@@ -50,6 +50,8 @@ class osd(CodeType):
     of |LLR|) are hard decided, every pattern of up to `order` flips among them is encoded, and the codeword with the
     least reliability disagreeing with what came in is chosen. Work: 1 + k + C(k, 2) + C(k, 3) candidates at order 3
     (k = 91: 92, 4 187, 125 672 at orders 1, 2, 3); order d_min/4 is near maximum likelihood.
+    With a GPU the order 3 search of a large code (`settings.gpu.OSD_MIN_PATTERNS`) runs there: the host's choice, but
+    that its weights are rounded to 32 bits a word.
 
     Built from any linear code (a definition's "decoder": "osd", with "osd": {...} for the options below, or
     `rp.code.load(ref, decoder="osd")`); an LDPC definition's "osd" key runs it where belief propagation fails.
@@ -153,12 +155,24 @@ class osd(CodeType):
     def _search(self, R, differ, weights, pivots):
         """The rows (B, 3; -1: none) whose sum, added to the order 0 codeword, leaves the least weight differing from the
         hard decisions; `differ` (B, n): where the order 0 word does. The first of equals in order of weight, then rows"""
+        if self.order == 3 and len(R) and comb(self.num, 3) >= settings.gpu.OSD_MIN_PATTERNS:
+            batcher = _batcher.current()
+            gpu = batcher.gpu if batcher is not None else _accel.gpu()
+            if gpu is not None:
+                return self._search_gpu(gpu, batcher, R, differ, weights, pivots)
         if _accel.native is not None:
             return _accel.native.osd_search(R, differ, weights, pivots, self.order)
         flips = np.full((len(R), MAX_ORDER), -1, dtype=np.int64)
         for b in range(len(R)):
             flips[b] = self._search_word(R[b], differ[b].astype(np.int64), weights[b])
         return flips
+
+    def _search_gpu(self, gpu, batcher, R, differ, weights, pivots):
+        """`_search` at order 3 on a GPU; as one of a batcher's tasks, the words every task has of this size together"""
+        if batcher is None:
+            return gpu.osd_search(R, differ, weights, pivots)
+        return batcher.together(("osd", *R.shape[1:]), gpu.osd_search, (R, differ, weights, pivots),
+                                patience=settings.gpu.PATIENCE)
 
     def _search_word(self, R, d, w):
         """One word of `_search`: the C++ kernel osd_search's reference"""

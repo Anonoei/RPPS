@@ -7,6 +7,7 @@ from ..base import BitStage
 from ..base.device import bits_of, BITS
 from ..base.control import publish, anchor
 from .checks import build as build_check
+from ..base.device import gpu_only
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -276,8 +277,9 @@ class Align(BitStage):
             events.report("slip", "alignment lost: items dropped", step=type(self).__name__)
         st.gap = st.gap or (n > 0 and st.periods > 0)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a pattern or markers, no check or stride"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a pattern or markers, no check or stride"""
         if i.kind != BITS or self.check is not None or self.publish or self.stride != 1:
             return None
         if not (self.acquire <= 64 and self.length <= 16 and self.unit <= 16 and self.misses <= self.acquire):

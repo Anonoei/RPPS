@@ -38,12 +38,14 @@ at 54 Mb/s: 4 processes 2.1x, 8 processes 2.8x the serial runner; threads are sl
 
 ## Many channels (`Channels`)
 
-`rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile. Its first steps run
-on a GPU for all of them at once (those whose operator declares a `device_form`, rpps.base.device: matched filter,
-timing, carrier, demapper, puncture sync, Viterbi, align, frame delimiter, marker, block and Forney
-deinterleavers, Reed-Solomon, additive descrambler); from the first step without a device form, each
-channel goes on alone on the host. `restart(c)` gives a channel to another signal while the others go on. See the
-class, and rpps.profile.group for the signals of one capture received this way.
+`rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile, whatever the profile
+(header controls, bursts, branches). The front (`Runner.front`: the steps no header reads or drives, the same ones a
+parallel region's front runs ahead) is one set of rows for all the channels: on a GPU as far as the operators declare a
+`rows_form` there (rpps.base.device: matched filter, timing, carrier, demapper, puncture sync, Viterbi, align, frame
+delimiter, marker, block and Forney deinterleavers, Reed-Solomon, additive descrambler, FM discriminator, differential
+decoding). What follows is each channel's own runner, the channels as tasks of one batcher (rpps._batcher).
+`restart(c)` gives a channel to another signal while the others go on. See the class, and rpps.profile.group for the
+signals of one capture received this way.
 
 ## Devices (GPUs)
 

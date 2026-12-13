@@ -65,6 +65,8 @@ class Inversion(Stage):
     first decision's): the output is the input one for one, however cut. Publishes {"inverted"} where the sense is decided
     or changes; est[name]: inverted, score, matches, windows, latency. Real levels pass (their polarity is a frame sync's).
     """
+    CONJUGATES = True # (what goes out is what came in or its conjugate: a step that is conjugate symmetric may run first)
+
     def __init__(self, known, window=4096, threshold=0.7, evidence=3.0, hold=2**16, name="inversion"):
         if not handed(known):
             raise ValueError("Inversion: the known sequence never turns (steps of 0 or 180 degrees only): it looks the same conjugated")

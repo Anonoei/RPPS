@@ -1,4 +1,4 @@
-"""The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
+"""The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl, osd.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
 import numpy as np
 
 from .. import settings
@@ -221,6 +221,63 @@ class Decode:
             got, = self.run([step], reads=[(bits, np.uint8, 4*m*outw)])
             out[a:a + m] = np.unpackbits(got.reshape(m, 4*outw), axis=1, bitorder="little")[:, :T]
         return out
+
+    @operation
+    def osd_search(self, rows, differ, weights, pivots):
+        """rpps.code.types.osd's search at order 3: the rows (W, 3; -1: none) whose sum added to the order 0 word leaves
+        the least weight differing. rows (W, k, n) reduced generators, differ (W, n), weights (W, n) int64, pivots (W, k).
+        The first of equals in order of weight, then rows, as the host's; but the weights are rounded to fit a word's sum
+        in 32 bits, so words closer than that may be told apart otherwise"""
+        W, k, n = rows.shape
+        nbytes, nw = (n + 7)//8, (n + 31)//32
+        w = weights >> max(0, int(weights.max(initial=0)*n).bit_length() - 32)
+        # orders 0 and 1 (cheap) here; their best bounds what the GPU has to form
+        base = (w*differ).sum(axis=1)
+        single = base[:, None] + np.einsum("wkn,wn->wk", rows.astype(np.int64), w*(1 - 2*differ.astype(np.int64)))
+        padded = np.zeros((W, 8*nbytes), np.int64)
+        padded[:, :n] = w
+        ones = (np.arange(256)[:, None] >> np.arange(8)) & 1
+        table = (padded.reshape(W, nbytes, 8) @ ones.T).astype(np.uint32)
+        def packed(bits):
+            out = np.zeros((*bits.shape[:-1], 4*nw), np.uint8)
+            out[..., :nbytes] = np.packbits(bits.astype(bool), axis=-1, bitorder="little")
+            return out.view(np.uint32)
+        i, j = np.triu_indices(k, 1)
+        jobs = len(i)
+        pairs = self.constant(("osd_pairs", k), lambda: np.stack((i, j), 1).astype(np.uint32))
+        seed = np.minimum(base, single.min(axis=1, initial=np.iinfo(np.int64).max)).astype(np.uint32)
+        inputs = [self.upload("osd_rows", packed(rows)), self.upload("osd_differ", packed(differ)),
+                  self.upload("osd_table", table),
+                  self.upload("osd_bound", np.take_along_axis(w, pivots, axis=1).astype(np.uint32))]
+        best = self.upload("osd_best", seed)
+        found = self.buffer("osd_found", 16*W*jobs)
+        # (jobs at a time: a dispatch too long is stopped by a driver, and later ones are bounded by what earlier found)
+        most = max(1, min(settings.webgpu.OSD_STEPS//(W*k), self.max_groups*64//W))
+        pending = []
+        for first in range(0, jobs, most):
+            count = min(most, jobs - first)
+            u = self.uniform(k, nw, nbytes, W, first, count, jobs)
+            groups = (count*W + 63)//64
+            pending.append(self.step("osd", "search",
+                                     {0: u, 1: inputs[0], 2: inputs[1], 3: inputs[2], 4: inputs[3], 5: pairs, 6: best,
+                                      7: found}, self.grid(groups)))
+            if first + count < jobs:
+                self.run(pending)
+                pending = []
+        got, = self.run(pending, reads=[(found, np.uint32, 4*W*jobs)])
+        got = got.reshape(W, jobs, 4).astype(np.int64)
+        costs = np.concatenate((base[:, None], single, got[:, :, 0], got[:, :, 1]), axis=1)
+        at = costs.argmin(axis=1) # (the first of equals: none, one row, two, three, each in order)
+        flips = np.full((W, 3), -1, np.int64)
+        for b, a in enumerate(at.tolist()):
+            if 1 <= a <= k:
+                flips[b, 0] = a - 1
+            elif a > k:
+                three, job = divmod(a - 1 - k, jobs)
+                flips[b, :2] = i[job], j[job]
+                if three:
+                    flips[b, 2] = got[b, job, 2]
+        return flips
 
     @staticmethod
     def rs_tables(exp, log):

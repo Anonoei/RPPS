@@ -35,6 +35,10 @@ class DownconvertRows(RowStage):
         super().restart(row)
         self.phase[row] = 0
 
+    def restart_all(self, counters):
+        super().restart_all(counters)
+        self.phase[:] = 0
+
     def counters(self):
         return tuple(self.off), None if self.bank is None else (self.held, self.pos)
 

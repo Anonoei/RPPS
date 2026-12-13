@@ -61,12 +61,12 @@ def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
     """The device stops at the first step without a form: the host takes the symbols, the soft values or the bits"""
     from rpps.parallel import channels
     p, sent, x = dvbs
-    made, real = [], channels.device_form
+    made, real = [], channels.gpu_form
 
     def limited(how, op, i, gpu, rows):
         made.append(op)
         return None if len(made) > drop else real(how, op, i, gpu, rows)
-    monkeypatch.setattr(channels, "device_form", limited)
+    monkeypatch.setattr(channels, "gpu_form", limited)
     rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, messages=False)
     assert rx.on_device == drop, rx.describe()
     got = _run(rx, x, 65536)
@@ -75,10 +75,11 @@ def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
         assert len(out) >= 90 and sum(u in sent[c] for u in out) >= len(out) - 16, (c, len(out))
 
 @needs_gpu
-def test_a_profile_with_header_controls_stays_on_the_host():
+def test_a_profile_with_header_controls_shares_the_steps_before_them():
     p = rp.profile.load("dvbs2/normal")
     rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4)
-    assert rx.on_device == 0, rx.describe()
+    front = p.rx().front()
+    assert 0 < rx.on_device <= front < len(p.rx()), rx.describe()
 
 @pytest.mark.parametrize("gpu", (False, pytest.param(True, marks=needs_gpu)))
 def test_reset_starts_new_streams(dvbs, gpu):

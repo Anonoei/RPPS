@@ -29,6 +29,7 @@ class pfbank: # rpps.signal.pfbank
     BATCH = 64       # Frames folded and transformed together (they stay in the cache)
 
 class filter: # rpps.signal.filters.filter
+    ROWS_ALONE = 1 << 16  # Rows of a block this long or longer are filtered each on their own (shorter: end to end in one call)
     NATIVE_TAPS = 256 # Up to this many taps the native direct filter is faster than FFT blocks at any block length
 
 class iir: # rpps.signal.filters.iir

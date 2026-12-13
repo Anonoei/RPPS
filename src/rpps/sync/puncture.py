@@ -5,6 +5,7 @@ import numpy as np
 from ..base import BitStage
 from ..base.device import DeviceIn, streamed, SOFT
 from ..code.coding import puncture_period, mismatch
+from ..base.device import gpu_only
 
 class Puncture(BitStage):
     """Find where a punctured convolutional code's puncture pattern starts, and start the stream there
@@ -135,8 +136,9 @@ class Puncture(BitStage):
                                           rates=None if st.rates is None else [round(float(r), 4) for r in st.rates])
         return out
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a code whose trellis the device decodes"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a code whose trellis the device decodes"""
         trellis = getattr(self.code, "trellis", None)
         t = trellis() if i.kind == SOFT and trellis is not None else None
         if t is None or len(self.rails) > 1:

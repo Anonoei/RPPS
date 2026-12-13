@@ -21,6 +21,7 @@ from ..base.control import publish, anchor
 from . import track
 from . import settings
 from ..math.fft import fft
+from ..base.device import gpu_only
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -808,8 +809,9 @@ class Delimiter(BitStage):
                 found.setdefault(int(j), True)
         return [(base + j, flip) for j, flip in sorted(found.items())]
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
         if i.kind not in (BITS, SOFT) or self.length is None or not (len(self.word) <= 64
                                                                       and self._total() >= len(self.word)):
             return None

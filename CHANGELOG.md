@@ -199,6 +199,8 @@ what to use instead.
 - `"receive_only"`, `"idle"` and `"loopback"` on profiles; `squelch` methods (`rp.sync.NoiseSquelch`).
 
 #### Codes, sequences and links
+- Shift registers (`rpps.sequence.lfsr`) run a block at a time: `scramble`, `descramble` and `get_bits`, for all three
+  register forms, and many registers at once (a register of shape `(rows, length)`). Scrambling copies and steps less.
 - Codes: UMTS turbo (`block/turbo/umts`, prime-matrix interleaver; not checked against another implementation), CCSDS C2 LDPC
   (`block/ldpc/ccsds_c2`, all 28 rows of annex C), ATSC 3.0 LDPC tables (24 codes, `atsc3`), 4B5B and 8b/10b data
   characters (an fsm trellis with more than 255 branches into a state decodes in Python).
@@ -222,8 +224,21 @@ what to use instead.
   command line under "Running it".
 
 #### Library
--- Operators take many streams at once on the host (`rpps.base.rows`): every stage a row at a time, `FIR` and the
-  constellations' demapper all rows together.
+-- The WebGPU backend transforms rows (`fft_rows`), and large FFT batches of the internal batcher use it.
+- Operators take many streams at once on the host (`rpps.base.rows`): every stage a row at a time, `FIR` and the
+  constellations' demapper, `FMDemod`, `Differential` and `Preamble`'s search all rows together. With a GPU
+  (`Chain(..., gpu=)`) the rows stay on it from one operator to the next (`FMDemod` and `Differential` among them).
+  With a burst detector among the operators, the bursts of all the streams are the rows of what follows it: searched
+  together, then up to the GPU once.
+- `rp.parallel.Channels` takes every profile: the steps before any header, branch or burst run on the GPU where they can
+  (DVB-S2's matched filter, timing and carrier: the inversion search, which only conjugates, waits for the carrier
+  step; `AMDemod(alpha=None)` and `Stagger` have GPU forms), each channel's own receiver runs the rest, and frame positions are brought back
+  to samples. `rx()` / `tx()` may be called from several threads at once.
+- With `RPPS_GPU=wgpu` the GPU's kernels are compiled in the background as soon as it is opened, none at first use.
+- `rp.parallel.Channels` with a GPU decodes the channels' LDPC words (codewords of 8192 bits or more, min-sum) as
+  one batch there.
+- Ordered statistics decoding searches order 3 of large codes (`osd`, k of about 116 or more) on a GPU: 4 to 20 times
+  faster from (384, 192) up, the same word chosen but for near-ties. Channels' words are searched together.
 - Every code takes words in batches: `encode_batch` and `decode_batch(words, soft, status)`, a row at a time unless
   the code has a way to do them together. Rows of several words work for segmented and laid-out codes.
  `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
@@ -272,6 +287,10 @@ what to use instead.
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
+- A pattern search over a large grid holds a block of frequencies at a time: LoRa SF12's explicit-header search takes
+  1 GB (it took 5), and more time.
+- Branch profiles whose first steps hand many frames to their branches at once are faster: an LTE downlink capture
+  is received in half the time (it is still slower than real time).
 - Identify and survey are several times faster in places (CRC search, `FrameSync`, DVB-S2, symbol rates).
 - Identify is about 10% faster with the same answers: frame markers of any length are searched by the kernel, and
   carrier acquisition and autocorrelation do less per transform.

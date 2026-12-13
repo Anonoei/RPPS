@@ -74,6 +74,15 @@ class RowStage:
         for k in self._kept:
             self.core.clear_row(k.buffer, row, k.row, k.start)
 
+    def restart_all(self, counters):
+        """Every row as at the start of a stream, in one write a buffer, the rows' counters `counters` (a new stage's)"""
+        self.set_counters(counters)
+        # (zeros are cleared on the device: what a row keeps can be long, and writing it would cost more than a batch)
+        self.core.run([], clear=[k.buffer for k in self._kept if k.start is None])
+        for k in self._kept:
+            if k.start is not None:
+                self.core.write(k.buffer, np.tile(k.start, self.rows))
+
     def counters(self):
         """Where the rows are, all together: what the samples pushed so far have made of it"""
         return tuple(getattr(self, name) for name in self.COUNTERS)

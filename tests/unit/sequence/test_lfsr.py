@@ -48,3 +48,43 @@ def test_the_two_galois_forms_mirror_each_other():
     seed, taps = np.array([1, 0, 1, 1, 0, 0, 0], bool), np.array([7, 4])
     left, right = galois_left(seed, taps), galois_right(seed[::-1], taps)
     assert output(left, 200) == output(right, 200)
+
+FORMS = [(fibonacci, [4, 7]), (fibonacci, [1, 16]), (galois_left, [7, 4]), (galois_right, [7, 4])]
+
+def stepped(reg, bits, descramble):
+    """(the bits out, the register after) a bit at a time: what the block forms must give"""
+    c = reg.clone()
+    return [bool(c.advance(b, descramble)) for b in bits], c.lfsr.tolist()
+
+@pytest.mark.parametrize("cls,poly", FORMS)
+@pytest.mark.parametrize("descramble", [False, True])
+def test_a_block_is_the_register_stepped(cls, poly, descramble, rng):
+    L = max(poly)
+    reg = cls(rng.integers(0, 2, L).astype(bool), np.array(poly))
+    for n in (0, 1, L - 1, L, L + 1, 3*L, 1000): # (from where the last left it)
+        bits = rng.integers(0, 2, n).astype(np.uint8)
+        want, after = stepped(reg, bits, descramble)
+        got = reg.descramble(bits) if descramble else reg.scramble(bits)
+        assert got.tolist() == want and reg.lfsr.tolist() == after
+
+@pytest.mark.parametrize("cls,poly", FORMS)
+def test_get_bits_is_get_bit_repeated(cls, poly, rng):
+    L = max(poly)
+    a = cls(rng.integers(0, 2, L).astype(bool), np.array(poly))
+    b = a.clone()
+    for n in (1, L - 1, L, 500):
+        assert a.get_bits(n).astype(int).tolist() == output(b, n)
+        assert a.lfsr.tolist() == b.lfsr.tolist()
+
+@pytest.mark.parametrize("cls,poly", FORMS)
+def test_registers_run_together_a_row_each(cls, poly, rng):
+    L = max(poly)
+    seeds = rng.integers(0, 2, (5, L)).astype(bool)
+    many = cls(seeds, np.array(poly))
+    ones = [cls(seed, np.array(poly)) for seed in seeds]
+    bits = rng.integers(0, 2, (5, 300)).astype(np.uint8)
+    for got, want in ((many.scramble(bits), [r.scramble(b) for r, b in zip(ones, bits)]),
+                      (many.descramble(bits[:, :3]), [r.descramble(b[:3]) for r, b in zip(ones, bits)]),
+                      (many.get_bits(40), [r.get_bits(40) for r in ones])):
+        assert np.array_equal(got, np.stack(want))
+    assert np.array_equal(many.lfsr, np.stack([r.lfsr for r in ones]))

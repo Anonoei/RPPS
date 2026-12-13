@@ -8,6 +8,7 @@
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
      "detect": {...}                                      optional: params found at acquisition (see rpps.profile.detect)
 """
+import threading
 import copy
 
 from .. import _config
@@ -67,6 +68,8 @@ def _tracked(obj):
     out = _config.Keys(dict.items(obj))
     dict.__setitem__(out, "steps", [step(x) for x in dict.get(obj, "steps")])
     return out
+
+_BUILDING = threading.RLock() # (rx() and tx() may be called from any thread: rpps.parallel.Channels, per burst)
 
 class Profile:
     """A signal: its steps in receive order, built from a definition. `rx()` and `tx()` give runners"""
@@ -178,7 +181,12 @@ class Profile:
         return list(steps)
 
     def _build(self):
-        """The steps, built (each runner builds its own: header-driven control changes their operators)"""
+        """The steps, built (each runner builds its own: header-driven control changes their operators). One thread at a
+        time: a build reads the definition's own dicts and leaves its context on the profile"""
+        with _BUILDING:
+            return self._built_steps()
+
+    def _built_steps(self):
         _work.count("profile_builds")
         ctx = _steps.context(self.params, self.obj.get("defaults", {}), self._sync)
         self._ctx = ctx

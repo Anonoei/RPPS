@@ -141,8 +141,10 @@ class forney(CodeType):
             out = out[cut*per:]
         return out, None
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device"""
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows, a GPU's"""
+        if gpu is None:
+            return None
         if i.kind != BITS or self.trim:
             return None
         return bits_of(gpu.forney_rows(rows, self._undo, self.symbol, incap=i.cap), i)

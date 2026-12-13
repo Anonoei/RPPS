@@ -115,6 +115,11 @@ class MatRows:
             self.fir.restart(row)
         self.timing.restart(row)
 
+    def restart_all(self, counters):
+        if self.fir is not None:
+            self.fir.restart_all(())
+        self.timing.restart_all(counters)
+
 
 class CarrierRows(RowStage):
     """The M-th power over rows of symbols (Rows_, each row its own count): push(symbols, flush) gives them turned back,

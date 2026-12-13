@@ -200,14 +200,19 @@ class _Searcher:
             q = max(1, self.mstep//2) # (shifts on half the grid's step, so drifts share rows)
             r.shifts = q*np.array([[int(np.rint(rho*(at + len(p.waves[u])/2)*N/q)) for at, u, _ in p.segments]
                                    for rho in self.drifts])
-            r.rows = [np.unique(np.concatenate([self.bins + s for k, (_, v, _) in enumerate(p.segments) if v == u
-                                                for s in np.unique(r.shifts[:, k])])) for u in range(len(p.waves))]
+            r.rows = [self._rows(r, u, self.bins) for u in range(len(p.waves))]
 
-    def _correlate(self, X, r, u, valid, columns):
-        """|c|^2 of waveform u at its frequency rows and the first `columns` delays of the grid (those read: a long
+    @staticmethod
+    def _rows(r, u, bins):
+        """The frequency rows waveform u is correlated at for the grid's frequencies `bins`"""
+        return np.unique(np.concatenate([bins + s for k, (_, v, _) in enumerate(r.pattern.segments) if v == u
+                                         for s in np.unique(r.shifts[:, k])]))
+
+    def _correlate(self, X, r, u, valid, rows, columns, medians=True):
+        """|c|^2 of waveform u at the frequency rows `rows` and the first `columns` delays of the grid (those read: a long
         pattern's transform has many times as many), and each row's noise in it (its median over the `valid` delays, as
-        a mean)"""
-        N, M, rows = self.N, self.M, r.rows[u]
+        a mean; None unless `medians`). columns 0: the noise alone, nothing kept"""
+        N, M = self.N, self.M
         lo, width = r.bands[u]
         if M >= N:
             lo, width = 0, N
@@ -218,6 +223,14 @@ class _Searcher:
         S = (np.conj(r.S[u][k])*(M/N)).astype(np.complex64)
         # The samples' spectrum from every start, as views of it written twice (X[(k + m) % N] for each row m)
         moved = np.lib.stride_tricks.sliding_window_view(np.concatenate((X, X)), width)
+        if medians:
+            # The noise is read at every D-th valid delay, D a power of two: those alone come of the spectrum folded
+            # down to M/D points and transformed, a fraction of the work of every delay
+            at = np.flatnonzero(valid) # (one run of them)
+            D = 1 << (max(1, len(at)//settings.pattern_search.MEDIAN).bit_length() - 1)
+            first, count, L = int(at[0]), len(range(0, len(at), D)), M//D
+            turn = np.exp(2j*np.pi*(np.arange(M)*first % M)/M).astype(np.complex64)
+            middle = []
         chunk = max(1, settings.pattern_search.CHUNK//M)
         for i in range(0, len(rows), chunk):
             m = rows[i:i + chunk]
@@ -227,25 +240,23 @@ class _Searcher:
             else:
                 Q = np.zeros((len(m), M), np.complex64)
                 Q[:, k % M] = part
-            c = ifft(Q, axis=1)
-            c = c[:, :columns]
-            out[i:i + len(m)] = c.real**2 + c.imag**2
-        at = np.flatnonzero(valid)
-        return out, np.median(out[:, at[::max(1, len(at)//settings.pattern_search.MEDIAN)]], axis=1)/np.log(2)
+            if medians:
+                c = ifft((Q*turn).reshape(len(m), D, L).sum(axis=1), axis=1)[:, :count]
+                middle.append(np.median(c.real**2 + c.imag**2, axis=1)/(D*D))
+            if columns:
+                c = ifft(Q, axis=1)[:, :columns]
+                out[i:i + len(m)] = c.real**2 + c.imag**2
+        return out, np.concatenate(middle)/np.log(2) if medians else None
 
-    def _levels(self, r, raw):
-        """T = |c|^2 over the noise, the noise of each waveform's rows, and of each waveform over all frequencies: one
-        level a sample for all waveforms (the least any shows: a pattern's own signal raises some)"""
-        quiet = min(float(np.percentile(m, 25))/E for (_, m), E in zip(raw, r.E))
-        quiet = max(quiet, max(float(m.max())/E for (_, m), E in zip(raw, r.E))*1e-9, 1e-30)
-        T, noise = [], []
+    def _levels(self, r, medians):
+        """The noise of each waveform's rows from their medians, and of each waveform over all frequencies: one level a
+        sample for all waveforms (the least any shows: a pattern's own signal raises some)"""
+        quiet = min(float(np.percentile(m, 25))/E for m, E in zip(medians, r.E))
+        quiet = max(quiet, max(float(m.max())/E for m, E in zip(medians, r.E))*1e-9, 1e-30)
         spread = int(np.clip(2*int(np.ceil(2*r.width*self.N/self.mstep)) + 1, 9, 301))
-        for (power, medians), E in zip(raw, r.E):
-            level = np.clip(_running_level(medians, spread), 1e-3*quiet*E, settings.pattern_search.LOCAL*quiet*E)
-            power /= level[:, None].astype(np.float32)
-            T.append(power)
-            noise.append(level)
-        return T, noise, quiet*r.E
+        noise = [np.clip(_running_level(m, spread), 1e-3*quiet*E, settings.pattern_search.LOCAL*quiet*E)
+                 for m, E in zip(medians, r.E)]
+        return noise, quiet*r.E
 
     def scan(self, seg, first, count, end):
         """The peaks of one window: seg holds the samples from `margin` before the window's start, zeros where there are
@@ -260,55 +271,76 @@ class _Searcher:
             usable = min(j1, (end - p.span)//S + 1) # Starts whose whole pattern is in the samples
             if usable <= j0:
                 continue
-            js = slice(j0, usable)
             J = usable - j0
-            raw = []
+            valid, columns = [], []
             for u, w in enumerate(p.waves):
                 ats = [at for at, v, _ in p.segments if v == u]
                 lags = np.arange(self.M)*S - self.margin
-                valid = (lags >= max(first, min(ats))) & (lags <= min(count + max(ats), end - len(w)))
-                if valid.sum() < 8:
-                    valid = (lags >= first) & (lags <= max(end - len(w), first + 8*S))
+                ok = (lags >= max(first, min(ats))) & (lags <= min(count + max(ats), end - len(w)))
+                if ok.sum() < 8:
+                    ok = (lags >= first) & (lags <= max(end - len(w), first + 8*S))
                 read = M0 + usable + max((int(np.rint(at/S)) for at in ats), default=0)
-                columns = max(read, int(np.flatnonzero(valid).max(initial=-1)) + 1)
-                raw.append(self._correlate(X, r, u, valid, min(columns, self.M)))
-            T, noise, overall = self._levels(r, raw)
+                valid.append(ok)
+                columns.append(min(max(read, int(np.flatnonzero(ok).max(initial=-1)) + 1), self.M))
+            # The frequencies are searched a block at a time where the correlations of all of them would not fit
+            # settings.pattern_search.GRID (the noise then found first, the correlations made twice)
+            whole = sum(len(r.rows[u])*c for u, c in enumerate(columns)) <= settings.pattern_search.GRID
+            block = len(self.bins) if whole else max(1, settings.pattern_search.GRID//sum(columns))
+            raw = [self._correlate(X, r, u, valid[u], r.rows[u], columns[u] if whole else 0) for u in range(len(p.waves))]
+            noise, overall = self._levels(r, [m for _, m in raw])
             K = len(p.segments) # A detection needs a quarter of the segments (2 of 3 or more) at the threshold's level
             cap = r.threshold*r.W/max(2, (K + 3)//4) if K >= 3 else np.inf
-            best = value = metric = passed = None
-            for d, rho in enumerate(self.drifts):
-                total = np.zeros((len(self.bins), J), np.float32)
-                power = np.zeros_like(total) # Over one noise level at every frequency: what peaks are ranked by
-                capped = total if np.isinf(cap) else total.copy()
-                for k, (at, u, v) in enumerate(p.segments):
-                    off = M0 + j0 + int(np.rint(at/S))
-                    rows = np.searchsorted(r.rows[u], self.bins + r.shifts[d, k])
-                    same = len(rows) == len(T[u]) and not r.shifts[d, k] # (every frequency, where it is)
-                    weight = (noise[u][rows]/overall[u]).astype(np.float32)
-                    for a in range(0, len(rows), settings.pattern_search.ROWS): # (a few frequencies at a time: no copy of it all)
-                        b = min(a + settings.pattern_search.ROWS, len(rows))
-                        part = (T[u][a:b, off:off + J] if same else T[u][rows[a:b], off:off + J])*np.float32(v)
-                        total[a:b] += part
-                        power[a:b] += part*weight[a:b, None]
-                        if capped is not total:
-                            capped[a:b] += np.minimum(part, np.float32(cap))
-                total /= r.W
-                power /= r.W
-                if capped is not total:
-                    capped /= r.W
-                ok = np.empty(total.shape, bool)
-                for a in range(0, len(total), settings.pattern_search.ROWS): # (a few frequencies at a time, as above)
-                    b = a + settings.pattern_search.ROWS
-                    ok[a:b] = (self._level(total[a:b], r) >= r.threshold) & (capped[a:b] >= r.threshold)
-                if value is None:
-                    value, metric, passed, best = power, total, ok, np.zeros(power.shape, np.int16)
-                else:
-                    more = power > value
-                    value, metric = np.where(more, power, value), np.where(more, total, metric)
-                    best = np.where(more, d, best)
-                    passed |= ok
-            del T, raw # (the correlations are done with: the peaks are looked for in what they gave)
-            found += self._peaks(r, value, metric, passed, best, j0, overall)
+            cells = [] # Those that passed: (frequency, delay, power, metric, drift)
+            for start in range(0, len(self.bins), block):
+                bins = self.bins[start:start + block]
+                T, rows_of, level_at = [], [], []
+                for u in range(len(p.waves)):
+                    rows = r.rows[u] if whole else self._rows(r, u, bins)
+                    power = raw[u][0] if whole else self._correlate(X, r, u, valid[u], rows, columns[u], False)[0]
+                    level = noise[u] if whole else noise[u][np.searchsorted(r.rows[u], rows)]
+                    power /= level[:, None].astype(np.float32)
+                    T.append(power)
+                    rows_of.append(rows)
+                    level_at.append(level)
+                if whole:
+                    raw = None # (T holds the correlations now)
+                value = metric = passed = best = None
+                for d, rho in enumerate(self.drifts):
+                    total = np.zeros((len(bins), J), np.float32)
+                    power = np.zeros_like(total) # Over one noise level at every frequency: what peaks are ranked by
+                    capped = total if np.isinf(cap) else total.copy()
+                    for k, (at, u, v) in enumerate(p.segments):
+                        off = M0 + j0 + int(np.rint(at/S))
+                        at_rows = np.searchsorted(rows_of[u], bins + r.shifts[d, k])
+                        same = len(at_rows) == len(T[u]) and not r.shifts[d, k] # (every frequency, where it is)
+                        weight = (level_at[u][at_rows]/overall[u]).astype(np.float32)
+                        for a in range(0, len(bins), settings.pattern_search.ROWS): # (a few frequencies at a time: no copy of it all)
+                            b = min(a + settings.pattern_search.ROWS, len(bins))
+                            part = (T[u][a:b, off:off + J] if same else T[u][at_rows[a:b], off:off + J])*np.float32(v)
+                            total[a:b] += part
+                            power[a:b] += part*weight[a:b, None]
+                            if capped is not total:
+                                capped[a:b] += np.minimum(part, np.float32(cap))
+                    total /= r.W
+                    power /= r.W
+                    if capped is not total:
+                        capped /= r.W
+                    ok = np.empty(total.shape, bool)
+                    for a in range(0, len(total), settings.pattern_search.ROWS): # (a few frequencies at a time, as above)
+                        b = a + settings.pattern_search.ROWS
+                        ok[a:b] = (self._level(total[a:b], r) >= r.threshold) & (capped[a:b] >= r.threshold)
+                    if value is None:
+                        value, metric, passed, best = power, total, ok, np.zeros(power.shape, np.int16)
+                    else:
+                        more = power > value
+                        value, metric = np.where(more, power, value), np.where(more, total, metric)
+                        best = np.where(more, d, best)
+                        passed |= ok
+                del T # (the correlations are done with: the peaks are looked for among the cells that passed)
+                m, j = np.nonzero(passed)
+                cells.append((m + start, j, value[m, j], metric[m, j], best[m, j]))
+                del value, metric, passed, best, total, power, capped, ok
+            found += self._peaks(r, *(np.concatenate(c) for c in zip(*cells)), j0, overall)
         return sorted(found, key=lambda h: -h["power"])[:self.limit]
 
     def _level(self, M, r):
@@ -319,33 +351,28 @@ class _Searcher:
         wide = np.sqrt(1 + 2*np.maximum(centre - r.median, 0))
         return r.median + (M - centre)/wide
 
-    def _peaks(self, r, value, metric, passed, best, j0, overall):
-        v = value # (the values are not used after: the ones that did not pass are blanked in place)
-        v[~passed] = -np.inf
+    def _peaks(self, r, m, j, v, metric, best, j0, overall):
+        """The strongest of the cells that passed (frequency m, delay j, power v; in the grid's order), each taking its
+        neighbours with it"""
         out = []
         S = self.stride
         fs = self.bins/self.N
-        t = j0*S + np.arange(v.shape[1])*S
-        while len(out) < self.limit:
+        while len(out) < self.limit and len(v):
             i = int(np.argmax(v))
-            m, j = divmod(i, v.shape[1])
-            top = float(v[m, j])
+            top = float(v[i])
             if not np.isfinite(top):
                 break
-            dt = np.abs(t - t[j])
+            dt = np.abs(j - j[i])*S
             if self.period:
                 dt = np.minimum(dt, np.abs(self.period - dt))
-            df = np.abs(fs - fs[m])
-            ms = np.flatnonzero((df <= r.near_f) | (df < r.guard_f)) # (only around the peak: no full-size masks)
-            js = np.flatnonzero((dt <= r.near_t) | (dt < r.guard_t))
-            at = np.ix_(ms, js)
-            sub = v[at]
-            near = (df[ms] <= r.near_f)[:, None] & (dt[js] <= r.near_t)[None, :]
-            side = (df[ms] < r.guard_f)[:, None] & (dt[js] < r.guard_t)[None, :] & (sub - 1 < r.ratio*(top - 1))
-            sub[near | side] = -np.inf
-            v[at] = sub
-            out.append({"ref": r, "start": float(t[j]), "freq": float(fs[m]), "drift": float(self.drifts[best[m, j]]),
-                        "metric": float(metric[m, j]), "power": top, "noise": np.array(overall)})
+            df = np.abs(fs[m] - fs[m[i]])
+            out.append({"ref": r, "start": float((j0 + j[i])*S), "freq": float(fs[m[i]]), "drift": float(self.drifts[best[i]]),
+                        "metric": float(metric[i]), "power": top, "noise": np.array(overall)})
+            near = (df <= r.near_f) & (dt <= r.near_t)
+            side = (df < r.guard_f) & (dt < r.guard_t) & (v - 1 < r.ratio*(top - 1))
+            left = ~(near | side)
+            left[i] = False
+            m, j, v, metric, best = m[left], j[left], v[left], metric[left], best[left]
         return out
 
     # ---- refinement on the samples

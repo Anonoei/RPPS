@@ -17,6 +17,7 @@ import numpy as np
 
 from ..base.data import Data
 from ..base.meta import Meta
+from ..base.rows import Rows
 from ..base.device import DeviceForm
 from ..signal.filters.filter import FIR
 from ..signal.sample.up import Interpolate
@@ -82,20 +83,24 @@ class Matched(FIR):
             samples = np.concatenate((samples, np.zeros(self._tail(st), np.asarray(samples).dtype)))
         return super().step(samples, st, meta)
 
-    def device_form(self, i, gpu, rows):
-        form = super().device_form(i, gpu, rows)
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the streams filtered together, the delay's zeros after them at the end, as `step`"""
+        form = self._filtering(i, rows, gpu)
         if form is None:
             return None
         meta = Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta
-        stage, tail = form.stage, self._tail(self.new_state(meta))
+        tail = self._tail(self.new_state(meta))
+
         def push(x, flush):
-            if not flush:
-                return None if x is None else stage.push(x)
-            # (the stream's end, once: the rows to the host, the delay's zeros after them)
+            if not flush or not tail:
+                return form.push(x, flush)
+            # (the stream's end, once: the delay's zeros after what came, on the host)
+            if gpu is None:
+                items = [np.zeros(0, np.complex64) if x is None else x.row(r) for r in range(rows)]
+                return form.push(Rows.of([np.concatenate((a, np.zeros(tail, a.dtype))) for a in items]), flush)
             x = np.zeros((rows, 0), np.complex64) if x is None else x if isinstance(x, np.ndarray) else x.numpy()
-            return stage.push(np.concatenate((x, np.zeros((rows, tail), x.dtype)), axis=1)) if tail else \
-                (stage.push(x) if x.shape[1] else None)
-        return DeviceForm(push, replace(form.out, cap=form.out.cap + tail), stage=stage) # (a last push: the tail more)
+            return form.push(np.concatenate((x, np.zeros((rows, tail), x.dtype)), axis=1), flush)
+        return DeviceForm(push, replace(form.out, cap=form.out.cap + tail), stage=form.stage) # (a last push: the tail more)
 
     @staticmethod
     def _tail(st):

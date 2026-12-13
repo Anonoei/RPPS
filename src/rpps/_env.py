@@ -13,7 +13,8 @@ VARIABLES = {
     "RPPS_CONFIG_CACHE": "keep what was read of the config: 0, 1 (in memory) or disk (memory and disk)",
     "RPPS_CONFIG_SHIPPED": "0: leave the shipped definitions out",
     "RPPS_EFFORT": "the effort level at start: fast, balanced or max",
-    "RPPS_GPU": "none: never use a GPU; wgpu: require one, a software adapter too",
+    "RPPS_GPU": "none: never use a GPU; wgpu: require one, a software adapter too, and compile its kernels ahead when it is "
+                "first opened",
     "RPPS_MAX_MEMORY": "the most one large read, capture or collect() may take, and what the processes of identify (jobs) and of "
                        "rp.profile.Receiver must fit together: bytes, or with K, M, G (default: the free physical memory, never "
                        "swap; 0: don't check)",

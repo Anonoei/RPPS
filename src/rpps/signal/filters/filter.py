@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -37,12 +38,9 @@ class FIR(Filter):
         buf = np.concatenate((hist, samples))
         kept = buf[len(buf)-keep:]
         taps = np.asarray(taps)
-        live = np.flatnonzero(taps)
-        if len(live) and len(live) < len(taps): # (the taps between the first and last that are not zero, on the part of
-            first, last = live[0], live[-1]     # the buffer they reach)
-            buf, taps = buf[keep - last:len(buf) - first], taps[first:last + 1]
-        if (_accel.native is not None and buf.dtype == np.complex64 and taps.dtype.kind == "f"
-                and (len(taps) <= settings.filter.NATIVE_TAPS or not fft_pays(len(buf), len(taps)))):
+        reach, taps = _live(taps, len(buf))
+        buf = buf[reach]
+        if _direct(buf, taps):
             # The C++ dot products (vectorised, on several threads) beat FFT blocks up to a few hundred taps, and
             # np.convolve (neither) wherever that would run
             out = _accel.native.fir_decimate(buf, np.ascontiguousarray(taps, dtype=np.float64), len(taps) - 1, 1, len(samples))
@@ -59,23 +57,56 @@ class FIR(Filter):
         meta.delay += (len(st.taps)-1) / 2 / meta.Fs
         return out
 
-    def rows_form(self, i, rows):
-        """rpps.base.rows: the streams filtered together"""
-        if type(self).step is not FIR.step or type(self).new_state is not FIR.new_state:
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the streams filtered together. gpu: on that backend"""
+        if gpu is None and (type(self).step is not FIR.step or type(self).new_state is not FIR.new_state):
             return super().rows_form(i, rows) # (a filter that does more than FIR does)
-        taps = np.asarray(self.new_state(Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta).taps)
-        stage = _FIRRows(taps, rows)
-        return DeviceForm(stage.push, i, stage=stage)
+        return self._filtering(i, rows, gpu)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device"""
+    def _filtering(self, i, rows, gpu):
+        """`rows_form` of the taps alone, for a subclass that knows the rest of its step"""
+        if gpu is None:
+            taps = np.asarray(self.new_state(Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta).taps)
+            stage = _FIRRows(taps, rows)
+            def push(x, flush):
+                y = stage.push(x, flush)
+                # (real samples through real taps stay real, as `step` gives them)
+                if x is not None and not np.iscomplexobj(x.x) and not np.iscomplexobj(taps) and np.iscomplexobj(y.x):
+                    return Rows(y.x.real.copy(), y.n)
+                return y
+            return DeviceForm(push, i, stage=stage)
         if i.kind != SAMPLES:
             return None
         taps = np.asarray(self.new_state(Data(np.zeros(1, np.complex64), Fs=i.Fs, sps=i.sps).meta).taps)
         if not 1 < len(taps) <= gpu.max_fir_taps:
             return None
         stage = gpu.fir_stream(rows, taps)
-        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i, stage=stage)
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x),
+                          replace(i, real=i.real and not np.iscomplexobj(taps)), stage=stage)
+
+def _live(taps, n):
+    """(the part of a buffer of history and n - len(taps) + 1 samples that the taps reach, the taps between the first and
+    the last that are not zero)"""
+    live = np.flatnonzero(taps)
+    if not len(live) or len(live) == len(taps):
+        return slice(None), taps
+    first, last = live[0], live[-1]
+    return slice(len(taps) - 1 - last, n - first), taps[first:last + 1]
+
+def _direct(buf, taps):
+    """Whether the C++ dot products (vectorised, on several threads) filter `buf`: they beat FFT blocks up to a few hundred
+    taps, and np.convolve (neither) wherever that would run"""
+    return (_accel.native is not None and buf.dtype == np.complex64 and taps.dtype.kind == "f"
+            and (len(taps) <= settings.filter.NATIVE_TAPS or not fft_pays(buf.shape[-1], len(taps))))
+
+def _end_to_end(buf, taps, start, n):
+    """The C++ dot products of rows of buf (rows, L), each row's `n` outputs from `start`, all rows in one call (what
+    straddles two rows is left out): for short rows, where a call a row costs more than its work"""
+    rows, L = buf.shape
+    taps, m = np.ascontiguousarray(taps, np.float64), len(taps) - 1
+    flat = buf.reshape(-1)
+    out = _accel.native.fir_decimate(flat, taps, m, 1, len(flat) - m)
+    return np.lib.stride_tricks.as_strided(out[start:], (rows, n), (L*out.itemsize, out.itemsize)).copy()
 
 class _FIRRows:
     """A FIR over rows: their histories side by side, and one block method for all of them"""
@@ -90,7 +121,7 @@ class _FIRRows:
         if x is None:
             return Rows(np.zeros((len(self.hist), 0), np.complex64))
         keep, n = len(self.taps) - 1, x.x.shape[1]
-        if not x.full: # (streams out of step: each its own block)
+        if not x.full or n >= settings.filter.ROWS_ALONE: # (streams out of step, or long blocks: each its own)
             out = []
             for r in range(len(x)):
                 y, hist = FIR.stream(x.row(r), self.taps, self.hist[r])
@@ -102,6 +133,9 @@ class _FIRRows:
             return x
         buf = np.concatenate((self.hist, x.x), axis=1).astype(np.complex64, copy=False)
         self.hist = buf[:, buf.shape[1] - keep:].copy()
+        reach, taps = _live(self.taps, buf.shape[1])
+        if _direct(buf, taps):
+            return Rows(_end_to_end(buf, taps, reach.start or 0, n), x.n)
         if fft_pays(buf.shape[1], len(self.taps)):
             size = padded_length(buf.shape[1])
             X = fft(buf, size, axis=-1)

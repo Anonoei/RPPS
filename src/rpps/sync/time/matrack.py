@@ -12,6 +12,7 @@ from ...math.interp import peak
 from ...signal.filters.convolve import convolve
 from ...signal.sample.fractional import read_python
 from .. import settings, track
+from ...base.device import gpu_only
 
 R = interp.REACH
 
@@ -63,8 +64,9 @@ class MatTrack(Stage):
                                rows=rows, padded=None,
                                backend=gpu, gpu=None, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a whole number of 4 or more samples a symbol, windows of whole symbols, a matched filter the
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a whole number of 4 or more samples a symbol, windows of whole symbols, a matched filter the
         device's filter takes"""
         sps = float(self.sps or i.sps or 0)
         if i.kind != SAMPLES or sps < 4 or sps != int(sps) or not 3 <= self.grid <= 64:
@@ -78,7 +80,7 @@ class MatTrack(Stage):
         stage = gpu.mat_rows(rows, taps, int(sps), W, delta, self.gate, self.bw, self.relock, self.group, self.grid,
                              block=i.cap)
         return DeviceForm(lambda x, flush: stage.push(x, flush) if x is not None or flush else None,
-                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1), stage=stage)
+                          DeviceIn(SYMBOLS, stage.cap, i.Fs/sps, 1, i.real), stage=stage)
 
     # ---- the matched filter as a matrix: a row for each of settings.matrack.PHASES fractions of a sample, so on the host it
     # is computed only where it is read

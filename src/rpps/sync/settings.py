@@ -102,6 +102,7 @@ class pattern_search: # rpps.sync.pattern_search
     REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
     MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
     ROWS = 64         # Frequencies at a time that the segments' correlations are added up over (their temporaries stay small)
+    GRID = 1 << 26    # Correlation values (4 bytes) held at once: a bigger grid is searched a block of frequencies at a time
 
 class beacon: # rpps.sync.beacon
     GEOMETRIES = 16 # Definitions at a sample rate kept (their maps and tables)

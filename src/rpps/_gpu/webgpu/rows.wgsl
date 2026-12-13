@@ -122,3 +122,71 @@ fn search(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3
         for (var i = 0u; i < 5u; i++) { found[c*5u + i] = best[0][i]; }
     }
 }
+
+// ---- out[r, n] from x[r, n] and the sample `lag` before it, from the row's history: their product x conj(before)
+// (lagged), or what an FM discriminator makes of it, -gain arg(product) as a real sample (discriminate)
+struct Lag { rows: u32, n: u32, lag: u32, gain: f32 };
+@group(0) @binding(0) var<uniform> g_: Lag;
+@group(0) @binding(1) var<storage, read> lx: array<vec2<f32>>;
+@group(0) @binding(3) var<storage, read> lpast: array<vec2<f32>>;       // [rows, lag]
+@group(0) @binding(4) var<storage, read_write> ly: array<vec2<f32>>;
+
+fn product(t: u32) -> vec2<f32> {
+    let r = t/g_.n; let n = t % g_.n;
+    let a = lx[t];
+    var b: vec2<f32>;
+    if (n >= g_.lag) { b = lx[t - g_.lag]; } else { b = lpast[r*g_.lag + n]; }
+    return vec2<f32>(a.x*b.x + a.y*b.y, a.y*b.x - a.x*b.y);
+}
+
+@compute @workgroup_size(256)
+fn lagged(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t < g_.rows*g_.n) { ly[t] = product(t); }
+}
+
+@compute @workgroup_size(256)
+fn discriminate(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t >= g_.rows*g_.n) { return; }
+    let p = product(t);
+    var v = 0.0;
+    if (p.x != 0.0 || p.y != 0.0) { v = -g_.gain*atan2(p.y, p.x); }     // (atan2(0, 0) is not defined)
+    ly[t] = vec2<f32>(v, 0.0);
+}
+
+// one rail of the sample `lag` before beside the other rail of this one (a stagger taken out or put in)
+fn before(t: u32) -> vec2<f32> {
+    let r = t/g_.n; let n = t % g_.n;
+    if (n >= g_.lag) { return lx[t - g_.lag]; }
+    return lpast[r*g_.lag + n];
+}
+
+@compute @workgroup_size(256)
+fn delay_re(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t < g_.rows*g_.n) { ly[t] = vec2<f32>(before(t).x, lx[t].y); }
+}
+
+@compute @workgroup_size(256)
+fn delay_im(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t < g_.rows*g_.n) { ly[t] = vec2<f32>(lx[t].x, before(t).y); }
+}
+
+// |x| as a real sample
+@compute @workgroup_size(256)
+fn magnitude(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t < g_.rows*g_.n) { ly[t] = vec2<f32>(length(lx[t]), 0.0); }
+}
+
+// the last `lag` samples of each row, the history's among them where the block is shorter
+@compute @workgroup_size(256)
+fn keep_lag(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
+    let t = g.y*wg.x*256u + g.x;
+    if (t >= g_.rows*g_.lag) { return; }
+    let r = t/g_.lag; let k = t % g_.lag;
+    let i = g_.n + k;                                                   // of the history and the block, the block's end
+    if (i >= g_.lag) { ly[t] = lx[r*g_.n + i - g_.lag]; } else { ly[t] = lpast[r*g_.lag + i]; }
+}

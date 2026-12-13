@@ -40,6 +40,7 @@ class ChangeControl:
 
     def _start_changes(self):
         self.changes, self._keys, self._logent, self._seq = [], OrderedDict(), OrderedDict(), 0
+        self._outside = set() # `_signature` of the outside changes added: all of them waiting are among these
         self._added = 0 # Keys ever remembered (a checkpoint's place among them)
         self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
@@ -95,17 +96,32 @@ class ChangeControl:
             return
         self._add_change(self._from_outside(key, fields, pos, params, entry.header, lead))
 
+    @staticmethod
+    def _signature(ch):
+        """What two changes from outside must share for one to replace the other"""
+        return ch.pos, ch.at, ch.lead, frozenset((i, frozenset(ps)) for i, ps in ch.params.items())
+
+    def _note_outside(self, ch):
+        self._outside.add(self._signature(ch))
+        if len(self._outside) > 2*len(self.changes) + 64: # (those long applied: forgotten)
+            self._outside = {self._signature(c) for c in self.changes if c.origin == -1 and c.hop == 0}
+            self._outside.add(self._signature(ch))
+
     def _add_change(self, ch):
         """A change from outside, waiting for its position. One still untouched at the same place that sets the same
         parameters of the same slots is dropped: this one sets them all over again (a branch that reads nothing, its
-        `select` never holding, would otherwise keep every frame's)"""
-        for k, old in enumerate(self.changes):
-            if (old.pos == ch.pos and old.origin == -1 and old.hop == 0 and old.at == ch.at and old.lead == ch.lead
-                    and not old.back and old.fwd == ch.fwd and old.params.keys() == ch.params.keys()
-                    and all(old.params[i].keys() == ps.keys() for i, ps in ch.params.items())):
-                del self.changes[k]
-                break
+        `select` never holding, would otherwise keep every frame's). Those waiting are only searched when one like it was
+        added before (a trunk may leave thousands for a branch)"""
+        sig = self._signature(ch)
+        if sig in self._outside:
+            for k in range(len(self.changes) - 1, -1, -1):
+                old = self.changes[k]
+                if (old.pos == ch.pos and old.origin == -1 and old.hop == 0 and not old.back and old.fwd == ch.fwd
+                        and self._signature(old) == sig):
+                    del self.changes[k]
+                    break
         self.changes.append(ch)
+        self._note_outside(ch)
 
     def drive(self, sid, params, pos, key):
         """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
@@ -115,7 +131,9 @@ class ChangeControl:
             self.apply_params(self.slots[0], slots.pop(0), pos)
         if not slots or not self._remember(key):
             return
-        self.changes.append(self._from_outside(key, params, pos, slots, sid))
+        ch = self._from_outside(key, params, pos, slots, sid)
+        self.changes.append(ch)
+        self._note_outside(ch)
 
     def to_input(self, pos):
         """A position in this runner's output, in its input (the stream it was given)"""

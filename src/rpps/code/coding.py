@@ -25,6 +25,7 @@ from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
 from ..base.control import cut_short
 
 from . import types as types
+from ..base.device import gpu_only
 
 
 _KEEP = object() # control(): the definition left as it is
@@ -253,10 +254,11 @@ class Coding(base.rpps.Pipe):
         """Return decoding bits/parity rate"""
         return self.d_num/self.d_den
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: its decoder's, when it declares one"""
-        make = getattr(self.decoder, "device_form", None)
-        return None if make is None else make(i, gpu, rows)
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: its decoder's, when it declares one"""
+        make = getattr(self.decoder, "rows_form", None)
+        return None if make is None else make(i, rows, gpu)
 
 
 
@@ -676,8 +678,9 @@ class Convolutional(Coding):
         puncture = np.ones((dec.den, 1), bool) if dec.puncture is None else dec.puncture
         return prev, masks, dec.prev_in, puncture, None if dec.invert is None else np.asarray(dec.invert)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: Viterbi"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: Viterbi"""
         t = self.trellis() if i.kind == SOFT else None
         if t is None:
             return None
@@ -737,10 +740,11 @@ class Interleaver(Coding):
         ctx[key] = state = dict(ctx.get(key, {})) # The delay lines go on from the previous call
         return (coder.encode(x, state=state) if enc else coder.decode(x, state=state)), None
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a decoder's own (Forney), else a block's permutation"""
-        if hasattr(self.decoder, "device_form"):
-            return super().device_form(i, gpu, rows)
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a decoder's own (Forney), else a block's permutation"""
+        if hasattr(self.decoder, "rows_form"):
+            return super().rows_form(i, rows, gpu)
         if i.kind != BITS or self.decoder is None:
             return None
         from .kernels import permutation_of

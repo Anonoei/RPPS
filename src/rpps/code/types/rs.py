@@ -240,8 +240,10 @@ class rs(CodeType):
         word[:] = fixed
         return int(np.count_nonzero(values))
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: errors only, in GF(256) (a subclass decodes otherwise: no form)"""
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows, a GPU's: errors only, in GF(256) (a subclass decodes otherwise: no form)"""
+        if gpu is None:
+            return None
         if type(self) is not rs or i.kind != BITS or self.m != 8 or len(self.puncture) or self.fill \
                 or not (self.den - self.num <= 64 and self.den <= 255):
             return None

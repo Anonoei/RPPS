@@ -119,11 +119,11 @@ def test_additive_descrambler_keeps_llrs():
 def test_feedthrough_without_a_loop_is_the_register(name, enc, rng):
     """The keystream from the register's start state and its delays (a FIR / a recursion over GF(2)) is the register
     stepped a bit at a time, over any cut, short blocks (the register itself) and long ones alike"""
-    from rpps.code.scram.scrambler import Feedthrough
     scr = _load("feedthrough", name)
     x = rng.integers(0, 2, 5000).astype(bool)
     reg = (scr.s_lfsr if enc else scr.d_lfsr).fresh()
-    want = Feedthrough._loop(x, reg.clone(), not enc)
+    step = reg.clone()
+    want = np.array([step.advance(b, not enc) for b in x])
     for cuts in ([5000], [1, 3, 40, 4956], [777]*6 + [338], [10, 0, 4990], [30, 30, 4940]):
         r, outs, i = reg, [], 0
         for c in cuts:

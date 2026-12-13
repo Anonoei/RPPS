@@ -48,7 +48,9 @@ class turbo: # rpps.code.types.turbo
     BATCH_STEPS = 1 << 19 # Trellis steps a call decodes together (bounds the memory of a long batch)
 
 class gpu: # rpps.code.kernels
+    PATIENCE = 2.0    # [s] a batcher's GPU batch waits at most this for more tasks (it runs once all wait; early, narrow and slow)
     LDPC_MIN_N = 8192 # Shortest LDPC code decoded on a GPU: below it the host's decoder is as fast or faster
+    OSD_MIN_PATTERNS = 1 << 18 # Fewest order 3 patterns a word searched on a GPU (k = 116): below it the host is as fast
 
 class coding: # rpps.code.coding
     KEPT = 256 # Loaded codes `cached` holds, the longest unused going first (every shipped one fits: about 0.5 GB)
