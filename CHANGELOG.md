@@ -4,24 +4,6 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## Unreleased
-
-### Added
-
-- `rpps serve`: downloads. Packets (pcapng) and messages of a run or of one signal, a signal's samples, `signals.json`;
-  in the workbench a layer's bits, messages, packets or samples (or those selected), the profile, a recording.
-- `rpps serve`: a span selected in one view (samples, bits, a message) is shown where it is in every layer
-  (`rp.analysis.chain.Chain.trace`, `trace_message`).
-- `rpps serve`: zoom and pan on spectra and waterfalls, a readout under the pointer, time cursors on traces that give a
-  symbol rate, filtering and pausing of messages, keyboard use of the signal table and step list, a narrow-window layout.
-- `rp.profile.packets(messages)`: decoded messages (or `messages.jsonl` lines) as capture packets; `Message.from_dict`.
-
-### Fixed
-
-- `rpps serve`: plots are redrawn when their pane changes size (they were clipped, and boxes misplaced); a click in the
-  signal table is no longer lost while a run goes; a survey or the generator's work no longer holds up **Cancel**; a run
-  in which nothing was received says it ended (`rpps monitor` writes an `end` line in `status.jsonl`).
-
 ## 0.11.0 (2026-12-12)
 
 ### Highlights
@@ -119,6 +101,7 @@ what to use instead.
 - `rpps monitor --band LOW HIGH` (`Monitor(band=(low, high))`) keeps the signals centred between two frequencies. `status.jsonl` has a
   `clock` line every `settings.monitor.CLOCK` seconds of the stream, so the page's clock moves when nothing else changed.
 - `requires` `channels` and `rp.profile.channels(cf, Fs)`: known carriers are tried directly (BLE, ADS-B, AIS).
+- `rpps monitor` writes an `end` line in `status.jsonl` when it ends.
 
 #### `rpps serve` (experimental; new package `rpps.ui`, extra `rpps[ui]`)
 - `rpps serve <folder>`: a monitor's signals on a frequency-time map, a table, messages and a live spectrum.
@@ -142,6 +125,12 @@ what to use instead.
 - The Monitor and the Workbench share one **Source** card (File, Stream, Recording), so what is set in one view is set in
   the other. A live run's clock in the page reads the stream's time.
 - `rpps serve` logs as it goes (`--log LEVEL`, `--log-file FILE`).
+- Downloads. Packets (pcapng) and messages of a run or of one signal, a signal's samples, `signals.json`;
+  in the workbench a layer's bits, messages, packets or samples (or those selected), the profile, a recording.
+- A span selected in one view (samples, bits, a message) is shown where it is in every layer
+  (`rp.analysis.chain.Chain.trace`, `trace_message`).
+- Zoom and pan on spectra and waterfalls, a readout under the pointer, time cursors on traces that give a
+  symbol rate, filtering and pausing of messages, keyboard use of the signal table and step list, a narrow-window layout.
 - No password: it listens on this machine only.
 
 #### Analysis
@@ -253,6 +242,7 @@ what to use instead.
 - GPU: `gpu.profile()` counts submissions, waits and the time in each shader; `tools/bench_wgpu.py` and
   `tools/bench_parallel.py` print it with `--profile`.
 - `rp.signal.PFBank`, `rp.signal.filters.CorrelationBank`, `rpps.math.fft.rfft` and `fast_length`.
+- `rp.profile.packets(messages)`: decoded messages (or `messages.jsonl` lines) as capture packets; `Message.from_dict`.
 
 ### Changed
 
