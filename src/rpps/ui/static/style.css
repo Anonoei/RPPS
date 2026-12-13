@@ -131,7 +131,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .content.picks, .content.spectrum { position: relative; }
 .content .signal { position: absolute; border: 1px solid var(--warning); box-sizing: border-box; pointer-events: none; }
 .content .signal button { position: absolute; left: -1px; top: -1px; pointer-events: auto; font-size: 0.7rem; padding: 0 3px; white-space: nowrap;
-    max-width: 100%; min-width: 8px; height: 1.4em; overflow: hidden; box-sizing: border-box; }
+    min-width: 8px; height: 1.4em; box-sizing: border-box; }
 .content .signal.drawn { border-color: var(--success); }
 .content.picks canvas { cursor: crosshair; touch-action: none; }
 #marked { flex: none; font-size: 0.8rem; margin-top: 4px; }
@@ -265,3 +265,46 @@ body.offline :is(#view-generator button, #view-generator input, #view-generator 
 .radios button { padding: 1px 8px; font-size: 0.75rem; }
 #run-source { flex-basis: 100%; }
 #tune-stream .warning { display: block; margin: 2px 0; overflow-wrap: anywhere; }
+/* the pointer's readout, downloads, the selection */
+#readout { position: fixed; z-index: 5; pointer-events: none; background: var(--bg-light); border: 1px solid var(--border); border-radius: 3px;
+    padding: 1px 6px; font: 0.75rem monospace; white-space: nowrap; }
+.downloads, #detail .actions, #run-downloads { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.downloads:empty { display: none; }
+button.download { font-size: 0.75rem; padding: 0 6px; flex: none; }
+#detail .actions button { flex: none; }
+#selection { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; font-size: 0.78rem; color: var(--success); }
+#selection > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toolbar > :is(button, label) { white-space: nowrap; flex: none; }
+#selection button { padding: 0 5px; }
+.content.hex .h { margin-right: 0.6em; cursor: pointer; }
+.content.hex .h.sel, table.bytes .b.sel { background: var(--highlight); color: var(--text); }
+.content.messages details.sel { border-left: 3px solid var(--success); padding-left: 4px; background: var(--bg-light); }
+.content.waterfall { position: relative; }
+.content .signal button.leftward { left: auto; right: -1px; }
+.pane input.parts { width: 4em; }
+.group-name { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin: 6px 0 1px; }
+#picker { max-height: 45vh; overflow: auto; }
+.entry:focus-visible button { visibility: visible; }
+:is(.entry, .layer, tbody tr):focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
+#bursts-side > summary { cursor: pointer; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+#message-bar { flex-wrap: wrap; font-size: 0.78rem; }
+#message-bar input[type=search] { flex: 1; min-width: 6em; }
+.side { width: clamp(18em, 30vw, 24em); }
+#bursts-side { margin-top: 14px; border-bottom: none; }
+/* a narrow window: the panels one over another, the page scrolling */
+@media (max-width: 800px) {
+    body { height: auto; min-height: 100dvh; }
+    .body { flex-direction: column; flex: none; }
+    .toolbar { flex-wrap: wrap; }
+    .side { width: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .main { min-height: 85vh; }
+    #panes.across { flex-direction: column; }
+    .pane { min-height: 40vh; }
+    .left, .right-panel { flex: none; }
+    #spectrum { height: 22vh; }
+    #map, #spectrum:not([hidden]) + #map { height: 34vh; }
+    .table { max-height: 45vh; }
+    #messages { max-height: 60vh; }
+    th, td { padding: 1px 4px; }
+    .table { overflow: auto; }
+}

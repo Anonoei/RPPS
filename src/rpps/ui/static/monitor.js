@@ -18,6 +18,8 @@ let drawn = null;          // what it was coloured with {floor, span}; null: to 
 let fresh = 0;             // rows not yet in it
 let held = null;           // {max, min} of the spectrum since each was last begun
 const dropped = new Set(); // ids of signals gone whose held boxes were cleared
+let band = [0, 1];         // the share of the band the spectrum and map show
+const lines = new Map();   // id -> its row of the table
 const NOTHING = {folder: "", Fs: null, cf: 0, time: 0, ended: false, written: null};
 let monitor = NOTHING;
 let chosen = null, pending = false, slow = null, listed = 0, detailed = ""; // detailed: what the detail shows, drawn again only when it changes
@@ -35,7 +37,7 @@ function folder(msg) {
         rows = [];
         drawn = held = null;
         dropped.clear();
-        if (monitor.folder !== msg.monitor?.folder) { chosen = null; heard.clear(); unchosen(); }
+        if (monitor.folder !== msg.monitor?.folder) { chosen = null; band = [0, 1]; heard.clear(); lines.clear(); $("signals").replaceChildren(); unchosen(); }
     }
     monitor = msg.monitor ?? NOTHING;
     for (const s of msg.signals) signals.set(s.id, s);
@@ -47,6 +49,7 @@ function folder(msg) {
         came.forEach(hold);
     }
     if (monitor.folder === wantRun) wantRun = null;
+    $("run-downloads").hidden = !monitor.folder;
     again();
     redraw(msg.type === "state");
 }
@@ -78,6 +81,7 @@ function unchosen() {
     detailed = "";
     $("detail").className = "muted";
     $("detail").textContent = "Choose a signal on the map or in the table.";
+    $("message-bar").hidden = true;
     $("messages").replaceChildren();
 }
 
@@ -97,7 +101,7 @@ function work(msg) {
     options($("captures"), msg.captures);
     document.dispatchEvent(new Event("captures")); // (the workbench's too: what it offers back may be one)
     $("no-captures").hidden = !!msg.captures.length;
-    $("open-capture").disabled = !msg.captures.length;
+    $("open-capture").disabled = $("capture-download").disabled = !msg.captures.length;
     options($("runs"), msg.runs, msg.runs.length ? "choose…" : "none yet");
     runs = msg.runs;
     if (wantRecording !== null && msg.captures.includes(wantRecording)) {
@@ -145,43 +149,68 @@ function redraw(now = true) {
 const received = s => s.folder !== null;
 const kindOf = s => received(s) ? "received" : s.profile ? "identified" : "";
 const there = s => s.present && !monitor.ended;
-const mhz = s => s.offset === null ? "?" : ((monitor.cf + s.offset) / 1e6).toFixed(4);
+// with no centre frequency said, offsets in kHz
+const unit = () => monitor.cf ? "MHz" : "kHz";
+const at = offset => monitor.cf ? ((monitor.cf + offset) / 1e6).toFixed(4) : (offset / 1e3).toFixed(1);
+const mhz = s => s.offset === null ? "?" : at(s.offset);
+
+// why a signal is not identified (identify's "stage: detail") in words
+const WHY = {acquire: "no symbol rate or modulation found", demodulate: "could not be demodulated", timing: "symbol timing not recovered",
+             carrier: "carrier not recovered", fec: "modulation read, code not known", frame: "bits read, no framing found",
+             check: "frames found, no check confirms them", identify: "identification failed"};
+const why = text => WHY[text.split(":")[0]] ?? text;
 
 function what(s) {
     if (s.profile) return s.state && s.state !== "locked" ? `${s.profile} (${s.state})` : s.profile;
-    return s.unsolved ? `unknown: ${s.unsolved}` : "";
+    return s.unsolved ? why(s.unsolved) : "";
 }
 
 function header() {
     if (!shell.is("monitor")) return;
     $("folder").textContent = monitor.folder || "no run shown";
-    $("source").textContent = monitor.Fs ? `${(monitor.cf / 1e6).toFixed(3)} MHz, ${(monitor.Fs / 1e6).toFixed(3)} MS/s` : "";
+    $("source").textContent = monitor.Fs ? `${monitor.cf ? `${(monitor.cf / 1e6).toFixed(3)} MHz, ` : ""}${(monitor.Fs / 1e6).toFixed(3)} MS/s` : "";
     $("clock").textContent = monitor.folder ? `${monitor.time.toFixed(0)} s` + (monitor.ended ? ", ended" : "") : "";
     let now = 0, got = 0;
     for (const s of signals.values()) { now += there(s); got += received(s); }
     $("counts").textContent = `${signals.size} signals, ${now} there now, ${got} received`;
 }
 
+// the table, its rows kept and changed in place: one being clicked or focused stays where it is
 function table() {
     const show = $("show").value;
     const list = [...signals.values()].filter(s => show === "all" || (show === "present" ? there(s) : received(s)));
     list.sort((a, b) => received(b) - received(a) || b.good - a.good || !!b.profile - !!a.profile ||
         b.present - a.present || (b.snr ?? -999) - (a.snr ?? -999) || a.id - b.id);
     $("shown").textContent = list.length > ROWS ? `the first ${ROWS} of ${list.length}` : `${list.length}`;
-    $("signals").replaceChildren(...list.slice(0, ROWS).map(s => {
-        const row = document.createElement("tr");
-        row.dataset.id = s.id;
-        row.className = `${there(s) || monitor.ended ? "" : "gone"} ${s.id === chosen ? "chosen" : ""}`;
+    $("table-unit").textContent = unit();
+    const body = $("signals"), shown = list.slice(0, ROWS), keep = new Set();
+    let before = body.firstElementChild;
+    for (const s of shown) {
+        let row = lines.get(s.id);
+        if (!row) {
+            row = document.createElement("tr");
+            row.dataset.id = s.id;
+            for (let i = 0; i < 6; i++) row.append(document.createElement("td"));
+            plotting.keys(row, () => choose(s.id));
+            lines.set(s.id, row);
+        }
+        keep.add(row);
+        const name = `${there(s) || monitor.ended ? "" : "gone"} ${s.id === chosen ? "chosen" : ""}`;
+        if (row.className !== name) row.className = name;
         const cells = [mhz(s), s.width === null ? "" : (s.width / 1e3).toFixed(1), s.snr === null ? "" : s.snr.toFixed(0),
             what(s), s.messages || "", s.failed || ""];
         cells.forEach((text, i) => {
-            const cell = document.createElement("td");
-            cell.textContent = text;
-            if (i === 3) cell.className = kindOf(s);
-            row.append(cell);
+            const cell = row.cells[i], said = String(text);
+            if (cell.textContent !== said) cell.textContent = said;
+            if (i !== 3) return;
+            if (cell.className !== kindOf(s)) cell.className = kindOf(s);
+            const full = !s.profile && s.unsolved ? s.unsolved : "";
+            if (cell.title !== full) cell.title = full;
         });
-        return row;
-    }));
+        if (row !== before) body.insertBefore(row, before);
+        else before = row.nextElementSibling;
+    }
+    for (const row of [...body.children]) if (!keep.has(row)) row.remove();
 }
 
 const colour = name => getComputedStyle(document.body).getPropertyValue(name);
@@ -198,12 +227,19 @@ function cleared(canvas) {
     return [g, w, h, ratio];
 }
 
+// an offset [Hz] across a canvas w wide, and the offset a share of the way across
+const across = (f, w) => (f / monitor.Fs + 0.5 - band[0]) / (band[1] - band[0]) * w;
+const offset_at = x => (band[0] + x * (band[1] - band[0]) - 0.5) * monitor.Fs;
+
 // the frequencies across, along the bottom
 function frequencies(g, w, h, ratio) {
     g.fillStyle = colour("--text-muted");
+    const fine = Math.max(2, Math.ceil(Math.log10(4e6 / ((band[1] - band[0]) * monitor.Fs))));
     for (let i = 0; i <= 4; i++) {
         g.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
-        g.fillText(((monitor.cf + (i / 4 - 0.5) * monitor.Fs) / 1e6).toFixed(2), i / 4 * w, h - 3 * ratio);
+        const f = offset_at(i / 4);
+        g.fillText((monitor.cf ? ((monitor.cf + f) / 1e6).toFixed(fine) : (f / 1e3).toFixed(1)) + (i === 4 ? ` ${unit()}` : ""),
+                   i / 4 * w, h - 3 * ratio);
     }
     g.textAlign = "left";
 }
@@ -241,10 +277,11 @@ function spectrum() {
     for (const [values, alpha, name] of lines) {
         if (!values) continue;
         // (a column of pixels shows the strongest bin in it)
-        const cols = Math.min(w, values.length), top = new Float32Array(cols).fill(-Infinity);
-        for (let i = 0; i < values.length; i++) {
-            const c = Math.floor(i * cols / values.length);
-            top[c] = Math.max(top[c], values[i]);
+        const first = Math.floor(band[0] * values.length), count = Math.max(2, Math.ceil(band[1] * values.length) - first);
+        const cols = Math.min(w, count), top = new Float32Array(cols).fill(-Infinity);
+        for (let i = 0; i < count; i++) {
+            const c = Math.floor(i * cols / count);
+            top[c] = Math.max(top[c], values[first + i]);
         }
         g.globalAlpha = alpha;
         g.strokeStyle = colour(name);
@@ -263,7 +300,8 @@ function boxes(g, w, foot, ratio, y, paint) {
     const bin = f => Math.max(0, Math.min(bins - 1, Math.floor((f / monitor.Fs + 0.5) * bins)));
     let free = [0, 0]; // where the last number of each of two lines ended
     for (const s of boxed().sort((a, b) => a.offset - b.offset)) {
-        const wide = Math.max(2, s.width / monitor.Fs * w), left = (s.offset / monitor.Fs + 0.5) * w - wide / 2;
+        const wide = Math.max(2, across(s.offset + s.width, w) - across(s.offset, w)), left = across(s.offset, w) - wide / 2;
+        if (left > w || left + wide < 0) continue;
         const strongest = (there(s) ? mean : held.max).subarray(bin(s.offset - s.width / 2), bin(s.offset + s.width / 2) + 1).reduce((a, b) => Math.max(a, b));
         const top = Math.max(1, Math.min(foot - 8 * ratio, y(strongest) - 6 * ratio));
         g.strokeStyle = g.fillStyle = s.id === chosen ? colour("--text") : paint[kindOf(s)];
@@ -285,7 +323,7 @@ function boxes(g, w, foot, ratio, y, paint) {
     g.lineWidth = 1;
 }
 
-const SHADES = Uint32Array.from({length: 256}, (_, v) => { // (the colours as an image's pixels, little end first)
+const SHADES = Uint32Array.from({length: 256}, (_, v) => { // (the colours as an image's pixels, little end first; plots.js loads first)
     const [r, gr, b] = shell.shade(v);
     return (255 << 24 | b << 16 | gr << 8 | r) >>> 0;
 });
@@ -346,7 +384,7 @@ function map() {
     const canvas = $("map"), [g, w, h, ratio] = cleared(canvas);
     if (!monitor.Fs || !monitor.time) return;
     const [from, to] = times(), paint = colours();
-    const x = f => (f / monitor.Fs + 0.5) * w, y = t => (to - t) / (to - from) * h; // (the newest at the top)
+    const x = f => across(f, w), y = t => (to - t) / (to - from) * h; // (the newest at the top)
     if (rows.length) {
         waterfall();
         g.imageSmoothingEnabled = false;
@@ -354,7 +392,8 @@ function map() {
         let before = from; // (a row is of the time since the one before it: drawn above that one)
         rows.forEach((r, i) => {
             if (r.time <= from) return; // (rolled off)
-            g.drawImage(image, 0, ROWS_HELD - rows.length + i, image.width, 1, 0, y(r.time), w, Math.max(1, y(before) - y(r.time)));
+            g.drawImage(image, band[0] * image.width, ROWS_HELD - rows.length + i, (band[1] - band[0]) * image.width, 1,
+                        0, y(r.time), w, Math.max(1, y(before) - y(r.time)));
             before = r.time;
         });
         g.globalCompositeOperation = "source-over";
@@ -364,7 +403,7 @@ function map() {
     const drawn = [...spans.values()].filter(span => signals.has(span.id) && span.offset !== null && (span.to ?? to) >= from);
     for (const span of drawn.sort((a, b) => rank(a) - rank(b))) {
         const kind = kindOf(signals.get(span.id));
-        const wide = Math.max(2, span.width / monitor.Fs * w), top = y(span.to ?? to);
+        const wide = Math.max(2, across(span.offset + span.width, w) - across(span.offset, w)), top = y(span.to ?? to);
         const box = [x(span.offset) - wide / 2, top, wide, Math.max(2, y(Math.max(from, span.from)) - top)];
         g.globalAlpha = kind ? 1 : rows.length ? 0.7 : 0.35;
         g.fillStyle = g.strokeStyle = span.id === chosen ? colour("--text") : paint[kind];
@@ -387,38 +426,45 @@ function detail() {
     const box = $("detail");
     if (!s) return;
     const title = document.createElement("h3");
-    title.textContent = `${mhz(s)} MHz  ${s.profile ?? "unknown"}`;
-    const lines = [
+    title.textContent = `${mhz(s)} ${unit()}  ${s.profile ?? "unknown"}`;
+    const said = [
         `signal ${s.id}, ${there(s) ? "there now" : "gone"}` + (s.state ? `, ${s.state}` : "") + (s.why ? `: ${s.why}` : ""),
         [s.width !== null && `${(s.width / 1e3).toFixed(1)} kHz wide`, s.snr !== null && `SNR ${s.snr.toFixed(1)} dB`,
             s.baud && `${(s.baud / 1e3).toFixed(1)} kBd`, s.duty !== null && `${(s.duty * 100).toFixed(1)}% on`].filter(Boolean).join(", "),
         received(s) ? `${s.messages} messages, ${s.good} good, ${s.failed} failed, ${s.bits} bits` + (s.dropped ? `, ${s.dropped} samples dropped` : "") : "",
-        !s.profile && s.unsolved ? `not identified: ${s.unsolved}` : "",
+        !s.profile && s.unsolved ? `not identified: ${why(s.unsolved)} (${s.unsolved})` : "",
         s.capture ? "" : "no samples of it are kept (yet): nothing to open in the workbench",
     ];
-    const now = JSON.stringify([title.textContent, lines, s.capture]);
+    const now = JSON.stringify([title.textContent, said, s.capture, s.messages > 0]);
     if (now === detailed) return; // (a button drawn again while pressed would miss its click)
     detailed = now;
     box.className = "";
-    box.replaceChildren(title, ...lines.filter(Boolean).map(text => {
+    box.replaceChildren(title, ...said.filter(Boolean).map(text => {
         const line = document.createElement("div");
         line.textContent = text;
         return line;
     }));
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    box.append(actions);
+    const of = () => ({id: s.id});
+    if (s.messages > 0) actions.append(shell.downloader("pcap", "its packets, for Wireshark", "signal-pcap", of),
+        shell.downloader("messages", "its messages, a JSON object a line", "signal-messages", of));
     if (!s.capture) return;
+    actions.append(shell.downloader("samples", "its samples as a SigMF recording, in a zip", "signal-samples", of));
     const take = document.createElement("button");
     take.type = "button";
     take.textContent = "Open in workbench";
     take.title = "take this signal's samples apart";
     take.addEventListener("click", () => { $("note").textContent = ""; shell.send({type: "take", id: s.id}); });
-    box.append(take);
+    actions.prepend(take);
 }
 
 function choose(id) {
     chosen = id;
-    $("messages").replaceChildren();
-    if (heard.has(id)) addMessages(heard.get(id), true);
-    else if (!shell.online()) $("messages").replaceChildren(Object.assign(document.createElement("div"),
+    $("message-bar").hidden = false;
+    listed_messages();
+    if (!heard.has(id) && !shell.online()) $("messages").replaceChildren(Object.assign(document.createElement("div"),
         {className: "muted", textContent: "its messages were not looked at before the server went"}));
     shell.send({type: "select", id});
     redraw();
@@ -430,27 +476,61 @@ function brief(fields) {
         .map(([k, v]) => `${k.replace(/\.name$/, "")}=${v}`).join(" ");
 }
 
+let paused = false;
+const wanted = m => {
+    if ($("message-failed").checked && m.crc_ok !== false) return false;
+    const words = $("message-filter").value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const text = `${m.kind} ${brief(m.fields)} ${m.payload} ${JSON.stringify(m.fields)}`.toLowerCase();
+    return words.every(w => text.includes(w));
+};
+
+function entry_of(m) {
+    const entry = document.createElement("details"), head = document.createElement("summary");
+    if (m.crc_ok === false) entry.className = "bad";
+    head.textContent = `${typeof m.time === "number" ? m.time.toFixed(3) : ""}  ${m.kind ?? ""}  ` +
+        `${brief(m.fields) || m.payload || ""}`;
+    entry.append(head);
+    entry.addEventListener("toggle", () => {
+        if (!entry.open || entry.childElementCount > 1) return;
+        const body = document.createElement("pre");
+        body.textContent = JSON.stringify(m, null, 2);
+        entry.append(body);
+    });
+    return entry;
+}
+
+// the list of the chosen signal's, made again: at a choice, and when what is asked of it changes
+function listed_messages() {
+    const all = heard.get(chosen) ?? [];
+    $("messages").replaceChildren();
+    addMessages(all, true);
+}
+
+function counted() {
+    const all = heard.get(chosen) ?? [], shown = all.filter(wanted).length;
+    $("message-count").textContent = shown === all.length ? `${all.length}` : `${shown} of ${all.length}`;
+}
+
 function addMessages(items, reset) {
     const box = $("messages");
+    if (paused && !reset) { counted(); return; }
     if (reset) box.replaceChildren();
     const follow = reset || box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-    for (const m of items) {
-        const entry = document.createElement("details"), head = document.createElement("summary");
-        if (m.crc_ok === false) entry.className = "bad";
-        head.textContent = `${typeof m.time === "number" ? m.time.toFixed(3) : ""}  ${m.kind ?? ""}  ` +
-            `${brief(m.fields) || m.payload || ""}`;
-        entry.append(head);
-        entry.addEventListener("toggle", () => {
-            if (!entry.open || entry.childElementCount > 1) return;
-            const body = document.createElement("pre");
-            body.textContent = JSON.stringify(m, null, 2);
-            entry.append(body);
-        });
-        box.append(entry);
-    }
+    box.append(...items.filter(wanted).map(entry_of));
     while (box.childElementCount > MESSAGES) box.firstElementChild.remove();
     if (follow) box.scrollTop = box.scrollHeight;
+    counted();
 }
+
+$("message-filter").addEventListener("input", listed_messages);
+$("message-failed").addEventListener("change", listed_messages);
+$("message-pause").addEventListener("click", () => {
+    paused = !paused;
+    $("message-pause").textContent = paused ? "▶ Resume" : "❚❚ Pause";
+    $("message-pause").setAttribute("aria-pressed", paused);
+    if (!paused) listed_messages();
+});
 
 $("signals").addEventListener("click", e => {
     const row = e.target.closest("tr");
@@ -477,10 +557,10 @@ $("hold-clear").addEventListener("click", () => {
 $("map").addEventListener("click", e => {
     if (!monitor.Fs || !monitor.time) return;
     const box = e.target.getBoundingClientRect();
-    const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs;
+    const f = offset_at((e.clientX - box.left) / box.width);
     const [from, to] = times();
     const t = to - (e.clientY - box.top) / box.height * (to - from);
-    const slack = monitor.Fs * 4 / box.width, tall = (to - from) * 4 / box.height;
+    const slack = (band[1] - band[0]) * monitor.Fs * 4 / box.width, tall = (to - from) * 4 / box.height;
     let best = null;
     for (const span of spans.values()) {
         if (t < span.from - tall || t > (span.to ?? to) + tall) continue;
@@ -492,10 +572,34 @@ $("map").addEventListener("click", e => {
 // on the spectrum: the signal there now under the pointer, the narrowest of them
 $("spectrum").addEventListener("click", e => {
     const box = e.target.getBoundingClientRect();
-    const f = ((e.clientX - box.left) / box.width - 0.5) * monitor.Fs, slack = monitor.Fs * 4 / box.width;
+    const f = offset_at((e.clientX - box.left) / box.width), slack = (band[1] - band[0]) * monitor.Fs * 4 / box.width;
     const under = boxed().filter(s => Math.abs(f - s.offset) <= s.width / 2 + slack);
     if (under.length) choose(under.reduce((a, b) => b.width < a.width ? b : a).id);
 });
+// the wheel zooms the band about the pointer (with shift, or sideways: moves along it), a double click shows it all
+for (const id of ["spectrum", "map"]) {
+    $(id).addEventListener("wheel", e => {
+        if (!monitor.Fs) return;
+        e.preventDefault();
+        const r = e.currentTarget.getBoundingClientRect(), by = e.deltaY || e.deltaX;
+        band = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) ? plotting.panned(band, Math.sign(by) / 8)
+            : plotting.zoomed(band, (e.clientX - r.left) / r.width, by > 0 ? 1.25 : 0.8);
+        redraw(false);
+    }, {passive: false});
+    $(id).addEventListener("dblclick", () => { band = [0, 1]; redraw(false); });
+}
+const hertz = x => `${at(offset_at(x))} ${unit()}`;
+plotting.readout($("spectrum"), x => {
+    if (!monitor.Fs || !rows.length) return null;
+    const {mean, peak} = rows.at(-1), i = Math.max(0, Math.min(mean.length - 1, Math.floor((offset_at(x) / monitor.Fs + 0.5) * mean.length)));
+    return `${hertz(x)}  ${mean[i].toFixed(1)} dB, peak ${peak[i].toFixed(1)} dB`;
+});
+plotting.readout($("map"), (x, y) => {
+    if (!monitor.Fs || !monitor.time) return null;
+    const [from, to] = times();
+    return `${hertz(x)}  ${plotting.duration(to - y * (to - from))} (${plotting.duration(y * (to - from))} ago)`;
+});
+
 // (a canvas is drawn at the size it has: again when that changes, as the table under it fills or the window does)
 const sized = new ResizeObserver(() => redraw(false));
 for (const id of ["spectrum", "map"]) sized.observe($(id));
@@ -528,6 +632,12 @@ function start() {
 }
 $("start-run").addEventListener("click", start);
 $("tune").addEventListener("submit", e => { if (shell.is("monitor")) { e.preventDefault(); start(); } }); // (Enter in a field)
+// what there is of the run shown to keep
+$("run-downloads").append(shell.downloader("pcap", "every signal's packets in one capture, an interface each", "run-pcap"),
+    shell.downloader("messages", "every signal's messages, a JSON object a line", "run-messages"),
+    shell.downloader("signals", "signals.json: what was found", "run-signals"));
+$("capture-download").addEventListener("click", () => shell.download("capture", {name: $("captures").value}));
+
 function link() {
     const of = shell.kind(), shown = $("show").value;
     return {query: {run: wantRun ?? (runs.includes(monitor.folder) ? monitor.folder : ""), signal: wantSignal ?? chosen,

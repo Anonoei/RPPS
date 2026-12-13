@@ -11,7 +11,7 @@ from typing import Callable
 
 from .. import __version__, events
 from ..analysis.chain import Input, Kind
-from . import settings, work
+from . import download, settings, work
 from ._log import log, refused
 from .bursts import Finding
 from .generator import Generator
@@ -53,6 +53,7 @@ class Ask(StrEnum):
     LIVE = "live"
     FREEZE = "freeze"
     SURVEY = "survey"
+    TRACE = "trace"     # a span of a layer (or a message) where it is in the others
     OPEN = "open"       # a recording of the work folder's
     SELECT = "select"   # (the monitor's, from here: a signal chosen)
     TAKE = "take"       # a signal's samples into the workbench
@@ -94,6 +95,7 @@ class Say(StrEnum):
     SENT = "sent"   # and sent
     CHECKED = "checked" # what bits picked are, as a check
     FIELDS = "fields" # the fields suggested for a layer's frames
+    TRACED = "traced" # where a span is in every layer
 
 class Monitor:
     """A monitor's folder: followed, and the messages of the signal each browser chose; and the runs of the work folder,
@@ -348,6 +350,7 @@ class Bench:
         self._swap = threading.RLock() # (the file is not changed under a live view being made again)
         self._refreshing = None     # the task making it
         self.browsers = set()
+        self._surveys = set() # (tasks of surveys running)
         self._coming = {}    # browser -> {"name", "format", "kind", "fmt", "meta"} of the file whose bytes follow
         self._sent = None    # the folder the file a browser sent is in
         self._busy = set()   # (tasks of changes running)
@@ -670,10 +673,31 @@ class Bench:
         await ws.send(data) # (a browser's words are taken one at a time: these follow what says they are)
 
     async def _survey(self, ws, server, msg):
+        """A survey takes a while: the browser's other messages don't wait for it"""
         layer = int(msg["layer"])
-        if 0 <= layer < len(self.bench.drawn()):
-            found = await asyncio.to_thread(self.bench.survey, layer, int(msg.get("start", 0)))
-            await self._say(ws, server, {"type": Say.BOXES, "layer": layer, "items": plain(found)})
+        if not 0 <= layer < len(self.bench.drawn()):
+            return
+        bench, start = self.bench, int(msg.get("start", 0))
+        async def look():
+            try:
+                found = await asyncio.to_thread(bench.survey, layer, start)
+                server.push(ws, {"view": "workbench", "type": Say.BOXES, "layer": layer, "items": plain(found)})
+            except Exception as e: # (the chain may have changed under it, or what the library refuses)
+                refused("workbench survey", e)
+                server.push(ws, {"view": "workbench", "type": Say.ERROR, "text": str(e) or type(e).__name__})
+        task = asyncio.create_task(look())
+        self._surveys.add(task)
+        task.add_done_callback(self._surveys.discard)
+
+    async def _trace(self, ws, server, msg):
+        layer = int(msg["layer"])
+        if not 0 <= layer < len(self.bench.layers):
+            return
+        if msg.get("message") is None:
+            spans = self.bench.trace(layer, int(msg["first"]), int(msg["stop"]))
+        else:
+            spans = self.bench.trace_message(layer, int(msg["message"]))
+        await self._say(ws, server, {"type": Say.TRACED, "layer": layer, "spans": spans})
 
     async def _messages(self, ws, server, msg):
         layer = int(msg["layer"])
@@ -705,7 +729,8 @@ class Bench:
     async def message(self, ws, msg, server):
         kind = msg.get("type")
         anytime = {Ask.UPLOAD: self._upload, Ask.STOP: self._stop} # (these need no file open)
-        reads = {Ask.VIEW: self._view, Ask.MESSAGES: self._messages, Ask.SAVE: self._save, Ask.SURVEY: self._survey}
+        reads = {Ask.VIEW: self._view, Ask.MESSAGES: self._messages, Ask.SAVE: self._save, Ask.SURVEY: self._survey,
+                 Ask.TRACE: self._trace}
         try:
             if kind in anytime:
                 await anytime[kind](ws, server, msg)
@@ -831,6 +856,7 @@ class Compose:
         self.generator = Generator(work_, allow_tx)
         self.browsers = set()
         self._busy = False
+        self._tasks = set()
 
     async def start(self):
         self._profiles = await asyncio.to_thread(profiles)
@@ -855,10 +881,16 @@ class Compose:
             await server.send(ws, {"type": Say.ERROR, "view": "generator", "text": "one thing at a time: wait for the last"})
             return
         self._busy = True
+        task = asyncio.create_task(self._do(ws, kind, msg, server)) # (a long sweep holds up no other message)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _do(self, ws, kind, msg, server):
+        g = self.generator
         try:
             if kind == Ask.GEN_FORM:
                 got = await asyncio.to_thread(g.form, str(msg["profile"]))
-                await server.send(ws, {"type": Say.FORM, "view": "generator", "profile": msg["profile"], **got})
+                server.push(ws, {"type": Say.FORM, "view": "generator", "profile": msg["profile"], **got})
             elif kind == Ask.GEN_MAKE:
                 fields = msg.get("fields") if isinstance(msg.get("fields"), dict) else {}
                 args = (str(msg["profile"]), msg.get("rate"), str(msg.get("kind") or "hex"), str(msg.get("data", "")))
@@ -868,13 +900,13 @@ class Compose:
                     name, said = await asyncio.to_thread(g.sweep, *args, sweeps, fields, fuzz, int(msg.get("seed") or 0), msg.get("gap"))
                 else:
                     name, said = await asyncio.to_thread(g.make, *args, fields, msg.get("repeat"), msg.get("gap"), int(msg.get("seed") or 0))
-                await server.send(ws, {"type": Say.MADE, "view": "generator", "name": name, "text": said})
+                server.push(ws, {"type": Say.MADE, "view": "generator", "name": name, "text": said})
             elif kind == Ask.GEN_SEND:
                 said = await asyncio.to_thread(g.send, str(msg["name"]), work.stream({**msg, "via": "radio"}), msg.get("repeat"))
-                await server.send(ws, {"type": Say.SENT, "view": "generator", "text": said})
+                server.push(ws, {"type": Say.SENT, "view": "generator", "text": said})
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
             refused(f"generator {kind}", e)
-            await server.send(ws, {"type": Say.ERROR, "view": "generator", "text": str(e) or type(e).__name__})
+            server.push(ws, {"type": Say.ERROR, "view": "generator", "text": str(e) or type(e).__name__})
         finally:
             self._busy = False
 
@@ -921,6 +953,21 @@ class App:
 
     async def binary(self, ws, data, server):
         await self.bench.binary(ws, data, server)
+
+    def download(self, kind, query):
+        """A file the page asks for -> (its name, content type, bytes) (rpps.ui.download); ValueError: there is none"""
+        kind = download.Download(kind)
+        if kind == download.Download.CAPTURE:
+            name = str(query.get("name"))
+            return download.recording(self.work.capture(name).with_suffix(".sigmf-meta"), Path(name).stem)
+        if kind in (download.Download.PROFILE, download.Download.BITS, download.Download.MESSAGES, download.Download.PCAP,
+                    download.Download.SAMPLES):
+            if self.bench.bench is None:
+                raise ValueError("open a file first")
+            return download.of_workbench(self.bench.bench, kind, query)
+        if self.monitor.folder is None:
+            raise ValueError("no run is shown")
+        return download.of_run(self.monitor.folder, kind, query)
 
     async def follow(self, server):
         await self.bench.follow(server)

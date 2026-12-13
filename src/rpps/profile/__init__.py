@@ -73,7 +73,7 @@ which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is
 """
 from .profile import Profile, load, ls
 from ._chart import Chart, chart
-from .message import Message
+from .message import Message, packets
 from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, channels, lineage, unreachable
 from .decoder import Decoder
 from .encoder import Encoder

@@ -20,6 +20,7 @@ const FIRST = ["Shift frequency", "Resample", "Low-pass", "Matched filter", "Rec
                "Turn symbols", "Descramble", "Decode", "Deinterleave", "Line code", "Deframe", "Check CRC", "Read header"];
 let state = null, forms = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
 let adding = false, editing = null; // the panel under the chain is open; the layer whose settings are (0: the input's)
+let traced = null; // the selection: {pane, layer, message, spans: {layer: [first, stop]}}
 let moved = null; // symbols just turned: where they are in the state to come
 // what the server last sent of each view of each layer, to look through once it is gone: "layer plot" -> it
 const seen = new Map();
@@ -50,8 +51,11 @@ function keep() {
 // a view of one layer: pin null follows the layer chosen on the left. prefer: the view chosen for each kind of layer
 function pane({prefer = {}, pin = null, width = 256, spans = {iq: 400, constellation: 4000}, bits = ""} = {}) {
     // sel: a span dragged on a trace [first, last]; sl: the slicer's controls; ref: the table's reference row (null: none)
+    // band: the share of the band zoomed to; tfrom: items past "From" this view begins at; tspan: samples a waterfall
+    // shows (0: all); waiting: when the view not yet answered was asked for; dirty: to be asked again after it
     return {id: 0, prefer, pin, width, spans: {slicer: 2000, ...spans}, bits, type: null, rep: null, shown: null, box: null,
-            sel: null, sl: null, ref: null, only: false, picked: null, rows: null};
+            sel: null, sl: null, ref: null, only: false, picked: null, rows: null,
+            band: [0, 1], tfrom: 0, tspan: 0, waiting: 0, dirty: false, sent: 0, msgs: null};
 }
 
 const el = (tag, text, cls) => {
@@ -148,7 +152,14 @@ function stated(msg) {
     if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
     else if (chained(state.layers).length > before) { adding = false; editing = null; }
     if (another) kept.clear();
-    if (changed) { asked.clear(); seen.clear(); $("surveyed").textContent = ""; for (const p of panes) p.sel = p.picked = null; }
+    if (changed) {
+        asked.clear();
+        seen.clear();
+        traced = null;
+        $("surveyed").textContent = "";
+        for (const p of panes) { p.sel = p.picked = p.msgs = null; p.waiting = 0; p.dirty = false; }
+    }
+    if (another) for (const p of panes) { p.band = [0, 1]; p.tfrom = p.tspan = 0; }
     if (changed && editing !== 0) {
         // (the settings stay open while the step they are of stays where it is)
         const now = edited && state.layers.length === steps ? state.layers[editing].step : null;
@@ -173,6 +184,7 @@ function stated(msg) {
     if (another) $("built").textContent = "";
     if (another) $("start").value = 0;
     header();
+    selection_said();
     if (state.live) shell.choose("stream");
     sources();
     if (carded || msg.forms) { chain(); picker(); }
@@ -305,7 +317,13 @@ const HEARD = {
     },
     data: msg => {
         awaiting = panes.find(p => p.id === msg.pane) || null;
-        if (awaiting) awaiting.shown = msg;
+        if (awaiting) awaiting.shown = {...msg, from: awaiting.sent};
+    },
+    traced: msg => {
+        if (!traced) return;
+        traced.spans = msg.spans;
+        follow();
+        repaint();
     },
     messages: msg => {
         const p = panes.find(p => p.id === msg.pane);
@@ -317,7 +335,14 @@ const HEARD = {
         how.append(el("summary", "how to run it"), el("pre", msg.use));
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
-    error: msg => { asked.clear(); queue = []; restoring = false; $("note").textContent = msg.text; offered(); },
+    error: msg => {
+        asked.clear();
+        for (const p of panes) p.waiting = 0;
+        queue = [];
+        restoring = false;
+        $("note").textContent = msg.text;
+        offered();
+    },
 };
 
 const handle = msg => HEARD[msg.type]?.(msg);
@@ -328,7 +353,9 @@ function binary(buffer) {
     if (!p || !p.shown) return;
     p.shown.buffer = buffer;
     seen.set(`${p.shown.layer} ${p.shown.plot}`, p.shown);
+    p.waiting = 0;
     draw(p);
+    if (p.dirty) { p.dirty = false; look_at(p); } // (what was asked for while this was on its way)
 }
 
 const here = () => shell.is("workbench");
@@ -427,7 +454,11 @@ function source_card() {
     sourcebox.hidden = !open;
     rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
     row.append(sourcebox);
-    if (l) row.addEventListener("click", () => { layer = 0; chain(); look(); });
+    if (l) {
+        if (layer === 0) row.append(downloads(l, 0));
+        plotting.keys(row);
+        row.addEventListener("click", () => { layer = 0; chain(); look(); });
+    }
     return row;
 }
 
@@ -447,6 +478,15 @@ function chain() {
         top.children[4].title = "take it out";
         row.append(top, el("div", l.error ?? l.note ?? gave(l), `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`));
         drag(row, i - 1);
+        if (i === layer) row.append(downloads(l, i));
+        plotting.keys(row);
+        row.addEventListener("keydown", e => { // (Alt and an arrow moves the step)
+            const to = i - 1 + (e.key === "ArrowUp" ? -1 : 1);
+            if (!e.altKey || !["ArrowUp", "ArrowDown"].includes(e.key) || to < 0 || to > chained(state.layers).length - 2) return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            shell.send({type: "move", step: i - 1, to});
+        }, true);
         if (editing === i) {
             const settings = fields(l.step, step => shell.send({type: "replace", step: i - 1, value: step}));
             settings.addEventListener("click", e => e.stopPropagation());
@@ -463,7 +503,7 @@ function chain() {
     $("profile-group").hidden = !state.layers.length;
     undoable();
     $("history").hidden = !state.layers.length;
-    $("save-button").disabled = chained(state.layers).length < 2 || chained(state.layers).some(l => l.error);
+    $("save-button").disabled = $("profile-download").disabled = chained(state.layers).length < 2 || chained(state.layers).some(l => l.error);
     for (const p of panes) if (p.box) layers_of(p);
 }
 
@@ -477,7 +517,26 @@ function tried(l, i) {
         button("Discard", () => shell.send({type: "discard"})));
     row.append(top, el("div", gave(l), "gave muted"));
     row.addEventListener("click", () => { layer = i; chain(); look(); });
+    plotting.keys(row);
     return row;
+}
+
+// what there is of a layer to keep (rpps.ui.download)
+function downloads(l, i) {
+    const box = el("div", undefined, "downloads"), of = () => ({layer: i});
+    const give = (text, title, kind, params = of) => box.append(shell.downloader(text, title, kind, params));
+    if (l.error) return box;
+    if (l.rep === "bits" && l.count) give("bits", "the bits, packed into bytes", "bits");
+    if (l.messages) {
+        give("pcap", "its messages as packets, for Wireshark", "pcap");
+        give("messages", "a JSON object a line", "messages");
+    }
+    if ((l.rep === "samples" || l.rep === "symbols") && l.count) {
+        give("samples", "the whole layer as a SigMF recording, in a zip", "samples");
+        if (traced?.spans[i]) give("selection", "the samples selected, as a SigMF recording", "samples",
+            () => ({layer: i, first: traced.spans[i][0], stop: traced.spans[i][1]}));
+    }
+    return box;
 }
 
 const try_step = step => { $("note").textContent = ""; shell.send({type: "preview", step}); };
@@ -548,20 +607,26 @@ function adder() {
 // every step there is to pick for the last layer: one a definition, or one a kind that takes none
 function entries() {
     const out = [], rep = state && state.layers.length ? last().rep : "bits";
+    const verbs = new Map(); // verb -> the kinds of step that say it
+    for (const kinds of Object.values(forms))
+        for (const [kind, form] of Object.entries(kinds)) verbs.set(form.verb, (verbs.get(form.verb) ?? new Set()).add(kind));
     for (const [category, kinds] of Object.entries(forms)) {
         for (const [kind, form] of Object.entries(kinds)) {
             if (!form.on.includes(rep)) continue;
             const step = {[category]: kind};
-            if (form.names.length) for (const name of form.names) out.push({form, kind, step: {...step, [form.pick]: name}, detail: name});
-            else out.push({form, kind, step, detail: kind});
+            if (form.names.length) for (const name of form.names) out.push({category, form, kind, step: {...step, [form.pick]: name}, detail: name});
+            // (the kind's own name only tells apart steps that do the same in words)
+            else out.push({category, form, kind, step, detail: verbs.get(form.verb).size > 1 ? kind : ""});
         }
     }
     const rank = e => { const i = FIRST.indexOf(e.form.verb); return i < 0 ? FIRST.length : i; };
     const ours = e => e.detail === state?.mod ? 0 : 1; // the constellation the chain names, ahead of the others
-    return out.sort((a, b) => rank(a) - rank(b) || a.form.verb.localeCompare(b.form.verb) || ours(a) - ours(b)
+    const order = e => CATEGORIES.indexOf(e.category);
+    return out.sort((a, b) => order(a) - order(b) || rank(a) - rank(b) || a.form.verb.localeCompare(b.form.verb) || ours(a) - ours(b)
         || a.detail.localeCompare(b.detail));
 }
 
+const GROUPS = {signal: "Signal", sync: "Synchronize", wave: "Demodulate", symbol: "Symbols", code: "Code", link: "Frames and packets"};
 const loose = text => text.toLowerCase().replace(/[_/.,()-]+/g, " ");
 
 function picker() {
@@ -577,8 +642,9 @@ function picker() {
     const rows = listed.slice(0, words.length ? SHOWN : listed.length).map(e => {
         const row = el("div", undefined, "entry");
         const n = many.get(`${e.form.verb} ${e.kind}`);
+        plotting.keys(row);
         if (!words.length && n > 1) {
-            row.append(el("span", e.form.verb), el("span", `${e.kind}: ${n} to choose from…`, "muted"));
+            row.append(el("span", e.form.verb), el("span", `${n} to choose from…`, "muted"));
             row.addEventListener("click", () => { $("filter").value = `${e.form.verb} ${e.kind}`; picker(); $("filter").focus(); });
             return row;
         }
@@ -598,6 +664,8 @@ function picker() {
         }
         return row;
     });
+    for (let i = rows.length - 1; i >= 0; i--) // a heading over each category's first
+        if (i === 0 || listed[i].category !== listed[i - 1].category) rows.splice(i, 0, el("div", GROUPS[listed[i].category], "group-name"));
     if (words.length && all.length > SHOWN) rows.push(el("div", `${all.length - SHOWN} more: type to narrow`, "muted"));
     if (!all.length) rows.push(el("div", "no step matches", "muted"));
     $("picker").replaceChildren(...rows);
@@ -721,12 +789,27 @@ function select(options, value, go) {
 
 const layer_of = p => p.pin === null || p.pin >= state.layers.length ? layer : p.pin;
 
+// a pane that changes size is drawn again from what it holds; a raster, which asks for as much as fits, looks again
+const watched = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+        const p = panes.find(p => p.box?.children[1] === target);
+        if (!p || !state || !p.shown?.buffer) continue;
+        draw(p);
+        if (p.type === "raster") look_at(p);
+    }
+});
+
 function build() {
+    watched.disconnect();
     for (const p of panes) {
         p.id = next++;
         p.shown = p.type = p.rep = null;
         p.box = el("div", undefined, "pane");
-        p.box.append(el("div", undefined, "toolbar"), el("div", undefined, "content"));
+        const body = el("div", undefined, "content");
+        p.box.append(el("div", undefined, "toolbar"), body);
+        p.waiting = 0;
+        watched.observe(body);
+        plotting.readout(body, (x, y, e) => pointed(p, e));
     }
     $("panes").replaceChildren(...panes.map(p => p.box));
     $("panes").className = side_by_side ? "across" : "";
@@ -739,6 +822,8 @@ function frame(p, rep, type) {
     p.type = type;
     p.rep = rep;
     p.shown = null;
+    p.waiting = 0;
+    p.dirty = false;
     const [head, body] = p.box.children;
     const pin = el("select", undefined, "pin");
     pin.addEventListener("change", () => { p.pin = pin.value === "" ? null : Number(pin.value); keep(); look_at(p); });
@@ -759,6 +844,14 @@ function frame(p, rep, type) {
     if (type === "slicer") slicer_bar(p, head);
     if (type === "iq" || type === "slicer") editor(p, head);
     if (type === "table") table_bar(p, head);
+    if (type === "messages") messages_bar(p, head);
+    p.unzoom = null;
+    if (type === "spectrum" || type === "waterfall") {
+        p.unzoom = button("Whole", () => { p.band = [0, 1]; p.tfrom = p.tspan = 0; look_at(p); });
+        p.unzoom.title = "all of the band and time (a double click does it too)";
+        p.unzoom.hidden = true;
+        head.append(p.unzoom);
+    }
     const turns = type === "constellation" && rep === "symbols";
     const picks = rep === "samples" && (type in BOXED || type === "file");
     if (turns) turner(p, head);
@@ -770,16 +863,21 @@ function frame(p, rep, type) {
     body.className = `content ${type}${turns ? " turns" : ""}${picks ? " picks" : ""}`;
     body.replaceChildren();
     body.title = "";
-    body.ondblclick = type in BOXED ? e => retune(p, e) : null;
+    body.ondblclick = type in BOXED ? e => tunable(p) ? retune(p, e) : p.unzoom.click() : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
+    if (type in BOXED) body.onwheel = e => zoom(e, p);
     if (type === "table") body.title = "click a bit to start a field, shift-click to end it; click a row's number to compare the others with it";
+    if (type === "hex") pick_bytes(p, body);
     if (!["hex", "messages", "table"].includes(type)) {
         body.append(el("canvas"));
         if (type === "iq" || type === "slicer") {
             body.title = "drag to pick a span to mute or delete" + (type === "slicer" ? "; drag the dashed line to move the threshold" : "");
             selectable(p, body);
         }
-        if (type === "raster") body.title = "scroll to move (shift: sideways); the strip above is how far each column is from half ones";
+        if (type === "raster") {
+            body.title = "scroll to move (shift: sideways), drag to select bits; the strip above is how far each column is from half ones";
+            pick_cells(p, body);
+        }
         if (type === "raster" || type in p.spans) {
             body.title = body.title || "scroll to move";
             body.onwheel = e => wheel(e, p);
@@ -792,6 +890,8 @@ function frame(p, rep, type) {
             body.title = "drag a box round a signal";
             drag_box(p, body);
         }
+        if (type in BOXED) body.title = `${picks ? "drag a box round a signal; " : ""}scroll to zoom the frequencies (shift: move along them)` +
+            (type === "waterfall" ? ", ctrl and scroll to zoom the time" : "");
     }
     layers_of(p);
 }
@@ -888,10 +988,12 @@ function drag_box(p, body) {
         const [[left, right], [top, bottom]] = span(at(e));
         from = null;
         box.remove();
+        const [lo, hi] = p.shown.band ?? [0, 1], offset = x => (lo + x * (hi - lo) - 0.5) * p.shown.Fs;
         if ((right - left) * body.clientWidth < 4 || (p.type !== "spectrum" && (bottom - top) * body.clientHeight < 4)) return;
         const set = boxes_of(box_layer(p));
-        const time = p.type === "spectrum" || state.live || bottom - top >= 0.97 ? null : [seconds_at(p, top), seconds_at(p, bottom)];
-        set.items.push({low: (left - 0.5) * p.shown.Fs, high: (right - 0.5) * p.shown.Fs, time, drawn: true});
+        const all_time = bottom - top >= 0.97 && !p.tfrom && !p.tspan;
+        const time = p.type === "spectrum" || state.live || all_time ? null : [seconds_at(p, top), seconds_at(p, bottom)];
+        set.items.push({low: offset(left), high: offset(right), time, drawn: true});
         list_boxes();
     };
 }
@@ -917,10 +1019,15 @@ function look_at(p) {
     if (!shell.online()) { recall(p, at, type); return; }
     p.rows = null;
     if (type === "messages" || (type === "table" && l.messages)) { shell.send({type: "messages", pane: p.id, layer: at}); return; }
-    const start = Math.max(0, Math.floor(Number($("start").value) || 0));
+    // (one view of a pane at a time: a wheel or a drag asks faster than the server answers)
+    if (p.waiting && performance.now() - p.waiting < ANSWER) { p.dirty = true; return; }
+    const start = Math.max(0, first_shown() + p.tfrom);
     const count = type === "hex" ? 128 * 200 : type === "raster" ? p.width * Math.ceil((body.clientHeight || 400) / cell(p, body)) :
-        type === "table" ? p.width * TABLE_ROWS : p.spans[type] ?? 0;
-    const opts = type === "slicer" ? slicer_ask(p, at) : undefined;
+        type === "table" ? p.width * TABLE_ROWS : type === "waterfall" ? p.tspan : p.spans[type] ?? 0;
+    const opts = type === "slicer" ? slicer_ask(p, at) : type in BOXED ? {band: p.band} : undefined;
+    if (p.unzoom) p.unzoom.hidden = plotting.whole(p.band) && !p.tfrom && !p.tspan;
+    p.waiting = performance.now();
+    p.sent = start;
     shell.send({type: "view", pane: p.id, layer: at, plot: type, start, count, mod: type === "constellation" ? p.bits : "", opts});
 }
 
@@ -947,9 +1054,31 @@ function wheel(e, p) {
     e.preventDefault();
     const total = state.layers.length ? state.layers[layer_of(p)].count : 0;
     const by = p.type === "raster" ? 8 * p.width : Math.ceil(p.spans[p.type] / 4);
-    const to = Number($("start").value) + Math.sign(e.deltaY) * by;
+    const to = first_shown() + p.tfrom + Math.sign(e.deltaY) * by;
     $("start").value = Math.max(0, Math.min(Math.max(0, total - 1), to));
+    for (const q of panes) q.tfrom = 0;
     look();
+}
+
+// the wheel over a spectrum or waterfall: the frequencies about the pointer (shift or sideways: along them); with ctrl, a
+// waterfall's time
+function zoom(e, p) {
+    if (!shell.online() || !p.shown?.band) return;
+    e.preventDefault();
+    const r = p.box.children[1].getBoundingClientRect(), by = e.deltaY || e.deltaX, grow = by > 0 ? 1.25 : 0.8;
+    if (e.ctrlKey && p.type === "waterfall") {
+        const total = state.layers[layer_of(p)].count, most = total - first_shown(), span = p.tspan || p.shown.span;
+        const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+        const wide = Math.min(most, Math.max(1024, Math.round(span * grow)));
+        const from = Math.max(first_shown(), Math.min(total - wide, Math.round(p.shown.from + y * (span - wide))));
+        p.tspan = wide >= most ? 0 : wide;
+        p.tfrom = p.tspan ? from - first_shown() : 0;
+    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        p.band = plotting.panned(p.band, Math.sign(by) / 8);
+    } else {
+        p.band = plotting.zoomed(p.band, (e.clientX - r.left) / r.width, grow);
+    }
+    look_at(p);
 }
 
 function draw(p, turn = 0) {
@@ -960,7 +1089,8 @@ function draw(p, turn = 0) {
     if (p.type === "hex" || p.type === "raster") {
         const {count, start, total, buffer} = p.shown;
         where.textContent = l.error ?? (count ? `bits ${start} to ${start + count} of ${total}` : `no bits (of ${total})`);
-        (p.type === "hex" ? hex : raster)(p, body, new Uint8Array(buffer), start, count);
+        if (p.type === "hex") hex(p, body, new Uint8Array(buffer), start, count);
+        else raster(p, body, new Uint8Array(buffer), start, count);
         return;
     }
     if (p.type === "table") {
@@ -986,23 +1116,29 @@ function draw(p, turn = 0) {
     if (!count || !canvas.width || !canvas.height) return;
     PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, colour, turn);
     if (p.type in p.spans) where.textContent = `${l.rep} ${start} to ${start + count} of ${total}`;
-    if (p.type === "iq" || p.type === "slicer") marked(p, g, canvas.width, canvas.height, colour);
+    if (p.type === "iq" || p.type === "slicer") { marked(p, g, canvas.width, canvas.height, colour); traced_on(p, g, canvas.width, canvas.height, colour); }
+    if (p.type === "waterfall" || p.type === "file") traced_time(p, g, canvas.width, canvas.height, colour);
     boxed(p);
 }
 
 // the centre [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
 const centre = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
-const across = (p, k) => { // the frequency a fraction k of the way across the plot
-    const f = centre(p) + (k - 0.5) * (p.shown.Fs ?? 1);
-    return centre(p) ? `${Number((f / 1e6).toFixed(4))} MHz` : hz(f);
+const offset_at = (p, k) => { // the offset [Hz] a fraction k of the way across the plot
+    const [lo, hi] = p.shown.band ?? [0, 1];
+    return (lo + k * (hi - lo) - 0.5) * (p.shown.Fs ?? 1);
+};
+const across = (p, k) => { // and as words
+    const f = centre(p) + offset_at(p, k);
+    return centre(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
 };
 
 // a radio watched is tuned to where its spectrum or waterfall is double-clicked
 const tunable = p => !!state.live && state.stream?.fmt === null && !!state.cf && p.shown?.layer === 0 && p.type in BOXED;
+const ANSWER = 5000; // ms a view asked for is waited on before it is asked again
 function retune(p, e) {
     if (!shell.online() || !tunable(p)) return;
     const box = p.box.children[1].getBoundingClientRect();
-    tuned.tune(state.cf + ((e.clientX - box.left) / box.width - 0.5) * p.shown.Fs);
+    tuned.tune(state.cf + offset_at(p, (e.clientX - box.left) / box.width));
     watch();
 }
 
@@ -1029,20 +1165,23 @@ const listed = () => [...kept].filter(([key, set]) => set.layer < state.layers.l
 // the part of the file looked at, which the layers' samples come from
 const looked = () => ({from: state.start / state.layers[0].Fs, length: state.layers[0].count / state.layers[0].Fs});
 
-// how far down a waterfall of `layer` begins: it is drawn from the "From" box on
-const skipped = layer => Math.min(0.999, first_shown() / (state.layers[layer].count || 1));
+// the samples of its layer a pane's waterfall shows, as shares of all of them
+const window_of = p => {
+    const count = state.layers[p.shown.layer].count || 1;
+    return [Math.min(0.999, p.shown.from / count), Math.max(1e-6, (p.shown.span ?? count) / count)];
+};
 
 // the time [s] a share of the way down a pane's waterfall, and the share of the way down a time is
 function seconds_at(p, y) {
     if (p.type === "file") return y * state.total / p.shown.Fs;
-    const {from, length} = looked(), top = skipped(p.shown.layer);
-    return from + (top + y * (1 - top)) * length;
+    const {from, length} = looked(), [top, tall] = window_of(p);
+    return from + (top + y * tall) * length;
 }
 
 function share_at(p, seconds) {
     if (p.type === "file") return seconds * p.shown.Fs / state.total;
-    const {from, length} = looked(), top = skipped(p.shown.layer);
-    return ((seconds - from) / length - top) / (1 - top);
+    const {from, length} = looked(), [top, tall] = window_of(p);
+    return ((seconds - from) / length - top) / tall;
 }
 
 function survey() {
@@ -1064,7 +1203,7 @@ function surveyed(layer, {start, from, length}, found) {
     const seconds = share => from + (top + share * (1 - top)) * length;
     set.items = [...set.items.filter(box => box.drawn), ...found.map(s => ({
         low: s.low, high: s.high, snr: s.snr, baud: s.baud,
-        time: state.live || (s.from <= 0 && s.to >= 1) ? null : [seconds(s.from), seconds(s.to)]}))];
+        time: state.live || (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
     $("surveyed").textContent = `${found.length} signal${found.length === 1 ? "" : "s"} found`;
     list_boxes();
 }
@@ -1090,8 +1229,7 @@ function drop_box({set, box}) {
     list_boxes();
 }
 
-const duration = s => s < 1e-3 ? `${Number((s * 1e6).toPrecision(3))} µs` : s < 1 ? `${Number((s * 1e3).toPrecision(3))} ms`
-    : `${Number(s.toPrecision(3))} s`;
+const {duration} = plotting;
 
 // where a box is, in words
 function told({set, box}) {
@@ -1126,33 +1264,62 @@ function boxed(p) {
         const {set, box} = entry;
         if (set.layer !== box_layer(p)) return;
         const [top, bottom] = box.time && p.type !== "spectrum" ? box.time.map(t => share_at(p, t)) : [0, 1];
-        if (bottom <= 0 || top >= 1) return; // (before or after the time shown)
+        const [lo, hi] = p.shown.band ?? [0, 1], x = f => (f / p.shown.Fs + 0.5 - lo) / (hi - lo);
+        if (bottom <= 0 || top >= 1 || x(box.high) <= 0 || x(box.low) >= 1) return; // (outside what is shown)
         const frame = el("div", undefined, box.drawn ? "signal drawn" : "signal");
-        const left = percent(box.low / p.shown.Fs + 0.5);
-        Object.assign(frame.style, {left: `${left}%`, width: `${percent(box.high / p.shown.Fs + 0.5) - left}%`,
+        const left = percent(x(box.low));
+        Object.assign(frame.style, {left: `${left}%`, width: `${percent(x(box.high)) - left}%`,
                                     top: `${percent(top)}%`, height: `${percent(bottom) - percent(top)}%`});
         const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => cut_out(entry));
         name.title = `${told(entry)}: click to cut it out, right-click to remove it`;
         name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
         name.addEventListener("contextmenu", e => { e.preventDefault(); drop_box(entry); });
+        if (left > 75) name.classList.add("leftward"); // (its words stay within the plot)
         frame.append(name);
         body.append(frame);
     });
 }
 
+// what of a layer is selected, where this pane shows it: [first, stop) or null
+const selected = p => traced?.spans[p.shown?.layer ?? layer_of(p)] ?? null;
+
 function hex(p, body, bytes, start) {
-    const lines = [];
+    const span = selected(p), lines = [];
     for (let i = 0; i < bytes.length; i += 16) {
-        const row = [...bytes.slice(i, i + 16)];
-        lines.push(`${String(start + 8 * i).padStart(8)}  ${row.map(b => b.toString(16).padStart(2, "0")).join(" ").padEnd(47)}  ` +
-            row.map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : ".").join(""));
+        const row = [...bytes.slice(i, i + 16)], line = el("div"), text = [];
+        line.append(`${String(start + 8 * i).padStart(8)}  `);
+        row.forEach((b, k) => {
+            const at = start + 8 * (i + k), cell = el("span", b.toString(16).padStart(2, "0"), "h");
+            cell.dataset.at = at;
+            if (span && at < span[1] && at + 8 > span[0]) cell.classList.add("sel");
+            line.append(cell);
+        });
+        for (const b of row) text.push(b >= 32 && b < 127 ? String.fromCharCode(b) : ".");
+        line.append(`${"   ".repeat(16 - row.length)} ${text.join("")}`);
+        lines.push(line);
     }
-    body.textContent = lines.join("\n");
+    body.replaceChildren(...lines);
 }
+
+// bytes of a hex dump selected by a click or a drag across them
+function pick_bytes(p, body) {
+    body.onpointerdown = e => {
+        const from = e.target.dataset?.at;
+        if (from === undefined || e.button !== 0) return;
+        e.preventDefault();
+        body.onpointerup = up => {
+            body.onpointerup = null;
+            const to = Number(up.target.dataset?.at ?? from);
+            pick_span(p, p.shown.layer, Math.min(Number(from), to), Math.max(Number(from), to) + 8);
+        };
+    };
+}
+
+const STRIP = 24; // pixels of a raster's strip of column biases
 
 function raster(p, body, bytes, start, count) {
     const bit = i => (bytes[i >> 3] >> (7 - (i & 7))) & 1;
-    const canvas = body.querySelector("canvas"), width = p.width, size = cell(p, body), strip = 24;
+    const canvas = body.querySelector("canvas"), width = p.width, size = cell(p, body), strip = STRIP;
     canvas.width = Math.max(body.clientWidth, width * size); // (a row wider than the pane scrolls: none of it is cut off)
     canvas.height = body.clientHeight - (canvas.width > body.clientWidth ? 16 : 0);
     const g = canvas.getContext("2d"), style = getComputedStyle(document.body);
@@ -1164,6 +1331,14 @@ function raster(p, body, bytes, start, count) {
         seen[x]++;
         if (v) g.fillRect(x * size, strip + y * size, size, size);
     }
+    const span = selected(p);
+    if (span) { // (over the bits, so both of their values take the tint)
+        g.fillStyle = style.getPropertyValue("--success");
+        g.globalAlpha = 0.6;
+        for (let i = Math.max(0, span[0] - start); i < Math.min(count, span[1] - start); i++)
+            g.fillRect((i % width) * size, strip + Math.floor(i / width) * size, size, size);
+        g.globalAlpha = 1;
+    }
     // a column that is mostly one value stands out: a marker, a header's constant bits
     g.fillStyle = style.getPropertyValue("--info");
     for (let x = 0; x < width; x++) {
@@ -1173,6 +1348,27 @@ function raster(p, body, bytes, start, count) {
     }
 }
 
+// the bit of a raster under the pointer: [its place in the layer, its column], or null
+function cell_at(p, e) {
+    const body = p.box.children[1], canvas = body.querySelector("canvas");
+    if (!canvas || !p.shown) return null;
+    const r = canvas.getBoundingClientRect(), size = cell(p, body);
+    const x = Math.floor((e.clientX - r.left) / size), y = Math.floor((e.clientY - r.top - STRIP) / size), i = y * p.width + x;
+    return x < 0 || x >= p.width || y < 0 || i >= p.shown.count ? null : [p.shown.start + i, x];
+}
+
+function pick_cells(p, body) {
+    body.onpointerdown = e => {
+        const from = cell_at(p, e);
+        if (!from || e.button !== 0) return;
+        body.setPointerCapture(e.pointerId);
+        body.onpointerup = up => {
+            body.onpointerup = null;
+            const to = cell_at(p, up) ?? from;
+            pick_span(p, p.shown.layer, Math.min(from[0], to[0]), Math.max(from[0], to[0]) + 1);
+        };
+    };
+}
 
 // the largest distance from 0 all but the farthest 0.5% are within
 function reach(v) {
@@ -1217,7 +1413,8 @@ function selectable(p, body) {
         };
         body.onpointerup = () => {
             body.onpointermove = body.onpointerup = null;
-            if (!moved) p.sel = null;
+            if (!moved) { p.sel = null; unselect(); }
+            else pick_span(p, p.shown.layer, p.sel[0], p.sel[1] + 1);
             draw(p);
         };
     };
@@ -1236,15 +1433,38 @@ function editor(p, head) {
     buttons[0].title = "set the span to zero: a step (Erase), so it is kept in the profile";
     buttons[1].title = "take the span out of the signal";
     buttons[2].title = "take out everything but the span";
-    p.edit = {note, buttons};
-    head.append(...buttons, note);
+    // the span as time cursors: what it lasts, and, divided into symbols, the rate they would have
+    const parts = el("input");
+    parts.type = "number";
+    parts.min = 1;
+    parts.value = 1;
+    parts.className = "parts";
+    parts.title = "the symbols the span holds: lines are drawn between them";
+    parts.addEventListener("input", () => draw(p));
+    const label = el("label", "÷ ");
+    label.append(parts);
+    const period = () => p.sel ? (p.sel[1] - p.sel[0]) / Math.max(1, Math.round(Number(parts.value) || 1)) : 0;
+    const use = button("Use as samples a bit", () => {
+        if (!period() || !p.sl) return;
+        p.sl.sps.value = String(Number(period().toPrecision(6)));
+        look_at(p);
+    });
+    use.hidden = p.type !== "slicer";
+    p.edit = {note, buttons: [...buttons, use], parts, period};
+    head.append(...buttons, label, use, note);
 }
 
 // the span picked, drawn over a trace, and what the editor may do with it
 function marked(p, g, w, h, colour) {
     const e = p.edit;
     if (e) {
-        e.note.textContent = p.sel ? `${p.sel[0]} to ${p.sel[1]} (${p.sel[1] - p.sel[0] + 1})` : "drag across the trace to pick a span";
+        let said = "drag across the trace to pick a span";
+        if (p.sel) {
+            const n = p.sel[1] - p.sel[0], Fs = p.shown.Fs, parts = Math.max(1, Math.round(Number(e.parts.value) || 1));
+            said = `${p.sel[0]} to ${p.sel[1]}: ${n} ${p.rep}` + (Fs && n ? `, ${duration(n / Fs)}, ${hz(Fs / n)}` : "") +
+                (parts > 1 && n ? `; each ${Number(e.period().toPrecision(6))} ${p.rep}` + (Fs ? `, ${hz(Fs / e.period(), "Bd")}` : "") : "");
+        }
+        e.note.textContent = said;
         for (const b of e.buttons) b.disabled = !p.sel || !shell.online();
     }
     if (!p.sel || !p.shown) return;
@@ -1253,6 +1473,98 @@ function marked(p, g, w, h, colour) {
     g.fillStyle = colour("warning");
     g.fillRect(x(p.sel[0]), 0, Math.max(2, x(p.sel[1]) - x(p.sel[0])), h);
     g.globalAlpha = 1;
+    const parts = Math.round(Number(e?.parts.value) || 1);
+    if (parts < 2 || (x(p.sel[1]) - x(p.sel[0])) / parts < 3) return;
+    g.strokeStyle = colour("warning");
+    for (let k = 0; k <= parts; k++) line(g, 2, () => x(p.sel[0] + k * e.period()), i => i * h);
+}
+
+// what is selected elsewhere, over a trace
+function traced_on(p, g, w, h, colour) {
+    const span = selected(p);
+    if (!span || !p.shown || (p.sel && traced.pane === p)) return; // (the pane it was dragged on draws its own)
+    const {start, count} = p.shown, x = i => (i - start) / Math.max(1, count - 1) * w;
+    if (x(span[1]) < 0 || x(span[0]) > w) return;
+    g.globalAlpha = 0.25;
+    g.fillStyle = colour("success");
+    g.fillRect(x(span[0]), 0, Math.max(2, x(span[1] - 1) - x(span[0])), h);
+    g.globalAlpha = 1;
+}
+
+// and over a waterfall, across it
+function traced_time(p, g, w, h, colour) {
+    let top, bottom;
+    if (p.type === "file") { // (of the input, at its place in the whole file)
+        const span = traced?.spans[0];
+        if (!span) return;
+        [top, bottom] = span.map(n => (state.start + n) / state.total);
+    } else {
+        const span = selected(p);
+        if (!span || !p.shown.span) return;
+        [top, bottom] = span.map(n => (n - p.shown.from) / p.shown.span);
+    }
+    if (bottom < 0 || top > 1) return;
+    g.strokeStyle = colour("success");
+    g.lineWidth = 2;
+    g.strokeRect(1, top * h, w - 2, Math.max(2, (bottom - top) * h));
+    g.lineWidth = 1;
+}
+
+// ---- the selection: a span of one layer, shown where it is in every other (the server's `trace`)
+
+// ask where [first, stop) of a layer is in the rest; `pane`: the one it was made in, which is not moved
+function pick_span(pane, layer, first, stop, message = null) {
+    if (!state || layer >= chained(state.layers).length || !shell.online()) return;
+    traced = {pane, layer, message, spans: message === null ? {[layer]: [first, stop]} : {}};
+    shell.send(message === null ? {type: "trace", layer, first, stop} : {type: "trace", layer, message});
+    repaint();
+}
+
+function unselect() {
+    if (!traced) return;
+    traced = null;
+    for (const p of panes) p.sel = p.picked = null;
+    repaint();
+}
+
+function selection_said() {
+    const box = $("selection");
+    box.hidden = !traced;
+    if (!traced) return;
+    const at = Object.entries(traced.spans).filter(([i]) => state.layers[i]).map(([i, [a, b]]) => {
+        const l = state.layers[i];
+        return {rep: l.rep, text: `${l.rep} ${a}–${b} (${b - a}${l.Fs && l.rep === "samples" ? `, ${duration((b - a) / l.Fs)}` : ""})`};
+    });
+    const last = new Map(at.map(s => [s.rep, s.text])); // (the latest layer of each kind)
+    box.firstElementChild.textContent = box.title = last.size ? `selected: ${[...last.values()].join(" · ")}` : "selected: not traced to other layers";
+}
+
+// the views that don't hold the selection are moved to it
+function follow() {
+    const BEFORE = {raster: p => p.width, table: p => p.width, hex: () => 128};
+    for (const p of panes) {
+        if (p === traced.pane || !p.shown || !p.box || (p.type === "table" && p.msgs)) continue;
+        const span = selected(p);
+        const count = p.type === "waterfall" ? (p.tspan ? p.shown.span : null) : p.type in p.spans || p.type in BEFORE ? p.shown.count : null;
+        if (!span || count === null) continue;
+        const from = p.type === "waterfall" ? p.shown.from : p.shown.start;
+        if (span[0] < from + count && span[1] > from) continue;
+        const step = BEFORE[p.type]?.(p);
+        const to = step ? Math.floor(span[0] / step) * step - step : span[0] - Math.floor(count / 4);
+        p.tfrom = Math.max(0, to) - first_shown();
+        look_at(p);
+    }
+}
+
+function repaint() {
+    if (!state) return;
+    for (const p of panes) {
+        if (!p.box) continue;
+        if (p.type === "messages" || (p.type === "table" && p.msgs)) { if (p.msgs) listed_in(p); }
+        else if (p.shown?.buffer) draw(p);
+    }
+    selection_said();
+    chain(); // (the selected samples are one of what a card gives to keep)
 }
 
 // ---- the slicer: a demodulated signal read as bits by hand
@@ -1384,7 +1696,7 @@ function table_of_messages(p, msg) {
         return row;
     }).slice(0, table_rows(p));
     p.said = `${rows.length} messages` + (msg.items.length > rows.length ? ` of ${msg.items.length}` : "");
-    table(p, p.box.children[1], rows, 0, {layer: msg.layer, length: rows[0]?.length ?? 0});
+    table(p, p.box.children[1], rows, 0, {layer: msg.layer, length: rows[0]?.length ?? 0, messages: true});
 }
 
 const textual = b => b >= 32 && b < 127 ? String.fromCharCode(b) : "·";
@@ -1413,6 +1725,7 @@ function table(p, body, rows, first, at = null) {
     if (fields.length) head.append(el("th", "fields"));
     table.append(head);
     const hot = {on: []};
+    const span = p.tbl.messages ? null : traced?.spans[p.tbl.layer];
     rows.forEach((row, r) => {
         const tr = el("tr", undefined, p.ref === first + r ? "reference" : "");
         const number = el("td", String(first + r), "number");
@@ -1427,6 +1740,9 @@ function table(p, body, rows, first, at = null) {
             b.dataset.r = r;
             b.dataset.c = c;
             if (c % 8 === 0 && !p.only) b.classList.add("byte");
+            const bit = (first + r) * p.width + c;
+            if (span && bit >= span[0] && bit < span[1]) b.classList.add("sel");
+            if (p.tbl.messages && traced?.message === first + r && traced.layer === p.tbl.layer) b.classList.add("sel");
             if (p.only && c !== last + 1) b.classList.add("gap");
             last = c;
             if (ref && row[c] !== ref[c]) b.classList.add("diff");
@@ -1489,6 +1805,9 @@ function table(p, body, rows, first, at = null) {
         const at = Number(c);
         p.picked = e.shiftKey && p.picked ? {a: p.picked.a, b: at} : {a: at, b: at};
         again(p); // (the value column follows)
+        const row = first + Number(e.target.dataset.r);
+        if (p.tbl.messages) pick_span(p, p.tbl.layer, 0, 1, row);
+        else pick_span(p, p.tbl.layer, row * p.width + Math.min(p.picked.a, p.picked.b), row * p.width + Math.max(p.picked.a, p.picked.b) + 1);
     });
     // a byte under the pointer lights in the three columns
     table.addEventListener("pointerover", e => {
@@ -1540,15 +1859,8 @@ const PLOTS = {
         line(g, cols, i => i * w / cols, i => y(top[i]));
     },
     waterfall(p, g, w, h, buffer) {
-        const cells = new Uint8Array(buffer), {rows, bins} = p.shown;
-        const image = new ImageData(bins, rows);
-        for (let i = 0; i < cells.length; i++) image.data.set([...shell.shade(cells[i]), 255], 4 * i);
-        const small = document.createElement("canvas");
-        small.width = bins;
-        small.height = rows;
-        small.getContext("2d").putImageData(image, 0, 0);
-        g.imageSmoothingEnabled = false;
-        g.drawImage(small, 0, 0, w, h);
+        const {rows, bins} = p.shown;
+        plotting.image(g, new Uint8Array(buffer), bins, rows, w, h);
         p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards` +
             (tunable(p) ? ", double-click to tune" : "");
     },
@@ -1645,6 +1957,14 @@ const PLOTS = {
             g.fillRect(left + at(re * cos - im * sin) - 1, upper + size - at(re * sin + im * cos) - 1, 2, 2);
         }
         g.globalAlpha = 1;
+        const span = selected(p);
+        if (span) {
+            g.fillStyle = colour("success");
+            for (let i = Math.max(0, span[0] - p.shown.start) * step; i < Math.min(v.length, (span[1] - p.shown.start) * step); i += step) {
+                const re = v[i], im = cplx ? v[i + 1] : ((i % 41) / 40 - 0.5) * top / 4;
+                g.fillRect(left + at(re * cos - im * sin) - 2, upper + size - at(re * sin + im * cos) - 2, 4, 4);
+            }
+        }
         // the points and their bits stay put: it is the symbols that turn over them
         g.font = `${labels.length > 64 ? 9 : labels.length > 16 ? 11 : 15}px monospace`;
         g.textAlign = "center";
@@ -1674,17 +1994,91 @@ function readable(hex) {
 }
 
 function items(p, msg) {
+    p.msgs = msg;
     if (p.type === "table") { table_of_messages(p, msg); return; }
-    if (p.type !== "messages") return;
-    const body = p.box.children[1], all = state.layers[msg.layer]?.messages ?? 0;
-    p.box.querySelector(".where").textContent = all > msg.items.length ? `the first ${msg.items.length} of ${all} messages` : `${msg.items.length} messages`;
-    body.replaceChildren(...msg.items.map(m => {
-        const entry = el("details", undefined, m.crc_ok === false ? "bad" : "");
-        entry.append(el("summary", `${m.kind}  ${m.payload ? readable(m.payload) : JSON.stringify(m.fields)}`), el("pre", JSON.stringify(m, null, 2)));
-        return entry;
-    }));
+    if (p.type === "messages") listed_in(p);
 }
 
+function messages_bar(p, head) {
+    const words = el("input");
+    words.type = "search";
+    words.placeholder = "filter";
+    words.title = "only those holding every word typed";
+    words.value = p.words ?? "";
+    words.addEventListener("input", () => { p.words = words.value; if (p.msgs) listed_in(p); });
+    const failed = el("input"), label = el("label", "failed only ");
+    failed.type = "checkbox";
+    failed.checked = !!p.failed;
+    failed.addEventListener("change", () => { p.failed = failed.checked; if (p.msgs) listed_in(p); });
+    label.append(failed);
+    head.append(words, label);
+}
+
+function listed_in(p) {
+    const msg = p.msgs, body = p.box.children[1], all = state.layers[msg.layer]?.messages ?? 0;
+    const words = loose(p.words ?? "").split(" ").filter(Boolean);
+    const open = new Set([...body.querySelectorAll("details[open]")].map(e => e.dataset.i));
+    const span = traced?.spans[0]; // (a message says the input's sample it starts at)
+    const starts = msg.items.map(m => m.sample).filter(s => typeof s === "number");
+    const top = body.scrollTop, shown = [];
+    let marked = null;
+    msg.items.forEach((m, i) => {
+        if (p.failed && m.crc_ok !== false) return;
+        const text = `${m.kind}  ${m.payload ? readable(m.payload) : JSON.stringify(m.fields)}`;
+        if (words.length && !words.every(w => loose(`${text} ${JSON.stringify(m.fields)}`).includes(w))) return;
+        const entry = el("details", undefined, m.crc_ok === false ? "bad" : "");
+        entry.dataset.i = i;
+        entry.open = open.has(String(i));
+        const chosen = traced?.message === i && traced.layer === msg.layer;
+        // (the one the selection starts in, and those it reaches)
+        const covered = span && typeof m.sample === "number" && m.sample < span[1] &&
+            (m.sample >= span[0] || !starts.some(s => s > m.sample && s <= span[0]));
+        if (chosen || covered) { entry.classList.add("sel"); marked ??= entry; }
+        const head = el("summary", text);
+        head.addEventListener("click", () => pick_span(p, msg.layer, 0, 1, i));
+        entry.append(head, el("pre", JSON.stringify(m, null, 2)));
+        shown.push(entry);
+    });
+    p.box.querySelector(".where").textContent = (all > msg.items.length ? `the first ${msg.items.length} of ${all} messages` : `${msg.items.length} messages`) +
+        (shown.length < msg.items.length ? `, ${shown.length} shown` : "");
+    body.replaceChildren(...shown);
+    body.scrollTop = top;
+    if (marked && traced.pane !== p) marked.scrollIntoView({block: "nearest"});
+}
+
+// ---- what is under the pointer, in words
+
+function pointed(p, e) {
+    const s = p.shown;
+    if (p.type === "raster") {
+        const at = cell_at(p, e);
+        return at ? `bit ${at[0]}, column ${at[1]}` : null;
+    }
+    const canvas = p.box.children[1].querySelector("canvas");
+    if (!canvas || !s?.buffer || !s.count) return null;
+    const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    if (p.type === "spectrum") {
+        const db = new Float32Array(s.buffer);
+        return `${across(p, x)}  ${db[Math.min(db.length - 1, Math.floor(x * db.length))].toFixed(1)} dB`;
+    }
+    if (p.type === "waterfall" || p.type === "file") {
+        const level = new Uint8Array(s.buffer)[Math.min(s.rows - 1, Math.floor(y * s.rows)) * s.bins + Math.min(s.bins - 1, Math.floor(x * s.bins))];
+        return `${across(p, x)}  ${duration(seconds_at(p, y))}  ${(s.lo + level / 255 * (s.hi - s.lo)).toFixed(1)} dB`;
+    }
+    if (p.type === "iq" || p.type === "slicer") {
+        const i = Math.round(x * (s.count - 1)), at = s.start + i, v = new Float32Array(s.buffer, 0, s.count * (s.complex ? 2 : 1));
+        const value = s.complex ? `I ${v[2 * i].toPrecision(3)}, Q ${v[2 * i + 1].toPrecision(3)}` : v[i].toPrecision(4);
+        return `${p.rep.replace(/s$/, "")} ${at}${s.Fs ? `  ${duration(at / s.Fs)}` : ""}  ${value}`;
+    }
+    return null;
+}
+
+$("selection").querySelector("button").addEventListener("click", unselect);
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && here() && !e.target.closest("input, select, textarea")) unselect();
+});
+$("profile-download").addEventListener("click", () => shell.download("profile", {name: $("name").value.trim() || "downloaded/chain"}));
 $("from").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -1719,7 +2113,7 @@ $("save").addEventListener("submit", e => {
     $("note").textContent = "";
     shell.send({type: "save", name: $("name").value});
 });
-$("start").addEventListener("change", () => { look(); if ($("surveying").checked) survey(); });
+$("start").addEventListener("change", () => { for (const p of panes) p.tfrom = 0; look(); if ($("surveying").checked) survey(); });
 $("survey").addEventListener("click", () => {
     $("note").textContent = "";
     if (!survey()) $("note").textContent = "a survey needs a spectrum or waterfall of samples shown";
@@ -1776,7 +2170,6 @@ $("add-pane").addEventListener("click", () => {
     build();
 });
 $("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
-window.addEventListener("resize", look);
 
 document.addEventListener("source-kind", sources);
 sources();
@@ -1790,6 +2183,7 @@ shell.view("workbench", {
         busy(null);
         asked.clear();
         awaiting = null;
+        for (const p of panes) p.waiting = 0;
         if (state?.live) $("clock").textContent = "was live";
     },
     shown() { if (state) { chain(); header(); look(); } },

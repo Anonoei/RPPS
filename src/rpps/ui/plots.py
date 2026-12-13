@@ -21,27 +21,67 @@ class Plot(StrEnum):
 def _nfft(n, most):
     return min(most, 1 << (max(n, 1).bit_length() - 1))
 
-def spectrum(x, Fs):
-    """-> ({"nfft", "count": values}, power in dB from -Fs/2 up, float32), empty when there are too few samples"""
-    from ..analysis.survey.capture import welch
-    nfft = _nfft(len(x), settings.plots.NFFT)
-    if nfft < settings.plots.MIN_NFFT:
-        return {"nfft": 0, "count": 0}, b""
-    p, _ = welch(x.astype(np.complex64), Fs, nfft)
-    db = (10*np.log10(p + 1e-20)).astype(np.float32)
-    return {"nfft": nfft, "count": nfft}, db.tobytes()
+def _band(band):
+    """A share (low, high) of the band, 0 to 1, no narrower than settings.plots.ZOOM; None: all of it"""
+    lo, hi = (0.0, 1.0) if band is None else (float(band[0]), float(band[1]))
+    lo, hi = max(0.0, min(lo, hi)), min(1.0, max(lo, hi))
+    wide = max(hi - lo, settings.plots.ZOOM)
+    lo = max(0.0, min((lo + hi - wide)/2, 1.0 - wide))
+    return lo, min(1.0, lo + wide)
 
-def waterfall(x, Fs):
-    """-> ({"rows", "bins", "lo", "hi", "count"}, a byte a cell from lo to hi dB, the earliest row first). Rows past what
-    a screen holds are put together by their strongest value"""
-    from ..analysis.survey.frames import spectrogram
-    nfft = _nfft(len(x)//4, settings.plots.BINS)
+def _zoomed(most, width, limit):
+    """The transform that leaves `most` bins across a share `width` of the band, `limit` at most"""
+    return min(limit, 1 << int(np.ceil(np.log2(most/width))))
+
+def _cut(n, lo, hi):
+    """(first, stop) bins of n that hold the share lo to hi"""
+    a = int(lo*n)
+    return a, max(a + 1, int(np.ceil(hi*n)))
+
+def spectrum(x, Fs, band=None):
+    """-> ({"nfft", "count": values, "band": [low, high] shares of the band they span}, power in dB from the low edge up,
+    float32), empty when there are too few samples. band: the share of the band zoomed to"""
+    from ..analysis.survey.capture import welch
+    lo, hi = _band(band)
+    nfft = _nfft(len(x), _zoomed(settings.plots.NFFT, hi - lo, settings.plots.ZOOM_NFFT))
     if nfft < settings.plots.MIN_NFFT:
-        return {"rows": 0, "bins": 0, "count": 0}, b""
+        return {"nfft": 0, "count": 0, "band": [0.0, 1.0]}, b""
+    p, _ = welch(x.astype(np.complex64), Fs, nfft)
+    a, b = _cut(nfft, lo, hi)
+    db = (10*np.log10(p[a:b] + 1e-20)).astype(np.float32)
+    return {"nfft": nfft, "count": b - a, "band": [a/nfft, b/nfft]}, db.tobytes()
+
+def waterfall(x, Fs, band=None, count=0):
+    """-> ({"rows", "bins", "lo", "hi", "count", "band", "span": samples shown}, a byte a cell from lo to hi dB, the
+    earliest row first). Rows past what a screen holds are put together by their strongest value. band: the share of the
+    band zoomed to; count: the samples shown, 0: all given"""
+    from ..analysis.survey.frames import spectrogram
+    x = x[:count] if count > 0 else x
+    lo, hi = _band(band)
+    nfft = _nfft(len(x)//4, _zoomed(settings.plots.BINS, hi - lo, settings.plots.ZOOM_BINS))
+    if nfft < settings.plots.MIN_NFFT:
+        return {"rows": 0, "bins": 0, "count": 0, "band": [0.0, 1.0], "span": 0}, b""
     P, _ = spectrogram(x, Fs, nfft)
     if len(P) > settings.plots.ROWS:
         P = np.maximum.reduceat(P, np.arange(settings.plots.ROWS)*len(P)//settings.plots.ROWS, axis=0)
-    return _cells(P, nfft)
+    a, b = _cut(nfft, lo, hi)
+    head, data = _cells(P[:, a:b], b - a)
+    return {**head, "band": [a/nfft, b/nfft], "span": int(len(x))}, data
+
+def overview(at, total, Fs):
+    """The waterfall of a whole file, however long: a row each from as many places spread along it (at(start, count)
+    reads there) -> as `waterfall`"""
+    from ..analysis.survey.frames import spectrogram
+    nfft = _nfft(total//4, settings.plots.BINS)
+    if nfft < settings.plots.MIN_NFFT:
+        return {"rows": 0, "bins": 0, "count": 0}, b""
+    span = nfft*settings.plots.LOOKS
+    rows = min(settings.plots.ROWS, max(1, total//span))
+    P = []
+    for k in range(rows):
+        p, _ = spectrogram(at(k*total//rows, span), Fs, nfft)
+        P.append(p.max(axis=0))
+    return _cells(np.array(P), nfft)
 
 def _cells(P, nfft):
     """The rows' powers as bytes over the range a waterfall's colours span"""

@@ -5,16 +5,17 @@ import json
 import socket
 from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from . import settings
-from ._log import log
+from ._log import log, refused
 from .views import App
 
 STATIC = Path(__file__).parent/"static"
 FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
          "/workbench.js": ("workbench.js", "text/javascript"), "/bursts.js": ("bursts.js", "text/javascript"), "/generator.js": ("generator.js", "text/javascript"),
-         "/style.css": ("style.css", "text/css")}
+         "/plots.js": ("plots.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+         "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 # What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
 HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
            "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}
@@ -105,15 +106,27 @@ class Server:
                                  "Connection": "close"})
         return self._response(status.value, status.phrase, headers, body)
 
-    def _page(self, connection, request):
-        """A plain request is for a file of the page; /ws goes on to the websocket"""
+    async def _download(self, kind, query):
+        try:
+            name, content, data = await asyncio.to_thread(self.app.download, kind, {k: v[-1] for k, v in parse_qs(query).items()})
+        except Exception as e: # (what is not there, or what the library refuses)
+            refused(f"download {kind}", e)
+            return self._answer(HTTPStatus.NOT_FOUND, "text/plain", f"{e}\n".encode())
+        headers = self._headers({**HEADERS, "Content-Type": content, "Content-Length": str(len(data)),
+                                 "Content-Disposition": f'attachment; filename="{name}"', "Connection": "close"})
+        return self._response(200, "OK", headers, data)
+
+    async def _page(self, connection, request):
+        """A plain request is for a file of the page or one to download; /ws goes on to the websocket"""
         if not self._ours(request.headers):
             log.warn("refused a request for %s: Host %r, Origin %r is not this server's own address or page", request.path,
                      request.headers.get("Host"), request.headers.get("Origin"))
             return self._answer(HTTPStatus.FORBIDDEN, "text/plain", b"not this server's own address or page\n")
-        path = request.path.split("?")[0]
+        path, _, query = request.path.partition("?")
         if path == "/ws":
             return None
+        if path.startswith("/download/"):
+            return await self._download(path.removeprefix("/download/"), query)
         if path in FILES:
             name, kind = FILES[path]
             return self._answer(HTTPStatus.OK, kind, (STATIC/name).read_bytes())

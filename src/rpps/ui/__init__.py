@@ -9,7 +9,7 @@
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
 `workbench` (the file, the steps applied to it and the searches), `bursts` (every burst of the workbench's file, its
 systems, their time plans and receive steps), `generator` (a message made into samples by a profile's transmitter, and
-sent), `work` (recordings and `rpps monitor` runs, each a
+sent), `download` (the files a browser is given to keep: pcaps, profiles, bits, samples), `work` (recordings and `rpps monitor` runs, each a
 process of its own), `plots` (the numbers a plot takes), `views` (what each
 view says over the socket), `server` (the page and one websocket a browser), `static/` (the page: plain JavaScript,
 nothing to build; `shell.js` and a script a view). No signal processing is done here: the steps run as a profile, and the
@@ -39,7 +39,10 @@ and "label" {"layer", "fields", "length"} add the steps they say (`Workbench.dem
 "seconds"}, "again" and "open" {"name"} (a recording) change the file. "live" (as "record"; seconds: the window)
 watches a stream: a state with "live", then {"type": "live", "layers", "tick"} as the layers are made of newer samples,
 until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
-{"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). A refusal is {"type": "error",
+{"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). "spectrum" and "waterfall" take
+opts {"band": [low, high]}, shares of the band zoomed to (the answer says the band it spans), and a waterfall's "count"
+is the samples it shows (0: all). "trace" {"layer", "first", "stop"} or {"layer", "message"} gives {"type": "traced",
+"spans": {layer: [first, stop]}} (`Chain.trace`, `trace_message`). A refusal is {"type": "error",
 "text"}.
 Generator (its own view): "gen_form" {"profile"} gives {"type": "form", "rate", "fields", "bursts"}; "gen_make" {"profile",
 "rate", "kind": "hex" | "text" | "random", "data", "fields", "repeat", "gap", "sweeps", "fuzz"} gives {"type": "made",
@@ -52,6 +55,8 @@ plan learned into `--dest`, "bursts_demod" {"group"} puts that system's receive 
 "bursts_open" {"burst"} cuts that burst out in the workbench.
 The page's address keeps its view and settings (`static/shell.js`, **the address**).
 With the server gone the page keeps what it was last told, and can still be looked through.
+**Downloads.** `GET /download/<kind>?...` gives a file (`download.Download` names the kinds and what each takes), under
+the same Host and Origin checks as the page.
 No message carries a path of the server's: recordings and runs go by the names "work" lists.
 
 **Who may look.** There is no password: whoever reaches the port sees what is decoded off the air, can record from the

@@ -878,6 +878,7 @@ def _monitor(args):
                 each.close()
         for key, st in mon.status.items():
             log.write(json.dumps({"event": "end", "id": key, "time": mon.position/mon.Fs, **st}, default=str) + "\n")
+        log.write(json.dumps({"event": "end", "time": mon.position/mon.Fs}) + "\n") # (the run's own: it has ended)
         log.close()
     for key, st in mon.status.items():
         if st["state"] == "failed":

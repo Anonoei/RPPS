@@ -4,6 +4,24 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Added
+
+- `rpps serve`: downloads. Packets (pcapng) and messages of a run or of one signal, a signal's samples, `signals.json`;
+  in the workbench a layer's bits, messages, packets or samples (or those selected), the profile, a recording.
+- `rpps serve`: a span selected in one view (samples, bits, a message) is shown where it is in every layer
+  (`rp.analysis.chain.Chain.trace`, `trace_message`).
+- `rpps serve`: zoom and pan on spectra and waterfalls, a readout under the pointer, time cursors on traces that give a
+  symbol rate, filtering and pausing of messages, keyboard use of the signal table and step list, a narrow-window layout.
+- `rp.profile.packets(messages)`: decoded messages (or `messages.jsonl` lines) as capture packets; `Message.from_dict`.
+
+### Fixed
+
+- `rpps serve`: plots are redrawn when their pane changes size (they were clipped, and boxes misplaced); a click in the
+  signal table is no longer lost while a run goes; a survey or the generator's work no longer holds up **Cancel**; a run
+  in which nothing was received says it ended (`rpps monitor` writes an `end` line in `status.jsonl`).
+
 ## 0.11.0 (2026-12-12)
 
 ### Highlights

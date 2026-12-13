@@ -99,6 +99,33 @@ const shell = (() => {
         };
     }
 
+    // a file the server makes (rpps.ui.download), kept by the browser; why there is none is said at the top
+    async function download(kind, params = {}) {
+        $("note").textContent = "";
+        try {
+            const r = await fetch(`download/${kind}?${new URLSearchParams(params)}`);
+            if (!r.ok) throw new Error((await r.text()).trim());
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(await r.blob());
+            a.download = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? kind;
+            document.body.append(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        } catch (e) {
+            $("note").textContent = `no download: ${e.message}`;
+        }
+    }
+    const downloader = (text, title, kind, params = () => ({})) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "download";
+        b.textContent = `⤓ ${text}`;
+        b.title = title;
+        b.addEventListener("click", e => { e.stopPropagation(); download(kind, params()); });
+        return b;
+    };
+
     let limit = 1 << 25; // bytes the server takes of a file (it says)
 
     // a file, or a SigMF recording's two. Of a raw file too long to send, its start: only that is looked at anyway
@@ -362,6 +389,6 @@ const shell = (() => {
         paint();
     }
 
-    return {send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
+    return {download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

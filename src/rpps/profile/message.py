@@ -71,6 +71,14 @@ class Message:
                 "quality": q, "frame": None if self.frame is None else self.frame.hex(), "frame_bits": self.frame_bits,
                 "parts": {k: list(v) for k, v in self.parts.items()}}
 
+    @classmethod
+    def from_dict(cls, d):
+        """The message `to_dict` gave (a messages.jsonl line); keys left out take their defaults"""
+        raw = lambda v: None if v is None else bytes.fromhex(v)
+        return cls(d.get("profile", ""), d.get("kind", ""), d.get("fields"), raw(d.get("payload")), d.get("bits", 0),
+                   d.get("crc_ok"), d.get("sample", 0), d.get("time"), d.get("freq"), d.get("quality"), d.get("check"),
+                   raw(d.get("frame")), d.get("frame_bits", 0), {k: tuple(v) for k, v in (d.get("parts") or {}).items()})
+
     def copy(self):
         return copy.copy(self)
 
@@ -87,6 +95,30 @@ class Message:
         ok = {True: "ok", False: "FAILED", None: "-"}[self.crc_ok] + (f" ({self.check})" if self.check else "")
         f = ", ".join(f"{k}={v}" for k, v in self.fields.items())
         return f"<Message {self.profile} {self.kind} @{self.sample} {ok}: {f}{f' + {self.bits} bits' if self.bits else ''}>"
+
+def packets(messages):
+    """Packets of decoded frames (Message, or as their to_dict gives them, a messages.jsonl line), each by the capture
+    rules of the profile it names. One whose profile is not found here (a chain's, a saved run of other definitions) or
+    whose rule does not apply to it goes out as exported PDU data"""
+    from ..errors import RPPSError
+    from ..link.capture import Captures
+    from .profile import load
+    rules, plain, out = {}, Captures(), []
+    for m in messages:
+        if not isinstance(m, Message):
+            m = Message.from_dict(m)
+        if m.profile not in rules:
+            try:
+                rules[m.profile] = load(m.profile).capture
+            except (RPPSError, ValueError, KeyError, OSError):
+                rules[m.profile] = plain
+        try:
+            packet = rules[m.profile].packet(m)
+        except (RPPSError, ValueError, KeyError, IndexError):
+            packet = plain.packet(m)
+        if packet is not None:
+            out.append(packet)
+    return out
 
 def _plain(v):
     if isinstance(v, np.generic):

@@ -15,6 +15,8 @@
     c.preview({"signal": "conjugate"})     # the layer a step would give, nothing changed
     c.reread(record)           # the same steps on another record (an Input: a radio recorded again)
     c.save("mine/downlink", "my_config")     # an ordinary profile (and the definitions a search guessed)
+    c.trace(3, 100, 164)       # where bits 100 to 163 of layer 3 are in every layer: {0: (a, b), 1: ...}
+    c.packets(4)               # layer 4's messages as capture packets (`>> rp.source.PcapSink(...)`)
     c.close()
 
 A layer is the input after the first k steps (layer 0: as given), and is samples, symbols, bits or messages. The steps
@@ -182,6 +184,47 @@ def passband(steps, Fs):
     low, high = max(low, -rate/2), min(high, rate/2)
     return (low, high) if 0 < high - low < settings.chain.PASSBAND*rate else None
 
+class _Places:
+    """Where the items of a layer a plain runner gave are among the input's: through the position maps its slots kept
+    (as a message's sample is found), less the filters' group delay"""
+    def __init__(self, slots, first=0, delay=0.0, spread=1):
+        self.maps = [s.map for s in slots]
+        self.first, self.delay, self.spread = first, delay, spread # (the output position of item 0; input items of delay;
+        # items an output item was unpacked into)
+
+    def input(self, k):
+        p = self.first + k/self.spread
+        for m in reversed(self.maps):
+            p = m.back(p)
+        return p - self.delay
+
+    def item(self, p):
+        p += self.delay
+        for m in self.maps:
+            p = m.fwd(p)
+        return (p - self.first)*self.spread
+
+class _Parts:
+    """Where the items of a layer of bursts joined end to end are: each burst's own lie evenly over its span of the input.
+    spans: [(first, stop)] input positions, None: not known here (a layer after has the same bursts: theirs are used)"""
+    def __init__(self, lengths, spans=None):
+        self.edges = np.concatenate([[0], np.cumsum(lengths)])
+        self.spans = spans
+
+    def end(self, k):
+        """One past the last item of the burst item k is in"""
+        return int(self.edges[min(np.searchsorted(self.edges, k, side="right"), len(self.edges) - 1)])
+
+    def input(self, k, spans):
+        i = int(np.clip(np.searchsorted(self.edges, k, side="right") - 1, 0, len(spans) - 1))
+        (a, b), n = spans[i], self.edges[i + 1] - self.edges[i]
+        return a + (b - a)*min(max(k - self.edges[i], 0), n)/max(n, 1)
+
+    def item(self, p, spans):
+        i = next((i for i, (_, b) in enumerate(spans) if p < b), len(spans) - 1)
+        (a, b), n = spans[i], self.edges[i + 1] - self.edges[i]
+        return self.edges[i] + n*min(max(p - a, 0), b - a)/max(b - a, 1)
+
 @dataclass
 class Input:
     """What a chain starts from. kind: "samples", "symbols" or "bits" (0/1, uint8); Fs, sps: of samples and symbols.
@@ -286,7 +329,8 @@ class Chain:
     @staticmethod
     def _layer(rep, data, Fs=None, sps=None, messages=(), words=None, error=None):
         return {"rep": rep, "data": data, "Fs": Fs, "sps": sps, "messages": list(messages), "words": words, "error": error,
-                "note": None, "bursts": False} # (bursts: the messages are the bursts, no step's own)
+                "note": None, "bursts": False, "places": None} # (bursts: the messages are the bursts, no step's own;
+        # places: where its items are in the input (`trace`), None: not traced)
 
     def _first(self, sps=None):
         i = self.input
@@ -358,6 +402,7 @@ class Chain:
         x = np.concatenate(arrays) if arrays else np.zeros(0, np.uint8)
         last = parts[-1] if parts else None
         rep, Fs, sps = Kind.BITS, None, None
+        spread = 1
         if x.dtype.kind in "fc" and getattr(last, "REP", None) in (Rep.SAMPLES, Rep.SYMBOLS):
             rep, Fs, sps = last.REP.name.lower(), float(last.Fs), float(last.sps)
         else:
@@ -365,6 +410,7 @@ class Chain:
                 x = x < 0
             elif x.size and x.dtype == np.uint8 and x.max() > 1:
                 x = np.unpackbits(x)
+                spread = 8
             x = x.astype(np.uint8)
             if messages and not x.size:
                 rep = Kind.MESSAGES
@@ -379,7 +425,131 @@ class Chain:
         if (errors := getattr(last, "errors", None)) is not None and np.size(errors):
             errors = np.asarray(errors).ravel()
             words = {"words": int(errors.size), "failed": int((errors < 0).sum()), "corrected": int(errors[errors > 0].sum())}
-        return {**self._layer(rep, x, Fs, sps, messages, words), "bursts": bursts}
+        places = self._places(run, parts, arrays, spread, rep)
+        return {**self._layer(rep, x, Fs, sps, messages, words), "bursts": bursts, "places": places}
+
+    def _places(self, run, parts, arrays, spread, rep):
+        """Where the items of what `run` gave are in the input, None where its runner keeps no positions (branches,
+        detects)"""
+        i = self.input
+        if hasattr(run, "slots"):
+            if len(parts) != 1 or not arrays:
+                return None
+            meta = parts[0].meta
+            delay = meta.delay*i.Fs if i.Fs else 0.0
+            return _Places(run.slots, meta.pos, delay, spread)
+        if not hasattr(run, "burst") or len(arrays) != len(parts) or not parts:
+            return None
+        lengths = [len(a) for a in arrays]
+        if rep not in (Kind.SAMPLES, Kind.SYMBOLS): # (a burst's bits say their rate's positions, not the input's)
+            return _Parts(lengths)
+        spans = []
+        for part, n in zip(parts, lengths):
+            m = part.meta
+            a, b = (m.pos/m.Fs - m.delay)*i.Fs, ((m.pos + n)/m.Fs - m.delay)*i.Fs
+            if run.pre is not None:
+                a, b = run.pre.to_input(a), run.pre.to_input(b)
+            spans.append((a, b))
+        return _Parts(lengths, spans)
+
+    # -- where a layer's items are
+
+    def _spans(self, layer):
+        """The input spans of the bursts of a layer of bursts: its own, or those of an earlier layer of as many"""
+        places = self.layers[layer]["places"]
+        for y in self.layers[layer:0:-1]:
+            p = y["places"]
+            if isinstance(p, _Parts) and p.spans is not None and len(p.spans) == len(places.edges) - 1:
+                return p.spans
+        return None
+
+    def _input_of(self, layer, k):
+        """The input position of item k of a layer, None: not traced"""
+        if layer == 0:
+            return float(k)
+        places = self.layers[layer]["places"]
+        if places is None:
+            return None
+        if isinstance(places, _Places):
+            return places.input(k)
+        spans = self._spans(layer)
+        return None if spans is None else places.input(k, spans)
+
+    def _end_of(self, layer, stop):
+        """The input position where the items before `stop` end: item stop - 1's, and one item's width past it (the item
+        at `stop` itself may be far on, the next burst's first). None: not traced"""
+        before, last, after = (self._input_of(layer, max(k, 0)) for k in (stop - 2, stop - 1, stop))
+        if before is None or last is None or after is None:
+            return None
+        widths = [d for d in (last - before, after - last) if d > 0]
+        return last + min(widths, default=0.0)
+
+    def _item_of(self, layer, p):
+        """The item of a layer at input position p, None: not traced"""
+        if layer == 0:
+            return float(p)
+        places = self.layers[layer]["places"]
+        if places is None:
+            return None
+        if isinstance(places, _Places):
+            return places.item(p)
+        spans = self._spans(layer)
+        return None if spans is None else places.item(p, spans)
+
+    def trace(self, layer, first, stop):
+        """Items [first, stop) of a layer (samples, symbols or bits) where they are in every layer: {layer: (first,
+        stop)}, without those it can't be traced to (messages, branches). The positions are the steps' own maps, to
+        within a filter's reach at their edges; bursts joined end to end are traced by each burst's span"""
+        if not 0 <= layer < len(self.layers) or not 0 <= first < stop:
+            raise ValueError("trace: a layer, and a span of its items")
+        a, b = self._input_of(layer, first), self._end_of(layer, stop)
+        return {} if a is None or b is None else self._spread(a, b)
+
+    def _spread(self, a, b):
+        """The input span [a, b) in every layer that is traced"""
+        out = {}
+        for k, y in enumerate(self.layers):
+            if y["rep"] == Kind.MESSAGES or y["error"]:
+                continue
+            i, j = self._item_of(k, a), self._item_of(k, b)
+            if i is None or j is None:
+                continue
+            n = len(y["data"])
+            i, j = int(min(max(np.floor(i + 1e-6), 0), n)), int(min(max(np.ceil(j - 1e-6), 0), n))
+            if j > i:
+                out[k] = (i, j)
+        return out
+
+    def trace_message(self, layer, index):
+        """`trace` of message `index` of a layer: from the sample its frame starts at, for as many bits as the frame
+        has in the first layer of bits (what was sent; short of the whole frame where a code between made it shorter)"""
+        messages = self.layers[layer]["messages"] if 0 <= layer < len(self.layers) else []
+        if not 0 <= index < len(messages):
+            raise ValueError("trace: no such message")
+        m = messages[index]
+        a, n = m.get("sample"), m.get("frame_bits") or m.get("bits") or 0
+        if a is None:
+            return {}
+        for k in range(layer + 1):
+            y = self.layers[k]
+            if y["rep"] != Kind.BITS or y["error"] or not (len(y["data"]) and n):
+                continue
+            i = self._item_of(k, a)
+            if i is None:
+                continue
+            end = y["places"].end(int(i)) if isinstance(y["places"], _Parts) else len(y["data"]) # (a frame is in one burst)
+            b = self._end_of(k, min(int(i) + n, end))
+            if b is not None and b > a:
+                return self._spread(a, b)
+        return self._spread(a, a + 1)
+
+    def packets(self, layer):
+        """Layer's messages as capture packets (rpps.link.capture.Packet), by their profiles' capture rules (a message of
+        no rule: exported PDU data)"""
+        from ..profile import packets
+        if not 0 <= layer < len(self.layers):
+            raise ValueError("no such layer")
+        return packets(self.layers[layer]["messages"])
 
     def add(self, *steps):
         """Apply more steps; nothing changes when one is wrong"""

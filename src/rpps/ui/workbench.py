@@ -345,9 +345,10 @@ class Workbench(chain.Chain):
         """Make the change `undo` took back again (False: there is none)"""
         return self._back(self._redo, self._undo)
 
-    def save(self, ref):
-        """Write the steps as the profile `ref` ("family/mode") in `dest`, with the definitions they guessed. -> the files"""
-        return super().save(ref, self.dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})")
+    def save(self, ref, dest=None):
+        """Write the steps as the profile `ref` ("family/mode") in `dest` (None: the workbench's), with the definitions
+        they guessed. -> the files"""
+        return super().save(ref, self.dest if dest is None else dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})")
 
     def use(self, ref):
         """How to run the saved profile `ref`, as text"""
@@ -418,7 +419,8 @@ class Workbench(chain.Chain):
                 Plot.SLICER: self._view_slicer}.get(plot)
         if read is None:
             raise ValueError(f"no plot {plot!r}")
-        more, data = read(layer, start, count, mod, **({"opts": opts} if plot == Plot.SLICER else {}))
+        takes = plot in (Plot.SLICER, Plot.SPECTRUM, Plot.WATERFALL)
+        more, data = read(layer, start, count, mod, **({"opts": opts} if takes else {}))
         return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data
 
     def _soft(self, layer):
@@ -442,12 +444,14 @@ class Workbench(chain.Chain):
         bits = x[start:start + max(0, min(int(count), settings.workbench.VIEW))]
         return {"start": start, "count": int(len(bits)), "total": int(len(x))}, np.packbits(bits).tobytes()
 
-    def _view_spectrum(self, layer, start, count, mod, plot=plots.spectrum):
+    def _view_spectrum(self, layer, start, count, mod, opts=None, plot=plots.spectrum):
         x = self._soft(layer)
-        return plot(x[max(0, min(int(start), len(x))):], self.drawn()[layer]["Fs"] or 1.0)
+        band = (opts or {}).get("band")
+        more = {"count": max(0, int(count))} if plot is plots.waterfall else {}
+        return plot(x[max(0, min(int(start), len(x))):], self.drawn()[layer]["Fs"] or 1.0, band=band, **more)
 
-    def _view_waterfall(self, layer, start, count, mod):
-        return self._view_spectrum(layer, start, count, mod, plots.waterfall)
+    def _view_waterfall(self, layer, start, count, mod, opts=None):
+        return self._view_spectrum(layer, start, count, mod, opts, plots.waterfall)
 
     def _view_iq(self, layer, start, count, mod):
         return plots.values(self._soft(layer), start, count)

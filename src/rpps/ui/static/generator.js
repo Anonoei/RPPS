@@ -95,6 +95,9 @@ shell.view("generator", {
     handle: msg => HEARD[msg.type]?.(msg),
     link: () => ({query: {}, hash: {}}),
     reopen() { asked = ""; },
-    shown() {},
+    shown() {
+        $("folder").textContent = "generator";
+        for (const id of ["source", "clock", "counts", "note"]) $(id).textContent = "";
+    },
 });
 }

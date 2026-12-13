@@ -30,7 +30,16 @@ Open the address it prints. It also says what it shows and logs what happens (br
   grey not (yet). With a spectrum it is a waterfall, its times marked down the left, each signal outlined: it grows to the **Waterfall**
   span chosen (30 s unless you say, up to a minute) and then rolls;
 - a **table**, those received first, with what each is (or why it is unknown) and its message counts;
-- for the signal chosen, its **messages** as they come, a click showing all of one (red: its check failed).
+- for the signal chosen, its **messages** as they come, a click showing all of one (red: its check failed). Filter them
+  by words, show the failed only, or **Pause** to read while a run goes.
+
+The wheel over the spectrum or map zooms the frequencies (shift: along them; double click: all of them), and both say
+what is under the pointer. The table takes the keyboard: arrows to move, Enter to choose.
+
+**Keeping what was received.** Under **Show run**: every signal's packets as one **pcap** for Wireshark (an interface a
+signal), all **messages** (a JSON object a line) and `signals.json`. Beside a chosen signal: its own pcap, messages and,
+where they were kept, **samples** (a SigMF recording, zipped). Packets are made from the run's `messages.jsonl` by each
+profile's capture rules, so an earlier run gives them too.
 
 It only reads the folder, so it can be a copy from another machine.
 
@@ -152,6 +161,20 @@ and **↷ Redo** (Ctrl+Z, Ctrl+Shift+Z) take back any change of the chain, a who
 **Start from a profile** (under **Profile**, below the chain) puts a shipped profile's chain (or one of yours) on the file, to see how far it gets: the first
 card that gives nothing is where to look. A capture at another rate than the profile expects is resampled first;
 symbols or bits start at the first step that takes them. A step that only runs together with those after it says so.
+
+**Looking closer.** On a spectrum or waterfall the wheel zooms the frequencies (shift: along them), with ctrl a
+waterfall's time; **Whole** or a double click shows all again. Every plot says what is under the pointer. On I/Q or the
+slicer, drag a span to read its length, and set **÷** to the symbols it holds for their rate (the slicer can take it as
+its samples a bit).
+
+**Following a selection.** A span dragged on a trace, bits dragged on a raster, bytes in hex, a field in the table or a
+message clicked is marked where it is in every other layer, and the views not showing it move to it: which samples a bit
+came from, and which bits a stretch of signal gave. It is as close as the filters' reach; in bursts, after a step that
+takes bits out (deframing), a place inside a burst is only proportional. **Esc** drops it.
+
+**Downloads.** The chosen layer's card gives what it holds: **bits**, **messages**, **pcap**, **samples** (all, or the
+selection). **Download profile** (under **Profile**) zips the profile and the definitions it guessed; a recording of the
+work folder downloads from the source card.
 
 The views follow what a layer is: spectrum, waterfall, I/Q against time and constellation for samples and symbols;
 raster, hex and messages for bits. **Add view** puts several up at once, stacked or side by side, each following the

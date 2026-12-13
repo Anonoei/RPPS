@@ -28,12 +28,16 @@ class server: # rpps.ui.server
     POLL = 0.1 # Seconds between looks at the folder
     UPLOAD = 1 << 25 # Bytes of a file a browser may send
     PROGRESS = 0.1 # Seconds between the progress of a change that is sent
+    DOWNLOAD = 1 << 29 # Bytes of a file the page is given, at most
 
 class plots: # rpps.ui.plots
     NFFT = 4096 # Bins of a spectrum, at most
     BINS = 512 # and of a waterfall's row
     MIN_NFFT = 16 # Samples under which neither is drawn
     ROWS = 600 # Rows of a waterfall sent, at most
+    ZOOM_NFFT = 1 << 16 # Bins of the transform a zoomed spectrum is cut from, at most
+    ZOOM_BINS = 1 << 13 # and of a zoomed waterfall's
+    ZOOM = 1/64 # The narrowest share of the band zoomed to
     LOOKS = 4 # Transforms a row of a whole file's waterfall is read from
     RANGE = 70.0 # dB a waterfall's colours span, at most
     LABELS = 256 # A constellation of more points than this is drawn without its bits

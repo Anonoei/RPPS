@@ -325,6 +325,7 @@ def test_monitor_command_and_the_file_as_edited(tmp_path, capsys):
     out = tmp_path/"out"
     run = ["monitor", str(tmp_path/"cap.cf32"), "--fs", str(Fs), "--cf", "1e9", "--out", str(out), "--capture", "0.3"]
     assert main([*run, "--pcap", str(tmp_path/"a.pcapng")]) == 0
+    assert lines(out/"status.jsonl")[-1]["event"] == "end" # (a folder's follower knows the run is over)
     said = capsys.readouterr().err
     assert "real time" in said and "998.0" in said and "MHz ccsds/tm_rs: " in said
     assert b"ccsds/tm_rs" in (tmp_path/"a.pcapng").read_bytes() and list(out.glob("*ccsds-tm_rs"))
