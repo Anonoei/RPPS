@@ -161,3 +161,47 @@ def test_the_form_over_rows_gives_the_hosts_symbols():
     stage.restart(1)
     after = stage.push(x[:, 65536:131072]).numpy()
     assert len(after[1]) > 8000 and np.mean(np.abs(np.abs(after[1][-4000:]) - 1) < 0.2) > 0.99
+
+def _late(seed, ppm=20.0, quiet=600_000):
+    """`_bursty` after `quiet` samples of noise: what the loop takes first is nothing"""
+    rng = np.random.default_rng(seed + 100)
+    noise = 0.05*(rng.standard_normal(quiet) + 1j*rng.standard_normal(quiet))
+    return np.concatenate((noise.astype(np.complex64), _bursty(ppm, seed, n=150_000)))
+
+def _matched(x):
+    matched = rp.wave.Matched(rp.signal.filters.load("pulse/rrc/0p35"))
+    host = MatTrack(sps=4)
+    host.fuse(matched)
+    return host, np.asarray(matched.new_state(rp.Data(x[:1], Fs=4e6, sps=4).meta).taps)
+
+def _locked(y):
+    """The share of symbols on QPSK's circle"""
+    return np.mean(np.abs(np.abs(y) - 1) < 0.2)
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_a_loop_started_on_noise_starts_again_on_the_signal(seed):
+    """The noise before a signal passes the gate and gives a rate of its own, which the loop could not leave: it is
+    started again where the timing is far clearer, however the stream is cut"""
+    x = _late(seed)
+    host, _ = _matched(x)
+    d = rp.Data(x, Fs=4e6, sps=4, flush=True) + host
+    y = np.asarray(d)
+    assert _locked(y[-100_000:]) > 0.99 and abs(d.stream.est["timing"]["ppm"] + 20) < 2
+    host, _ = _matched(x)
+    st, cut = None, []
+    for a in range(0, len(x), 30_011):
+        d = rp.Data(x[a:a + 30_011], Fs=4e6, sps=4, stream=st, flush=a + 30_011 >= len(x))
+        st = d.stream
+        cut.append(np.asarray(d + host))
+    cut = np.concatenate(cut)
+    assert len(cut) == len(y) and np.allclose(cut, y, atol=1e-4)
+
+@needs_gpu
+def test_the_form_over_rows_starts_again_as_the_host_does():
+    x = np.stack([_late(seed) for seed in (0, 1, 2)])
+    host, taps = _matched(x[0])
+    W = max(int(round(host.window*4e6)), host.min_symbols*4)
+    for r, y in enumerate(_rows_run(GPU.mat_rows(len(x), taps, 4, W, 1.0, block=65536), x, 65536)):
+        want = np.asarray(rp.Data(x[r], Fs=4e6, sps=4, flush=True) + _matched(x[r])[0])
+        tail = np.abs(y[-100_000:] - want[-100_000:]) # (the noise before: each follows nothing its own way)
+        assert _locked(y[-100_000:]) > 0.99 and np.sqrt(np.mean(tail**2)) < 0.05, r

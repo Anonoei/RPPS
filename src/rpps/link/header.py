@@ -232,6 +232,8 @@ class Header(Pipe):
         self.payload_given = payload is not None and not names & {f["name"] for f in self.fields if "tx" in f}
         self.crc_bits = self.crc.width if self.crc is not None else 0
         self.field_bits = self.schema.fixed_bits # None: the header's size follows its fields (read as they come)
+        self.lead_bits = self.schema.lead_bits
+        self._last = (None, None) # (the bits `_read` read last, and what it made of them)
         self.header_bits = None if self.field_bits is None else self.field_bits + self.crc_bits
         if framed and self.header_bits is None:
             raise ConfigError(f"header {name}: a framed header has fields of fixed size")
@@ -306,20 +308,30 @@ class Header(Pipe):
         w = 1 << (np.arange(len(b)) if self.order == "lsb" else np.arange(len(b) - 1, -1, -1))
         return int(b @ w)
 
+    def _read(self, bits):
+        """Schema.parse of a header's bits, the last kept: a frame's length and its fields are read of the same ones"""
+        key = bits.tobytes()
+        if self._last[0] != key:
+            self._last = (key, self.schema.parse(bits))
+        vals, used = self._last[1]
+        return dict(vals), used
+
     def need(self, bits):
         """The header's bits, CRC included, as far as these first bits of it say (more once more of it is read)"""
         if self.header_bits is not None:
             return self.header_bits
+        if len(bits) < self.lead_bits: # (all a frame has, at once: not a field at a time, parsed each time)
+            return self.lead_bits + self.crc_bits
         from .fields import Short
         try:
-            return self.schema.parse(bits)[1] + self.crc_bits
+            return self._read(bits)[1] + self.crc_bits
         except Short as e:
             return e.args[0] + self.crc_bits
 
     def parse(self, bits):
         """(fields, CRC ok) of a header's bits"""
         bits = np.asarray(bits).astype(bool)
-        out, i = self.schema.parse(bits)
+        out, i = self._read(bits)
         ok = True
         if self.crc is not None:
             ok = bool(np.array_equal(self.crc.field(bits[:i]), bits[i:i + self.crc.width])) # (a definition's "pad" too)

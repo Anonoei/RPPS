@@ -35,7 +35,7 @@ def _chain(x, code, block):
     sync = GPU.puncture_rows(rows, dec.prev, masks, dec.prev_in, puncture, invert,
                              bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol),
                              period=rp.code.coding.puncture_period(code), incap=carrier.cap*c.bits_per_symbol)
-    viterbi = GPU.viterbi_rows(rows, dec.prev, masks, dec.prev_in, puncture, invert, incap=sync.F)
+    viterbi = GPU.viterbi_rows(rows, dec.prev, masks, dec.prev_in, puncture, invert, incap=sync.cap)
     fir = GPU.fir_stream(rows, taps)
     got = [[] for _ in x]
 

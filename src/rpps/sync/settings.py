@@ -77,6 +77,8 @@ class matrack: # rpps.sync.time.matrack
     MEASURE = 1024    # Symbols of a window the timing is measured on, about (a window has 2048 or more; 512 loses 0.5 dB)
     HALVES = 0.5      # The first window's halves give the clock's starting rate when the weaker one's energy swings this
                       # share of the stronger's, at least
+    CLEARER = 2.0     # The loop is started again when a group's timing line is this much stronger than what it started
+                      # from, two groups in a row
     GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
 
 class squelch: # rpps.sync.squelch

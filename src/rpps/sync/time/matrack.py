@@ -61,7 +61,7 @@ class MatTrack(Stage):
         # (a GPU receiver filters every sample, on the device or in `_reference`, so that its two paths agree)
         rows = None if self.use_gpu or np.iscomplexobj(taps) and np.any(taps.imag) else self._rows_of(taps)
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), taps=taps,
-                               rows=rows, padded=None,
+                               rows=rows, padded=None, clear=0.0, clearer=0,
                                backend=gpu, gpu=None, snap=None, gidx=None, contrast=0.0, y=None, dy=None)
 
     @gpu_only
@@ -188,21 +188,30 @@ class MatTrack(Stage):
         hi = int(np.ceil(((b - 4)*(1 - tr.rate) - tr.value + tr.rate*tr.at)/sps))
         return (lo, max(hi - lo, 0), self._line(tr, off))
 
+    @staticmethod
+    def _clarity(E):
+        """How strong the timing line is in energies E at evenly spaced phases of a symbol (one cycle of them: its first
+        harmonic), peak to peak as a share of the mean. Steadier than the maximum less the minimum"""
+        E = np.asarray(E, np.float64)
+        z = np.mean(E*np.exp(-2j*np.pi*np.arange(len(E))/len(E)))
+        return float(4*abs(z)/max(E.mean(), 1e-30))
+
     def _acquire(self, st, a, b, sps):
-        """(phase, contrast) of a window from `grid` phases: the energy's maximum, and how far it stands above its minimum"""
+        """(phase, contrast, clarity) of a window from `grid` phases: the energy's maximum, how far it stands above its
+        minimum, and `_clarity`"""
         lo, hi = int(np.ceil(a/sps)), int(np.ceil((b - 4 - sps)/sps))
         if hi - lo < 16:
-            return None, 0.0
+            return None, 0.0, 0.0
         E = np.array(self._energy(st, [(lo, hi - lo, (0.0, 0.0, 0.0, g*sps/self.grid)) for g in range(self.grid)], sps))
         g, d = peak(E, circular=True, log=False)
         contrast = float((E.max() - E.min())/max(E.mean(), 1e-30))
-        return ((g + d)*sps/self.grid) % sps, contrast
+        return ((g + d)*sps/self.grid) % sps, contrast, self._clarity(E)
 
     def _start_rate(self, st, a, b, sps):
         """The clock's rate to start the loop from: how far the phase moves between the window's halves (None when a
         half's energy hardly swings beside the other's: the signal starts or ends there)"""
         mid = (a + b)//2
-        (first, one), (second, two) = self._acquire(st, a, mid, sps), self._acquire(st, mid, b, sps)
+        (first, one, _), (second, two, _) = self._acquire(st, a, mid, sps), self._acquire(st, mid, b, sps)
         if first is None or second is None or min(one, two) < settings.matrack.HALVES*max(one, two):
             return None
         return track.wrap(second - first, sps)/(mid - a)
@@ -224,13 +233,14 @@ class MatTrack(Stage):
         while i < len(wins):
             a0, b = wins[i]
             if not tr.started or tr.missed >= self.relock:
-                tau, st.contrast = self._acquire(st, a0, b, sps)
+                tau, st.contrast, clarity = self._acquire(st, a0, b, sps)
                 if tau is not None and st.contrast >= self.gate:
                     c = (a0 + b)/2
                     if tr.started: # (again, after misses: on the old line's nearest symbol, so no symbol is given twice)
                         tau += sps*np.round((track.at(tr, c) - tau)/sps)
                     tr.started = False
                     track.update(tr, tau, c, rate=self._start_rate(st, a0, b, sps))
+                    st.clear, st.clearer = clarity, 0
                 else:
                     track.miss(tr, (a0 + b)/2)
                 self._out(st, out, wins[i], end, sps, meta)
@@ -238,8 +248,17 @@ class MatTrack(Stage):
                 continue
             # A run of this group's windows, measured at the instants predicted at the group's start (snapshot)
             g = (a0//W)//self.group if tr.windows >= self.group else None # (one at a time until the loop has settled)
+            lost = False
             if g is None or st.gidx != g:
                 st.snap, st.gidx = SimpleNamespace(**vars(tr)), g
+                if g is not None: # A signal far clearer than what the loop was started from (it took noise for one, or
+                    # a weak one: a rate from that can hold it off its symbols for good): the next window starts it again
+                    lo, hi = int(np.ceil(a0/sps)), int(np.ceil((b - 4 - sps)/sps))
+                    if hi - lo >= 16:
+                        clarity = self._clarity(self._energy(st, [(lo, hi - lo, (0.0, 0.0, 0.0, q*sps/4)) for q in range(4)],
+                                                             sps))
+                        st.clearer = st.clearer + 1 if clarity > settings.matrack.CLEARER*st.clear else 0
+                        lost = st.clearer >= 2
             run = [i]
             while g is not None and run[-1] + 1 < len(wins) and wins[run[-1] + 1][0]//W//self.group == g:
                 run.append(run[-1] + 1)
@@ -257,6 +276,8 @@ class MatTrack(Stage):
                 else:
                     track.miss(tr, c)
                 self._out(st, out, wins[j], end, sps, meta)
+                if lost and not n:
+                    tr.missed, st.gidx = self.relock, None
                 if tr.missed >= self.relock: # (the rest are acquired again)
                     run = run[:n + 1]
                     break

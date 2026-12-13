@@ -329,6 +329,9 @@ what to use instead.
 - Stopped on `OutOfMemory`, or with a traceback while starting, or called a working receiver stalled.
 
 #### Receiving
+- A receiver that starts before its signal (a monitor's of a signal that comes and goes) receives it: `timing: mat`
+  starts again where the signal is far clearer than what it locked to (noise gave a clock rate it could not leave),
+  and `sync.Puncture` checks its choice as the stream goes and searches anew after a slip.
 - `rpps check --loopback` reported ok a profile that got back none of its data, or whose loopback raised.
 - `ieee80211a/ofdm` and `ieee80211n/ht40_mixed` read little or nothing from a signal a thousand times weaker than the transmitter's: the demapper's noise floor was of the channel's gain, not of unit symbols.
 - `adsb/mode_s` read nothing half a sample off its 2 MS/s grid.

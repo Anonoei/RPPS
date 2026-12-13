@@ -29,7 +29,7 @@ class TimingRows(RowStage):
         self.F = 3*self.W + self.block + 32
         self.K = (self.block + self.W + 32)//self.W + 2
         self.cap = self.K*self.W//self.sps + 8
-        self.fifo, self.state = self.state_of(8*self.F, pair=True), self.state_of(48)
+        self.fifo, self.state = self.state_of(8*self.F, pair=True), self.state_of(56)
         self.rec = self.buffer(16*self.rows*self.K)
         self.counts, self.out = self.buffer(4*self.rows), self.buffer(8*self.rows*self.cap)
         self.held = self.next = self.shift = self.dropped = 0
@@ -38,9 +38,9 @@ class TimingRows(RowStage):
         """Row `row` as a new stream that starts with the next push (it stays in step with the others, and gives nothing
         from before here)"""
         super().restart(row)
-        state = np.zeros(12, np.uint32)
+        state = np.zeros(14, np.uint32)
         state[6] = self.held + self.shift # (where it begins; the next pass takes `shift` off)
-        self.core.clear_row(self.state.buffer, row, 48, state)
+        self.core.clear_row(self.state.buffer, row, 56, state)
 
     @operation
     def push(self, x, flush=False):
@@ -55,7 +55,8 @@ class TimingRows(RowStage):
         def u(name, drop=0, windows=0, held=self.held):
             return self.uniform_in(name, self.rows, n, self.F, self.W, self.K, self.cap, self.sps, held, self.next, windows, int(flush),
                                 int(self.dropped != 0), self.shift, drop, self.gate, self.bw, int(self.clock), float(halves),
-                                self.dropped//self.W, group, relock, grid, delta)
+                                self.dropped//self.W, group, relock, grid, delta,
+                                float(sync_settings.matrack.CLEARER))
         if n:
             steps.append(self.step("timing", "append", {0: u("append"), 1: data, 2: a}, self.core.groups(self.rows*n)))
             self.held += n

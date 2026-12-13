@@ -101,19 +101,29 @@ class Schema:
         """The names of the top-level fields"""
         return [f["name"] for f in self.fields]
 
-    @property
-    def fixed_bits(self):
-        """Bits of the schema when every field has a fixed size and none is conditional or repeated, else None"""
+    def _leading(self):
+        """(bits, fields) ahead of the first field whose size or presence the bits themselves say"""
         n = 0
-        for f in self.fields:
+        for k, f in enumerate(self.fields):
             if "fields" in f or "if" in f or "from" in f or "align" in f:
-                return None
+                return n, k
             bits = f.get("type", "uint") in BITS_KINDS
             size = f.get("bits") if bits else f.get("bytes")
             if not isinstance(size, int):
-                return None
+                return n, k
             n += size if bits else 8*size
-        return n
+        return n, len(self.fields)
+
+    @property
+    def lead_bits(self):
+        """Bits every frame of the schema has: its fields ahead of the first conditional, repeated or sized one"""
+        return self._leading()[0]
+
+    @property
+    def fixed_bits(self):
+        """Bits of the schema when every field has a fixed size and none is conditional or repeated, else None"""
+        n, k = self._leading()
+        return n if k == len(self.fields) else None
 
     # ---- receive
 

@@ -6,10 +6,10 @@
 struct Params { rows: u32, n: u32, F: u32, W: u32, K: u32, cap: u32, sps: u32, held: u32,
                 next: u32, windows: u32, flush: u32, begun: u32, shift: u32, drop: u32, gate: f32, bw: f32,
                 clock: u32, halves: f32,
-                done: u32, group: u32, relock: u32, grid: u32, delta: f32 };  // (track_mat's)
+                done: u32, group: u32, relock: u32, grid: u32, delta: f32, clearer: f32 };  // (track_mat's)
 // flags: 1 started, 2 symbols begun, 4 a window held (the signal starts in it: its tau and |X|, the window before the next)
 struct State { value: f32, rate: f32, at: f32, windows: u32, m: i32, flags: u32, from_: u32, b: u32,
-               held_tau: f32, held_x: f32, c0: u32, c1: u32 };
+               held_tau: f32, held_x: f32, c0: u32, c1: u32, clear: f32, clearer: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> src: array<vec2<f32>>;
 @group(0) @binding(2) var<storage, read_write> dst: array<vec2<f32>>;
@@ -156,7 +156,7 @@ fn track(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: vec3<
     }
     if (lane == 0u && c < u.rows) {
         count[c] = total;
-        state[c] = State(value, rate, at, windows, m, flags, from_, 0u, held_tau, held_x, 0u, 0u);
+        state[c] = State(value, rate, at, windows, m, flags, from_, 0u, held_tau, held_x, 0u, 0u, 0.0, 0u);
     }
 }
 
@@ -220,6 +220,17 @@ fn best_phase(at: u32, sps: f32) -> vec3<f32> {
     return found;
 }
 
+// MatTrack._clarity of the `n` energies from `at`
+fn clarity(at: u32, n: u32) -> f32 {
+    var z = vec2<f32>(0.0); var sum = 0.0;
+    for (var g = 0u; g < n; g++) {
+        let a = TAU*f32(g)/f32(n);
+        z += grid_e[at + g]*vec2<f32>(cos(a), -sin(a));
+        sum += grid_e[at + g];
+    }
+    return 4.0*length(z)/max(sum, 1e-30);
+}
+
 // the windows ready, and MatTrack's loop over them: a workgroup a row. src: [rows, F] of matched-filtered samples.
 // State, the fields track names otherwise: b: windows missed in a row; held_tau, held_x, c0: the snapshot line a group
 // is measured at (value, rate, at); c1: its group + 1 (0: none)
@@ -230,12 +241,14 @@ fn track_mat(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: v
     let sps = f32(u.sps);
     var value = 0.0; var rate = 0.0; var at = 0.0; var windows = 0u; var m = 0; var flags = 0u;
     var missed = 0u; var snap = vec3<f32>(0.0); var group = 0u; var from_ = 0u;
+    var clear = 0.0; var clearer = 0u;
     if (c < u.rows) {
         let s = state[c];
         value = s.value; rate = s.rate; at = s.at - f32(u.shift); windows = s.windows;
         m = s.m - i32(u.shift/u.sps); flags = s.flags; missed = s.b;
         snap = vec3<f32>(s.held_tau, s.held_x, bitcast<f32>(s.c0) - f32(u.shift)); group = s.c1;
         from_ = s.from_ - min(s.from_, u.shift);
+        clear = s.clear; clearer = s.clearer;
     }
     var total = 0u;
     for (var k = 0u; k < u.K; k++) {
@@ -263,12 +276,21 @@ fn track_mat(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: v
             } else if (todo == 2u) { // delta before, on, and delta after the snapshot's symbols
                 var now = 0u;
                 if (windows >= u.group) { now = (u.done + u.next + k)/u.group + 1u; }
-                if (now == 0u || group != now) { snap = vec3<f32>(value, rate, at); group = now; }
+                var check = false; // (a group's first window: how clear the timing is now)
+                if (now == 0u || group != now) { snap = vec3<f32>(value, rate, at); group = now; check = now != 0u; }
                 let v = snap.x - snap.y*snap.z;
                 let lo = i32(ceil((f32(a0)*(1.0 - snap.y) - v)/sps));
                 let n = i32(ceil((f32(i32(b) - 4)*(1.0 - snap.y) - v)/sps)) - lo;
                 for (var j = 0u; j < 3u; j++) { jobs[j] = Job(lo, u32(max(n, 0)), v, snap.y, (f32(j) - 1.0)*u.delta); }
                 listed = 3u;
+                if (check) {
+                    let first = i32(ceil(f32(a0)/sps));
+                    let held = i32(ceil((f32(b) - 4.0 - sps)/sps)) - first;
+                    if (held >= 16) {
+                        for (var j = 0u; j < 4u; j++) { jobs[3u + j] = Job(first, u32(held), 0.0, 0.0, f32(j)*sps/4.0); }
+                        listed = 7u;
+                    }
+                }
             }
         }
         workgroupBarrier();
@@ -305,6 +327,7 @@ fn track_mat(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: v
                     rate = wrap(second.x - first.x, sps)/f32(half - a0);
                 }
                 value = tau; at = mid; windows = 1u; missed = 0u; flags |= 1u;
+                clear = clarity(0u, u.grid); clearer = 0u;
             } else if ((flags & 1u) != 0u) {
                 value += rate*(mid - at); at = mid; missed++;
             }
@@ -320,6 +343,10 @@ fn track_mat(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: v
                 if (dt > 0.0) { rate += bw*bw*e/dt; }
             } else {
                 value += rate*(mid - at); at = mid; missed++;
+            }
+            if (listed == 7u) { // two groups far clearer than what the loop started from: the next window starts it again
+                clearer = select(0u, clearer + 1u, clarity(3u, 4u) > u.clearer*clear);
+                if (clearer >= 2u) { missed = u.relock; group = 0u; }
             }
         }
         if (lane == 0u && c < u.rows) {
@@ -350,6 +377,6 @@ fn track_mat(@builtin(workgroup_id) w: vec3<u32>, @builtin(num_workgroups) wg: v
     }
     if (lane == 0u && c < u.rows) {
         count[c] = total;
-        state[c] = State(value, rate, at, windows, m, flags, from_, missed, snap.x, snap.y, bitcast<u32>(snap.z), group);
+        state[c] = State(value, rate, at, windows, m, flags, from_, missed, snap.x, snap.y, bitcast<u32>(snap.z), group, clear, clearer);
     }
 }

@@ -18,8 +18,10 @@ class Puncture(BitStage):
     (rp.symbol.mapping.bit_rotations: the carrier's M-fold phase left by an M-th power estimate) tried with every offset;
     the one found is applied to everything after. The first window where the best hypothesis's mismatch is under
     DECISIVE of the best one not equivalent to it (within EQUIVALENT: a code that decodes inverted bits too) decides (the stream's start is where the timing and carrier before were settling:
-    there every offset decodes badly, and the pick was chance); after `max_windows` the best summed over them. The bits
-    before the offset are dropped, once; after that the stream passes through. Its estimate is in `stream.est[name]`
+    there every offset decodes badly, and the pick was chance); after `max_windows` the best summed over them. The bits before the offset are dropped, once; after that the stream
+    passes through, its last window of every CHECK tried again: where it and the next disagree with what arrives almost as
+    a hypothesis of noise does (over LOST of the worst rate the decision saw: the timing or the carrier slipped, or the
+    signal is another) it is searched for anew from there. Its estimate is in `stream.est[name]`
     (offset, the mismatch rate at each offset in the window that decided, windows).
 
     rails: offset QPSK's two bits a symbol, its rails staggered. A quarter turn of its carrier is also half a symbol of
@@ -28,6 +30,7 @@ class Puncture(BitStage):
     """
     DECISIVE = 0.5
     EQUIVALENT = 0.02
+    CHECK, LOST = 32, 0.8
 
     def __init__(self, code, window=4000, name="puncture", max_windows=8, rotations=None, rails=False):
         self.code, self.window, self.name = code, int(window), name
@@ -46,7 +49,8 @@ class Puncture(BitStage):
 
     def new_state(self, meta):
         return SimpleNamespace(pending=None, offset=None, rates=None, checked=0, total=None, windows=0, rot=None, held=None,
-                               rail=None, last=None)
+                               rail=None, last=None, noise=None, pos=0, seen=None, fails=0,
+                               sent=0) # (values given since the decoder's period last began)
 
     def _rate(self, hard):
         k, n = mismatch(self.code, hard)
@@ -92,8 +96,67 @@ class Puncture(BitStage):
 
     def step(self, x, st, meta):
         x = np.asarray(x)
-        if st.offset is not None:
-            return self._follow(st, x, meta.flush) if self.k > 1 else x
+        out = []
+        while True:
+            if st.offset is None:
+                x, skip = self._search(x, st, meta)
+                if x is None:
+                    break
+            else:
+                skip = 0
+            x, rest = self._checked(x, st)
+            y = self._follow(st, x, meta.flush and rest is None) if self.k > 1 else x
+            out.append(y[skip:])
+            st.sent += len(out[-1])
+            if rest is None:
+                break
+            # (the decoder after counts the puncture pattern from what it was given first: erasures to its period's end)
+            out.append(np.zeros(-st.sent % self.period, out[-1].dtype))
+            st.sent = 0
+            st.held, st.last = None, None # (a new search starts on a symbol)
+            x = rest
+        if not out:
+            return x[:0] if x is not None else np.zeros(0, bool)
+        return out[0] if len(out) == 1 else np.concatenate(out)
+
+    def _checked(self, x, st):
+        """(x up to where the lock is found lost, what comes after it, to be searched; None: all of x passes).
+        `st.pos`: values since the search's start; the last window of every CHECK is looked at, and the one after a bad one"""
+        if st.noise is None:
+            return x, None
+        step = int(np.lcm(self.period, self.k))
+        n = self.window//step*step
+        at = 0
+        while at < len(x):
+            end = (st.pos//n + 1)*n # (this window's end)
+            take = min(len(x) - at, end - st.pos)
+            window = end//n - 1
+            if st.fails or window % self.CHECK == self.CHECK - 1:
+                seg = x[at:at + take]
+                st.seen = seg if st.seen is None else np.concatenate((st.seen, seg))
+            st.pos += take
+            at += take
+            if st.pos < end or st.seen is None:
+                continue
+            seg, st.seen = st.seen, None
+            if len(seg) < n: # (the search ended inside it)
+                continue
+            bad = self._hypothesis(st, seg, n - step) > self.LOST*st.noise
+            st.fails = st.fails + 1 if bad else 0
+            if st.fails >= 2:
+                st.offset, st.pending, st.checked, st.total, st.windows = None, None, 0, None, 0
+                st.noise, st.pos, st.fails = None, 0, 0
+                return x[:at], x[at:]
+        return x, None
+
+    def _hypothesis(self, st, seg, n):
+        """The mismatch of the chosen offset and turn over a window as it came"""
+        seg = self._late(seg, st.rail)
+        seg = self._turn(seg[:len(seg)//self.k*self.k], st.rot)[st.offset:st.offset + n]
+        return self._rate(seg < 0 if seg.dtype.kind == "f" else seg.astype(bool))
+
+    def _search(self, x, st, meta):
+        """-> (what was held, from the search's start, once decided; values of it to drop), or (None, 0)"""
         st.pending = x if st.pending is None else np.concatenate((st.pending, x))
         step = np.lcm(self.period, self.k)
         n = self.window//step*step
@@ -121,30 +184,32 @@ class Puncture(BitStage):
                 st.offset, st.rot, st.rail, st.rates = *hyps[b], list(st.total/st.windows)
             else:
                 st.checked += n
-        if st.offset is None and meta.flush and len(st.pending) >= self.period: # The stream's end: the best so far
+        if st.offset is not None:
+            st.noise = max(st.rates) if len(hyps) > 1 else None # (what a hypothesis of nothing scores)
+        elif meta.flush and len(st.pending) >= self.period: # The stream's end: the best so far
             b = int(np.argmin(st.total)) if st.total is not None else 0
             st.offset, st.rot, st.rail = hyps[b]
             st.rates = list(st.total/st.windows) if st.total is not None else None
         if st.offset is None:
-            return x[:0]
+            return None, 0
         pending, st.pending = st.pending, None
-        rot = self.rotations[st.rot]
-        st.rot = rot
-        out = self._follow(st, pending, meta.flush)[st.offset:] if self.k > 1 else pending[st.offset:]
+        st.rot = rot = self.rotations[st.rot]
         meta.stream.est[self.name] = dict(offset=st.offset, windows=st.windows, rail=st.rail, rotation=None if rot is None else
                                           {"perm": list(rot[0]), "flip": list(rot[1])},
                                           rates=None if st.rates is None else [round(float(r), 4) for r in st.rates])
-        return out
+        return pending, st.offset
 
     @gpu_only
     def rows_form(self, i, rows, gpu):
         """rpps.base.rows, a GPU's: a code whose trellis the device decodes"""
         trellis = getattr(self.code, "trellis", None)
         t = trellis() if i.kind == SOFT and trellis is not None else None
-        if t is None or len(self.rails) > 1:
+        step = int(np.lcm(self.period, self.k))
+        if t is None or len(self.rails) > 1 or i.cap > self.CHECK*(self.window//step*step):
             return None
         rotations = None if self.rotations == [None] else self.rotations
         stage = gpu.puncture_rows(rows, *t, rotations, period=self.period, window=self.window, max_windows=self.max_windows,
-                                  decisive=self.DECISIVE, equivalent=self.EQUIVALENT, incap=i.cap,
+                                  decisive=self.DECISIVE, equivalent=self.EQUIVALENT,
+                                  check=self.CHECK, lost=self.LOST, incap=i.cap,
                                   outcap=i.cap + 2*self.period + 64)
         return streamed(stage, DeviceIn(SOFT, stage.cap, i.Fs, 1), backlog=stage.backlog)

@@ -85,3 +85,20 @@ def test_a_bounded_output():
     got, _ = _device(code, rows, None, (1500,), outcap=1600)
     for r, row in enumerate(rows):
         np.testing.assert_array_equal(got[r], _host(code, row, None)[0])
+
+@needs_gpu
+@pytest.mark.parametrize("cuts", ((100_000,), (16_000,), (1, 8000, 333)))
+def test_lost_and_found_again_as_the_host(cuts):
+    """A stream whose offset changes part way (a slip), and one that starts with noise: searched anew, erasures to the
+    end of the decoder's period, as the host does"""
+    rng, code = np.random.default_rng(9), rp.code.load("conv/k7_171_133/3_4")
+    rotations = _rotations()
+    noise = rng.standard_normal(60_000).astype(np.float32)
+    rows = [np.concatenate((_stream(rng, code, 150_000, 0.3, 0, rotations[0]), _stream(rng, code, 150_000, 0.3, 2, rotations[0]))),
+            np.concatenate((noise, _stream(rng, code, 300_000, 0.3, 1, rotations[1]))),
+            _stream(rng, code, 300_000, 0.3, 3, rotations[2])]
+    got, _ = _device(code, rows, rotations, cuts)
+    for r, row in enumerate(rows):
+        want, _ = _host(code, row, rotations)
+        assert len(got[r]) == len(want), r
+        np.testing.assert_array_equal(got[r], want, err_msg=str(r))
