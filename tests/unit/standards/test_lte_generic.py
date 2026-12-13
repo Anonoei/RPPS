@@ -176,7 +176,7 @@ def test_a_c_rnti_is_not_followed_unless_it_is_given():
     assert not [m for m in other if m.kind == "pdsch" and m.crc_ok]
 
 
-@pytest.mark.parametrize("n_rb, mcs, count", [(6, 12, 3), (25, 16, 20)])
+@pytest.mark.parametrize("n_rb, mcs, count", [(6, 12, 3), pytest.param(25, 16, 20, marks=pytest.mark.kernels)])
 def test_blind_finds_a_c_rnti_nobody_gave_by_what_its_pdsch_says(n_rb, mcs, count):
     """The DCI's CRC mask is read as the RNTI; false DCIs fail their PDSCH's CRC, so the good ones are the UE's"""
     x, tb = user_signal(n_rb, mcs, count)

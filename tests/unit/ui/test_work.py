@@ -178,6 +178,7 @@ def test_the_last_browser_to_leave_lets_the_radio_go(tmp_path):
                     await asyncio.sleep(0.05)
     asyncio.run(run())
 
+@pytest.mark.kernels
 @pytest.mark.skipif(sys.platform == "win32", reason="a run is stopped by a signal")
 def test_a_run_started_stopped_and_a_signal_taken(tmp_path):
     Fs = 1e6

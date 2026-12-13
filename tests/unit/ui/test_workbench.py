@@ -100,6 +100,7 @@ def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
         with pytest.raises(ValueError):
             w.move(0, 5)
 
+@pytest.mark.kernels
 def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
@@ -266,6 +267,7 @@ def test_what_a_file_holds(tmp_path):
         with pytest.raises(ValueError):
             read(tmp_path/"a.cf32", **bad)
 
+@pytest.mark.kernels
 def test_the_whole_chain_is_searched_for(tmp_path):
     hdlc, scrambler = rp.link.load("frame/hdlc"), rp.load("scramble/feedthrough/v35")
     frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(400)]
@@ -323,6 +325,7 @@ def test_each_point_is_marked_with_the_bits_the_chain_gives_it(tmp_path, mod):
         assert "labels" not in w.view(0, "constellation", 0, 100, "-")[0]
         assert len(w.view(0, "constellation", 0, 100, "bpsk")[0]["labels"]) == 2
 
+@pytest.mark.kernels
 def test_an_inverted_spectrum_is_found(tmp_path):
     hdlc, scrambler = rp.link.load("frame/hdlc"), rp.load("scramble/feedthrough/v35")
     frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(150)]

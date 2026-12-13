@@ -54,6 +54,7 @@ def test_a_report_of_the_messages(tmp_path, rng):
         w.apply(0)
         assert w.steps[-1]["link"] == "header" and all("message" not in s for s in w.steps)
 
+@pytest.mark.kernels
 def test_rpps_rx_reads_the_bits_a_profile_was_made_from(tmp_path, rng, capsys, config_layer): # (--config adds)
     path = _file(tmp_path/"frames.bin", bytes.fromhex("1acffc1d"), TEXT, rng)
     with Workbench(path, dest=tmp_path/"mine") as w:

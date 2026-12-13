@@ -18,6 +18,7 @@ def test_found_wherever_the_bits_start(stream, at, inverted):
     assert [h.kind for h, _ in found] == ["scrambler", "hdlc"]
     assert found[0][0].params["taps"] == [20, 3]
 
+@pytest.mark.kernels
 def test_a_block_code_is_still_one():
     data = np.random.default_rng(1).integers(0, 2, 2**15).astype(bool)
     coded = np.asarray((rp.Data(data) * rp.load("fec/block/golay/24_12")).data).astype(np.uint8)
