@@ -11,6 +11,7 @@ def stream():
     coded = np.concatenate([(rp.Data(f) * hdlc).data for f in frames])
     return np.asarray((rp.Data(coded) * rp.load("scramble/feedthrough/v35")).data).astype(np.uint8)
 
+@pytest.mark.kernels
 @pytest.mark.parametrize("at, inverted", [(0, 0), (1000, 0), (1000, 1), (5000, 0)])
 def test_found_wherever_the_bits_start(stream, at, inverted):
     found = rp.analysis.identify.bits(stream[at:at + 2**16] ^ inverted)

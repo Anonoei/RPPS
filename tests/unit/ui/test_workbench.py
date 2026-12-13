@@ -20,6 +20,7 @@ def rs_file(tmp_path):
     np.packbits(bits).tofile(tmp_path/"rs.bin")
     return tmp_path/"rs.bin"
 
+@pytest.mark.kernels
 def test_search_apply_save_and_the_profile_receives(rs_file, tmp_path, config_layer):
     dest = tmp_path/"mine"
     with Workbench(rs_file, dest=dest) as w:
@@ -151,6 +152,7 @@ def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
             assert not msg["searching"]
     asyncio.run(run())
 
+@pytest.mark.kernels
 def test_a_guessed_definition_is_saved_with_the_profile(tmp_path, config_layer):
     hdlc, scrambler = rp.link.load("frame/hdlc"), rp.load("scramble/feedthrough/v35")
     frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(100)]

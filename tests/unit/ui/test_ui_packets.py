@@ -30,6 +30,7 @@ TEXT = lambda i: b"HELLO %05d " % i
 @pytest.mark.parametrize("word,text", [(bytes.fromhex("1acffc1d"), True),   # a shipped marker
                                        (bytes.fromhex("934b7e1c"), False),  # no one's: a constant at a period
                                        (bytes.fromhex("934b7e1c"), True)])  # with constant text longer than it
+@pytest.mark.kernels
 def test_bits_become_checked_packets(tmp_path, rng, word, text):
     payload = TEXT if text else lambda i: rng.integers(0, 256, 12, np.uint8).tobytes()
     with Workbench(_file(tmp_path/"frames.bin", word, payload, rng), dest=tmp_path/"mine") as w:
@@ -42,6 +43,7 @@ def test_bits_become_checked_packets(tmp_path, rng, word, text):
         assert {f.parts[-3] if f.parts[-2] == "guess" else f.parts[-2] for f in (tmp_path/"mine").rglob("*.json")} \
             >= {"crc", "link"}
 
+@pytest.mark.kernels
 def test_a_report_of_the_messages(tmp_path, rng):
     with Workbench(_file(tmp_path/"frames.bin", bytes.fromhex("1acffc1d"), TEXT, rng), dest=tmp_path/"mine") as w:
         w.add(*w.search()[0]["steps"])

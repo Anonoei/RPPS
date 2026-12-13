@@ -88,6 +88,7 @@ def test_the_standards_code_checks():
     syms = frame_symbols(399, sf2, sf3)
     assert len(syms) == 1800
 
+@pytest.mark.kernels
 @pytest.mark.parametrize("lead,invert", [(0, False), (301, False), (777, True), (1799, True)])
 @pytest.mark.parametrize("block", [1 << 20, 601])
 def test_messages(lead, invert, block):
@@ -114,6 +115,7 @@ def test_messages(lead, invert, block):
         assert m.fields["prn"] == 17 and m.fields["page"] in (1, 2, 3)
         assert tuple(np.unpackbits(np.frombuffer(m.payload, np.uint8))[:236]) in sent3
 
+@pytest.mark.kernels
 def test_a_wrong_crc_is_flagged():
     rng = np.random.default_rng(4)
     sf2, sf3 = subframes(rng, 3, 4)
@@ -173,6 +175,7 @@ def test_the_profile_transmits_the_standards_frame():
     want = np.array(frame_symbols(123, sf2, sf3), bool)
     assert len(x) >= 1800 and np.array_equal(np.real(x[:1800]) < 0, want)
 
+@pytest.mark.kernels
 def test_a_capture_of_one_frame_is_read():
     """A frame alone, a few symbols either side: the frame search at the stream's end tries the offsets it holds whole
     frames at (no period more to wait for), so its messages come out"""
