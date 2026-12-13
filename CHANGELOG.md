@@ -224,7 +224,7 @@ what to use instead.
   command line under "Running it".
 
 #### Library
--- The WebGPU backend transforms rows (`fft_rows`), and large FFT batches of the internal batcher use it.
+- The WebGPU backend transforms rows (`fft_rows`), and large FFT batches of the internal batcher use it.
 - Operators take many streams at once on the host (`rpps.base.rows`): every stage a row at a time, `FIR` and the
   constellations' demapper, `FMDemod`, `Differential` and `Preamble`'s search all rows together. With a GPU
   (`Chain(..., gpu=)`) the rows stay on it from one operator to the next (`FMDemod` and `Differential` among them).
@@ -273,7 +273,7 @@ what to use instead.
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
--- Identify's OFDM test computes only the bins of the symbol-rate line it reads (`math.fft.zoom`, a chirp-z).
+- Identify's OFDM test computes only the bins of the symbol-rate line it reads (`math.fft.zoom`, a chirp-z).
 - `np.asarray(block)` gives a block's array at once (numpy read it one item at a time); like `block.data`, it is not a
   copy.
 - A file's monitor cuts, in the same pass, the channels of signals it will ask identify about later.
