@@ -143,7 +143,7 @@ Checked against errorcorrectionzoo.org's realized codes, AFF3CT, liquid-dsp and 
 - NR named only when its SS/PBCH block is within +-60 kHz of the box (`tools/bench_ident.py`)
 - `sequence.spread` reads 802.11b's code period as 4 us
 - 802.11b and DMR carry no check a blind run can verify on random data; `ieee802154/2450` has no framing (its frames profile does, and checks its FCS)
-- The sub-GHz O-QPSK frames (`oqpsk_868`, `oqpsk_915`) take no `lock` and no `carrier: staggered` yet: their 16-chip set numbers its symbols differently, and their preamble is not the 2.4 GHz one
+- The sub-GHz O-QPSK frames (`oqpsk_868`, `oqpsk_915`) take no `lock` and no `carrier: staggered` yet: their 16-chip set numbers its symbols differently, and `carrier: staggered` there decodes a clean signal at every phase but loses 8 of 36 pieces over the air at 30 dB (the 2.4 GHz profile loses none)
 - The survey finds no box for a short weak FSK burst (Z-Wave R2 at 8 dB Es/N0 in 0.18 s: 3 of 12 draws)
 - An unknown FSK or pulse signal no shipped profile decodes gets no bits or framing
 - OFDM carriers of one site, time aligned and a narrow gap apart, are taken for one
