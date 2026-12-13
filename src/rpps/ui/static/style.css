@@ -259,3 +259,9 @@ table.bytes .chip, table.bytes .got { display: inline-block; margin-right: 6px; 
 #gen-fields label { display: grid; grid-template-columns: 9em minmax(0, 1fr); align-items: center; }
 #gen-fields small { grid-column: 1 / -1; }
 body.offline :is(#view-generator button, #view-generator input, #view-generator select) { opacity: 0.45; pointer-events: none; }
+/* the source: the stream form's parts, and the one element the Monitor and the Workbench share */
+.part { margin: 12px 0 2px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1px solid var(--border-muted); }
+.radios { display: flex; justify-content: space-between; align-items: center; margin: 6px 0 2px; font-size: 0.78rem; }
+.radios button { padding: 1px 8px; font-size: 0.75rem; }
+#run-source { flex-basis: 100%; }
+#tune-stream .warning { display: block; margin: 2px 0; overflow-wrap: anywhere; }

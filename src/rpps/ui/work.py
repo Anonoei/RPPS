@@ -88,8 +88,8 @@ def seconds(v, otherwise):
     return otherwise if t is None else t
 
 def _not_a_server(device):
-    """ValueError where `device` is the address of a server (10.0.10.35:5555): pysdrlib takes that as a driver, and a server is
-    `HOST/` (the radio it picks) or `HOST/DRIVER`"""
+    """ValueError where `device` is the address of a server (10.0.10.35:5555): pysdrlib takes that as a driver; a server goes
+    in the form's Server field"""
     from ..source import formats
     pysdrlib = formats.pysdrlib()
     from pysdrlib import devices, targets
@@ -100,13 +100,26 @@ def _not_a_server(device):
     except ValueError:
         return
     if server and ("." in device or ":" in device):
-        raise ValueError(f"device: {device} is a server, not a radio: write {targets.format_target(server[0], None)} for the one it picks "
-                         f"(nearest the frequency and rate), or {targets.format_target(server[0], 'DRIVER')} for a kind of radio")
+        raise ValueError(f"{device} is a server, not a radio: enter it under Server, and leave Device empty to let it choose the radio "
+                         "nearest the frequency and sample rate")
+
+def _chosen_by(servers):
+    """`HOST/`: the target that lets one server (the form's Server) choose its radio, nearest the frequency and rate (pysdrlib
+    does: `open`'s `want`). ValueError: more than one, or a bad address"""
+    from ..source import formats
+    formats.pysdrlib()
+    from pysdrlib import targets
+    named = targets.servers(str(servers))
+    if len(named) != 1:
+        raise ValueError("server: one, to choose a radio (or pick a device of it below)")
+    return targets.format_target(named[0], None)
 
 def _radio(m):
     device = str(m.get("device") or "").strip()
+    if not device and str(m.get("servers") or "").strip():
+        device = _chosen_by(m["servers"])
     if not device or device.startswith("-"):
-        raise ValueError("a device: a driver or target such as hackrf or sim")
+        raise ValueError("a device: pick a radio below, or name a server to choose one")
     _not_a_server(device)
     gain = str(m.get("gain") or "").strip()
     from ..source.source import parse_gain
@@ -154,27 +167,30 @@ def device(s):
 class Finder:
     """What pysdrlib finds, with the servers announcing themselves listened for from the first look until `close`
 
-        find = Finder()
+        find = Finder(on_change)    # on_change(): a server announced itself, changed or went (pysdrlib's Browser)
         find("host:5556")    # {"radios": [{"target", "label", "state", "fixed"}], "problems": [why one is missing]}
         find.close()
 
     radios: those attached here (streams published in shared memory among them), and those of the servers heard and of
-    those named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here. Each server answering also has
-    a row of its own, "HOST/", that lets pysdrlib choose its radio nearest the frequency and rate (`pysdrlib.open`'s
-    `want`). Servers that can't be heard (no zeroconf, no multicast) are said in "problems", and the ones named are
+    those named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here. Servers that can't be heard (no zeroconf, no multicast) are said in "problems", and the ones named are
     asked all the same."""
-    def __init__(self):
+    def __init__(self, on_change=None):
         self._browser = None
         self._lock = threading.Lock()
+        self._on_change = on_change # called, on pysdrlib's thread, when a server announces itself, changes or goes
 
     def _heard(self, errors):
         """The addresses of the servers announcing themselves"""
         from pysdrlib.remote import Browser
         with self._lock:
             if self._browser is None:
-                self._browser = Browser()
+                self._browser = Browser(on_change=self._announced)
                 time.sleep(settings.work.HEARD) # (the first answers)
             return [s["address"] for s in self._browser.servers(errors=errors)]
+
+    def _announced(self, servers):
+        if self._on_change is not None:
+            self._on_change()
 
     def __call__(self, servers=""):
         from ..source import formats
@@ -198,9 +214,6 @@ class Finder:
         for problem in problems:
             log.warn("looking for radios: %s", problem)
         rows = [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.driver in FIXED} for r in radios]
-        answering = list(dict.fromkeys(r.server for r in radios if r.server))
-        rows += [{"target": f"{targets.short(s)}/", "label": f"{targets.short(s)}: the best of its radios", "state": "server",
-                  "fixed": False} for s in answering]
         return {"radios": rows, "problems": problems}
 
     def close(self):

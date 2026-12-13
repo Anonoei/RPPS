@@ -95,14 +95,13 @@ const options = (select, names, first) => {
 // the recordings and runs there are, and the run going
 function work(msg) {
     options($("captures"), msg.captures);
-    options($("run-capture"), msg.captures);
     document.dispatchEvent(new Event("captures")); // (the workbench's too: what it offers back may be one)
     $("no-captures").hidden = !!msg.captures.length;
     $("open-capture").disabled = !msg.captures.length;
     options($("runs"), msg.runs, msg.runs.length ? "choose…" : "none yet");
     runs = msg.runs;
     if (wantRecording !== null && msg.captures.includes(wantRecording)) {
-        $("run-capture").value = wantRecording;
+        $("captures").value = wantRecording;
         wantRecording = null;
     }
     if (wantRun !== null && monitor.folder !== wantRun) {
@@ -501,13 +500,7 @@ $("spectrum").addEventListener("click", e => {
 const sized = new ResizeObserver(() => redraw(false));
 for (const id of ["spectrum", "map"]) sized.observe($(id));
 
-const tuned = shell.stream($("run-stream"), {rate: true, view: "monitor"});
-$("of").addEventListener("change", () => {
-    for (const part of $("run").querySelectorAll("[data-of]")) {
-        part.hidden = part.dataset.of !== $("of").value;
-        if (part.tagName === "FIELDSET") part.disabled = part.hidden; // (not checked while another is chosen)
-    }
-});
+const tuned = shell.tuned; // (the one source: the workbench's too)
 // the source and runs, shown or folded away to the line above them, which then says what Start would run
 function fold(away) {
     $("setup").hidden = away;
@@ -518,30 +511,32 @@ function fold(away) {
 }
 const SOURCE = {
     stream: () => { const s = tuned.link(); return [s.device ?? s.via, s.cf, s.rate && `${s.rate}S/s`, s.gain].filter(Boolean).join(" · ") || "no stream named"; },
-    capture: () => $("run-capture").value || "no recording",
+    capture: () => $("captures").value || "no recording",
     file: () => $("run-file").textContent,
 };
-const chosen_source = () => { $("folded").textContent = $("setup").hidden ? SOURCE[$("of").value]() : ""; };
+const chosen_source = () => { $("folded").textContent = $("setup").hidden ? SOURCE[shell.kind()]() : ""; };
+document.addEventListener("source-kind", chosen_source);
 $("fold").addEventListener("click", () => fold(!$("setup").hidden));
 $("run").addEventListener("change", chosen_source);
-// (a field left out can only be pointed at while it shows)
-$("start-run").addEventListener("click", () => { if (!$("run").checkValidity()) fold(false); });
-$("run").addEventListener("submit", e => {
-    e.preventDefault();
+function start() {
+    // (a field left out can only be pointed at while it shows)
+    if (shell.kind() === "stream" && !$("tune").reportValidity()) { fold(false); return; }
     $("note").textContent = "";
-    const of = $("of").value;
-    const what = {stream: tuned, capture: () => ({name: $("run-capture").value}), file: () => ({})}[of]();
+    const of = shell.kind();
+    const what = {stream: tuned, capture: () => ({name: $("captures").value}), file: () => ({})}[of]();
     shell.send({type: "start", from: of, blind: $("blind").checked, ...what});
-});
+}
+$("start-run").addEventListener("click", start);
+$("tune").addEventListener("submit", e => { if (shell.is("monitor")) { e.preventDefault(); start(); } }); // (Enter in a field)
 function link() {
-    const of = $("of").value, shown = $("show").value;
+    const of = shell.kind(), shown = $("show").value;
     return {query: {run: wantRun ?? (runs.includes(monitor.folder) ? monitor.folder : ""), signal: wantSignal ?? chosen,
         show: shown === "all" ? "" : shown, hold: Object.keys(HOLDS).filter(k => $(HOLDS[k]).checked).join(","),
-        boxes: $("boxes").checked ? "" : 0, span: $("span").value === "30" ? "" : $("span").value, source: $("setup").hidden ? 0 : "", of: of === "stream" ? "" : of, blind: $("blind").checked ? 1 : "",
-        ...of === "capture" ? {recording: wantRecording ?? $("run-capture").value} : of === "stream" ? tuned.link() : {}}};
+        boxes: $("boxes").checked ? "" : 0, span: $("span").value === "30" ? "" : $("span").value, folded: $("setup").hidden ? 1 : "", source: of === "file" ? "" : of, blind: $("blind").checked ? 1 : "",
+        ...of === "capture" ? {recording: wantRecording ?? $("captures").value} : of === "stream" ? tuned.link() : {}}};
 }
 // the form as the address says it
-for (const [id, value] of [["of", asked.of], ["show", asked.show]]) {
+for (const [id, value] of [["show", asked.show]]) {
     if (![...$(id).options].some(o => o.value === value)) continue;
     $(id).value = value;
     $(id).dispatchEvent(new Event("change"));
@@ -550,7 +545,7 @@ if (asked.blind) $("blind").checked = true;
 for (const name of (asked.hold ?? "").split(",")) if (Object.hasOwn(HOLDS, name)) $(HOLDS[name]).checked = true;
 if (asked.boxes === "0") $("boxes").checked = false;
 if ([...$("span").options].some(o => o.value === asked.span)) $("span").value = asked.span;
-fold(asked.source === "0" || asked.source === undefined && !!localStorage.getItem("monitor-folded"));
+fold(asked.folded === "1" || asked.folded === undefined && !!localStorage.getItem("monitor-folded"));
 $("halt").addEventListener("click", () => shell.send({type: "halt"}));
 $("runs").addEventListener("change", () => {
     if ($("runs").value) shell.send({type: "run", name: $("runs").value});

@@ -119,9 +119,10 @@ what to use instead.
   options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
-- A server typed under **Also ask** is listed even where announcements are not heard (no zeroconf or multicast: said under the list), each server answering has a **HOST/** row that leaves the choice of its radio to pysdrlib, and the page's recordings and live views give pysdrlib the frequency and rate to choose by (`rp.source.Device(..., want={"freq", "rate"})`).
+- The stream form has a **Server** (a pysdrlib server to use; those that announce themselves are listed without it) above **Device**. Left empty with a server named, Device lets the server choose the radio nearest the frequency and sample rate (`HOST/`: pysdrlib's own choice). The list follows the servers as they come and go (pysdrlib's `Browser`), with no polling; **Look again** looks for radios plugged in. A server typed where a radio goes is told where it belongs. The page's recordings and live views pass the frequency and rate on to pysdrlib's choice (`rp.source.Device(..., want={"freq", "rate"})`).
+- The Monitor and the Workbench share one **Source** card (File, Stream, Recording): one stream form, one list of recordings, and what is set in one view is there in the other. The stream form is grouped as Type, Server, Device and radios found, **Tuning**, **Receiver**, and (workbench only) **Watch or record**. The address says the kind as `source=` and the fold as `folded=`.
+- A live run's clock in the page reads the stream's time, not the radio's wall clock (the `radio` line of `status.jsonl` no longer carries the radio's own `time`).
 - `rpps serve` says what it shows, the versions and whether transmit is on when it starts, and logs as it goes (`--log LEVEL`, `--log-file FILE`): browsers coming and going, runs started and ended (with their last words when one fails), radios looked for, what a request is refused for, and a fault with its traceback.
-- The stream form says how a server is written: the Device field's hint and tooltip, and an error naming `HOST/` (the radio it picks) where a bare address is typed.
 - No password: it listens on this machine only.
 
 #### Analysis

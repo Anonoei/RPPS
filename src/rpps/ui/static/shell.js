@@ -46,6 +46,7 @@ const shell = (() => {
         for (const id of new Set(Object.values(BODIES))) $(id).hidden = id !== BODIES[name];
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
+        mount(name);
         views.get(name).shown();
         for (const [part, of] of Object.entries(PARTS)) if (of === name) views.get(part)?.shown();
     }
@@ -142,15 +143,17 @@ const shell = (() => {
 
     // ---- a stream's settings: a radio or published stream (found here and on servers), or raw I/Q from the network
 
-    const LOOK = 10000; // ms between looks for radios while a list of them is shown
     const FORMATS = ["cf32", "ci16", "ci8", "cu8", "ci4", "cf16", "cf64", "ci32", "cu16", "cf32_be", "ci16_be",
                      "ci32_be", "cu16_be", "cf64_be", "cf16_be"];
     const VIAS = {radio: "Radio or server", tcp: "TCP I/Q", udp: "UDP I/Q"};
     // [name, label, the vias it is of (null: all), attributes]
     const FIELDS = [
-        ["device", "Device", ["radio"], {list: "radios", placeholder: "pick one below, or hackrf, shm@NAME, HOST/", required: "",
-            title: "a driver (hackrf), one unit (hackrf@SERIAL), a published stream (shm@NAME), a server's radio (HOST/b210-0), or HOST/ " +
-            "to let that server choose the radio nearest the frequency and sample rate"}],
+        ["servers", "Server", ["radio"], {placeholder: "empty: this machine's radios",
+            title: "a pysdrlib server to use the radios of, as 10.0.0.5 or 10.0.0.5:5556. Servers that announce themselves are listed " +
+            "without being named"}],
+        ["device", "Device", ["radio"], {list: "radios", placeholder: "pick one below", required: "",
+            title: "a radio below, or typed: a driver (hackrf), one unit (hackrf@SERIAL), a published stream (shm@NAME). " +
+            "With a Server, leave it empty and the server chooses the radio nearest the frequency and sample rate"}],
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
@@ -165,9 +168,6 @@ const shell = (() => {
         ["db", "Decibels", ["radio"], {type: "number", step: "any", required: ""}],
         ["lo", "DC leakage", ["radio"], {title: "tune the radio off and shift back, so its own spike is outside what you see; " +
             "it must have room to run faster", options: {"": "at the centre", auto: "moved out (LO offset)"}}],
-        ["servers", "Also ask", ["radio"], {placeholder: "10.0.0.5 or 10.0.0.5:5556",
-            title: "servers to list the radios of that do not announce themselves (those that do are found without being named); " +
-            "press Enter or leave the field to look"}],
     ];
     const HOSTS = {tcp: "empty: listen", udp: "empty: all"};
     const RATES = {radio: "the radio's", tcp: "the sender's", udp: "the sender's"};
@@ -184,11 +184,11 @@ const shell = (() => {
     const STREAM = ["via", "device", "host", "port", "fmt", "cf", "rate", "lo"]; // what a link says of a stream, and its gain
 
     // the settings in `box`, kept for next time -> () => them, as the server takes a stream
-    function stream(box, {rate = false, view} = {}) { // rate: the sample rate must be said; view: whose link is of it
+    function stream(box, {rate = false, view} = {}) { // rate: the sample rate must be said; view: whose link is of it (or a list)
         let was = {};
         try { was = JSON.parse(localStorage.getItem(`stream-${box.id}`)) ?? {}; } catch { /* nothing kept */ }
         const q = opened.query;
-        if (q.view === view && (q.device || q.port)) { // (a link's settings, whole, in place of those kept)
+        if ([view].flat().includes(q.view) && (q.device || q.port)) { // (a link's settings, whole, in place of those kept)
             was = {via: "radio", servers: was.servers, level: was.level, ...Object.fromEntries(STREAM.map(k => [k, q[k] ?? ""]))};
             if (!was.via) was.via = "radio";
             const db = /^(.*)db$/i.exec(q.gain ?? "");
@@ -210,14 +210,25 @@ const shell = (() => {
             rows.push([row, vias]);
         };
         field("via", "Type", null, {options: VIAS});
+        // what is picked (a server, a radio of it), then how it is tuned, then the receiver's settings
+        const part = (text, vias) => { const h = make("div", text, "part muted"); box.append(h); rows.push([h, vias]); };
         const hint = make("small", undefined, "muted");
-        for (const f of FIELDS) {
-            field(...f);
-            if (f[0] === "device") { box.append(hint); rows.push([hint, ["radio"]]); }
-        }
         const list = make("div", undefined, "found"), problems = make("small", undefined, "warning");
-        box.append(list, problems);
-        rows.push([list, ["radio"]], [problems, ["radio"]]);
+        const again = make("button", "Look again");
+        again.type = "button";
+        again.title = "look for radios here and on the servers again (a radio plugged in since)";
+        again.addEventListener("click", () => look(true));
+        const radios = make("div", undefined, "radios");
+        radios.append(make("span", "Radios found", "muted"), again);
+        for (const f of FIELDS) {
+            if (f[0] === "cf") part("Tuning", null);
+            if (f[0] === "gain") part("Receiver", ["radio"]);
+            field(...f);
+            if (f[0] === "device") {
+                box.append(hint, radios, list, problems);
+                rows.push([hint, ["radio"]], [radios, ["radio"]], [list, ["radio"]], [problems, ["radio"]]);
+            }
+        }
 
         const via = () => inputs.via.value;
         const shape = () => {
@@ -232,6 +243,8 @@ const shell = (() => {
             inputs.cf.placeholder = via() === "radio" ? "433.92M" : "if known";
             inputs.rate.placeholder = rate ? "2.4M (needed)" : RATES[via()];
             inputs.rate.required = rate || via() !== "radio";
+            inputs.device.required = !inputs.servers.value.trim(); // (a server chooses where none is picked)
+            inputs.device.placeholder = inputs.servers.value.trim() ? "empty: the server chooses the radio that fits" : "pick one below";
             said();
         };
         const said = () => { inputs.level.previousSibling.textContent = `Level ${Math.round(100 * inputs.level.value)}%`; };
@@ -242,14 +255,14 @@ const shell = (() => {
             kept();
             if (e.target === inputs.gain) shape();
             if (e.target === inputs.via) { shape(); look(true); }
-            if (e.target === inputs.servers) { e.stopPropagation(); look(true); } // (not a setting of the stream)
+            if (e.target === inputs.servers) { shape(); e.stopPropagation(); look(true); } // (not a setting of the stream)
         });
         // an address typed where a radio goes is a server: say how it is written (a server alone is HOST/)
         const ADDRESS = /^[\w.-]+(:\d+)?$/;
         const advise = () => {
             const v = inputs.device.value.trim();
             const known = [...$("radios").options].some(o => o.value === v);
-            hint.textContent = !known && ADDRESS.test(v) && /[.:]/.test(v) ? `A server? Write ${v}/ and it picks the radio nearest the frequency and rate, or ${v}/DRIVER` : "";
+            hint.textContent = !known && ADDRESS.test(v) && /[.:]/.test(v) ? "That looks like a server: enter it under Server, and leave Device empty to let it choose" : "";
         };
         inputs.device.addEventListener("input", () => { mark(); advise(); });
         function mark() {
@@ -271,13 +284,13 @@ const shell = (() => {
                 });
                 return b;
             }));
-            problems.textContent = said.join("; ") || (radios.length ? "" : "No radios found here: name a server under Also ask");
+            problems.textContent = said.join("; ") || (radios.length ? "" : "No radios found: plug one in, or enter a server above");
             mark();
             advise();
         }});
         const settings = () => {
             const v = name => inputs[name].disabled ? "" : inputs[name].value.trim();
-            return {via: via(), device: v("device"), host: v("host"), port: v("port"), fmt: v("fmt"), cf: v("cf"),
+            return {via: via(), device: v("device"), servers: v("servers"), host: v("host"), port: v("port"), fmt: v("fmt"), cf: v("cf"),
                     fs: v("rate"), lo: v("lo"),
                     gain: {set: () => v("level"), db: () => v("db") && `${v("db")}dB`}[v("gain")]?.() ?? v("gain")};
         };
@@ -287,6 +300,8 @@ const shell = (() => {
             if (!(via === "radio" ? device : port)) return {};
             return {via: via === "radio" ? "" : via, device, host, port, fmt, cf, rate: fs, gain, lo};
         };
+        // whether the sample rate must be said (a monitor run needs it; a workbench stream has the radio's)
+        settings.needRate = need => { rate = need; shape(); };
         // another centre frequency [Hz], as if typed
         settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
         return settings;
@@ -299,11 +314,12 @@ const shell = (() => {
         return SCALE[i].map((c, k) => c + (SCALE[i + 1][k] - c) * f);
     };
 
-    // radios are looked for while a list of them can be seen: at once when one first is, then every LOOK
+    // radios are looked for when a list of them first can be seen, when the server changes and when asked (a look scans
+    // the USB bus and asks the servers: not something to repeat while a radio is streaming)
     function look(now = false) {
         const seen = streams.filter(s => s.box.offsetParent !== null && s.via() === "radio");
         if (!seen.length) { looked = 0; return; }
-        if (!now && looked && (performance.now() - looked < LOOK || hold())) return;
+        if (!now && looked) return;
         if (!ws || ws.readyState !== WebSocket.OPEN) return;
         looked = performance.now();
         send({type: "devices", servers: seen[0].servers()});
@@ -315,6 +331,37 @@ const shell = (() => {
         for (const s of streams) s.show(msg.radios, msg.problems);
     }
 
-    return {send, stream, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
+    // ---- the source: one element for the Monitor and the Workbench, a File, a Stream or a Recording, shown in the view that
+    // is, with what is of that view alone (data-for) shown; its settings are the same in both
+
+    const sourcebox = $("sourcebox"), KINDS = ["file", "stream", "capture"];
+    let kind = (() => {
+        let kept = "file";
+        try { kept = JSON.parse(localStorage.getItem("source_kind")) ?? "file"; } catch { /* nothing kept */ }
+        const asked = opened.query.source;
+        return [asked, kept].find(k => KINDS.includes(k)) ?? "file";
+    })();
+    function paint() {
+        for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === kind);
+        for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== kind;
+    }
+    function choose(k) {
+        if (!KINDS.includes(k)) return;
+        kind = k;
+        localStorage.setItem("source_kind", JSON.stringify(kind));
+        paint();
+        document.dispatchEvent(new Event("source-kind"));
+    }
+    $("kinds").addEventListener("click", e => { if (e.target.dataset.kind) choose(e.target.dataset.kind); });
+    sourcebox.addEventListener("click", e => e.stopPropagation()); // (not a click on the card the workbench keeps it in)
+    const tuned = stream($("tune-stream"), {view: ["monitor", "workbench"]});
+    function mount(view) {
+        for (const part of sourcebox.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== view;
+        if (view === "monitor") { $("run-source").append(sourcebox); sourcebox.hidden = false; } // (the workbench puts it in its own card)
+        tuned.needRate(view === "monitor");
+        paint();
+    }
+
+    return {send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

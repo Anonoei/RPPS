@@ -853,7 +853,7 @@ def _monitor(args):
                     shown = None if radio is None else {k: v for k, v in radio.items() if k != "time"} # (its clock always moves)
                     if shown is not None and shown != radio_last:
                         radio_last = shown
-                        log.write(json.dumps({"event": "radio", "time": mon.position/mon.Fs, **radio}, default=str) + "\n")
+                        log.write(json.dumps({"event": "radio", **radio, "time": mon.position/mon.Fs}, default=str) + "\n") # (the stream's seconds: not the radio's own clock)
                 for key, st in mon.status.items():
                     if logged.get(key) != st:
                         logged[key] = dict(st)

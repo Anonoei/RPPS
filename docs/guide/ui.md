@@ -38,8 +38,8 @@ It only reads the folder, so it can be a copy from another machine.
 `cf`, `rate`, `gain`), so a reload or a bookmark shows them again. Opening a link starts nothing: no radio, no run. In
 the workbench the recording and the steps on it are kept too, and offered back with **Restore**.
 
-**Running one from the page.** Above the map, under **New run**, choose what to monitor (a stream, a recording made here, or the file open
-in the workbench), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
+**Running one from the page.** Above the map, under **New run**, choose what to monitor with the same **Source** card as the workbench (a **Stream**, a **Recording**
+made here, or the **File** open in the workbench; the choice and the stream's settings are shared by both views), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
 `rpps_work`); the line under the controls is what it says, and **Stop** ends it in order. It keeps running when the page
 is closed, and ends with `rpps serve`. **Show run** brings up an earlier one.
 
@@ -68,12 +68,18 @@ The first card, **Source**, is where the signal comes from: a **File**, a **Stre
 own settings (✎ opens them again). For a file, say what it holds yourself with **Holds** (or `--as`). Up to 2^21 samples or symbols are looked
 at a time, from the start of the file until you pick another part (below); of bits, the first 2^23.
 
+The card is one: the monitor shows the same File, Stream and Recording choice and the same stream form, so what you set in
+one view is there in the other. The stream form reads top to bottom: **Type**, **Server**, **Device** and the radios found,
+then **Tuning** (frequency, sample rate), **Receiver** (gain, level, decibels, DC leakage), and, in the workbench, **Watch
+or record**.
+
 **From a stream.** Choose **Stream** and what kind it is:
 
 - **Radio or server**: a pysdrlib radio or stream. The list holds what is attached to the serving machine, the streams
   published in its shared memory (`shm@NAME`), and the radios of pysdrlib servers on the network that announce
-  themselves; name one that doesn't under **Also ask** (`host` or `host:port`). Click one, or type its target
-  (`hackrf`, `HOST/hackrf-0`, `sim`).
+  themselves, as they come and go; name one that doesn't under **Server** (`host` or `host:port`). **Look again** looks
+  for a radio plugged in since. Click one, or type its target (`hackrf`, `HOST/hackrf-0`, `sim`); with a server named and
+  Device left empty, the server chooses the radio nearest the frequency and sample rate.
 - **TCP I/Q**: raw samples from a sender at an address and port, or, with the address empty, one that connects to the
   port. Say how the samples are laid out and at what rate.
 - **UDP I/Q**: raw samples in datagrams sent to a port.

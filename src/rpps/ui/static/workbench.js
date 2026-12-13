@@ -37,9 +37,6 @@ let offer = null;
 }
 let queue = [], restoring = false; // what restoring still has to ask, one change at a time
 const sourcebox = $("sourcebox"), rate = $("rate"); // (held: the source card is drawn again round them)
-let source_kind = saved("source_kind", "file");
-if (asked_of.query.source) source_kind = asked_of.query.source;
-if (![...$("kinds").children].some(b => b.dataset.kind === source_kind)) source_kind = "file"; // (one kept of old)
 const kept = new Map(); // the samples (`samples_of`) -> {layer, items}: the boxes on them, drawn or surveyed
 const asked = new Map(); // layer -> the survey asked for and not yet answered
 
@@ -176,7 +173,7 @@ function stated(msg) {
     if (another) $("built").textContent = "";
     if (another) $("start").value = 0;
     header();
-    if (state.live) source_kind = "stream";
+    if (state.live) shell.choose("stream");
     sources();
     if (carded || msg.forms) { chain(); picker(); }
     adder();
@@ -244,9 +241,9 @@ function restored() {
 
 function link() {
     const at = offer ?? held();
-    const query = {source: source_kind === "file" ? "" : source_kind, side: side_by_side ? 1 : "",
+    const query = {source: shell.kind() === "file" ? "" : shell.kind(), side: side_by_side ? 1 : "",
                    survey: $("surveying").checked ? 1 : ""};
-    if (source_kind === "stream") Object.assign(query, tuned.link(), {window: $("tune").elements.namedItem("window").value,
+    if (shell.kind() === "stream") Object.assign(query, tuned.link(), {window: $("tune").elements.namedItem("window").value,
                                                                      seconds: $("tune").elements.namedItem("seconds").value});
     const hash = {panes: JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})))};
     if (at) {
@@ -398,8 +395,6 @@ function source_fields() {
 
 // the source's controls: those of the kind chosen
 function sources() {
-    for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === source_kind);
-    for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== source_kind;
     $("live").textContent = state?.live ? "Retune" : "Watch live";
 }
 
@@ -1736,7 +1731,7 @@ $("marked-clear").addEventListener("click", () => {
     $("surveyed").textContent = "";
     list_boxes();
 });
-const tuned = shell.stream($("tune-stream"), {view: "workbench"});
+const tuned = shell.tuned;
 const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
 for (const name of ["window", "seconds"]) {
     const input = $("tune").elements.namedItem(name);
@@ -1764,16 +1759,9 @@ function watch() {
     $("note").textContent = "";
     shell.send(ask);
 }
-$("tune").addEventListener("submit", e => { e.preventDefault(); watch(); });
+$("tune").addEventListener("submit", e => { if (shell.is("workbench")) { e.preventDefault(); watch(); } });
 // (watching: a setting changed is taken up at once)
-$("tune").addEventListener("change", e => { if (state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
-$("kinds").addEventListener("click", e => {
-    if (!e.target.dataset.kind) return;
-    source_kind = e.target.dataset.kind;
-    localStorage.setItem("source_kind", JSON.stringify(source_kind));
-    sources();
-});
-sourcebox.addEventListener("click", e => e.stopPropagation()); // (not a click on the card)
+$("tune").addEventListener("change", e => { if (shell.is("workbench") && state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
 $("kept").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -1788,6 +1776,7 @@ $("add-pane").addEventListener("click", () => {
 $("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
 window.addEventListener("resize", look);
 
+document.addEventListener("source-kind", sources);
 sources();
 build();
 shell.view("workbench", {
@@ -1801,6 +1790,6 @@ shell.view("workbench", {
         awaiting = null;
         if (state?.live) $("clock").textContent = "was live";
     },
-    shown() { if (state) { header(); look(); } },
+    shown() { if (state) { chain(); header(); look(); } },
 });
 }

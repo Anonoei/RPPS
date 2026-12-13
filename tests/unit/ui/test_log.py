@@ -35,4 +35,4 @@ def test_browsers_and_what_is_refused_are_logged(tmp_path, caplog):
         asyncio.run(run())
     said = [r.getMessage() for r in caplog.records]
     assert any(m.startswith("browser connected") for m in said) and any(m.startswith("browser from") and m.endswith("left") for m in said)
-    assert any("monitor start: ValueError: device: 10.0.10.35:5555 is a server" in m for m in said)
+    assert any("monitor start: ValueError: 10.0.10.35:5555 is a server" in m for m in said)

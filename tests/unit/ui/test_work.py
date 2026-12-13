@@ -39,6 +39,9 @@ def say(ws, **m):
 
 class NoNetwork:
     """pysdrlib.remote.Browser, hearing one server of another protocol"""
+    def __init__(self, on_change=None):
+        pass
+
     def servers(self, errors=None):
         errors.append(("tcp://old:5555", ValueError("update the server")))
         return [{"address": "tcp://near:5555"}]
@@ -63,7 +66,7 @@ def offline(monkeypatch):
 
 def test_servers_named_are_asked_where_announcements_are_not_heard(offline, monkeypatch):
     class Silent:
-        def __init__(self):
+        def __init__(self, **kw):
             raise ImportError("no zeroconf: pip install pysdrlib[remote]")
     monkeypatch.setattr(pysdrlib.remote, "Browser", Silent)
     find = Finder()
@@ -72,18 +75,30 @@ def test_servers_named_are_asked_where_announcements_are_not_heard(offline, monk
     assert got["problems"] == ["servers announcing themselves are not heard: no zeroconf: pip install pysdrlib[remote]"]
     find.close()
 
-def test_a_server_that_answers_has_a_row_that_leaves_the_choice_to_pysdrlib(offline, monkeypatch):
-    far = pysdrlib.Radio("Far", "far", "attached", "hackrf", server="tcp://10.0.0.5:5556")
-    monkeypatch.setattr(pysdrlib, "discover", lambda **kw: [SIM, far])
-    find = Finder()
-    rows = find("10.0.0.5:5556")["radios"]
-    assert rows[-1] == {"target": "10.0.0.5:5556/", "label": "10.0.0.5:5556: the best of its radios", "state": "server", "fixed": False}
-    assert [r["target"] for r in rows[:2]] == ["sim", "far"]
+def test_a_server_announcing_itself_is_passed_on(offline, monkeypatch):
+    seen = []
+    class Hears(NoNetwork):
+        def __init__(self, on_change=None):
+            seen.append(on_change)
+    monkeypatch.setattr(pysdrlib.remote, "Browser", Hears)
+    told = []
+    find = Finder(lambda: told.append(1))
+    find("")
+    seen[0]([{"address": "tcp://new:5555"}]) # (pysdrlib's thread: a server appeared)
+    assert told == [1]
     find.close()
+
+def test_a_server_named_with_no_device_chooses_the_radio():
+    assert stream({"servers": "10.0.10.35", "fs": 1e6})["device"] == "10.0.10.35/"
+    assert stream({"servers": "10.0.10.35:5556", "device": "sim", "fs": 1e6})["device"] == "sim"
+    with pytest.raises(ValueError, match="one"):
+        stream({"servers": "a, b", "fs": 1e6})
+    with pytest.raises(ValueError, match="pick a radio"):
+        stream({"fs": 1e6})
 
 def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
     for bad in ("10.0.10.35:5555", "10.0.10.35", "radiohost.lan"):
-        with pytest.raises(ValueError, match=rf"{bad.replace(':5555', '')}/"): # (the default port is not written)
+        with pytest.raises(ValueError, match="under Server"): # (the default port is not written)
             stream({"device": bad, "fs": 1e6})
     for good in ("10.0.10.35:5555/", "10.0.10.35/b210", "tcp://10.0.10.35:5555", "hackrf", "sim", "uhd", "shm@rpps.x", "hackrf@123"):
         assert stream({"device": good, "fs": 1e6})["device"] == good

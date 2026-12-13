@@ -27,23 +27,16 @@
     <div class="left">
         <div class="toolbar">
             <button type="button" id="fold" aria-expanded="true" aria-controls="setup" title="show or hide the source and runs">▾ Source</button>
-            <button id="start-run" form="run">Start</button>
+            <button type="button" id="start-run">Start</button>
             <button type="button" id="halt" disabled>Stop</button>
             <span id="folded" class="muted"></span>
         </div>
         <div class="groups" id="setup">
-            <form id="run" class="group">
+            <div id="run" class="group">
                 <h4>New run</h4>
-                <label class="stack">Of <select id="of">
-                    <option value="stream">a stream</option>
-                    <option value="capture">a recording</option>
-                    <option value="file">the workbench's file</option>
-                </select></label>
-                <fieldset data-of="stream" id="run-stream" class="stream tune"></fieldset>
-                <label class="stack" data-of="capture" hidden>Recording <select id="run-capture"></select></label>
-                <span data-of="file" class="muted" id="run-file" hidden></span>
+                <div id="run-source"></div>
                 <label title="also the blind tools where no definition fits (slower)"><input type="checkbox" id="blind"> blind</label>
-            </form>
+            </div>
             <div class="group">
                 <h4>Show run</h4>
                 <label class="stack">Run <select id="runs"></select></label>
@@ -123,7 +116,8 @@
                     <button type="button" data-kind="capture">Recording</button>
                 </div>
                 <div data-source="file" class="rows">
-                    <label><span>Holds</span>
+                    <div data-for="monitor" class="muted">Runs on the file open in the workbench: <strong id="run-file"></strong></div>
+                    <label data-for="workbench"><span>Holds</span>
                     <select id="format" title="what the file holds">
                         <option value="">by name and content</option>
                         <option value="samples::cf32">I/Q samples, cf32</option>
@@ -136,22 +130,23 @@
                         <option value="bits:npy:">bits, .npy</option>
                     </select>
                     </label>
-                    <div class="actions"><button type="button" id="open">Choose a file…</button></div>
-                    <small class="muted">or drop it anywhere on the page</small>
+                    <div class="actions" data-for="workbench"><button type="button" id="open">Choose a file…</button></div>
+                    <small class="muted" data-for="workbench">or drop it anywhere on the page</small>
                     <input type="file" id="file" multiple hidden>
                 </div>
                 <form data-source="stream" id="tune" class="rows">
                     <div id="tune-stream" class="stream"></div>
-                    <label title="live: the newest this long runs through your steps, again and again"><span>Live window</span><input name="window" placeholder="500ms" autocomplete="off"></label>
-                    <label title="how much a recording holds"><span>Record length</span><input name="seconds" placeholder="2s" autocomplete="off"></label>
-                    <div class="actions">
+                    <div class="part muted" data-for="workbench">Watch or record</div>
+                    <label data-for="workbench" title="live: the newest this long runs through your steps, again and again"><span>Live window</span><input name="window" placeholder="500ms" autocomplete="off"></label>
+                    <label data-for="workbench" title="how much a recording holds"><span>Record length</span><input name="seconds" placeholder="2s" autocomplete="off"></label>
+                    <div class="actions" data-for="workbench">
                         <button id="live">Watch live</button>
                         <button type="button" id="record" title="into a recording, kept in the work folder">Record</button>
                     </div>
                 </form>
                 <form data-source="capture" id="kept" class="rows">
                     <label><span>Recording</span><select id="captures"></select></label>
-                    <div class="actions"><button id="open-capture">Open</button></div>
+                    <div class="actions" data-for="workbench"><button id="open-capture">Open</button></div>
                     <small class="muted" id="no-captures">none yet: record from a stream first</small>
                 </form>
                 <div id="rate"></div>

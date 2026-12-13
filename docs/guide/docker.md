@@ -103,7 +103,7 @@ firewall rules). It answers to an IP address, `localhost` or the container's hos
 name, give the `serve` service that name as `hostname:`.
 
 The page can record radios and run monitors of its own, in its own container (into `data/rpps_work`): of recordings,
-and of radios on a network. Announcements don't cross Docker's network, so name a server under **Also ask** (or give
+and of radios on a network. Announcements don't cross Docker's network, so name a server under **Server** (or give
 the `serve` service `network_mode: host`); to listen for a `tcpiq` or `udpiq` sender, publish its port. For a USB radio, give the `serve` service the USB settings the `rpps` service has,
 and stop that service first: one program holds a radio.
 

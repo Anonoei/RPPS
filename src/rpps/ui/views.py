@@ -106,7 +106,9 @@ class Monitor:
         self._told = None    # the work folder as the browsers last heard it
         self._lock = asyncio.Lock() # (one at the folder at a time, and a browser's state before its updates)
         self._looking = set()       # (tasks looking for radios)
-        self.finder = work.Finder()
+        self._asked = {}            # browser -> the servers it named when it last looked for radios
+        self._at = None             # (the loop, the server) of the last look
+        self.finder = work.Finder(self._announced)
 
     async def start(self):
         if self.folder is not None:
@@ -136,6 +138,7 @@ class Monitor:
 
     def leave(self, ws):
         self.chosen.pop(ws, None)
+        self._asked.pop(ws, None)
 
     async def message(self, ws, msg, server):
         takes = {Ask.SELECT: self._select, Ask.START: self._start, Ask.HALT: self._halt, Ask.RUN: self._follow_run,
@@ -198,9 +201,14 @@ class Monitor:
             server.push(ws, self._state())
 
     async def _devices(self, ws, msg, server):
+        self._asked[ws] = msg.get("servers")
+        self._at = (asyncio.get_running_loop(), server)
+        self._look(ws, server)
+
+    def _look(self, ws, server):
         async def look(): # (it listens for a while: the browser's other messages don't wait for it)
             try:
-                said = {"type": Say.DEVICES, **await asyncio.to_thread(self.finder, msg.get("servers"))}
+                said = {"type": Say.DEVICES, **await asyncio.to_thread(self.finder, self._asked.get(ws))}
             except Exception as e:
                 refused("monitor devices", e)
                 said = {"type": Say.ERROR, "text": str(e) or type(e).__name__}
@@ -208,6 +216,13 @@ class Monitor:
         task = asyncio.create_task(look())
         self._looking.add(task)
         task.add_done_callback(self._looking.discard)
+
+    def _announced(self):
+        """A server announced itself, changed or went (pysdrlib's Browser, on its own thread): the browsers that look for radios
+        are given the new list, with no look of their own"""
+        if self._at is not None:
+            loop, server = self._at
+            loop.call_soon_threadsafe(lambda: [self._look(ws, server) for ws in list(self._asked)])
 
     async def _take(self, ws, msg, server):
         key = msg.get("id")
