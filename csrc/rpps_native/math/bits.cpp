@@ -22,7 +22,7 @@ namespace {
 
 // The distance to `word` (L bits) at each of the n - L + 1 positions of b, given to out(position, distance). A shift
 // register holds the last 64 bits; a longer word is compared 64 bits at a time against the registers kept
-#if defined(__GNUC__) && defined(__x86_64__) && defined(__linux__)
+#if defined(__GNUC__) && defined(__x86_64__) && defined(__GLIBC__) // (target_clones needs ifunc: musl has none)
 #define RPPS_POPCNT __attribute__((target_clones("popcnt", "default")))
 #else
 #define RPPS_POPCNT
