@@ -95,6 +95,7 @@ def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
     assert name == "ccsds/tm_rs"
     assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
 
+@pytest.mark.kernels
 def test_the_higher_priority_is_the_one_received(tmp_path):
     a = burst("ccsds/tm_rs", 2.0, 0)
     y = capture(2.0, [(a, A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
@@ -170,6 +171,7 @@ def test_a_skirt_is_not_a_signal_of_its_own():
     assert not _skirt(Box(mid=1e5, width=60e3), carrier)       # (much wider: a signal under it)
     assert not _skirt(carrier, carrier)
 
+@pytest.mark.kernels
 def test_a_signal_that_changes_is_identified_again(tmp_path):
     y = capture(3.0, [(burst("ccsds/tm_rs", 1.2, 0), A, 0.0), (burst("dvbs/qpsk", 1.8, 1), A, 1.2)])
     mon, events = follow(y, tmp_path, stale=0.4)

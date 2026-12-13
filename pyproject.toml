@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.10.0"]
+requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.10.0,<0.11"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -30,12 +30,12 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
 ]
 keywords = ["anonoei", "dsp", "sdr"]
-dependencies = ["numpy>=2.0", "pysdrlib>=0.10.0"]
+dependencies = ["numpy>=2.0", "pysdrlib>=0.10.0,<0.11"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]
 gpu = ["wgpu>=0.31"]
-ui = ["websockets>=13", "pysdrlib[remote]>=0.10.0"] # `rpps serve` (remote: finding radios on servers)
+ui = ["websockets>=13", "pysdrlib[remote]>=0.10.0,<0.11"] # `rpps serve` (remote: finding radios on servers)
 test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema"] # jsonschema: the definitions against `rpps schema`
 oracle = ["scipy"] # only the tests that check against it: RPPS itself must not need it
 docs = ["zensical>=0.1.3", "mkdocstrings-python>=2.0"]

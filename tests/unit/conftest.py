@@ -19,6 +19,16 @@ def pytest_xdist_auto_num_workers(config):
     cores = os.cpu_count() or 2
     return int(n) if n else cores if os.environ.get("CI") else max(1, cores//2)
 
+@pytest.hookimpl(trylast=True) # (after -m and -k have chosen)
+def pytest_collection_modifyitems(config, items):
+    """RPPS_TEST_SHARD=1/2: every second test from the first, so CI's jobs share a run without timings to keep"""
+    if not (shard := os.environ.get("RPPS_TEST_SHARD")):
+        return
+    k, n = map(int, shard.split("/"))
+    mine = items[k - 1::n]
+    config.hook.pytest_deselected(items=[x for i, x in enumerate(items) if i % n != k - 1])
+    items[:] = mine
+
 @pytest.fixture
 def rng():
     return np.random.default_rng(1234)

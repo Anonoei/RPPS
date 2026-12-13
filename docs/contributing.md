@@ -262,7 +262,7 @@ File names are unique across the folders, and say the subject.
 
 ```
 python -m pytest -n auto -m "not slow"                       # the fast tests (every CI job)
-python -m pytest -n auto -m slow                             # the long ones (one CI job)
+python -m pytest -n auto -m slow                             # the long ones (a CI job)
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"   # the Python loops
 python -m pytest -m oracle                                   # the scipy comparisons (needs .[oracle])
 python -m pytest tests/unit/sync                             # one package
@@ -307,7 +307,7 @@ their own `src` first on the path). It warns when a commit is good after one tha
 
 | Marker | Meaning |
 |---|---|
-| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI step (Linux, 3.12) |
+| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI job (Linux, 3.12) |
 | `kernels` | over a minute without the kernels; left out of the no-kernel run |
 | `native` | everything in `tests/unit/native/` (set by its `conftest.py`); skipped without the kernels |
 | `oracle` | compares against scipy through `pytest.importorskip`; skipped without it |
@@ -373,9 +373,15 @@ A release has these sections, in this order, leaving out those with nothing in t
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows, and 3.12 on Linux arm64 (`-n auto`; x86_64 Ubuntu 30 min, the others 45); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
+| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.12-3.14, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (two shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; on pull requests to `main`, a release wheel |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
-| `python-publish.yml` | a GitHub release | cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`), checks the tag against the version, publishes by trusted publishing |
+| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
+| `docker-publish.yml` | called by the release; by hand with a tag | builds the release's image from PyPI, tests it, pushes it to ghcr.io and Docker Hub |
+
+No commit is tested twice: a pull request from `dev` shows its push's checks, and a push to `main` whose files already
+passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second test, which is how CI splits a pass.
+Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
+(`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
 
 To release: check CHANGELOG.md's section against [Changelog](#changelog) and give its "(Unreleased)" heading its
 date; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and

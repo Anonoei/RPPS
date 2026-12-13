@@ -34,6 +34,7 @@ def test_rx_decodes_a_capture(tmp_path, capsys):
     got = np.unpackbits(np.fromfile(tmp_path/"out.bin", np.uint8)).astype(bool)
     assert np.array_equal(got[:len(data)], data)
 
+@pytest.mark.kernels
 def test_solve_names_a_prbs_in_a_bit_file(tmp_path, capsys):
     from rpps.cli import main
     rng = np.random.default_rng(0)
@@ -268,6 +269,7 @@ def test_the_commands_take_their_definitions_options(tmp_path, capsys, config_la
     (tmp_path/"mine"/"fec"/"conv").mkdir(parents=True)
     assert cli.main(["survey", f, "--fs", "1e6", "--config", str(tmp_path/"mine"), "--effort", "balanced"]) == 0
 
+@pytest.mark.kernels
 def test_identify_and_solve_write_tables_and_json(tmp_path, capsys):
     rng = np.random.default_rng(5)
     syms = np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, 8000))).astype(np.complex64)

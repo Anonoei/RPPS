@@ -62,8 +62,10 @@ def test_a_loopback_gets_the_data_back(name, params, n):
 
 LONG = {"gps/l2c": "74 M samples", "gps/l5": "246 M samples, a minute"} # (a message 12 s / 6 s at Mchip/s: one at a time, 1.4 GB)
 
+LONG_WITHOUT_KERNELS = ("jt65/a", "wspr/wspr2")
+
 def _looped():
-    return [pytest.param(n, marks=pytest.mark.slow) if n in LONG else n
+    return [pytest.param(n, marks=[pytest.mark.slow]*(n in LONG) + [pytest.mark.kernels]*(n in LONG_WITHOUT_KERNELS))
             for n in (f"{fam}/{m}" for fam, modes in rp.profile.ls().items() for m in modes)
             if (spec := rp._config.read(rp._config.find("profile", n)).get("loopback")) and not spec.get("unframed")]
 

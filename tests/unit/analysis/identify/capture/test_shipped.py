@@ -42,6 +42,7 @@ def test_pulses_off_a_narrow_box_are_named_by_their_profile():
     passed, failed = next(iter(got[0][2]["checks"].values()))
     assert passed >= 10 and not got[0][2]["refuted"]
 
+@pytest.mark.slow
 @pytest.mark.kernels
 @pytest.mark.parametrize("inverted", [False, True])
 def test_an_fm_profile_is_named_either_way_up(inverted):

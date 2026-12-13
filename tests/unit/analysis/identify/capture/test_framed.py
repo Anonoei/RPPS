@@ -99,6 +99,7 @@ def test_tdma_bursts_are_demodulated_one_by_one_and_their_code_found():
     kinds = [s.kind for s in p.steps]
     assert "demodulate" in kinds and "30 bursts" in str(p) and "BCH(63,51)" in str(p)
 
+@pytest.mark.slow
 @pytest.mark.kernels
 @pytest.mark.parametrize("fixed_start", [False, True])
 def test_a_product_code_laid_out_in_each_frame_is_found_from_few_frames(fixed_start):

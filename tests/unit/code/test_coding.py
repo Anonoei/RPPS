@@ -25,7 +25,8 @@ def test_unknown_definition():
     with pytest.raises(FileNotFoundError):
         rp.code.load("block/does.not.exist")
 
-@pytest.mark.parametrize("name", configs("block"))
+@pytest.mark.parametrize("name", [pytest.param(n, marks=pytest.mark.kernels) if n == "segmented/lte_transport" else n
+                                  for n in configs("block")])
 def test_block_round_trip(name, rng):
     code = load("block", name).encoder
     if name.startswith("rs/"):

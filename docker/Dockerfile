@@ -16,10 +16,10 @@ WORKDIR /data
 # What a GPU is reached through: the Vulkan loader, Mesa's drivers (AMD, Intel), and what NVIDIA's own driver loads
 RUN apt-get update && apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers libegl1 libgl1 libxext6 \
     && rm -rf /var/lib/apt/lists/*
-# The release installed, and the pysdrlib it works with (the release workflow passes the tag's version; these defaults are
+# The release installed, and the pysdrlib it works with (docker-publish.yml passes the tag's version; these defaults are
 # the current one's). --only-binary: no wheel is an error, not a build without the kernels
 ARG RPPS_VERSION=0.11.0
-ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.10.0"
+ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.10.0,<0.11"
 RUN pip install --no-cache-dir --only-binary=rpps,pysdrlib "rpps[gpu,ui]==$RPPS_VERSION" "$PYSDRLIB_SPEC" \
     && python -c "import rpps._native"
 USER rpps

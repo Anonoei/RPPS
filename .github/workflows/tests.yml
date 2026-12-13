@@ -5,39 +5,84 @@ on:
     branches: [main, dev]
   pull_request:
   workflow_dispatch:
+  # Weekly (on main): a new numpy or pysdrlib breaking the package shows up without a push
+  schedule:
+    - cron: "17 9 * * 1"
 
 permissions:
   contents: read
 
 concurrency:
-  # head_ref is the PR's branch, ref_name the pushed one: a push and the pull_request run it triggers share a group, so one cancels the other
-  group: tests-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  # A newer run of one event on one branch cancels the older. By event: a pull_request run (its jobs skipped, below)
+  # must not cancel the push run of the same branch
+  group: tests-${{ github.event_name }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
   MPLBACKEND: Agg
 
 jobs:
+  # Nothing is run again for what already ran: a pull request from this repository's dev or main (its commit's push ran),
+  # and a push to main whose files a push elsewhere passed, or is testing now (waited for). So a release, which waits
+  # for main's run, follows a merge at once
+  tested:
+    name: Already tested?
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      checks: read # (gh run watch reads a run's annotations)
+    outputs:
+      skip: ${{ steps.find.outputs.skip }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TREE: ${{ github.event.head_commit.tree_id }}
+          OWN_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'dev' || github.head_ref == 'main') }}
+          MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        run: |
+          skip=false
+          if [ "$OWN_PR" = true ]; then
+            skip=true
+          elif [ "$MAIN_PUSH" = true ]; then
+            # (push runs only: a pull request's run may have skipped everything)
+            id=$(gh api "repos/$GH_REPO/actions/workflows/tests.yml/runs?event=push&per_page=50" -q "[.workflow_runs[]
+                 | select(.head_commit.tree_id == \"$TREE\" and .id != $GITHUB_RUN_ID and .head_branch != \"main\"
+                          and (.status != \"completed\" or .conclusion == \"success\"))][0].id // empty")
+            if [ -n "$id" ]; then
+              gh run watch "$id" --interval 60 > /dev/null || true
+              if [ "$(gh run view "$id" --json conclusion -q .conclusion)" = success ]; then
+                echo "Run $id passed these files"
+                skip=true
+              fi
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   test:
-    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }} (${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
-    # One pass of the fast tests takes Windows runners 18-26 minutes, Ubuntu ones 11-17 (arm64 about 20)
-    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 30 || 45 }}
+    # The whole fast pass takes Windows runners 13-26 minutes, Ubuntu ones 8-18, so each runs half of it
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.12", "3.13", "3.14"]
+        shard: ["1/2", "2/2"]
         include: # arm64 has wheels too, and the wheel jobs only run the kernel tests and the examples
           - os: ubuntu-24.04-arm
             python-version: "3.12"
+            shard: "1/1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
       # Dependencies, extras and the build requirements (setuptools, pybind11) all come from pyproject.toml.
       # The editable install builds rpps._native in place; RPPS_REQUIRE_NATIVE makes a failed build an error.
       - name: Install package
@@ -48,22 +93,41 @@ jobs:
           python -m pip install -e ".[viz,test]"
 
       - name: Fast tests
+        env:
+          RPPS_TEST_SHARD: ${{ matrix.shard }}
         run: python -m pytest -q -n auto -m "not slow" --durations=10
-
-      - name: Slow tests
-        # Over 30 s each: left out above so a local run stays quick, and run once here
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        run: python -m pytest -q -n auto -m slow --durations=10
 
       - name: Oracle tests against scipy
         # scipy is not a dependency; the tests that compare against it (marked `oracle`) use pytest.importorskip, so
         # they skip above and run here
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.12' && matrix.shard != '2/2'
         run: |
-          python -m pip install -e ".[oracle]"
+          python -m pip install scipy
           python -m pytest -q -m oracle -rs
 
+  slow:
+    # Over 30 s each: left out of the jobs above so a local run stays quick, and run once here, beside them
+    name: Slow tests
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Install package
+        env:
+          RPPS_REQUIRE_NATIVE: "1"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[viz,test]"
+      - run: python -m pytest -q -n auto -m slow --durations=10
+
   gpu:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     # The GPU kernels on software adapters: the shaders compile and agree with the host
     name: GPU kernels (software adapter) on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -73,12 +137,10 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Install
         env:
           RPPS_REQUIRE_NATIVE: "1"
@@ -94,18 +156,22 @@ jobs:
         run: python -m pytest -q -n 2 tests/unit/parallel tests/unit/sync/test_matrack.py tests/unit/sync/test_front_device.py tests/unit/signal/test_fftbank.py
 
   no-native:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     # The fast tests with the C++ kernels off (the Python loops they replace): several times slower, so a job of its own.
     # Tests marked `kernels` (over a minute each without them, 73 minutes in all) are left out here and run in the matrix above
-    name: Python 3.12 without the kernels
+    name: Python 3.12 without the kernels (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/2", "2/2"]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Install package
         run: |
           python -m pip install --upgrade pip
@@ -113,20 +179,21 @@ jobs:
       - name: Fast tests without the kernels
         env:
           RPPS_NO_NATIVE: "1"
+          RPPS_TEST_SHARD: ${{ matrix.shard }}
         run: python -m pytest -q -n auto -m "not slow and not kernels" --durations=20
 
   package:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     # The built wheel has to carry config/ and run the README example from a clean environment
     name: Wheel and sdist
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip build
       - name: Build sdist, then the wheel from the sdist
         run: python -m build
@@ -154,14 +221,32 @@ jobs:
           /tmp/clean/bin/rpps docs definitions > /dev/null
           /tmp/clean/bin/rpps new crc/mine --from crc32_mpeg2 --dir /tmp/mine
 
+  # The release builds its wheels with cibuildwheel (python-publish.yml): try one before it is release day
+  wheel:
+    name: Release wheel on ${{ matrix.os }}
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: pypa/cibuildwheel@298ed2fb2c105540f5ed055e8a6ad78d82dd3a7e # v3.3.1
+        env:
+          CIBW_BUILD: cp312-*
+
   # The image built from the checkout (docker/Dockerfile.source). The release's image installs from PyPI, so
-  # python-publish.yml builds that one, once there is a release
+  # docker-publish.yml builds that one, once there is a release
   docker:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     name: Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Check the compose files
         run: |
           docker compose -f docker/compose.yaml config -q
@@ -170,17 +255,17 @@ jobs:
       - run: docker run --rm rpps:source info
 
   docs:
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     # Same build as deploy-docs (strict), so a broken docstring cross-reference or snippet path fails the pull request
     name: Docs build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Install
         run: |
           python -m pip install --upgrade pip

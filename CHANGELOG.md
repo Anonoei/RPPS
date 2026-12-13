@@ -14,7 +14,7 @@ what to use instead.
 - Transmitters that mimic real ones for many more profiles (DMR, GSM, 802.11n, D-STAR, M17, NXDN, YSF and more).
 - New profiles: DME, VDL Mode 3 and 4, GBAS, VDES, TETRA uplink, DVB-RCS, DECT-2020, Wireless M-Bus, 802.15.4 sub-GHz.
 - Faster receiving: Viterbi, a polyphase filter bank for wide streams, DVB-S, 802.11b, identify.
-- Needs pysdrlib 0.10.0. Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
+- Needs pysdrlib 0.10 (a later minor version is not installed with it). Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
 
 ### Breaking
 
@@ -25,7 +25,7 @@ what to use instead.
   read `config/crc/crc32_ieee.json` asks for the definition instead.
 
 #### Radios, sources and commands
-- RPPS needs pysdrlib 0.10.0. A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
+- RPPS needs pysdrlib 0.10 (`>=0.10.0,<0.11`). A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
   moving to the nearest, and transmitting through a server needs it started with `--allow-tx`.
 - `--device` without `--cf` keeps the radio's own frequency instead of tuning to 0 Hz.
 - `--device` takes pysdrlib's options (`--remote`, `--serial`, `--label`, `--init`, `--arg`, `host/`, `udpiq://`).

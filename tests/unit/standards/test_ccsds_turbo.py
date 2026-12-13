@@ -13,7 +13,8 @@ def send(rate="1/2", frames=12, seed=1, **params):
     return p, data.reshape(frames, -1), p.tx()(rp.Data(data, Fs=4e6, sps=1, flush=True))
 
 # Es/N0 1.5 dB above where every frame of three seeds came through (rates 1/2, 1/3, 1/4); 1/6: 1 dB above
-@pytest.mark.parametrize("rate, esn0", [("1/2", 0.0), ("1/3", -1.0), ("1/4", -2.0), ("1/6", -5.0)])
+@pytest.mark.parametrize("rate, esn0", [("1/2", 0.0)] + [pytest.param(*case, marks=pytest.mark.kernels) for case in
+                                                    (("1/3", -1.0), ("1/4", -2.0), ("1/6", -5.0))])
 def test_turbo_round_trip(rate, esn0):
     for seed in range(3):
         p, data, w = send(rate, seed=seed)
