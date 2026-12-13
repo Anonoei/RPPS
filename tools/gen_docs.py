@@ -373,7 +373,8 @@ def h1(path):
 
 
 def llms(docs=DOCS):
-    lines = ["# RPPS", "", "> RF Parameter Processor Suite: a generic signal processor/generator library in Python. "
+    lines = ["# RPPS", "", "> RPPS (RF Parameter Processor Suite): receive, transmit and reverse-engineer radio "
+             "signals in Python, from samples to packets. "
              "Operators (`*` encode, `/` decode, `+` DSP stage) on data that carries its rates and stream state; whole "
              "signals as JSON profiles; blind analysis of unknown signals.", "",
              f"- [llms-full.txt]({SITE}/llms-full.txt): AGENTS.md, every package docstring and every public signature in one file",

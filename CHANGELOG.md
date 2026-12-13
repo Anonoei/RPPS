@@ -244,6 +244,11 @@ what to use instead.
 - `rp.signal.PFBank`, `rp.signal.filters.CorrelationBank`, `rpps.math.fft.rfft` and `fast_length`.
 - `rp.profile.packets(messages)`: decoded messages (or `messages.jsonl` lines) as capture packets; `Message.from_dict`.
 
+#### Project
+- An icon and wordmark (the letters RPPS as four pulse-shaped symbols): the documentation site, the README and
+  `rpps serve`'s tab and toolbar.
+- A new description of what RPPS is for, on PyPI, the documentation site and the README.
+
 ### Changed
 
 #### Radios

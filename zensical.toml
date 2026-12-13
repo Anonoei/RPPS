@@ -2,7 +2,7 @@
 # `python tools/builder.py -d` writes docs/api/ and the llms files, then builds into site/.
 [project]
 site_name = "RPPS"
-site_description = "RF Parameter Processor Suite: a generic signal processor/generator library"
+site_description = "Receive, transmit and reverse-engineer radio signals in Python, from samples to packets"
 site_url = "https://anonoei.github.io/RPPS/"
 repo_url = "https://github.com/Anonoei/RPPS"
 repo_name = "Anonoei/RPPS"
@@ -146,6 +146,8 @@ nav = [
 
 [project.theme]
 language = "en"
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
 features = [
   "content.code.copy",
   "navigation.footer",

@@ -1,5 +1,17 @@
 # RPPS
-RF Parameter Processor Suite: a generic signal processor/generator library.
+<img src="https://raw.githubusercontent.com/Anonoei/RPPS/main/docs/assets/wordmark.svg" alt="RPPS" width="330">
+
+**Receive, transmit and reverse-engineer radio signals in Python, from samples to packets.**
+RPPS, the RF Parameter Processor Suite, is a signal processing and generating library: it stays signal agnostic, so a
+new signal is new definitions on the same operators.
+
+- **Standards that ship:** BLE, ADS-B, DVB-S2, Wi-Fi, LTE, 5G NR, DMR and many more, each a JSON profile that says how
+  to receive it and, for many, how to transmit it.
+- **Signals you do not know:** `rpps monitor` finds, identifies and receives every signal in a recording or off a radio.
+- **Every layer on its own:** filters, sync, modulation, FEC and framing as operators you can put together yourself.
+- **Recordings or live radios:** HackRF, USRP and others through [pysdrlib](https://github.com/anonoei/pysdrlib).
+- **Fast where it has to be:** C++ kernels with a Python fallback, and the GPU if you have one.
+- **Without writing code:** a command line, a browser view (experimental) and Wireshark.
 
 - [Documentation](https://anonoei.github.io/RPPS/): guides, examples and the API reference
 - [PyPI](https://pypi.org/project/rpps/)

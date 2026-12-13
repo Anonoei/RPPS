@@ -1,4 +1,4 @@
-"""RPPS: RF Parameter Processor Suite, a generic signal processor/generator library
+"""RPPS (RF Parameter Processor Suite): receive, transmit and reverse-engineer radio signals, from samples to packets
 
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage, `>>` writes
 to a sink. The data carries its sample rate and the state of every stage from block to block. The design (the model,
