@@ -3,7 +3,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from .common import (CATEGORIES, _show, _params, _param_arg, _size)
+from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args)
 from .._definitions_doc import rows as _rows
 
 def cmd_ls(args):
@@ -246,12 +246,14 @@ def cmd_trace(args):
     that gave nothing (rpps.profile.trace)"""
     import numpy as np
     import rpps as rp
-    x = None
+    x, Fs = None, args.fs
     if args.file:
-        f = Path(args.file)
-        x = np.load(f) if f.suffix == ".npy" else np.fromfile(f, np.complex64 if args.fmt == "cf32" else np.float32 if args.fmt == "f32" else np.int16)
-        if args.fmt == "ci16" and x.dtype == np.int16:
-            x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
+        try:
+            src, _ = _capture(rp, args)
+            x, Fs = np.concatenate([np.asarray(d.data) for d in src(1 << 20)]), src.Fs
+        except (OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 1
     def jv(text):
         try:
             return json.loads(text)
@@ -267,7 +269,7 @@ def cmd_trace(args):
         for k, v in over.items():
             (steps if "." in k else params)[k] = v
         try:
-            t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
+            t = rp.profile.trace(args.ref, x, Fs=Fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
                                  set=steps, show=args.messages, **params)
         except (FileNotFoundError, rp.errors.ConfigError) as e:
             print(e, file=sys.stderr)
@@ -417,10 +419,8 @@ def add_check(sub):
 def add_trace(sub):
     p_t = sub.add_parser("trace", help="run a profile step by step on a capture or its own transmission: where does the signal get lost")
     p_t.add_argument("ref", help="a profile's name")
-    p_t.add_argument("file", nargs="?", help="a capture: raw cf32 (--fmt), or .npy")
-    p_t.add_argument("--fs", type=float, help="the capture's sample rate [Hz]")
+    _capture_args(p_t, optional=True)
     p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
-    p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16", "f32"], help="the capture's format")
     _param_arg(p_t, "a parameter")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")

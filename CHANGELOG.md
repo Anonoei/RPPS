@@ -362,6 +362,9 @@ what to use instead.
   merging the band.
 - `identify` results depending on `jobs`; missed scramblers, constant words and frame lengths.
 - `rpps identify --out` on SigMF stems; `rpps trace` assuming 1 sample a symbol.
+- `rpps trace` reads a capture as `rpps rx` does: `--fs 2.4M`, every sample format and SigMF recordings (it took
+  cf32, ci16 or f32, and a rate in plain Hz).
+- `rp.viz.plots.freq.psd_minmax` without a `cache` carried one call's lowest and highest levels into the next.
 - `python -m rpps build` on Windows; TypeErrors from steps with no `sps` and from `Profile.rx` with no steps.
 - `rpps info` no longer says a fresh kernel build is stale (it left out pysdrlib's headers when it compared).
 

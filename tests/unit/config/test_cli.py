@@ -21,6 +21,15 @@ def test_ls_and_show(capsys):
     assert capsys.readouterr().out.startswith("# a variant in ") # (a row of bch/dvbs2_normal, not a file)
     assert cli.main(["show", "nope/x"]) == 1
 
+def test_trace_reads_a_capture_as_rx_does(tmp_path, capsys):
+    """A rate with a suffix, a format by the file's name"""
+    f = tmp_path / "noise.cs16"
+    np.random.default_rng(2).integers(-1000, 1000, 2*4096).astype(np.int16).tofile(f)
+    assert cli.main(["trace", "dvbs/qpsk_3_4", str(f), "--fs", "4M"]) == 0
+    assert capsys.readouterr().out
+    assert cli.main(["trace", "dvbs/qpsk_3_4", str(f)]) == 1
+    assert "--fs" in capsys.readouterr().err
+
 @pytest.mark.slow
 def test_rx_decodes_a_capture(tmp_path, capsys):
     p = rp.profile.load("dvbs2/normal")

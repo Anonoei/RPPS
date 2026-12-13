@@ -36,7 +36,8 @@ def psdreal(ax, samps, Fs=1, cf=0, vbw_hz=None):
     return line(ax, freq_axis(len(y), Fs, cf), y, "PSD", f"Freq [{Fs} Hz]", f"{len(samps)} N", "Frequency [Hz]",
                 "Magnitude [dB]", grid=1.0, c="y")
 
-def psd_minmax(ax, samps, sr=1, vbw_hz=None, cache={}):
+def psd_minmax(ax, samps, sr=1, vbw_hz=None, cache=None):
+    cache = {} if cache is None else cache # (the lowest and highest so far: the caller's, kept between its calls)
     if isinstance(ax, tuple):
         line, line_min, line_max = ax
         line = psd(line, samps, sr, vbw_hz=vbw_hz)
