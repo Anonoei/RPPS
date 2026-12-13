@@ -22,8 +22,10 @@ class _Shipped:
         self._clean.add((sig.mid, sig.width))
 
     def __call__(self, sig):
-        """[] too where the signal has no band of its own, or the source can't be looked at from its start"""
-        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+        """[] too where the signal has no band of its own, or the source can't be looked at from its start. A signal
+        that holds others (a pedestal: a transponder's floor, or a signal the survey took apart: OFDM's carriers) is
+        tried too: a profile's own checks name it or none does"""
+        if sig is None or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
             return []
         key = (sig.mid, sig.width)
         if key not in self._found:

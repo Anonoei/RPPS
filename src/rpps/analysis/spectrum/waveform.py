@@ -10,6 +10,9 @@ Each test is cheap and says why it holds:
       Tu (1/subcarrier spacing), about Tcp/(Tu+Tcp) of its power; x(t)x*(t+Tu) then pulses once a symbol, at 1/(Tu+Tcp).
       Many subcarriers add up to a Gaussian (E|x|^4/E|x|^2^2 near 2), which tells OFDM from a single carrier whose frame
       repeats (a preamble and pilots correlate at the frame length too). (Tu, Tcp) names the system: `numerologies`
+  chirps: the instantaneous frequency moves in straight lines: the second difference of the phase is one value (the sweep
+      rate) over nearly every sample, wraps and symbol-edge jumps aside; frequency shift keying has zero, a carrier zero, noise
+      and PSK random (chirp spread spectrum, radar, a sweep)
   bursts: the power switches on and off; the period of the switching (a TDD frame, a TDMA slot)
   envelope: E|x|^4/E|x|^2^2: 1 for a constant envelope (FM, FSK, CPM, a carrier), 1.3-1.7 for filtered PSK, 2 for noise
       or OFDM
@@ -259,19 +262,62 @@ def on_off(x, Fs, smooth=2e-6, contrast=10.0, min_off=0.03):
                     period = k/fs2
     return Bursts(duty, period, duty*period if period else None)
 
+class Chirps:
+    """`rate` [Hz/s] the sweep's slope (sign: up or down), `span` [Hz] the frequency range it covers, `sweep` [s] one sweep
+    (span/|rate|), `share` of the samples on the line"""
+    __slots__ = ("rate", "span", "sweep", "share")
+    def __init__(self, rate, span, sweep, share):
+        self.rate, self.span, self.sweep, self.share = rate, span, sweep, share
+
+    def __str__(self):
+        return (f"chirps {'up' if self.rate > 0 else 'down'} at {abs(self.rate)/1e6:.3g} MHz/ms over {self.span/1e3:.4g} kHz, "
+                f"a sweep {self.sweep*1e3:.4g} ms ({self.share*100:.0f}% of samples on the line)")
+
+    __repr__ = __str__
+
+def chirps(x, Fs, share=0.7, sweeps=4):
+    """Straight-line frequency sweeps (see the module): Chirps, or None. A sweep must be shorter than a `sweeps`th of the
+    record, covering 5% of the rate or more, `share` of the samples within tolerance of its slope"""
+    x = np.asarray(x)
+    if len(x) < 512 or np.abs(x).max() == 0:
+        return None
+    d1 = np.angle(x[1:]*np.conj(x[:-1])) # radians a sample
+    # (averaged over m samples: the noise on one difference is large against the slope's step of a few thousandths)
+    m = max(4, min(64, len(x)//2048))
+    f = np.convolve(d1, np.ones(m)/m, "valid")
+    step = f[m:] - f[:-m] # the frequency change over m samples
+    wrap = np.abs(step) > np.pi/2 # (a sweep's end: the frequency jumps back)
+    k = float(np.median(step[~wrap])/m) if (~wrap).any() else 0.0 # rad per sample^2
+    if k == 0.0 or not np.isfinite(k):
+        return None
+    scat = 1.4826*np.median(np.abs(step[~wrap] - k*m))
+    if abs(k)*m < 0.2*scat: # a slope far inside the scatter is noise (FM, 0.001 of it), not a sweep (20 dB: 1.5)
+        return None
+    on = np.abs(step - k*m) <= max(3*scat, 0.15*abs(k)*m)
+    got = float(on.mean())
+    span = float(np.percentile(f, 98) - np.percentile(f, 2))
+    if got < share or span < 0.05*2*np.pi:
+        return None
+    sweep = span/abs(k) # samples
+    if sweep > len(x)/sweeps:
+        return None
+    return Chirps(k*Fs*Fs/(2*np.pi), span*Fs/(2*np.pi), sweep/Fs, got)
+
 class Waveform:
-    """`classify`: tones, ofdm, bursts (each None when not), envelope (E|x|^4/E|x|^2^2)"""
-    __slots__ = ("tones", "ofdm", "bursts", "envelope")
-    def __init__(self, tones=None, ofdm=None, bursts=None, envelope=None):
-        self.tones, self.ofdm, self.bursts, self.envelope = tones, ofdm, bursts, envelope
+    """`classify`: tones, ofdm, chirps, bursts (each None when not), envelope (E|x|^4/E|x|^2^2)"""
+    __slots__ = ("tones", "ofdm", "bursts", "envelope", "chirps")
+    def __init__(self, tones=None, ofdm=None, bursts=None, envelope=None, chirps=None):
+        self.tones, self.ofdm, self.bursts, self.envelope, self.chirps = tones, ofdm, bursts, envelope, chirps
 
     @property
     def kind(self):
-        """"tones", "ofdm", "constant envelope", or None (nothing here says what it is)"""
+        """"tones", "ofdm", "chirps", "constant envelope", or None (nothing here says what it is)"""
         if self.tones is not None:
             return "tones"
         if self.ofdm is not None:
             return "ofdm"
+        if self.chirps is not None:
+            return "chirps"
         if self.envelope is not None and self.envelope < 1.15:
             return "constant envelope"
         return None
@@ -282,6 +328,8 @@ class Waveform:
             bits.append(str(self.tones))
         if self.ofdm is not None:
             bits.append(str(self.ofdm))
+        if self.chirps is not None:
+            bits.append(str(self.chirps))
         if self.kind == "constant envelope":
             bits.append(f"constant envelope (E|x|^4/E|x|^2^2 = {self.envelope:.2f}): FM, FSK or CPM, not filtered PSK")
         if self.bursts is not None:
@@ -301,4 +349,5 @@ def classify(x, Fs):
     # A burst's on and off move the envelope statistic: judge it over the on part only, by the smoothed power (a
     # threshold on each sample's would drop filtered PSK's dips between symbols, and call it constant envelope)
     on = x if b is None else x[on_samples(x, Fs)]
-    return Waveform(t, o, b, envelope(on) if len(on) > 64 else None)
+    c = None if t is not None or o is not None else chirps(on, Fs)
+    return Waveform(t, o, b, envelope(on) if len(on) > 64 else None, c)

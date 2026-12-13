@@ -4,5 +4,6 @@ Viterbi, per frame)
 """
 from .ff import FFCarrier
 from .mpower import MPower, offset_of
+from .staggered import StaggeredCarrier
 from . import decided
 from .decided import DDCarrier

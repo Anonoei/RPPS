@@ -28,6 +28,14 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
   rules work either way. A frame dropped in the region before its header was read is its link step's message with
   `crc_ok` False and no fields. A region with no link step gives a `"frame"` message a frame.
 
+## Bursts (`rpps.parallel.bursts`)
+
+A profile with a burst step takes `rx(parallel=Parallel("process", workers=4))` too (it needs no `"parallel"` region): each burst
+runs on a worker, through the steps after the burst step, and the call gives the serial runner's outputs and messages in the
+same order. The runner of the last burst (`last`) stays in the worker. Measured on `ieee80211a/ofdm`, 40 packets of 1000 bytes
+at 54 Mb/s: 4 processes 2.1x, 8 processes 2.8x the serial runner; threads are slower (the GIL). Light bursts (a millisecond:
+`dect/rfp`) do not pay for crossing a process.
+
 ## Many channels (`Channels`)
 
 `rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile. Its first steps run

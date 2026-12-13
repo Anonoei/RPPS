@@ -1,0 +1,147 @@
+from types import SimpleNamespace
+
+import numpy as np
+
+from ...base import Stage
+from .. import settings, track
+
+class StaggeredCarrier(Stage):
+    """Carrier phase of half-sine offset QPSK (MSK) from its staggered samples, taken off before the rails are realigned
+
+        samples + rp.sync.phase.StaggeredCarrier(chips, sps) + rp.wave.Stagger(rail="i") + ...
+
+    A carrier phase mixes I into Q while Q is still half a symbol late, so a loop on the aligned symbols is too late and
+    the realigning (`Stagger`) loses the frame at some phases. Here, at each pulse's peak one rail is at its extreme
+    and the other at zero: the samples' squares, signs alternating from one peak to the next, add up to the carrier's
+    twice the angle, and the sums of the squares at the chip-pair rate's two lines, multiplied, are the carrier's
+    four times the angle, whatever the sampling instants (a quarter turn of it is left). The phase is read per window of
+    one preamble period (the code's symbol, 16 us for 802.15.4) at absolute stream positions, and followed window by
+    window: the drift between windows is predicted by the preamble's own period (the phase of one window against the
+    last), so a frequency offset up to a third of 1 / period (+-20 kHz for 802.15.4) is followed.
+
+    What the squares can't tell is which rail is which: a quarter turn swaps them, and the realigned pairs are then
+    one chip apart. A preamble of `chips` (the complex chip pairs of one period, repeating) decides: each window is
+    correlated with it (cyclically, any shift of the period) under both quarter turns of a half turn, and a window
+    that shows it by `gate` (of the best possible correlation) sets the turn, kept until the next one does, and for the
+    two windows before it (a frame begins part way into a window): the output is held back two windows (`latency`).
+    `chips` are the first symbol's chips, even on I and odd on Q, sps samples a chip pair, a half-sine pulse across it.
+
+    Estimates in stream.est[name]: phase (rad, mod pi), turn (0 or 1 quarter turns), shown (the last window's
+    correlation, 1 clean), latency (seconds).
+    """
+    CONTROLS = {}
+
+    def __init__(self, chips, sps=None, name="staggered", gate=None):
+        c = np.asarray(chips)
+        if not np.iscomplexobj(c):
+            c = np.asarray(c, float)
+            if len(c) % 2:
+                raise ValueError("StaggeredCarrier: chips are pairs, an even number")
+            c = c[0::2] + 1j*c[1::2]
+        self.chips, self.sps, self.name = c.astype(np.complex128), sps, name
+        self.gate = float(settings.staggered.GATE if gate is None else gate)
+
+    def __str__(self):
+        return "StaggeredCarrier"
+
+    def _sps(self, meta):
+        sps = int(round(meta.sps if self.sps is None else self.sps))
+        if sps < 2 or sps % 2:
+            raise ValueError(f"StaggeredCarrier needs an even number of samples a chip pair: {sps}")
+        return sps
+
+    def _template(self, sps):
+        """One period of the preamble, staggered, in samples (the pulses that run past its end wrapped in at the start)"""
+        L = len(self.chips)*sps
+        n = np.arange(L + sps)
+        def pulse(m):
+            return np.where((m >= 0) & (m < sps), np.sin(np.pi*(m + 0.5)/sps), 0.0)
+        T = np.zeros(len(n), np.complex128)
+        for k, c in enumerate(self.chips):
+            T += c.real*pulse(n - k*sps) + 1j*c.imag*pulse(n - k*sps - sps//2)
+        out = T[:L].copy()
+        out[:sps] += T[L:]
+        return out/np.linalg.norm(out)
+
+    LOOK = 2 # Windows a window's turn is taken from ahead
+
+    def new_state(self, meta):
+        sps = self._sps(meta)
+        L = len(self.chips)*sps
+        T = self._template(sps)
+        z = np.zeros((0, L), np.complex64)
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, sps=sps, L=L,
+                               TF=np.conj(np.fft.fft(T)), line=np.exp(-2j*np.pi*np.arange(L)/sps), # (the window's line)
+                               last=np.zeros(L, np.complex64), prev=0.0, rate=0.0, started=False, turn=0, theta=0.0, shown=0.0,
+                               Y=z, a=np.zeros(0), sl=np.zeros(0), best=np.zeros(0, int), sure=np.zeros(0, bool), lo=np.zeros(0, int),
+                               hi=np.zeros(0, int)) # (the windows read and waiting for the turn of those after them)
+
+    def pos_rate(self, decode):
+        return 1.0
+
+    def _read(self, st, Y):
+        """Read the windows Y (n x L, zeros where the stream is not): (four times the phase, per window, unwrapped), the
+        quarter turn that fits the preamble, whether it does by the gate, and what it shows"""
+        nw, L = Y.shape
+        Y = Y.astype(np.complex128)
+        sq = Y**2
+        ang = np.angle((sq @ st.line)*(sq @ np.conj(st.line)))
+        before = np.vstack((st.last[None, :], Y[:-1]))
+        C = np.sum(Y*np.conj(before), axis=1)
+        periodic = np.abs(C) > settings.staggered.PERIODIC*np.linalg.norm(Y, axis=1)*np.linalg.norm(before, axis=1)
+        a, slope = np.empty(nw), np.empty(nw)
+        prev, rate, started = st.prev, st.rate, st.started
+        for i in range(nw): # (the drift between windows, from the period's own lag where the preamble shows it, else the last)
+            if periodic[i]:
+                rate = float(np.angle(C[i]))
+            prev = ang[i] if not started else prev + 4*rate + (ang[i] - prev - 4*rate + np.pi) % (2*np.pi) - np.pi
+            started = True
+            a[i], slope[i] = prev, rate
+        st.prev, st.rate, st.started = prev, rate, True
+        theta = a/4
+        norm = np.maximum(np.linalg.norm(Y, axis=1), 1e-30)
+        shown = np.empty((2, nw))
+        for h in (0, 1):
+            Z = Y*np.exp(-1j*(theta + h*np.pi/2))[:, None]
+            C = np.fft.ifft(np.fft.fft(Z, axis=1)*st.TF, axis=1)
+            shown[h] = np.abs(C.real).max(axis=1)/norm
+        return theta, slope, np.argmax(shown, axis=0), shown.max(axis=0) >= self.gate, shown.max(axis=0)
+
+    def _turns(self, st, last):
+        """The turn of each of the first `last` windows waiting: the first window of itself and the LOOK after it that shows
+        the preamble, else the turn of the last that did"""
+        n = len(st.a)
+        i = np.arange(n)
+        pick = np.full(n, -1)
+        for d in range(self.LOOK, -1, -1): # (the nearest wins)
+            j = np.minimum(i + d, n - 1)
+            pick = np.where(st.sure[j] & (i + d < n), j, pick)
+        back = np.maximum.accumulate(np.where(st.sure, i, -1)) # (the last that did, up to each)
+        turn = np.where(pick >= 0, st.best[np.maximum(pick, 0)], np.where(back >= 0, st.best[np.maximum(back, 0)], st.turn))
+        return turn[:last]
+
+    def step(self, x, st, meta):
+        L = st.L
+        for a0, b, seg in track.windows(st, x, meta, L):
+            k0 = (a0//L)*L
+            Y = np.zeros(L, np.complex64)
+            Y[a0 - k0:b - k0] = seg
+            theta, slope, best, sure, shown = self._read(st, Y[None, :])
+            st.last = Y
+            st.Y, st.a = np.vstack((st.Y, Y[None, :])), np.r_[st.a, theta]
+            st.sl = np.r_[st.sl, slope]
+            st.best, st.sure = np.r_[st.best, best], np.r_[st.sure, sure]
+            st.lo, st.hi = np.r_[st.lo, a0 - k0], np.r_[st.hi, b - k0]
+            st.shown = float(shown[0])
+        n = len(st.a) if meta.flush else max(len(st.a) - self.LOOK, 0)
+        out = np.zeros(0, np.complex64)
+        if n:
+            turn = self._turns(st, n)
+            ang = (st.a[:n] + turn*np.pi/2)[:, None] + st.sl[:n, None]*((np.arange(L) - (L - 1)/2)/L)
+            rot = st.Y[:n]*np.exp(-1j*ang)
+            out = np.concatenate([r[lo:hi] for r, lo, hi in zip(rot, st.lo[:n], st.hi[:n])]).astype(np.complex64)
+            st.theta, st.turn = float(st.a[n - 1]), int(turn[-1])
+            st.Y, st.a, st.sl, st.best, st.sure, st.lo, st.hi = st.Y[n:], st.a[n:], st.sl[n:], st.best[n:], st.sure[n:], st.lo[n:], st.hi[n:]
+        track.keep(st, st.k*st.W)
+        meta.stream.est[self.name] = dict(phase=st.theta % np.pi, turn=st.turn, shown=st.shown, latency=(self.LOOK + 1)*L/meta.Fs)
+        return out

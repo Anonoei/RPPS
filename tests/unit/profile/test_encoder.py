@@ -110,7 +110,7 @@ def test_80215_4_frames_without_their_fcs():
     y = np.concatenate((np.zeros(256, np.complex64), enc.packet(mac).data, np.zeros(256, np.complex64)))
     (m,) = received(p, y, enc.Fs, 4)
     fcs = struct.pack("<H", rp.link.load("crc/crc16_kermit").encoder.compute(mac))
-    assert m.payload == mac + fcs and p.capture.packet(m).data == mac + fcs
+    assert m.payload == mac and m.crc_ok and p.capture.packet(m).data == mac + fcs # (the FCS is checked, and handed on with the frame)
 
 def test_device_sink_with_pysdrlib_sim():
     """pysdrlib's simulated device, made to transmit, keeps what it was given"""

@@ -125,7 +125,6 @@ Checked against errorcorrectionzoo.org's realized codes, AFF3CT, liquid-dsp and 
 
 ### Waves and sync
 
-- A burst step in a parallel region
 - Transmit for branch profiles with no `"tx"` (OFDM training, GSM traffic and EDGE bursts: `gsm/tch_fs`, `edge_mcs5`)
 - NR in FR2, several antenna ports, UE-specific search spaces, DCI formats past 1_0
 - LTE beyond SIB1: other unicast formats, TDD special subframes, extended prefix, cells of one N_ID2
@@ -138,12 +137,14 @@ Checked against errorcorrectionzoo.org's realized codes, AFF3CT, liquid-dsp and 
 ### Blind analysis
 
 - A rate k/n and K > 7 convolutional scan; a duo-binary turbo constituent; Reed-Muller; 8b10b / 4B5B line codes
-- Payload signatures (GSE, MPE/ULE, Ethernet, CCSDS TM / AOS, AX.25) in `framing.payload`
-- Chirp / CSS, the analog and VSB kinds in `waveform.classify`, SC-FDMA and STBC on an OFDM grid
+- Payload signatures (GSE, ULE, CCSDS TM / AOS) in `framing.payload`
+- The analog and VSB kinds in `waveform.classify`, SC-FDMA and STBC on an OFDM grid
 - Multipath and ISI diagnosis; a symbol map search for block and product codes in `identify`
 - NR named only when its SS/PBCH block is within +-60 kHz of the box (`tools/bench_ident.py`)
 - `sequence.spread` reads 802.11b's code period as 4 us
-- 802.15.4, 802.11b and DMR carry no check a blind run can verify on random data
+- 802.11b and DMR carry no check a blind run can verify on random data; `ieee802154/2450` has no framing (its frames profile does, and checks its FCS)
+- The sub-GHz O-QPSK frames (`oqpsk_868`, `oqpsk_915`) take no `lock` and no `carrier: staggered` yet: their 16-chip set numbers its symbols differently, and their preamble is not the 2.4 GHz one
+- The survey finds no box for a short weak FSK burst (Z-Wave R2 at 8 dB Es/N0 in 0.18 s: 3 of 12 draws)
 - An unknown FSK or pulse signal no shipped profile decodes gets no bits or framing
 - OFDM carriers of one site, time aligned and a narrow gap apart, are taken for one
 
@@ -189,7 +190,7 @@ Each is tested on synthetic signals only unless it says otherwise.
 | BLE Coded (`ble/coded`) | Transmit at S=2, following a connection's hops (channel selection #1 and #2 are plan hop expressions; BIS/CIS subevents are not) |
 | DECT (`dect/rfp`, `dect/pp`) | The B-field in the profiles (2-level B-field headers exist for full, half, long and double slots), 4+-level X-CRCs, protected subfields, B-CRC, tail message fields, multi-carrier and multi-slot, other modulations |
 | TETRA (`tetra/downlink_sync`) | Other logical channels, uplink, pi/8-D8PSK and QAM, DMO, voice codec, encryption, transmit |
-| IEEE 802.15.4g (`ieee802154g/fsk`, `fsk_coded`) | Whitened coded bits, 4-FSK, mode switch, O-QPSK and OFDM PHYs, FCS in the profile |
+| IEEE 802.15.4g (`ieee802154g/fsk`, `fsk_coded`) | Whitened coded bits, 4-FSK, mode switch, O-QPSK and OFDM PHYs |
 | GPS L2C, L5, L1C (`gps/l2c`, `gps/l5`) | Following L1C's TMBOC pilot (`pattern/gps_l1cp` exists; needs 12 MS/s), message fields beyond the first, L5 search from samples, L2 CL and Q5 pilots receiving, GPS III L2 codes past PRN 37 |
 | Z-Wave (`zwave/r1`..`r3`) | Beam frames, config 3's own MPDU layout, R1 EOF violations, short preambles, R1's 20 kHz offsets |
 | LoRa (`lora/explicit`) | Transmit, payloads past `max_length`, SF 5 and 6, 250 and 500 kHz beyond the defaults, LoRaWAN |

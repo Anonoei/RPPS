@@ -67,6 +67,15 @@ def _mpower(m, rep, ctx):
     return sync.phase.MPower(order, offset, **_given(m, ("window", "min_symbols", "bw", "gate", "relock", "name", "acquire",
                                                          "group", "max_frequency")))
 
+@register_sync_method("carrier", "staggered")
+def _staggered(m, rep, ctx):
+    """Half-sine offset QPSK's phase off before its rails are realigned (rpps.sync.phase.StaggeredCarrier): "sequence" and
+    "index", the preamble's repeating symbol (its chips, even on I and odd on Q)"""
+    from ... import sync, sequence
+    code = sequence.load(_need(m, "sequence", "carrier staggered"))
+    return sync.phase.StaggeredCarrier(np.atleast_2d(code.waveforms)[int(m.get("index", 0))], name=m.get("name", "staggered"),
+                                       gate=m.get("gate"))
+
 @register_sync_method("carrier", "dd")
 def _dd(m, rep, ctx):
     """From decisions on a constellation, block estimation (rpps.sync.phase.DDCarrier): "constellation" (a name),
@@ -342,11 +351,11 @@ def _cancel_tones(spec, ctx):
 @_one
 def _spread(spec, ctx):
     """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair",
-    "hold"}"""
+    "hold", "lock"}"""
     from ... import sync
     return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window"),
                            name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)),
-                           hold=spec.get("hold"))
+                           hold=spec.get("hold"), lock=spec.get("lock"))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):
@@ -703,6 +712,8 @@ declare_methods("carrier",
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
     "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",
     "search": "any search for the frame start"},
+    staggered={"sequence": "str! the code whose symbol the preamble repeats", "index": "int that symbol's index",
+    "gate": GATE, "name": NAME},
     none={})
 
 declare_methods("equalize",
@@ -797,7 +808,8 @@ declare_steps("sync",
     "confirm": "list the steps of the read that places the frame (\"$pci\", \"$nfft\", \"$back\", \"$block\": the cell's identity, the FFT size, the window's start, the block's items)"},
     spread={"sequence": "str! a chip sequence or waveform set", "window": "int symbols an estimate takes",
     "pair": "bool chips even on I, odd on Q (complex chips at half rate)",
-    "hold": "int windows running on one offset after which it stays for the stream (else followed for ever)"})
+    "hold": "int windows running on one offset after which it stays for the stream (else followed for ever)",
+    "lock": "list the waveform indices of a frame's first symbols (preamble and delimiter): the offset is taken at each frame where they are read"})
 
 sync_class("carrier", "ff", "sync.phase.FFCarrier",
     "",

@@ -7,7 +7,7 @@ import pytest
 from support.paths import ROOT
 
 import rpps as rp
-from rpps.analysis.survey import centre_band
+from rpps.analysis.survey import Signal, centre_band
 from rpps.analysis.identify.capture import _framed as F
 
 def _adsb(rng, n=40):
@@ -179,3 +179,14 @@ def test_a_profile_that_finds_its_parameters_is_reported_with_them():
     y = m["channel"](m["transmit"](8, rng)[0], rng, 24, 87.3)
     got = F.shipped(y, 48000.0, 0.0, 10e3)
     assert got and got[0][0] == "drm/am" and got[0][1] == {"mode": "b"}
+
+def test_a_signal_the_survey_found_holding_others_is_named_by_its_profile_too():
+    """The survey reports a wide signal it took apart (LTE's 1.1 MHz, 23 pieces on it) as a pedestal holding the pieces,
+    which is also what a transponder's noise floor looks like: the profiles' own checks tell them apart"""
+    rng = np.random.default_rng(0)
+    x, Fs = _adsb(rng)
+    z, Fc = _capture(x, Fs, 0.125, rng)
+    box = Signal(0.125*Fc, 2e3, 0.0, 20.0, snr=20.0)
+    box.holds = 3
+    got = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=[box], signals=[box], blind=True)[0]
+    assert got.profile_name == "adsb/mode_s"

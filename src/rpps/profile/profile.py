@@ -437,7 +437,7 @@ class Profile:
         before it are skipped. applied: sync kinds the source has done already (`{"timing"}`): skipped too.
         source: an rp.source.Source, which says both (its REP and APPLIED).
         parallel: an `rp.parallel.Parallel` (where and how the profile's parallel region runs, frame by frame); the profile
-        must have one (`"parallel"` in its definition)
+        must have one (`"parallel"` in its definition) or a burst step (each burst on a worker: rpps.parallel.bursts)
         kinds: the message kinds wanted (`kinds()`), None for all: only those come out of `take_messages()`, and only the
         steps they need run (`needed`): branches none of them needs are not built, a chain ends at its last needed step
         (the runner's output is that step's). A parallel region runs whole or not at all: not when none of it is needed
@@ -473,25 +473,29 @@ class Profile:
 
     def _receiver(self, start=Rep.SAMPLES, applied=(), parallel=None, kinds=None, until=None):
         """`rx` with the params as loaded. until: a step id: only what it needs runs"""
-        if parallel is not None and self.region is None:
-            raise ConfigError(f"profile {self.name}: has no parallel region (no \"parallel\" in its definition)")
         keep = lambda st: st.category == "branch" or not (st.takes.value < start.value or (st.category == "sync" and st.kind in applied))
         if kinds is None and until is None:
             prune = lambda steps: steps
         else:
             kinds = None if kinds is None else frozenset(kinds)
-            need = self._feeding({until}) if until is not None else self.needed(kinds, parallel is not None)
-            if parallel is not None:
+            need = self._feeding({until}) if until is not None else self.needed(kinds, parallel is not None and self.region is not None)
+            if parallel is not None and self.region is not None:
                 if need & {st.id for st in self.region.steps}:
                     need |= {st.id for st in self.region.steps}
                 else:
                     parallel = None # (nothing of the region is needed: it isn't run)
             prune = lambda steps: self._prune(steps, need)
         steps = prune([st for st in self._build() if keep(st)])
+        bursts = any(self._cuts(st) for st in steps) # (a burst step: each burst on a worker, no region needed)
+        if parallel is not None and self.region is None and not bursts:
+            raise ConfigError(f"profile {self.name}: has no parallel region (no \"parallel\" in its definition) and no burst step")
+        if parallel is not None and self.region is not None and bursts:
+            raise ConfigError(f"profile {self.name}: a burst step and a parallel region together are not supported")
         if not steps:
             raise ConfigError(f"profile {self.name}: no step left to receive{'' if kinds is None else f' {sorted(kinds)}'} with")
         if (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
-            run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel)
+            run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel,
+                                 {"start": start, "applied": applied, "kinds": kinds})
         elif steps[-1].category == "branch":
             run = self._branch_rx(steps, parallel)
         else:
@@ -521,12 +525,10 @@ class Profile:
         """Whether a step cuts the stream into blocks the steps after it run on one by one"""
         return step.category == "sync" and step.kind in ("burst", "search")
 
-    def _burst_rx(self, steps, k, build, parallel):
+    def _burst_rx(self, steps, k, build, parallel, how=None):
         """The receive side of a profile with a burst step (rpps.profile.burst): the steps after it built anew per burst"""
         from .burst import BurstRunner
         where = f"profile {self.name}"
-        if parallel is not None:
-            raise ConfigError(f"{where}: a burst step and a parallel region together are not supported")
         if sum(map(self._cuts, steps)) > 1:
             raise ConfigError(f"{where}: one burst step")
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
@@ -555,6 +557,11 @@ class Profile:
                 run = Runner(p._slots(post), f"{self.name} rx (burst)", p.controls, "rx", profile=self.name)
             run.release = idle.setdefault(p, []).append
             return run
+        if parallel is not None: # (each burst on a worker: rpps.parallel.bursts)
+            from .burst import ParallelBurstRunner
+            from ..parallel.bursts import BurstWorker
+            worker = BurstWorker(self.name, self.obj, self._sync, self.params, how or {})
+            return ParallelBurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx (parallel)", entry, parallel, worker)
         return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)
 
     def _branch_rx(self, steps, parallel):

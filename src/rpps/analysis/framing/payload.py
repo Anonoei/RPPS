@@ -12,6 +12,9 @@ bits would give it:
   GFP (G.7041)        a core header whose 16-bit cHEC is the CRC-16 (x^16 + x^12 + x^5 + 1) of its length field, the four
                       bytes xored with 0xB6AB31E0, and the next header that length + 4 bytes on
   HDLC / PPP / LAPD   every run of six ones a flag 01111110 (bit stuffing), not half of them
+  AX.25               HDLC frames (flags, stuffing) whose X.25 FCS holds and whose address field is shifted ASCII
+  MPEG-2 sections     MPE's table 0x3E and a section's header: its CRC-32 (ISO 13818-1) over the whole section leaves 0
+  Ethernet            seven 0x55 bytes and 0xD5, then a frame of 64-1518 bytes whose CRC-32 leaves the residue
   IPv4                20-byte headers starting 0x45 whose ones-complement checksum holds
   sync words          the words of config/table/analysis/sync_words at a period (CCSDS's 0x1ACFFC1D, MPEG-TS's 0x47 every
                       188 bytes, 204 with Reed-Solomon parity)
@@ -212,6 +215,139 @@ def ipv4(bits, z_min=8.0):
                          expected=len(cand)*2.0**-16, z=float(z), detail=f"{h} with valid checksums")
     return best
 
+
+def _table(poly, width, reflected):
+    """The 256-entry table of a CRC of `width` bits, bytes most significant bit first, or reflected (least first)"""
+    out = []
+    for i in range(256):
+        if reflected:
+            c = i
+            for _ in range(8):
+                c = (c >> 1) ^ poly if c & 1 else c >> 1
+        else:
+            c = i << (width - 8)
+            for _ in range(8):
+                c = ((c << 1) ^ poly) & ((1 << width) - 1) if c & (1 << (width - 1)) else (c << 1) & ((1 << width) - 1)
+        out.append(c)
+    return out
+
+_X25, _MPEG, _ETH = _table(0x8408, 16, True), _table(0x04C11DB7, 32, False), _table(0xEDB88320, 32, True)
+
+def _x25_ok(frame):
+    """A frame whose last two bytes are the CRC-16 of X.25 / HDLC (least significant bit first, from and to all ones) of the rest"""
+    c = 0xFFFF
+    for b in frame:
+        c = (c >> 8) ^ _X25[(c ^ b) & 0xFF]
+    return c == 0xF0B8
+
+def _unstuffed(bits, start, end):
+    """The bits between two flags with each 0 after five ones taken out, or None where a run of six ones is in them"""
+    seg = np.asarray(bits[start:end], dtype=np.uint8)
+    run = 0
+    out = []
+    for b in seg.tolist():
+        if b:
+            run += 1
+            if run > 5:
+                return None
+            out.append(1)
+        else:
+            if run != 5:
+                out.append(0)
+            run = 0
+    return np.array(out, dtype=np.uint8)
+
+def ax25(bits, z_min=8.0, max_frames=4000):
+    """AX.25 frames: HDLC frames (flags, bit stuffing) whose X.25 FCS holds (1 in 65536 of random frames) and whose address
+    field is shifted ASCII, each byte's top bits a letter, digit or space, ending in a byte whose low bit is 1"""
+    v8 = _window_bits(bits, 8)
+    flags = np.flatnonzero(v8 == 0x7E)
+    if len(flags) < 3:
+        return None
+    ends = flags[1:][:max_frames]
+    ok = n = 0
+    first = None
+    for a, b in zip(flags[:-1][:max_frames], ends):
+        if b - a < 8 + 8*17:
+            continue
+        u = _unstuffed(bits, a + 8, b)
+        if u is None or len(u) % 8:
+            continue
+        f = np.packbits(u.reshape(-1, 8), axis=1, bitorder="little").reshape(-1) # (a byte is sent least significant bit first)
+        n += 1
+        if len(f) >= 17 and _x25_ok(f.tolist()):
+            k = next((k for k in range(10) if 7*k + 6 < len(f) and f[7*k + 6] & 1), None) # (the address that ends the field)
+            if k is not None and k >= 1:
+                ad = f[:7*k + 7]
+                c = ad[np.arange(len(ad)) % 7 != 6] >> 1
+                if (((c == 0x20) | ((c >= 0x30) & (c <= 0x39)) | ((c >= 0x41) & (c <= 0x5A)))).all():
+                    ok += 1
+                    first = first if first is not None else int(a)
+    if ok < 3:
+        return None
+    z = _z(ok, max(n, 1), 2.0**-16)
+    return Found(name="AX.25 frames (FCS, addresses)", period=None, offset=first, hits=ok, expected=max(n, 1)*2.0**-16,
+                 z=float(min(z, 1e6)), detail=f"{ok} of {n} flagged frames")
+
+def sections(bits, z_min=8.0, tables=(0x3E,), max_length=4093):
+    """MPEG-2 private sections (MPE: table 0x3E; the CRC-32 of DVB and ISO 13818-1, over the whole section, leaving 0): a
+    section's header byte, section_syntax_indicator 1 and a length, then its CRC-32 at its end, which random bytes
+    satisfy once in 2^32"""
+    best = None
+    for off in range(8):
+        B = _bytes_at(bits, off)
+        if len(B) < 64:
+            continue
+        cand = np.flatnonzero(np.isin(B[:-3], tables) & ((B[1:-2] & 0xB0) == 0xB0))
+        hits, first = 0, None
+        data = B.tolist()
+        for i in cand.tolist():
+            n = 3 + (((data[i + 1] & 0x0F) << 8) | data[i + 2])
+            if n < 12 or n > max_length + 3 or i + n > len(data):
+                continue
+            c = 0xFFFFFFFF
+            for b in data[i:i + n]:
+                c = ((c << 8) & 0xFFFFFFFF) ^ _MPEG[(c >> 24) ^ b]
+            if c == 0:
+                hits += 1
+                first = first if first is not None else i
+        if hits >= 3:
+            z = _z(hits, max(len(cand), 1), 2.0**-32)
+            if best is None or hits > best.hits:
+                best = Found(name="MPEG-2 sections (CRC-32)", period=None, offset=8*first + off, hits=hits,
+                             expected=len(cand)*2.0**-32, z=float(min(z, 1e6)), detail=f"{hits} of {len(cand)} section headers")
+    return best
+
+def ethernet(bits, z_min=8.0, shortest=64, longest=1518):
+    """Ethernet frames after their preamble: seven bytes 0x55 and the start delimiter 0xD5 (as the bits are sent, least
+    significant bit first), then a frame of 64 to 1518 bytes whose last four are the CRC-32 (residue 0xC704DD7B)"""
+    best = None
+    for off in range(8):
+        for order in ("lsb", "msb"):
+            B = _bytes_at(bits, off)
+            if order == "lsb": # (each byte as it is sent: the preamble in the bits is 10101010, the byte read first-bit-first 0x55)
+                B = np.packbits(np.unpackbits(B).reshape(-1, 8)[:, ::-1], axis=1).reshape(-1)
+            if len(B) < 80:
+                continue
+            w = np.lib.stride_tricks.sliding_window_view(B, 8)
+            starts = np.flatnonzero((w[:, :7] == 0x55).all(axis=1) & (w[:, 7] == 0xD5))
+            hits = 0
+            first = None
+            data = B.tolist()
+            for i in starts.tolist():
+                c, j = 0xFFFFFFFF, i + 8
+                for k in range(j, min(j + longest, len(data))):
+                    c = (c >> 8) ^ _ETH[(c ^ data[k]) & 0xFF]
+                    if k - j + 1 >= shortest and c == 0xDEBB20E3:
+                        hits += 1
+                        first = first if first is not None else i
+                        break
+            if hits >= 3 and (best is None or hits > best.hits):
+                best = Found(name="Ethernet frames (FCS)", period=None, offset=8*first + off, hits=hits,
+                             expected=len(starts)*longest*2.0**-32, z=float(min(_z(hits, max(len(starts), 1), longest*2.0**-32), 1e6)),
+                             detail=f"{hits} of {len(starts)} preambles, bytes sent {order} first")
+    return best
+
 @functools.lru_cache(maxsize=None)
 def known_words():
     """[(name, word, bits, periods or None)] of the sync words looked for (config/table/analysis/sync_words)"""
@@ -331,7 +467,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
             best = (chance, f)              # fewer frames, or a divisor, where other frames' data dilutes it, makes it less
     return None if best is None else best[1]
 
-TESTS = (e1, t1, atm, gfp, hdlc, ipv4, sync_words, fixed_word)
+TESTS = (e1, t1, atm, gfp, hdlc, ax25, ipv4, sections, ethernet, sync_words, fixed_word)
 
 def signatures(bits, z_min=8.0, tests=TESTS, max_bits=2_000_000):
     """Every signature that holds on the bits (see the module), strongest first (on the first `max_bits`)"""

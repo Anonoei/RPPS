@@ -77,34 +77,46 @@ class BurstRunner(Reporting):
         out = []
         key = getattr(self.burst, "FIELDS", "burst") # A block's ctx and its messages' field: "burst", a search's "detection"
         for b in data + self.burst:
-            fields = b.ctx.get(key)
-            driven = fields and self.entry is not None and self.entry.on in ("both", "rx")
-            try:
-                run = self.make_post(self.entry.load_values(fields) if driven and self.entry.params else None)
-            except (ConfigError, ValueError) as e: # (fields the profile cannot be loaded with: the burst passed over)
-                if not self.refused:
-                    _log.warning("%s: a burst passed over: %s", self.name, e)
-                self.refused += 1
-                continue
-            if driven:
-                run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
-            events.report("burst", "cut", step=self.name, sample=int(b.meta.pos))
-            out.append(run(b))
-            if fields and hasattr(self.burst, "feedback"):
-                start = self._preamble_at(run, b)
-                if start is not None:
-                    self.burst.feedback(data.meta, b.ctx, start)
-            msgs = run.take_messages() # (a burst's positions are absolute in the burst step's input)
-            if fields:
-                for m in msgs: # Where the burst was: its carrier, and its place in a plan
-                    m.fields.setdefault(key, dict(fields))
-            self._msgs += msgs
-            del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
-            release = getattr(self.last, "release", None) # (the runner before is kept as `last` until the next is made)
-            if release is not None:
-                release(self.last)
-            self.last = run
-            self.bursts += 1
+            r = self.run_burst(b, key)
+            if r is not None:
+                out.append(self._take(r, b, data, key))
+        return out
+
+    def run_burst(self, b, key):
+        """One burst through the steps after the burst step: (output, messages, where its preamble was, the runner), or None
+        for a burst no chain could be loaded for"""
+        fields = b.ctx.get(key)
+        driven = fields and self.entry is not None and self.entry.on in ("both", "rx")
+        try:
+            run = self.make_post(self.entry.load_values(fields) if driven and self.entry.params else None)
+        except (ConfigError, ValueError) as e: # (fields the profile cannot be loaded with: the burst passed over)
+            if not self.refused:
+                _log.warning("%s: a burst passed over: %s", self.name, e)
+            self.refused += 1
+            return None
+        if driven:
+            run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
+        events.report("burst", "cut", step=self.name, sample=int(b.meta.pos))
+        out = run(b)
+        start = self._preamble_at(run, b) if fields and hasattr(self.burst, "feedback") else None
+        msgs = run.take_messages() # (a burst's positions are absolute in the burst step's input)
+        if fields:
+            for m in msgs: # Where the burst was: its carrier, and its place in a plan
+                m.fields.setdefault(key, dict(fields))
+        return out, msgs, start, run
+
+    def _take(self, r, b, data, key):
+        """What one burst gave, kept by the runner: its output (given back), its messages and preamble position"""
+        out, msgs, start, run = r
+        if start is not None:
+            self.burst.feedback(data.meta, b.ctx, start)
+        self._msgs += msgs
+        del self._msgs[:-settings.runner.MESSAGES] # (never taken: the newest are kept)
+        release = getattr(self.last, "release", None) # (the runner before is kept as `last` until the next is made)
+        if release is not None:
+            release(self.last)
+        self.last = run
+        self.bursts += 1
         return out
 
     @staticmethod
@@ -135,6 +147,50 @@ class BurstRunner(Reporting):
         """`block + runner`, as a runner goes where a stage does"""
         return self(data)
 
+
+class ParallelBurstRunner(BurstRunner):
+    """A BurstRunner whose bursts run on an executor (rpps.parallel.bursts): the same outputs and messages, in order"""
+    def __init__(self, pre, burst, make_post, name, entry, executor, worker):
+        super().__init__(pre, burst, make_post, name, entry)
+        from ..parallel.executor import make
+        self.executor = make(executor.executor, **(executor.kw or {}))
+        self.executor.prepare(worker)
+        self._serial = hasattr(burst, "feedback") # (told where each preamble was: the detection after it needs that)
+
+    def close(self):
+        self.executor.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def _call(self, data, fields=None):
+        from ..parallel.bursts import frame_of
+        if fields is not None:
+            raise ConfigError(f"{self.name}: fields are for transmitting")
+        self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
+        if self.pre is not None:
+            data = self.pre(data)
+        key = getattr(self.burst, "FIELDS", "burst")
+        out, pending = [], []
+        for n, b in enumerate(data + self.burst):
+            pending.append((self.executor.submit([frame_of(n, b)]), b))
+            if self._serial: # (its preamble goes back to the burst step before the next burst is cut)
+                self._finish(pending.pop(), data, key, out)
+        for p in pending:
+            self._finish(p, data, key, out)
+        return out
+
+    def _finish(self, pending, data, key, out):
+        fut, b = pending
+        r = fut.result()[0]
+        if r.refused:
+            self.refused += r.refused
+        else:
+            from ..parallel.bursts import unpack
+            out.append(self._take((unpack(r.out, b), r.msgs, r.start, None), b, data, key))
 
 class BurstTxRunner:
     """The transmit side of a profile with a burst step: a call sends one burst

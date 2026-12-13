@@ -148,3 +148,90 @@ def test_verdicts():
     assert v.kind == "scrambled" and v.lc < 0.1
     assert P.verdict((rng.random(100000) < 0.3).astype(np.uint8)).kind == "structured"
     assert gf2.berlekamp_massey(k[:200])[1] == 15
+
+# ---- AX.25, MPEG-2 sections, Ethernet: frames the checks of their own standards hold on, written out here
+
+def crc16_x25(data):
+    c = 0xFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = (c >> 1) ^ 0x8408 if c & 1 else c >> 1
+    return c ^ 0xFFFF
+
+def crc32_mpeg(data):
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b << 24
+        for _ in range(8):
+            c = ((c << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if c & 0x80000000 else (c << 1) & 0xFFFFFFFF
+    return c
+
+def crc32_eth(data):
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = (c >> 1) ^ 0xEDB88320 if c & 1 else c >> 1
+    return c ^ 0xFFFFFFFF
+
+def stuffed(bits):
+    out, run = [], 0
+    for b in bits:
+        out.append(b)
+        run = run + 1 if b else 0
+        if run == 5:
+            out.append(0)
+            run = 0
+    return out
+
+def lsb_bits(data):
+    return [(b >> i) & 1 for b in data for i in range(8)]
+
+def ax25_frame(rng, info):
+    def addr(call, ssid, last):
+        return bytes(c << 1 for c in call.ljust(6).encode()) + bytes([0x60 | ssid << 1 | last])
+    body = addr("APRS", 0, 0) + addr("N0CALL", 7, 1) + b"\x03\xf0" + info
+    return body + crc16_x25(body).to_bytes(2, "little")
+
+def test_ax25_frames_are_found_not_every_hdlc():
+    rng = np.random.default_rng(10)
+    flag = [0, 1, 1, 1, 1, 1, 1, 0]
+    air = list(rbits(rng, 77)) + flag
+    for i in range(12):
+        air += stuffed(lsb_bits(ax25_frame(rng, bytes(rng.integers(32, 120, 20 + i, dtype=np.uint8))))) + flag
+    f = P.ax25(np.array(air, np.uint8))
+    assert f is not None and f.hits == 12 and "AX.25" in f.name
+    # HDLC with the same FCS but no addresses (PPP): flags, not AX.25
+    air = flag + [b for i in range(12) for b in stuffed(lsb_bits(bytes(rng.integers(0, 256, 30, dtype=np.uint8)) + b"")) + flag]
+    assert P.ax25(np.array(air, np.uint8)) is None
+
+def test_mpeg_sections_by_their_crc():
+    rng = np.random.default_rng(11)
+    out = []
+    for i in range(10):
+        body = bytes([0x3E, 0xB0 | 0, 0]) + bytes(rng.integers(0, 256, 40 + i, dtype=np.uint8))
+        n = len(body) - 3 + 4
+        body = bytes([0x3E, 0xB0 | (n >> 8), n & 255]) + body[3:]
+        out.append(body + crc32_mpeg(body).to_bytes(4, "big"))
+    b, off = shifted(rng, np.concatenate([bits_of(np.frombuffer(bytes(rng.integers(0, 256, 9, dtype=np.uint8)) + o, np.uint8)) for o in out]))
+    f = P.sections(b)
+    assert f is not None and f.hits == 10
+    bad = b.copy()
+    bad[::97] ^= 1 # (errors everywhere: no section's CRC holds)
+    assert P.sections(bad) is None
+
+def test_ethernet_frames_by_their_fcs():
+    rng = np.random.default_rng(12)
+    air = []
+    for i in range(8):
+        frame = bytes(rng.integers(0, 256, 60 + 3*i, dtype=np.uint8))
+        air += lsb_bits(b"\x55"*7 + b"\xd5" + frame + crc32_eth(frame).to_bytes(4, "little")) + list(rbits(rng, 40))
+    b, off = shifted(rng, np.array(air, np.uint8), 13)
+    f = P.ethernet(b)
+    assert f is not None and f.hits == 8 and f.offset == 13
+    assert P.ethernet(rbits(rng, 20000)) is None
+
+def test_signatures_list_them_and_random_bits_have_none_of_them():
+    rng = np.random.default_rng(13)
+    assert not [f for f in P.signatures(rbits(rng, 400000)) if f.name.split()[0] in ("AX.25", "MPEG-2", "Ethernet")]

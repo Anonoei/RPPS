@@ -17,8 +17,13 @@ class spread: # rpps.sync.spread
     GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
     SELF = 0.6 # A code whose own best offset is under GATE over its median (few offsets, shifted copies of itself) gates at this
                # fraction of the way from 1 to what it shows on random symbols with no noise
+    STAND = 1.3 # `lock`: the word's power at the offset it is read at, over the median offset's, at least (a code's shifted copies read about 2 over it; the word's symbols matching is the proof)
     HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
     LAGS = 2**13 # Chip offsets correlated in one matrix product: bounded memory
+
+class staggered: # rpps.sync.phase.StaggeredCarrier
+    PERIODIC = 0.8 # A window's correlation with the one before (1: the same), at least, to take the drift between them (data symbols reach 0.5)
+    GATE = 0.6 # A window's correlation with the preamble (1: clean), at least, to say which rail is which
 
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at

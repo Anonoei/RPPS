@@ -3,8 +3,10 @@
   "comment": [
     "IEEE 802.15.4 2.4 GHz O-QPSK frames: the synchronization header (preamble and SFD) found and taken off, the PHY",
     "header read, each PSDU (the MAC frame with its FCS) a message, captured for Wireshark as 802.15.4 with FCS.",
-    "Transmitting, each call is one PSDU, the SHR and PHR put before it. The 2450 PHY's limits hold:",
-    "no carrier estimator, and no search for where its 32-chip symbols start (the samples start on a symbol)"
+    "Transmitting, each call is one PSDU, the SHR and PHR put before it.",
+    "The carrier phase and frequency (to about 20 kHz) come off the staggered samples before the rails are realigned",
+    "(`carrier: staggered`, the SHR's symbol tells the rails apart), and each frame's offset in chips is found from",
+    "its SHR (`spread` `lock`), so the samples may start anywhere"
   ],
   "ref": "IEEE 802.15.4-2020 12.1",
   "loopback": {"bytes": 100, "frames": 3, "comment": "PSDUs of 100 octets (127 at most)"},
@@ -14,11 +16,13 @@
       {"sync": "delimit", "id": "shr", "sequence": "ieee802154_shr", "errors": 2, "keep": true},
       {"code": "marker", "id": "sync", "sequence": "ieee802154_shr"},
       {"link": "header", "id": "phr", "name": "ieee802154_phr"}
-    ]
+    ],
+    "carrier": {"method": "staggered", "sequence": "ieee802154_2450"},
+    "spread": {"lock": [0, 0, 0, 0, 0, 0, 0, 0, 7, 10]}
   },
   "controls": {
     "shr": {"drive": {"sync": {"frame": "frame"}, "phr": {"frame": "frame"}}},
     "phr": {"on": "tx", "default": {"reserved": 0}, "drive": {"sync": {"frame": "frame_bits"}}}
   },
-  "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload"], "fields": ["frame_length"]}}
+  "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload", "fcs"], "fields": ["frame_length"]}}
 }
