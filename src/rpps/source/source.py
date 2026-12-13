@@ -457,9 +457,10 @@ def open_device(device, open_args):
     if isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo)):
         return pysdrlib.open(device, program=program, **open_args), {}, True
     if isinstance(device, str):
+        want = open_args.pop("want", None) # (a server's or the machine's radio nearest it is chosen: pysdrlib.open's)
         req = pysdrlib.options.request({}, device)
         req.open_args.update(open_args)
-        return req.open(program=program), {}, True
+        return req.open(program=program, **({} if not want or pysdrlib.targets.is_stream(device) else {"want": want})), {}, True
     return device, open_args, False
 
 # gains that are not set once but kept: the radio's own AGC, and pysdrlib's, searched again as the signal changes
@@ -510,7 +511,8 @@ class Device(Source):
         """device: a pysdrlib driver name ("hackrf"), a target string ("hackrf@SERIAL", "shm@rpps.ch3",
         "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
         "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
-        all opened here (`open_args`: what the device's open takes) and closed by `close()` or when it is lost; a
+        all opened here (`open_args`: what the device's open takes; `want={"freq": Hz, "rate": S/s}`: where the target leaves the
+        choice of radio to pysdrlib, the one nearest it) and closed by `close()` or when it is lost; a
         `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
         device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, "auto"

@@ -78,6 +78,15 @@ def test_signals_that_come_go_and_return(tmp_path):
     counted = {s["id"]: s["received"]["messages"] for s in f.signals if "received" in s}
     assert counted[second] == len(got) and counted[first] == len(t) # (both of the first's receivers)
 
+def test_a_band_keeps_the_signals_centred_in_it(tmp_path):
+    y = capture(2.0, [(burst("ccsds/tm_rs", 2.0, 0), A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
+    both, _ = follow(y, tmp_path/"both", answers=NOT_FOUND)
+    only, events = follow(y, tmp_path/"only", answers=NOT_FOUND, band=(0.0, 3e6)) # (from the centre: B's, not A's)
+    assert {round(s["offset"], -5) for s in both.file.signals} >= {A, B}
+    assert [round(s["offset"], -5) for s in only.file.signals] == [B] and {k for e, k, _ in events if e == "appeared"} == {only.file.signals[0]["id"]}
+    with pytest.raises(ValueError):
+        rp.analysis.Monitor(Fs, tmp_path/"x", band=(3e6, 0.0))
+
 def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
     a = burst("ccsds/tm_rs", 2.5, 0)
     y = capture(2.5, [(a, A, 0.0), (burst("ccsds/tm_rs", 1.5, 1), B, 1.0)])

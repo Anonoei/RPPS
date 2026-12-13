@@ -61,6 +61,26 @@ def offline(monkeypatch):
     monkeypatch.delenv("PYSDRLIB_SERVERS", raising=False)
     return asked
 
+def test_servers_named_are_asked_where_announcements_are_not_heard(offline, monkeypatch):
+    class Silent:
+        def __init__(self):
+            raise ImportError("no zeroconf: pip install pysdrlib[remote]")
+    monkeypatch.setattr(pysdrlib.remote, "Browser", Silent)
+    find = Finder()
+    got = find("10.0.0.5:5556")
+    assert offline[0]["servers"] == ["tcp://10.0.0.5:5556"] and got["radios"]
+    assert got["problems"] == ["servers announcing themselves are not heard: no zeroconf: pip install pysdrlib[remote]"]
+    find.close()
+
+def test_a_server_that_answers_has_a_row_that_leaves_the_choice_to_pysdrlib(offline, monkeypatch):
+    far = pysdrlib.Radio("Far", "far", "attached", "hackrf", server="tcp://10.0.0.5:5556")
+    monkeypatch.setattr(pysdrlib, "discover", lambda **kw: [SIM, far])
+    find = Finder()
+    rows = find("10.0.0.5:5556")["radios"]
+    assert rows[-1] == {"target": "10.0.0.5:5556/", "label": "10.0.0.5:5556: the best of its radios", "state": "server", "fixed": False}
+    assert [r["target"] for r in rows[:2]] == ["sim", "far"]
+    find.close()
+
 def test_record_try_and_record_again(tmp_path, offline):
     async def run():
         async with Server(port=0, poll=0.05, work=tmp_path/"work", dest=tmp_path/"cfg") as s:
@@ -219,6 +239,60 @@ def test_a_tcp_stream_recorded(tmp_path):
                     state = await until(ws, "state", "workbench", lambda m: m["file"])
                     assert state["total"] == 50_000 and state["stream"]["device"].startswith("tcpiq://127.0.0.1:")
         asyncio.run(run())
+
+def test_a_udp_stream_recorded(tmp_path):
+    x = np.full(1000, 0.5 + 0.25j, np.complex64).tobytes() # (cf32: a datagram of 1000 samples)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    done = threading.Event()
+    def send():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as out:
+            while not done.is_set(): # (sent until the page has what it asked for: it listens from when it opens)
+                out.sendto(x, ("127.0.0.1", port))
+                done.wait(0.002)
+    threading.Thread(target=send, daemon=True).start()
+    async def run():
+        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
+            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await say(ws, type="record", via="udp", host="127.0.0.1", port=port, fs=1e6, seconds=0.05)
+                state = await until(ws, "state", "workbench", lambda m: m["file"])
+                assert state["total"] == 50_000 and state["stream"]["device"] == f"udpiq://127.0.0.1:{port}"
+    try:
+        asyncio.run(run())
+    finally:
+        done.set()
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shared memory streams of another process are found by a directory")
+def test_a_shared_memory_stream_recorded(tmp_path, monkeypatch):
+    pytest.importorskip("pysdrlib.shm")
+    monkeypatch.setenv("PYSDRLIB_SHM_DIR", str(tmp_path/"shm"))
+    from rpps.source import ShmSink
+    done = threading.Event()
+    def publish(sink, announce):
+        sink = sink.__enter__()
+        announce >> sink # (a stream is announced by its first block: receivers can open it)
+        x = np.exp(2j*np.pi*0.01*np.arange(5000)).astype(np.complex64)
+        while not done.is_set():
+            rp.Data(x, Fs=1e6, cf=1e8, stream=announce.stream) >> sink
+            done.wait(0.01)
+        sink.__exit__(None, None, None)
+    announce = rp.Data(np.zeros(0, np.complex64), Fs=1e6, cf=1e8)
+    threading.Thread(target=publish, args=(ShmSink("page"), announce), daemon=True).start()
+    async def run():
+        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
+            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await say(ws, type="devices", servers="")
+                got = await until(ws, "devices")
+                shm = [r for r in got["radios"] if r["target"] == "shm@rpps.page"]
+                assert shm and shm[0]["fixed"] # (its rate and frequency are its publisher's: the page asks for none)
+                await say(ws, type="record", via="radio", device="shm@rpps.page", seconds=0.05)
+                state = await until(ws, "state", "workbench", lambda m: m["file"])
+                assert state["total"] == 50_000 and state["stream"]["device"] == "shm@rpps.page"
+    try:
+        asyncio.run(run())
+    finally:
+        done.set()
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a run is stopped by a signal")
 def test_a_run_on_a_stream(tmp_path):

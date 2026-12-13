@@ -129,8 +129,9 @@ def stream(m):
 def device(s):
     """The source of a `stream`"""
     from ..source import Device
+    want = {k: v for k, v in (("freq", s["cf"]), ("rate", s["fs"])) if v is not None} # (where the target leaves the radio to pysdrlib)
     return Device(s["device"], cf=s["cf"], Fs=s["fs"], rx_gain=s["gain"], lo_offset=s["lo_offset"],
-                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}))
+                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}), **({"want": want} if want else {}))
 
 class Finder:
     """What pysdrlib finds, with the servers announcing themselves listened for from the first look until `close`
@@ -140,7 +141,10 @@ class Finder:
         find.close()
 
     radios: those attached here (streams published in shared memory among them), and those of the servers heard and of
-    those named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here."""
+    those named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here. Each server answering also has
+    a row of its own, "HOST/", that lets pysdrlib choose its radio nearest the frequency and rate (`pysdrlib.open`'s
+    `want`). Servers that can't be heard (no zeroconf, no multicast) are said in "problems", and the ones named are
+    asked all the same."""
     def __init__(self):
         self._browser = None
         self._lock = threading.Lock()
@@ -163,13 +167,20 @@ class Finder:
             raise ValueError("a server: host or host:port")
         errors, problems = [], []
         try:
-            asked = list(dict.fromkeys(asked + self._heard(errors)))
+            asked = asked + self._heard(errors)
+        except Exception as e: # (announcements off or not heard: the servers named are asked all the same)
+            problems.append(f"servers announcing themselves are not heard: {str(e) or type(e).__name__}")
+        asked = list(dict.fromkeys(asked))
+        try:
             radios = pysdrlib.discover(servers=asked, virtual=True, quiet=True, errors=errors)
-        except ImportError as e: # (no zeroconf or pyzmq: what is here is still listed)
-            radios, problems = pysdrlib.discover(servers=[], virtual=True, quiet=True), [str(e)]
+        except ImportError as e: # (no pyzmq: what is here is still listed)
+            radios, problems = pysdrlib.discover(servers=[], virtual=True, quiet=True), problems + [str(e)]
         problems += [f"{server}: {e}" for server, e in errors]
-        return {"radios": [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.driver in FIXED}
-                           for r in radios], "problems": problems}
+        rows = [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.driver in FIXED} for r in radios]
+        answering = list(dict.fromkeys(r.server for r in radios if r.server))
+        rows += [{"target": f"{targets.short(s)}/", "label": f"{targets.short(s)}: the best of its radios", "state": "server",
+                  "fixed": False} for s in answering]
+        return {"radios": rows, "problems": problems}
 
     def close(self):
         with self._lock:

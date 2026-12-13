@@ -167,6 +167,8 @@ class Folder:
                and all(isinstance(r.get(k), (int, float)) for k in ("lo", "hi"))
                and all(isinstance(r.get(k), str) for k in ("mean", "peak"))]
         self.spectrum.extend(new)
+        if new:
+            self.monitor["time"] = max(self.monitor["time"], new[-1]["time"]) # (a row is the stream's own clock)
         return new[-self.spectrum.maxlen:]
 
     def _file(self, changed):

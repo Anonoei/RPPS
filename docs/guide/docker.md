@@ -119,5 +119,4 @@ first time (`--build-arg RPPS_VERSION=X.Y.Z` for another release).
 | Move to another release | Change `RPPS_VERSION` (and `PYSDRLIB_SPEC`) in the `Dockerfile`, `docker compose build --pull`, then `docker compose up -d` |
 | Move it to a machine without internet | `docker save rpps:release \| ssh HOST docker load` |
 
-The `Dockerfile` installs RPPS 0.11.0 and a pysdrlib of 0.10.0 or later (`PYSDRLIB_SPEC`). An older RPPS needs the pysdrlib it was
-made with: 0.10.1 works with pysdrlib before 0.9.
+The `Dockerfile` installs RPPS 0.11.0 and a pysdrlib of 0.10.0 or later (`PYSDRLIB_SPEC`).

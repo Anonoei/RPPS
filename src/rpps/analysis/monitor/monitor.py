@@ -69,11 +69,14 @@ class Monitor:
     given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
     signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
     (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals); spectrum: also write the
-    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum)"""
+    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum); band: (low, high) [Hz from the centre; None:
+    open at that side], the survey's signals kept to those centred in it (what the survey finds beside it still counts as
+    a neighbour; a Region's time is not used: the finder's seconds are of the frames it made, which a gap in the stream
+    leaves behind the stream's)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
-                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False):
+                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False, band=None):
         from ...profile import Receiver
-        from ..survey import Finder
+        from ..survey import Finder, Region
         s = settings.monitor
         self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
         self.hold = s.HOLD if hold is None else float(hold)
@@ -81,6 +84,7 @@ class Monitor:
         # (identify takes `capture` seconds, cut to the signal; a receiver is given what came before it, as much as settings.monitor.BACKLOG_SAMPLES)
         seconds = self.capture + s.MARGIN + min(s.LEAD + (s.LIVE_MARGIN if live else 0.0), s.BACKLOG_SAMPLES/self.Fs) if backlog is None else float(backlog)
         self.out, self.report = Path(out), report
+        self.band = None if band is None else Region(*band)
         self.out.mkdir(parents=True, exist_ok=True)
         path = self.out/"signals.json"
         self.file = SignalFile({"file": "stream", "Fs": self.Fs, "cf": self.cf}, path=None)
@@ -247,6 +251,8 @@ class Monitor:
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
         clicks = {id(b) for b in _clicks(sv, self.Fs, self.finder.band_rise)}
         boxes = join_halves([b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))])
+        if self.band is not None:
+            boxes = self.band.of(boxes)
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
         for key in self.file.found:
             self.tracks[key].seen = now

@@ -166,6 +166,7 @@ class monitor: # rpps.analysis.monitor
     BLOCK = 0.02       # Seconds of samples a block of the stream holds, at least (a block of 65536 is 0.7 ms at 100 MS/s)
     QUEUE = 2.0        # Seconds of the stream the reader may be ahead of the processing (a radio is read whatever the processing does)
     PERIOD = 0.1       # Seconds of the stream between looks at the survey
+    CLOCK = 5.0        # Seconds of the stream between the "clock" lines of status.jsonl (the page's clock when nothing else changes)
     HOLD = 2.0         # Seconds a signal not found again stays
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
     STALE = 10.0       # Seconds a receiver may give nothing good before its signal is identified again (0: never)

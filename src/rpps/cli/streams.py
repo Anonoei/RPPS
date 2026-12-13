@@ -758,6 +758,7 @@ def cmd_monitor(args):
 def _monitor(args):
     import time
     import rpps as rp
+    from rpps.analysis import settings
     try:
         _configured(rp, args)
         if (args.file is None) == (args.device is None):
@@ -766,6 +767,12 @@ def _monitor(args):
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
+    band = None
+    if args.band is not None:
+        band = tuple(f - src.cf for f in args.band)
+        if not band[0] < band[1] or band[1] < -src.Fs/2 or band[0] > src.Fs/2:
+            print(f"--band {args.band[0]:g} {args.band[1]:g}: low below high, and inside the stream's {src.cf - src.Fs/2:g} to {src.cf + src.Fs/2:g} Hz", file=sys.stderr)
+            return 1
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     log = open(out/"status.jsonl", "w")
@@ -799,6 +806,7 @@ def _monitor(args):
 
     stopped, t0, reported = False, time.monotonic(), time.monotonic()
     radio_last = None # (the radio's own status, pysdrlib's Device.status(): written when it changes)
+    clock_at = 0.0 # the stream's second of the last "clock" line
     logged = {} # id: the status last written (one that has ended says the same for the rest of the run)
     identify = {"paths": args.config if args.only else None, "tags": None if not args.tags else args.tags.split(","),
                 "blind": args.blind}
@@ -806,7 +814,7 @@ def _monitor(args):
         mon = rp.analysis.Monitor(src.Fs, out, cf=src.cf, live=args.device is not None, jobs=args.jobs,
                                   max_signals=args.max, hold=args.hold, capture=args.capture, stale=args.stale,
                                   packets=sink is not None or each is not None, report=report, identify=identify, gpu=args.gpu,
-                                  keep=args.keep, spectrum=args.spectrum)
+                                  keep=args.keep, spectrum=args.spectrum, band=band)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
@@ -831,6 +839,9 @@ def _monitor(args):
                 on_block(block, sink, mon.present)
             if sink is not None or each is not None:
                 packets(found)
+            if (air := mon.position/mon.Fs) - clock_at >= settings.monitor.CLOCK: # (the page's clock: status lines come only on change)
+                clock_at = air
+                log.write(json.dumps({"event": "clock", "time": air}) + "\n")
             now = time.monotonic()
             if now - reported >= 1.0:
                 reported = now
@@ -899,6 +910,7 @@ def add_monitor(sub):
     p.add_argument("--spectrum", action="store_true",
                    help="also the stream's spectrum as it goes, as <out>/spectrum.jsonl, for a display")
     p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
+    p.add_argument("--band", nargs=2, type=_hz, metavar=("LOW", "HIGH"), help="only the signals centred between these frequencies [Hz], as 433.8M 434.0M (default: the whole stream)")
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)
 

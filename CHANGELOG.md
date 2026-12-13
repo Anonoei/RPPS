@@ -4,7 +4,7 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## 0.11.0 (Unreleased)
+## 0.11.0 (2026-12-12)
 
 ### Highlights
 
@@ -98,6 +98,8 @@ what to use instead.
 
 #### Monitor
 - `rpps monitor --keep` (each signal's samples) and `--spectrum` (the stream's spectrum as it goes).
+- `rpps monitor --band LOW HIGH` (`Monitor(band=(low, high))`) keeps the signals centred between two frequencies. `status.jsonl` has a
+  `clock` line every `settings.monitor.CLOCK` seconds of the stream, so the page's clock moves when nothing else changed.
 - `requires` `channels` and `rp.profile.channels(cf, Fs)`: known carriers are tried directly (BLE, ADS-B, AIS).
 
 #### `rpps serve` (experimental; new package `rpps.ui`, extra `rpps[ui]`)
@@ -117,6 +119,7 @@ what to use instead.
   options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
+- A server typed under **Also ask** is listed even where announcements are not heard (no zeroconf or multicast: said under the list), each server answering has a **HOST/** row that leaves the choice of its radio to pysdrlib, and the page's recordings and live views give pysdrlib the frequency and rate to choose by (`rp.source.Device(..., want={"freq", "rate"})`).
 - No password: it listens on this machine only.
 
 #### Analysis

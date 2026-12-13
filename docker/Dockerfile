@@ -23,6 +23,8 @@ ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.10.0"
 RUN pip install --no-cache-dir --only-binary=rpps,pysdrlib "rpps[gpu,ui]==$RPPS_VERSION" "$PYSDRLIB_SPEC" \
     && python -c "import rpps._native"
 USER rpps
+# `rpps serve`
+EXPOSE 8350
 # (`monitor` stops cleanly on SIGINT; the first process of a container ignores SIGTERM)
 STOPSIGNAL SIGINT
 ENTRYPOINT ["rpps"]

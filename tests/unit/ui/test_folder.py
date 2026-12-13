@@ -91,3 +91,12 @@ def test_nothing_imports_the_ui_but_the_command_line():
     bad = [str(p.relative_to(src)) for p in src.rglob("*.py") if p.relative_to(src).parts[0] not in ("ui", "cli")
            and any(w in p.read_text(encoding="utf-8") for w in ("rpps.ui", "from .ui", "from ..ui", "import ui"))]
     assert not bad, bad
+
+def test_the_clock_moves_on_a_clock_line_and_on_the_spectrums_rows(tmp_path):
+    write(tmp_path/"status.jsonl", APPEARED)
+    f = Folder(tmp_path)
+    f.poll()
+    write(tmp_path/"status.jsonl", {"event": "clock", "time": 9.0}) # (nothing changed: status lines come only on change)
+    assert f.poll()["monitor"]["time"] == 9.0 and f.poll() is None
+    write(tmp_path/"spectrum.jsonl", {"time": 11.5, "lo": -90.0, "hi": -20.0, "mean": "AAA=", "peak": "//8="})
+    assert f.poll()["monitor"]["time"] == 11.5
