@@ -67,7 +67,8 @@ def test_ffts_of_tasks_run_as_rows_and_give_what_each_gives_alone():
     for got, want in zip(b.map(work, signals), alone):
         for g, w in zip(got, want):
             assert g.dtype == w.dtype
-            np.testing.assert_array_equal(g, w)
+            # (to rounding: on arm64 a row of a batch differs from the same transform alone in the last bits)
+            np.testing.assert_allclose(g, w, rtol=0, atol=16*np.finfo(g.dtype).eps*np.abs(w).max())
     from rpps import _accel
     if _accel.native is not None:
         assert b.requests > 2*b.batches
