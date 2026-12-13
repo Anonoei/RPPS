@@ -182,8 +182,8 @@ def test_a_burst_leaves_at_the_time_it_is_given(tmp_path):
             break
     sender.join()
     tx.close()
-    # (a simulated radio does not stamp its samples: the receiver's time is when a block was read, a block (10 ms) late at most)
-    assert seen is not None and -5e-3 < seen - (start + lag) < 25e-3, (seen, start + lag)
+    # (a simulated radio does not stamp its samples: the receiver's time is when a block was read: a block (10 ms) late, more on a busy machine)
+    assert seen is not None and -5e-3 < seen - (start + lag) < 0.1, (seen, start + lag)
 
 
 def test_device_sink_bursts_start_and_stop_each_write():

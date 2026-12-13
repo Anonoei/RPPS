@@ -200,6 +200,7 @@ def qpsk(bits, rng, offset=800.0, Fs=4e6):
     x = 0.5*x/np.sqrt(np.mean(np.abs(x)**2))*np.exp(2j*np.pi*offset/Fs*np.arange(len(x)))
     return (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
 
+@pytest.mark.kernels
 def test_samples_are_taken_to_packets_and_the_profile_receives(tmp_path, config_layer):
     hdlc, scrambler = rp.link.load("frame/hdlc"), rp.load("scramble/feedthrough/v35")
     frames = [f"frame {i:04d}: the quick brown fox jumps over the lazy dog".encode() for i in range(400)]
