@@ -313,6 +313,30 @@ def test_profile_captures_from_a_radio(monkeypatch, capsys):
                      "--quiet", "--jobs", "1"]) == 0
     assert asked == [("hackrf", 1e9, 1e6, None)] and "0.1 s captured" in capsys.readouterr().out
 
+@pytest.mark.parametrize("argv", [["survey", "--device", "host/hackrf", "--fs", "1M"],
+                                  ["tx", "ax25/afsk1200", "--device", "host/hackrf", "--cf", "100M", "--rate", "1200", "--random", "16",
+                                   "--packet", "8"]])
+def test_a_radio_that_cannot_be_opened_is_said(argv, capsys, monkeypatch):
+    pysdrlib = pytest.importorskip("pysdrlib")
+    def refuse(self, **kw):
+        raise pysdrlib.err.ProtocolError("update the server")
+    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
+    assert cli.main(argv) == 1
+    assert capsys.readouterr().err.strip() == "host/hackrf: update the server"
+
+def test_servers_are_where_star_picks_its_radio(capsys, monkeypatch):
+    pysdrlib = pytest.importorskip("pysdrlib")
+    asked = []
+    def refuse(self, **kw):
+        asked.append(kw.get("servers"))
+        raise pysdrlib.err.NoDevice("none there")
+    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
+    run = ["survey", "--fs", "1M", "--servers", "a,b:5556", "--device"]
+    assert cli.main(run + ["*/"]) == 1 and asked == ["a,b:5556"]
+    assert capsys.readouterr().err.strip() == "*/: none there"
+    assert cli.main(run + ["sim"]) == 1 and len(asked) == 1
+    assert "--servers: with --device */" in capsys.readouterr().err
+
 def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
     np.save(tmp_path/"b.npy", np.zeros(100, np.uint8))
     assert cli.main(["identify", str(tmp_path/"b.npy"), "--table"]) == 1

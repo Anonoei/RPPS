@@ -28,7 +28,7 @@ import types
 from collections import Counter
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import fft, units
 from rpps.signal.sample import resample_poly
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
@@ -53,7 +53,7 @@ RX_CHANNELS = 1  # receive channels (--rx-channels)
 def open_radio():
     return radio_io.open_radio(cf=100e6, fs=CAPTURE_FS, **RADIO)
 
-set_gain, grab, clipped = radio_io.set_gain, radio_io.grab, radio_io.clipped
+grab, clipped = radio_io.grab, radio_io.clipped
 
 def quick_gain(sdr):
     """Highest gain that does not clip (a detection setting; identification then runs the full search)"""
@@ -70,8 +70,7 @@ def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
             continue
         g = quick_gain(sdr); gains.append(g)
         x = grab(sdr, 2**21)
-        seg = x[:len(x)//nfft*nfft].reshape(-1, nfft)*np.hanning(nfft)
-        P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
+        P = fft.framed_psd(x, nfft, window=np.hanning(nfft)).mean(0)
         fr = np.fft.fftshift(np.fft.fftfreq(nfft, 1/CAPTURE_FS)) + cf
         keep = (np.abs(fr - cf) < step/2) & (np.abs(fr - cf) > 150e3)
         frs.append(fr[keep]); dbs.append(10*np.log10(P[keep] + 1e-20))
@@ -180,7 +179,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
             g, _ = gain_search.search(sdr, cf, CAPTURE_FS, sig, vac, verbose=False)
         else:
             g = quick_gain(sdr)
-        set_gain(sdr, g)
+        sdr.set_rx_gain(g, flush=True)
         x = grab(sdr, int(CAPTURE_FS*seconds))
     finally:
         sdr.stop_rx()

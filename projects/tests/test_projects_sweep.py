@@ -110,6 +110,7 @@ class FakeSdr:
     def set_rx_gain(self, v, channel=0, flush=False): self.g = v
     def flush(self): return 0
     def get_rx_gain_db(self, channel=0): return self.g*self.RANGE_DB
+    def get_rx_gain_actual_db(self, channel=0): return self.get_rx_gain_db(channel)
     def get_rx_sample_rate(self): return self.fs
     rx_channels = (0,)
     caps = types.SimpleNamespace(rx_rates=[]) # no limit known

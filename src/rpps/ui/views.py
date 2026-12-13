@@ -110,7 +110,7 @@ class Monitor:
         self._looking = set()       # (tasks looking for radios)
         self._asked = {}            # browser -> the servers it named when it last looked for radios
         self._at = None             # (the loop, the server) of the last look
-        self.finder = work.Finder(self._announced)
+        self.finder = work.Finder(self._changed)
 
     async def start(self):
         if self.folder is not None:
@@ -140,7 +140,10 @@ class Monitor:
 
     def leave(self, ws):
         self.chosen.pop(ws, None)
+        looked = ws in self._asked
         self._asked.pop(ws, None)
+        if looked and not self._asked: # (nobody is shown the radios)
+            self.finder.idle()
 
     async def message(self, ws, msg, server):
         takes = {Ask.SELECT: self._select, Ask.START: self._start, Ask.HALT: self._halt, Ask.RUN: self._follow_run,
@@ -166,6 +169,8 @@ class Monitor:
         args = [f"--device={s['device']}"]
         args += [f"--{key.replace('_', '-')}={s[key]}" for key in ("fs", "cf", "gain", "lo_offset", "fmt")
                  if s[key] is not None]
+        if s["servers"]:
+            args.append(f"--servers={','.join(s['servers'])}")
         return args, s["device"]
 
     def _of_capture(self, msg):
@@ -211,6 +216,8 @@ class Monitor:
         async def look(): # (it listens for a while: the browser's other messages don't wait for it)
             try:
                 said = {"type": Say.DEVICES, **await asyncio.to_thread(self.finder, self._asked.get(ws))}
+                if not self._asked: # (it left while this looked)
+                    self.finder.idle()
             except Exception as e:
                 refused("monitor devices", e)
                 said = {"type": Say.ERROR, "text": str(e) or type(e).__name__}
@@ -219,12 +226,15 @@ class Monitor:
         self._looking.add(task)
         task.add_done_callback(self._looking.discard)
 
-    def _announced(self):
-        """A server announced itself, changed or went (pysdrlib's Browser, on its own thread): the browsers that look for radios
-        are given the new list, with no look of their own"""
+    def _changed(self):
+        """A radio or a server came, changed or went (on a thread of pysdrlib's): the browsers that look for radios are
+        given the new list"""
+        def tell():
+            said = {"view": "monitor", "type": Say.DEVICES, **self.finder.found()}
+            for ws in list(self._asked):
+                self._at[1].push(ws, said)
         if self._at is not None:
-            loop, server = self._at
-            loop.call_soon_threadsafe(lambda: [self._look(ws, server) for ws in list(self._asked)])
+            self._at[0].call_soon_threadsafe(tell)
 
     async def _take(self, ws, msg, server):
         key = msg.get("id")

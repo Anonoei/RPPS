@@ -86,3 +86,17 @@ def test_neighbours_edge_to_edge_on_opposite_feeds():
     h, v = carrier(rng, 1e6, 1e6, 300.0), carrier(rng, 2e6, 1e6, 300.0)
     pols = P.polarization(h + noise(rng), v + noise(rng), Fs=Fs, names=("H", "V"))
     assert [(p.name, p.xpd_bound) for p in pols] == [("H", True), ("V", True)]
+
+def test_record_writes_one_recording_per_feed(tmp_path, monkeypatch):
+    import pysdrlib
+    import radio_io
+
+    def open_two(cf, fs):
+        sdr = pysdrlib.open("sim", channels=2)
+        sdr.initialize(freq=cf, rate=fs)
+        return sdr
+
+    monkeypatch.setattr(radio_io, "open_radio", open_two)
+    files = P.record(str(tmp_path / "cap"), 100e6, 2e6, 0.05, names=("H", "V"))
+    assert files == [str(tmp_path / "cap-H.sigmf"), str(tmp_path / "cap-V.sigmf")]
+    assert (tmp_path / "cap-H.sigmf-meta").exists() and (tmp_path / "cap-V.sigmf-data").exists()

@@ -1,7 +1,6 @@
 """A radio that misbehaves (pysdrlib's simulator, on demand): samples that stop coming, a radio unplugged, a converter
 overloaded, a strong signal notched out, and a transmission stopped with samples still queued"""
 import contextlib
-import inspect
 import warnings
 
 import numpy as np
@@ -122,9 +121,6 @@ def test_a_survey_boxes_the_signal_and_not_the_radio(lo, tmp_path):
 @pytest.mark.parametrize("fails", [False, True])
 def test_what_is_queued_goes_out_when_the_sink_closes(fails):
     """With a transmit queue, as a radio has: a sink closed sends what it holds, one left by an error drops it"""
-    from pysdrlib.sim import Sim
-    if "tx_queue" not in inspect.signature(Sim).parameters:
-        pytest.skip("this pysdrlib's Sim sends what is written at once (no tx_queue)")
     sdr = pysdrlib.device("sim", transmit=True, tx_queue=0.5)
     sdr.open()
     x = np.full(200_000, 0.5, np.complex64) # 0.2 s: far more than goes out ahead of its time

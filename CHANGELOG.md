@@ -14,7 +14,7 @@ what to use instead.
 - Transmitters that mimic real ones for many more profiles (DMR, GSM, 802.11n, D-STAR, M17, NXDN, YSF and more).
 - New profiles: DME, VDL Mode 3 and 4, GBAS, VDES, TETRA uplink, DVB-RCS, DECT-2020, Wireless M-Bus, 802.15.4 sub-GHz.
 - Faster receiving: Viterbi, a polyphase filter bank for wide streams, DVB-S, 802.11b, identify.
-- Needs pysdrlib 0.10 (a later minor version is not installed with it). Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
+- Needs pysdrlib 0.11 or later. Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
 
 ### Breaking
 
@@ -25,7 +25,7 @@ what to use instead.
   read `config/crc/crc32_ieee.json` asks for the definition instead.
 
 #### Radios, sources and commands
-- RPPS needs pysdrlib 0.10 (`>=0.10.0,<0.11`). A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
+- RPPS needs pysdrlib 0.11 (`>=0.11,<1`; a server too: its protocol is 9). A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
   moving to the nearest, and transmitting through a server needs it started with `--allow-tx`.
 - `--device` without `--cf` keeps the radio's own frequency instead of tuning to 0 Hz.
 - `--device` takes pysdrlib's options (`--remote`, `--serial`, `--label`, `--init`, `--arg`, `host/`, `udpiq://`).
@@ -86,6 +86,10 @@ what to use instead.
 ### Added
 
 #### Radios and sources
+- `--device */ --servers HOST,HOST:PORT` picks the radio nearest the frequency and rate among those servers' (the
+  `rpps serve` page does this when several are named and Device is left empty).
+- `projects/reference/frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into a pysdrlib
+  frontends file; `polarization.py --record` names its recordings `PREFIX-H.sigmf` (pysdrlib's names), not `PREFIX.H.sigmf`.
 - `rpps reply --delay SECONDS` sends the reply at a time (pysdrlib timed transmit); `DeviceSink(bursts=True).write(x, at=)` sends one burst at a time. `rpps monitor --device` writes the radio's `status()` (tuning, lock, temperature) into `status.jsonl` when it changes.
 - `notch=` (`--notch`), `lo_offset=` (`--lo-offset`), and gain modes `track`, `track-clip`, `agc` on `rp.source.Device`.
 - `rp.source.Device.record`, `rp.source.Latest`, `rp.source.Blocks.close`, `rp.source.read_bits`.
@@ -121,7 +125,7 @@ what to use instead.
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
 - The stream form has a **Server** field above **Device**: with a server named and Device left empty, the server chooses
-  the radio nearest the frequency and sample rate (`HOST/`).
+  the radio nearest the frequency and sample rate (`HOST/`). The list of radios follows those plugged in and out.
 - The Monitor and the Workbench share one **Source** card (File, Stream, Recording), so what is set in one view is set in
   the other. A live run's clock in the page reads the stream's time.
 - `rpps serve` logs as it goes (`--log LEVEL`, `--log-file FILE`).
@@ -252,6 +256,8 @@ what to use instead.
 ### Changed
 
 #### Radios
+- A radio without a clock of its own (all but a USRP) dates its blocks by the computer's clock (`time.time()`), not
+  `time.monotonic()`: `meta.time_of`, a message's `time`, and what `write(at=)` takes.
 - A gain search looks long enough to see bursts. `rpps serve` starts on `auto`.
 - Overload is reported even where the samples can't show it, and a rate likely to lose samples is warned of.
 
@@ -303,6 +309,7 @@ what to use instead.
 
 ### Fixed
 
+- A radio that can't be opened (none there, busy, a server of another pysdrlib version) is said in a line, not a traceback.
 - With the shipped definitions left out (`use_shipped(False)`), the blind tools no longer stop on a table, a pulse or a
   definition that is not there: they try what you have. A `$RPPS_CONFIG` folder that does not exist is warned of.
 - Worker processes (the monitor, `rp.profile.Receiver`, a pipeline, a process executor) search as the process that

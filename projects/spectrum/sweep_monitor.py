@@ -32,6 +32,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
+from pysdrlib import fft
 from rpps.math import percentile_filter
 
 from pathlib import Path
@@ -265,8 +266,8 @@ class Sweeper:
         while got < nsamp:
             m = max(1, min(per, (nsamp - got)//nf))
             x = self.sdr.read(m*nf, timeout=3.0)
-            acc += np.sum(np.abs(np.fft.fft(x.reshape(m, nf)*win, axis=1))**2, 0); cnt += m; got += m*nf
-        return np.fft.fftshift(acc/max(cnt, 1))
+            acc += np.sum(fft.framed_psd(x, nf, window=win), 0); cnt += m; got += m*nf
+        return acc/max(cnt, 1)
 
     def source_name(self):
         """The radio for the status page. Finding it can fail (none plugged in, a server that does not answer): the
@@ -281,7 +282,7 @@ class Sweeper:
     def ok_at(self, headroom):
         """Predicate for GainHold: set the gain, look at 2**17 samples; acceptable when nothing clips and the peak is under `headroom` of full scale"""
         def ok(g):
-            radio_io.set_gain(self.sdr, g); self.last_gain = g
+            self.sdr.set_rx_gain(g, flush=True); self.last_gain = g
             x = radio_io.grab(self.sdr, 2**17)
             return radio_io.clipped(x) < 1e-4 and float(max(np.abs(x.real).max(), np.abs(x.imag).max())) < headroom
         return ok
@@ -325,14 +326,14 @@ class Sweeper:
             if p["settle"]:   # and the extra settle time asked for
                 self.sdr.read(int(p["settle"]*fs*1e6), timeout=3.0)
             if gain is not None:
-                radio_io.set_gain(self.sdr, gain)
+                self.sdr.set_rx_gain(gain, flush=True)
             else:
                 self.last_gain = None
                 gain = holder.pick(self.ok_at(p["headroom"]))
                 if self.last_gain != gain:
-                    radio_io.set_gain(self.sdr, gain)
+                    self.sdr.set_rx_gain(gain, flush=True)
             P = self.capture_psd(nsamp, nf)
-            db = 10*np.log10(P + 1e-20) - radio_io.gain_db(self.sdr)   # relative to the input at 0 dB gain
+            db = 10*np.log10(P + 1e-20) - (self.sdr.get_rx_gain_actual_db() or 0.0)   # relative to the input at 0 dB gain
             tmpl = shape.template() if flat else None
             if flat:
                 shape.update(db)

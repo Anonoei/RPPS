@@ -14,7 +14,6 @@ import argparse
 import contextlib
 import io
 import os
-import re
 import signal
 import sys
 import warnings
@@ -61,24 +60,18 @@ def config(interface=INTERFACE):
 def radios(servers=""):
     """[(target, label)] of the radios here and on `servers` (comma separated), attached ones first. The vendor libraries write
     to the process's own stderr, which Wireshark shows as an error: it is kept out. A server that does not answer is skipped"""
-    import tempfile
     names = [x.strip() for x in (servers or "").split(",") if x.strip()]
-    err = os.dup(2)
-    found = []
     try:
-        with tempfile.TemporaryFile() as quiet:
-            os.dup2(quiet.fileno(), 2)
-            try:
-                import pysdrlib
-                found = pysdrlib.discover(servers=names or None, timeout=3.0)
-            except Exception: # (pysdrlib or its transport missing: no list, the radio can still be typed)
-                found = []
-            finally:
-                os.dup2(err, 2)
-    finally:
-        os.close(err)
+        import pysdrlib
+        found = pysdrlib.discover(servers=names or None, timeout=3.0, quiet=True)
+    except Exception: # (pysdrlib missing or a bad address: no list, the radio can still be typed)
+        found = []
     found = sorted(found, key=lambda r: r.state != "attached")
     return [(r.target, f"{r.label} [{r.state}]") for r in found]
+
+def _server_address(device):
+    from pysdrlib import targets
+    return targets.is_server_address(device)
 
 def radio_values(number, servers=""):
     """The radio selector's values: none (a capture file or the name below), then each radio found"""
@@ -96,7 +89,7 @@ def capture_argv(a):
     if bool(a.file) == bool(a.device):
         what = f" (the dialog has the file {a.file} and the radio {a.device}: Wireshark keeps what was last set, clear one)" if a.file and a.device else ""
         raise ValueError("a capture file or a radio, one of them" + what)
-    if re.fullmatch(r"(tcp|ws|udp)://[^/]*/?", a.device): # (a pysdrlib server's address: it needs the radio on it named)
+    if a.device and _server_address(a.device): # (a pysdrlib server's: it needs the radio on it named)
         raise ValueError(f"{a.device} is a pysdrlib server, not a radio: choose one from the Radio list (set Radio servers, "
                          "then refresh), or name it as 192.168.1.10/b210")
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \

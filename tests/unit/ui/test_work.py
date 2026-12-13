@@ -18,7 +18,7 @@ import rpps as rp
 from rpps.ui.folder import Folder
 from rpps.ui import settings
 from rpps.ui.server import Server
-from rpps.ui.work import Finder, Work, stream
+from rpps.ui.work import Finder, Work, device, stream
 
 SIM = pysdrlib.Radio("Simulated", "sim", "attached", "sim")
 
@@ -37,64 +37,83 @@ async def until(ws, kind, view=None, check=lambda m: True, seconds=60):
 def say(ws, **m):
     return ws.send(json.dumps(m))
 
-class NoNetwork:
-    """pysdrlib.remote.Browser, hearing one server of another protocol"""
-    def __init__(self, on_change=None):
-        pass
+class Watch:
+    """pysdrlib.RadioBrowser with no network: finds SIM, and no answer from a server "gone" """
+    made = []
+    def __init__(self, on_change=None, on_error=None, servers=None, **kw):
+        self.on_change, self.on_error, self.kw = on_change, on_error, kw
+        self.asked, self.looks, self.paused, self.closed, self.errors = list(servers), 0, False, False, []
+        Watch.made.append(self)
 
-    def servers(self, errors=None):
-        errors.append(("tcp://old:5555", ValueError("update the server")))
-        return [{"address": "tcp://near:5555"}]
+    def set_servers(self, servers):
+        self.asked = list(servers)
+
+    def servers(self):
+        return self.asked
+
+    def resume(self):
+        self.paused = False
+
+    def pause(self):
+        self.paused = True
+
+    def refresh(self):
+        self.looks += 1
+        self.errors = [(s, TimeoutError("no answer")) for s in self.asked if s == "tcp://gone:5555"]
+
+    def list(self):
+        return [SIM]
 
     def close(self):
-        pass
+        self.closed = True
 
 @pytest.fixture
 def offline(monkeypatch):
-    """What is found, without the network this runs on: -> what `discover` was asked, a call each"""
-    asked = []
-    def discover(**kw):
-        asked.append(kw)
-        if kw.get("errors") is not None and "tcp://gone:5555" in kw["servers"]:
-            kw["errors"].append(("tcp://gone:5555", TimeoutError("no answer")))
-        return [SIM]
-    monkeypatch.setattr(pysdrlib, "discover", discover)
-    monkeypatch.setattr(pysdrlib.remote, "Browser", NoNetwork)
-    monkeypatch.setattr(settings.work, "HEARD", 0.0)
+    """What is found, without the network this runs on: -> the browsers made"""
+    monkeypatch.setattr(Watch, "made", [])
+    monkeypatch.setattr(pysdrlib, "RadioBrowser", Watch, raising=False)
     monkeypatch.delenv("PYSDRLIB_SERVERS", raising=False)
-    return asked
+    return Watch.made
 
-def test_servers_named_are_asked_where_announcements_are_not_heard(offline, monkeypatch):
-    class Silent:
-        def __init__(self, **kw):
-            raise ImportError("no zeroconf: pip install pysdrlib[remote]")
-    monkeypatch.setattr(pysdrlib.remote, "Browser", Silent)
-    find = Finder()
-    got = find("10.0.0.5:5556")
-    assert offline[0]["servers"] == ["tcp://10.0.0.5:5556"] and got["radios"]
-    assert got["problems"] == ["servers announcing themselves are not heard: no zeroconf: pip install pysdrlib[remote]"]
-    find.close()
-
-def test_a_server_announcing_itself_is_passed_on(offline, monkeypatch):
-    seen = []
-    class Hears(NoNetwork):
-        def __init__(self, on_change=None):
-            seen.append(on_change)
-    monkeypatch.setattr(pysdrlib.remote, "Browser", Hears)
+def test_the_radios_are_one_browser_of_pysdrlibs(offline):
     told = []
     find = Finder(lambda: told.append(1))
-    find("")
-    seen[0]([{"address": "tcp://new:5555"}]) # (pysdrlib's thread: a server appeared)
-    assert told == [1]
+    assert find.found() == {"radios": [], "problems": []}
+    find.idle()
+    got = find("gone, other:7000")
+    watch, = offline
+    assert watch.asked == ["tcp://gone:5555", "tcp://other:7000"] and watch.kw == {"virtual": True, "announced": True, "block": False}
+    assert got["radios"] == [{"target": "sim", "label": "Simulated", "state": "attached", "fixed": False}]
+    assert got["problems"] == ["tcp://gone:5555: no answer"]
+    watch.on_change([SIM], [("attached", SIM)]) # (pysdrlib's thread)
+    watch.on_error([])
+    assert told == [1, 1]
+    find.idle()
+    assert watch.paused
+    assert find()["problems"] == [] and len(offline) == 1 and watch.asked == [] and not watch.paused and watch.looks == 2
+    for bad in ("ipc:///tmp/x", "host/b210"):
+        with pytest.raises(ValueError):
+            find(bad)
     find.close()
+    assert watch.closed
 
 def test_a_server_named_with_no_device_chooses_the_radio():
     assert stream({"servers": "192.168.1.10", "fs": 1e6})["device"] == "192.168.1.10/"
     assert stream({"servers": "192.168.1.10:5556", "device": "sim", "fs": 1e6})["device"] == "sim"
-    with pytest.raises(ValueError, match="one"):
-        stream({"servers": "a, b", "fs": 1e6})
+    several = stream({"servers": "a, b:5556", "fs": 1e6})
+    assert several["device"] == "*/" and several["servers"] == ["tcp://a:5555", "tcp://b:5556"]
     with pytest.raises(ValueError, match="pick a radio"):
         stream({"fs": 1e6})
+
+def test_several_servers_go_to_pysdrlib_to_pick_among(monkeypatch):
+    asked = []
+    def refuse(self, **kw):
+        asked.append((self.resolved, kw.get("servers"), kw.get("want"), self.open_args))
+        raise pysdrlib.err.NoDevice("none there")
+    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
+    with pytest.raises(pysdrlib.err.NoDevice):
+        device(stream({"servers": "a, b", "fs": 1e6}))
+    assert asked == [("*/", ["tcp://a:5555", "tcp://b:5555"], {"rate": 1e6}, {})]
 
 def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
     for bad in ("192.168.1.10:5555", "192.168.1.10", "radiohost.lan"):
@@ -212,7 +231,7 @@ def test_a_run_started_stopped_and_a_signal_taken(tmp_path):
     asyncio.run(run())
 
 def test_a_stream_is_read_and_checked():
-    plain = {"device": "sim", "fs": None, "cf": None, "gain": None, "lo_offset": None, "fmt": None}
+    plain = {"device": "sim", "servers": None, "fs": None, "cf": None, "gain": None, "lo_offset": None, "fmt": None}
     assert stream({"device": "sim", "fs": "", "cf": "", "gain": ""}) == plain
     assert stream({"via": "radio", "device": "sim", "fs": "1e6"}) == {**plain, "fs": 1e6}
     # as written, with units (pysdrlib.units)
@@ -232,18 +251,6 @@ def test_a_stream_is_read_and_checked():
                 {"via": "tcp", "host": "a/b", "port": 1, "fs": 1e6}, {"via": "tcp", "port": 1, "fs": 1e6, "fmt": "wav"}):
         with pytest.raises(ValueError):
             stream(bad)
-
-def test_what_is_found_and_who_is_asked(offline):
-    find = Finder()
-    got = find("gone, other:7000")
-    assert offline[0]["servers"] == ["tcp://gone:5555", "tcp://other:7000", "tcp://near:5555"]
-    assert got["radios"] == [{"target": "sim", "label": "Simulated", "state": "attached", "fixed": False}]
-    assert got["problems"] == ["tcp://old:5555: update the server", "tcp://gone:5555: no answer"]
-    assert find()["radios"] and offline[1]["servers"] == ["tcp://near:5555"]
-    for bad in ("ipc:///tmp/x", "host/b210"):
-        with pytest.raises(ValueError):
-            find(bad)
-    find.close()
 
 def test_a_tcp_stream_recorded(tmp_path):
     x = np.full(200_000, 0.5 + 0.25j, np.complex64)

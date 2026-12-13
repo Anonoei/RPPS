@@ -126,7 +126,7 @@ def main(argv=None):
                     cf += STEP
                     continue
                 if gain is not None:
-                    radio_io.set_gain(sdr, gain)
+                    sdr.set_rx_gain(gain, flush=True)
                     x = radio_io.grab(sdr, int(FS*a.seconds)); clip = radio_io.clipped(x); g = gain
                     if clip > 1e-4: # a strong signal in this window: back off from the tuned setting
                         x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)

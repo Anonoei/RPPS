@@ -457,35 +457,14 @@ def open_device(device, open_args):
     if isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo)):
         return pysdrlib.open(device, program=program, **open_args), {}, True
     if isinstance(device, str):
-        want = open_args.pop("want", None) # (a server's or the machine's radio nearest it is chosen: pysdrlib.open's)
+        # (of the choice, not of the radio: the one nearest `want`, among `servers` for a `*/`: pysdrlib.open's)
+        how = {k: v for k in ("want", "servers") if (v := open_args.pop(k, None))}
+        if pysdrlib.targets.is_stream(device):
+            how.pop("want", None)
         req = pysdrlib.options.request({}, device)
         req.open_args.update(open_args)
-        return req.open(program=program, **({} if not want or pysdrlib.targets.is_stream(device) else {"want": want})), {}, True
+        return req.open(program=program, **how), {}, True
     return device, open_args, False
-
-# gains that are not set once but kept: the radio's own AGC, and pysdrlib's, searched again as the signal changes
-GAIN_MODES = ("agc", "track", "track-clip")
-_SEARCH = {"auto": "snr", "auto-clip": "clip"} # a gain searched for once, when the blocks start: find_gain's goal
-
-def _keep_gain(sdr, mode):
-    """`set_rx_gain_mode`; pysdrlib's tracking searches as `_find_gain` does"""
-    sdr.set_rx_gain_mode(mode, **({} if mode == "agc" else {"seconds": settings.source.AUTO_SECONDS}))
-
-def _find_gain(sdr, goal):
-    """pysdrlib's gain search over settings.source.AUTO_SECONDS a step (its own headroom: 6 dB over bursts)"""
-    s = settings.source
-    n = int(min(max(s.AUTO_SECONDS*sdr.get_rx_sample_rate(), s.AUTO_LEAST), s.AUTO_MOST))
-    sdr.find_gain(goal=goal, count=n)
-
-def parse_gain(gain):
-    """A receive gain as written: a mode of GAIN_MODES, or what `pysdrlib.units.parse_gain` reads (a fraction 0-1,
-    "30dB", "auto", "auto-clip"). ValueError: neither"""
-    if gain in GAIN_MODES:
-        return gain
-    try:
-        return units.parse_gain(gain)
-    except ValueError as e:
-        raise ValueError(f"{e}; or kept adjusting: {', '.join(GAIN_MODES)}") from None
 
 class Device(Source):
     """Samples from a pysdrlib device (RTL-SDR, HackRF, ..., "sim", or "remote"): blocks until the loop is left. A device
@@ -498,7 +477,7 @@ class Device(Source):
     gap starts further on and the stages carry the gap into theirs (one inside a block shows at the next block), and
     `stream.dropped` adds them up. The radio's `get_rx_context()` (its chain, reference, gains) is `stream.rx`; a chain that
     inverts the spectrum is undone here unless correct=False (see Source). `stream.t0` is the radio's clock (`hw_time`) where it timestamps its samples, else
-    the host's `time.monotonic()` at the first sample, so `meta.time_of(k)` dates any item.
+    the computer's (`time.time()`) at the first sample, so `meta.time_of(k)` dates any item.
 
     When the device's frequency or rate changes while it streams (a "freq" / "rate" event: another program retuned it, a
     shared-memory publisher retuned), the block is cut there and the stream starts over (`restart`) at the new setting,
@@ -512,13 +491,14 @@ class Device(Source):
         "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
         "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
         all opened here (`open_args`: what the device's open takes; `want={"freq": Hz, "rate": S/s}`: where the target leaves the
-        choice of radio to pysdrlib, the one nearest it) and closed by `close()` or when it is lost; a
+        choice of radio to pysdrlib, the one nearest it; `servers=`: those a `*/` picks from) and closed by `close()` or when
+        it is lost; a
         `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the
         device's range (the same on any radio), decibels (`pysdrlib.units.dB(30)` or "30dB"), a {stage: gain} dict, "auto"
         (pysdrlib's `find_gain` when the blocks start, settings.source.AUTO_SECONDS a step: the least gain with about the
-        best SNR; "auto-clip": the highest that doesn't clip; over bursts, both stay 6 dB under clipping), or kept adjusting (GAIN_MODES,
-        `set_rx_gain_mode`: "track", "track-clip", searched the same way, and "agc" where the radio has one). A gain changed while receiving is
+        best SNR; "auto-clip": the highest that doesn't clip; over bursts, both stay 6 dB under clipping), or kept adjusting
+        (`pysdrlib.units.GAIN_MODES`, `set_rx_gain_mode`: "track", "track-clip", searched the same way, and "agc" where the radio has one). A gain changed while receiving is
         noted at `stream.gain_at`, the position it holds from. lo_offset: the LO this far [Hz] below the frequency
         (pysdrlib's `set_rx_lo_offset`; "auto": settings.source.LO_SHARE of the rate), so the radio's DC leakage falls
         outside the band; the radio then runs faster and its DDC brings the stream back, where it has room. notch: signals to
@@ -527,9 +507,7 @@ class Device(Source):
         pysdrlib's DDC; one above what the radio carries without losing samples is warned of"""
         self.lost = None
         self._stopping = threading.Event() # `stop` was called
-        self._heard = collections.deque()  # what the radio reported (pysdrlib's RxEvents), until the blocks say it
-        self._changes = collections.deque() # ... of its settings: a new frequency, rate or gain, a reconnect
-        self._said = collections.deque()   # ... placed in the stream: (kind, what, sample)
+        self._said = collections.deque()   # what the radio reported, placed in the stream: (kind, what, sample)
         self._lost_at = collections.deque() # where samples were lost (the first of those a "dropped" event says)
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
         device, open_args, self._opened = open_device(device, open_args)
@@ -553,12 +531,6 @@ class Device(Source):
 
     _SETTINGS = ("freq", "rate", "gain", "reconnect") # (pysdrlib's others, "bandwidth" and "antenna", change nothing here)
 
-    def _changed(self):
-        """The settings the radio changed since the last block, [RxEvent]"""
-        got = list(self._changes)
-        self._changes.clear()
-        return got
-
     def _first_lost(self):
         got = next((at for at in self._lost_at if at is not None), None)
         self._lost_at.clear()
@@ -569,11 +541,12 @@ class Device(Source):
         while said:
             yield said.popleft()
 
-    def _place(self, base):
-        """Put what the radio reported where it happened: the stream's position (`base` + its index)"""
-        heard = self._heard
-        while heard:
-            ev = heard.popleft()
+    def _place(self, base, heard):
+        """Put what the radio reported (pysdrlib's RxEvents, but its settings') where it happened: the stream's position
+        (`base` + its index)"""
+        for ev in heard:
+            if ev.kind in self._SETTINGS:
+                continue
             at = None if base is None else int(base + ev.index)
             if ev.kind == "loss":
                 self._lost_at.append(None if at is None else max(0, at - int(ev.missing))) # (`index` is the first sample after the gap)
@@ -587,6 +560,13 @@ class Device(Source):
                     held[-1][1] = self.stream.pos if at is None else at
             self._said.append((kind, f"{what}: {ev.detail}" if ev.detail else what, at))
 
+    def _block_time(self, m):
+        """When the block `m` describes began [s]: the radio's clock, else the computer's (`time.time()`, not the
+        monotonic `m.time`), so a reply can be started by it (`DeviceSink.write(at=)`). None: the block says no time"""
+        if m.hw_time is not None:
+            return m.hw_time
+        return None if m.time is None else self.sdr.sample_time(m)
+
     def _samples(self, count):
         sdr = self.sdr
         mine = not sdr.state["open"] # A device opened already (pysdrlib.open) is the caller's: left open
@@ -596,23 +576,15 @@ class Device(Source):
             try:
                 if self.cf is not None and sdr.state["rx"]: # Already receiving: skip what is still settling from the tune
                     sdr.set_rx_freq(self.cf, flush=True)
-                gain = parse_gain(self.rx_gain) if isinstance(self.rx_gain, str) else self.rx_gain
-                mode = gain if isinstance(gain, str) and gain in GAIN_MODES else None
-                goal = _SEARCH.get(gain) if isinstance(gain, str) else None
-                sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=None if mode or goal else gain)
-                if self.lo_offset is not None: # (before a gain is searched for: it is of what the radio then reads)
-                    sdr.set_rx_lo_offset(settings.source.LO_SHARE*sdr.get_rx_sample_rate() if self.lo_offset == "auto"
-                                         else self.lo_offset)
-                for n in self.notch:
+                for n in self.notch: # (before a gain is searched for: it is of what the radio then reads)
                     sdr.add_rx_notch(*n)
-                most = sdr.caps.max_rate()
-                if most is not None and sdr.get_rx_sample_rate() > most:
-                    warnings.warn(f"{type(sdr).NAME} at {units.format(sdr.get_rx_sample_rate(), 'S/s')}: over "
-                                  f"{units.format(most, 'S/s')} it is expected to lose samples", stacklevel=2)
-                if mode:
-                    _keep_gain(sdr, mode)
-                if goal:
-                    _find_gain(sdr, goal)
+                gain = units.parse_gain(self.rx_gain) if isinstance(self.rx_gain, str) else self.rx_gain
+                searched = isinstance(gain, str) and (gain in units.GAIN_SEARCHES or gain in units.GainMode.TRACKING)
+                lo = settings.source.LO_SHARE*self.Fs if self.lo_offset == "auto" else self.lo_offset
+                sdr.initialize(freq=self.cf, rate=self.Fs, rx_gain=gain, lo_offset=lo,
+                               gain_seconds=settings.source.AUTO_SECONDS if searched else None)
+                if warning := sdr.rate_warning():
+                    warnings.warn(warning, stacklevel=2)
             except BaseException: # (a frequency the radio can't tune: one opened here is not left open)
                 self.close()
                 raise
@@ -622,15 +594,14 @@ class Device(Source):
             s = self.stream
             base = None
             from pysdrlib import err
-            def listen(ev): # (in the thread that reads: placed from the loop, where the stream's position is known)
-                (self._heard if ev.kind in self._RADIO else self._changes).append(ev)
-            sdr.on_event(listen, kinds=set(self._RADIO) | set(self._SETTINGS)) # (loss and overload come in the blocks' meta)
+            rx = None
             try:
                 # Exactly `count` samples a block, cut short where the frequency or rate changes; starts and stops receiving
                 stop = SimpleNamespace(is_set=lambda: self._stopping.is_set() or bool(self._waiting and self._waiting()))
-                with sdr.stream(count, meta=True, cut=True, stop=stop) as rx:
+                rx = sdr.stream(count, meta=True, cut=True, stop=stop, heard=set(self._RADIO) | set(self._SETTINGS))
+                with rx:
                     for x, m in rx:
-                        moved = self._changed() # (what the radio changed as this block was read: pysdrlib's on_event)
+                        moved = [e for e in m.heard if e.kind in self._SETTINGS] # (changed as this block was read)
                         changed = [e for e in moved if e.kind in ("freq", "rate")]
                         if changed:
                             for ev in changed:
@@ -644,19 +615,19 @@ class Device(Source):
                             s = self.stream
                             s.src_Fs = self.Fs
                             base = -m.index
-                            t = m.hw_time if m.hw_time is not None else m.time
+                            t = self._block_time(m)
                             if t is not None and self.Fs:
                                 s.t0 = t
                         elif base is None: # pysdrlib counts from this stream's start; ours may have run before
                             base = s.pos - m.index
-                            t = m.hw_time if m.hw_time is not None else m.time
+                            t = self._block_time(m)
                             if s.t0 is None and t is not None and self.Fs:
                                 s.t0 = t - s.pos/self.Fs
                         s.pos = max(s.pos, base + m.index) # Samples the radio lost (or discarded settling) are counted
                         s.dropped += m.dropped
                         if m.overload is not None and m.overload >= settings.source.OVERLOAD:
                             s.overload, s.overload_at = max(s.overload, float(m.overload)), s.pos
-                        self._place(base)
+                        self._place(base, m.heard)
                         for e in moved:
                             if e.kind == "reconnect": # (the radio came back and receiving started again)
                                 self._said.append(("reconnected", "the radio came back", s.pos))
@@ -664,8 +635,9 @@ class Device(Source):
                             self.set_context(sdr.get_rx_context())
                             s.gain_at = s.pos
                         yield self._block(x)
-                self._place(base)
-                if stop.is_set() or getattr(sdr, "eof", False): # Stopped, or a recording ran out: what the stages hold comes out
+                self._place(base, rx.heard) # (what no block carried)
+                rx = None
+                if stop.is_set() or sdr.eof: # Stopped, or a recording ran out: what the stages hold comes out
                     yield self._block(np.zeros(0, np.complex64), flush=True)
             except err.Lost as e: # The device (or a shared-memory publisher) is gone: the stream ends here
                 self.lost = str(e)
@@ -674,14 +646,15 @@ class Device(Source):
                 if tm is not None and base is not None: # placed by its index, a gap before it counted as any other
                     s.pos = max(s.pos, base + tm.index)
                     s.dropped += tm.dropped
-                self._place(base)
+                if rx is not None:
+                    self._place(base, rx.heard)
+                    rx = None
                 yield self._block(np.zeros(0, np.complex64) if tail is None else np.asarray(tail, np.complex64), flush=True)
                 if self._opened:
                     self.close()
             finally:
-                self._place(base) # (a stall's event comes before the error that ends the stream)
-                with contextlib.suppress(Exception):
-                    sdr.off_event(listen)
+                if rx is not None: # (a stall's event comes before the error that ends the stream)
+                    self._place(base, rx.heard)
         finally:
             self._stopping.clear()
             if mine and sdr.state["open"]:

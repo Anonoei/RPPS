@@ -86,10 +86,6 @@ def test_recording_a_silent_stream_gives_up_or_stops(tmp_path):
     assert time.perf_counter() - t < 5
 
 def test_a_gain_kept_adjusting_is_a_mode_of_the_radios():
-    from rpps.source.source import parse_gain
-    assert [parse_gain(g) for g in ("track", "track-clip", "agc", "auto-clip", "0.5")] == ["track", "track-clip", "agc", "auto-clip", 0.5]
-    with pytest.raises(ValueError, match="track-clip"):
-        parse_gain("loud")
     src = rp.source.Device("sim", cf=100e6, Fs=1e6, rx_gain="track-clip")
     try:
         assert len(src.peek(1000)) == 1000

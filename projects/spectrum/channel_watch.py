@@ -12,7 +12,6 @@ For the details of one bursty signal use burst_tones.py.
 """
 import argparse
 import sys
-import time
 
 import numpy as np
 
@@ -69,7 +68,7 @@ def main(argv=None):
     fs = a.fs*1e6
     if a.tune is not None:
         cf = a.tune*1e6
-        sdr = radio_io.open_radio(cf=cf, fs=fs); radio_io.set_gain(sdr, a.gain); sdr.start_rx(); time.sleep(0.2)
+        sdr = radio_io.open_radio(cf=cf, fs=fs); sdr.set_rx_gain(a.gain, flush=True); sdr.start_rx()
         try:
             x = radio_io.grab(sdr, int(fs*a.seconds))
         finally:

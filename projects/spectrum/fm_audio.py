@@ -10,7 +10,7 @@ import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import khz, mhz  # noqa: E402
-from pysdrlib import units
+from pysdrlib import fft, units
 import rpps as rp
 
 import numpy as np
@@ -26,8 +26,8 @@ CTCSS = [67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
 def baseband(x, fs, cf, freq, bw=12e3):
     """(complex baseband of the channel, its rate [Hz]): mixed to the strongest line near freq, low-passed to bw"""
     z, fs1 = burst_tones.channel(x, fs, cf, freq)
-    n = 2**14; k = len(z)//n
-    S = (np.abs(np.fft.fftshift(np.fft.fft(z[:k*n].reshape(k, n)*np.hanning(n), axis=1), axes=1))**2).mean(0); ff = np.fft.fftshift(np.fft.fftfreq(n, 1/fs1))
+    n = 2**14
+    S = fft.framed_psd(z, n, window=np.hanning(n)).mean(0); ff = np.fft.fftshift(np.fft.fftfreq(n, 1/fs1))
     c = ff[np.argmax(np.convolve(S, np.ones(8), "same"))]
     z = z*np.exp(-2j*np.pi*c*np.arange(len(z))/fs1)
     return low_pass(201, bw, fs=fs1).run(z), fs1

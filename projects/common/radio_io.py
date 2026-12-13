@@ -2,7 +2,7 @@
 
     import radio_io as io
     sdr = io.open_radio(); io.start_rx(sdr)
-    io.set_gain(sdr, 0.5); x = io.grab(sdr, n); io.clipped(x)
+    sdr.set_rx_gain(0.5, flush=True); x = io.grab(sdr, n); io.clipped(x)
 
 Works on any pysdrlib radio, chosen as pysdrlib's options choose one (`pysdrlib.options.request`): `driver=` (a driver, a
 target, "host/": that server picks), `remote=`, `serial=`, `label=` (or a script's `--radio`, `--remote`, `--serial`,
@@ -16,12 +16,11 @@ A radio with two receive channels (B210) can use the second: `start_rx(sdr, 2)` 
 That needs the same signal on both inputs (a splitter from one antenna to both ports); pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
 
 `capture_clean` implements the rule used for bursty signals: take the highest gain that does not clip (pysdrlib's `find_gain`), checked over a window long enough to contain bursts and over the capture.
-`blocks` reads a running stream in fixed blocks for the live monitors.
 """
 import os
 
 import numpy as np
-from pysdrlib import options, units
+from pysdrlib import options, targets, units
 import pysdrlib
 from rpps.source.source import program_name
 
@@ -64,7 +63,7 @@ def device(driver=None, remote=None, program=None, want=None):
     return request(driver, remote).open(program=program or program_name(), want=want)
 
 def add_gain_arg(ap, default=DEFAULT_GAIN):
-    """`--gain` for an argparse parser: a fraction 0-1 of the radio's range, decibels (30dB) or auto (see `set_gain`)"""
+    """`--gain` for an argparse parser: a fraction 0-1 of the radio's range, decibels (30dB) or auto (as `set_rx_gain` takes them)"""
     ap.add_argument("--gain", type=units.parse_gain, default=default, help=f"receive gain: a fraction of the radio's range, 0-1, decibels (30dB) or auto (default {default})")
 
 def describe(sdr, channel=0):
@@ -92,12 +91,15 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
     freq (Hz, or a (low, high) span), rate, bandwidth, channels, tx, for a server's choice; `want` has cf and fs unless it
     says otherwise. program: the name a server shows next to the radio. Start it with `start_rx(sdr)`."""
     want = {"freq": cf, "rate": fs, **(want or {})}
-    sdr = request(driver, remote, serial, label).open(need=need, want=want, program=program or program_name())
+    req = request(driver, remote, serial, label)
+    if not targets.is_stream(req.resolved): # (a radio that can't run at `fs` is never chosen; a stream has no choice)
+        need = {"rate": fs, **(need or {})}
+    sdr = req.open(need=need, want=want, program=program or program_name())
     sdr.initialize(freq=cf, rate=fs, rx_gain=gain)
     got = sdr.get_rx_sample_rate()
     if got and abs(got - fs) > 1e-3*fs: # a radio that cannot make the rate (past its `rx_rates`) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
         sdr.close()
-        raise RuntimeError(f"{getattr(sdr, 'id', None) or sdr.NAME} runs at {units.format(got, 'S/s')}, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
+        raise RuntimeError(f"{sdr.label} runs at {units.format(got, 'S/s')}, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
     return sdr
 
 def start_rx(sdr, channels=1):
@@ -105,10 +107,6 @@ def start_rx(sdr, channels=1):
     frequency"""
     n = min(int(channels), sdr.caps.channels.get("rx", 1) or 1)
     sdr.start_rx(channels=tuple(range(n)))
-
-def dual(sdr):
-    """True when the receive stream carries two channels"""
-    return len(sdr.rx_channels) > 1
 
 def tune(sdr, freq, flush=True):
     """Tune channel 0 to `freq` Hz; False, saying so, where the radio can't (pysdrlib refuses: a scan goes on without it)"""
@@ -127,20 +125,9 @@ def reachable(sdr, freqs):
         print(f"skipping {len(freqs) - len(got)} of {len(freqs)} frequencies: out of the radio's range", flush=True)
     return got
 
-def set_gain(sdr, gain, channel=0, flush=True):
-    """Set a channel's receive gain, as `pysdrlib.units.parse_gain` gives it: a fraction 0-1 of the radio's range,
-    `units.dB(30)`, "auto" or "auto-clip" (`find_gain` on the signal there is now: for SNR, or the most without clipping). flush: while receiving, the next read starts after
-    the change has settled (pysdrlib discards what came before)"""
-    sdr.set_rx_gain(gain, channel=channel, flush=flush)
-
-def gain_db(sdr, channel=0):
-    """The gain in effect on a channel in dB, the total over its stages (0.0 if the radio does not say)"""
-    db = sdr.get_rx_gain_db(channel=channel)
-    return float(db) if db is not None else 0.0
-
 def grab(sdr, n):
     """`n` samples (channel 0) from the running stream, starting now. Lost samples are reported by pysdrlib itself (`pysdrlib.warn.Dropped`, counts in `sdr.stats`)"""
-    if dual(sdr):
+    if len(sdr.rx_channels) > 1:
         return grab2(sdr, n)[0]
     sdr.flush() # drop what queued while we were busy
     return sdr.read(n)
@@ -150,13 +137,6 @@ def grab2(sdr, n):
     sdr.flush()
     return sdr.read(n, channel=sdr.rx_channels)
 
-def blocks(sdr, n, stop=None, meta=False):
-    """Blocks of `n` samples (channel 0) from the running stream, in order from what is queued, until `stop` (a
-    threading.Event) is set (pysdrlib's `stream`); a radio that stops delivering raises StreamStalled (or Lost).
-    meta: yield (samples, RxMeta) pairs (`m.dropped`: samples lost before or inside the block)"""
-    with sdr.stream(n, stop=stop, meta=meta, flush=False) as rx:
-        yield from rx
-
 def clipped(x):
     """The fraction of samples with I or Q at 0.98 of full scale or beyond (pysdrlib's `clip_fraction`)"""
     return pysdrlib.clip_fraction(np.ravel(x))
@@ -165,9 +145,10 @@ def capture_clean(sdr, fs, seconds, check_seconds=0.3, limit=2e-5):
     """`seconds` of samples at the highest gain whose clipping, over `check_seconds` and then over the capture itself, is
     at most `limit` (pysdrlib's `find_gain`, on both channels when two stream). Returns (samples of channel 0, gain
     fraction, clipped fraction)"""
-    channel = list(sdr.rx_channels) if dual(sdr) else 0
+    two = len(sdr.rx_channels) > 1
+    channel = list(sdr.rx_channels) if two else 0
     g, x = sdr.find_gain(channel=channel, count=int(fs*check_seconds), max_clip=limit, confirm=0, # the capture is the longer look
                          capture=int(fs*seconds))
-    if dual(sdr):
+    if two:
         g, x = g[0], x[0]
     return x, g, clipped(x)

@@ -16,7 +16,7 @@ def test_a_search_spans_bursts(gain, goal, monkeypatch):
         said = {}
         monkeypatch.setattr(sdr, "find_gain", lambda **kw: said.update(kw))
         next(iter(rp.source.Device(sdr, cf=1e8, Fs=1e6, rx_gain=gain)(4096)))
-        assert said == {"goal": goal, "count": 100_000}
+        assert said == {"goal": goal, "seconds": 0.1}
     finally:
         sdr.close()
 

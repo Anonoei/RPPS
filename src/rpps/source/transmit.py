@@ -80,7 +80,7 @@ class DeviceSink:
         """Queue a block (rp.Data at the sink's rate, or an array) for transmission; returns the sink. at (a sink made with
         `bursts=True`): the time its first sample leaves, in seconds of the radio's clock where it has one (a USRP, a
         simulated radio in an air), else the computer's (`time.time()`); None: at once. A time already past raises
-        `err.InvalidValue`"""
+        `err.Late` (an `err.InvalidValue`)"""
         if at is not None and not self.bursts:
             raise ValueError("DeviceSink: a time to transmit at needs a sink made with bursts=True")
         if isinstance(data, base.data.DataBlock):
@@ -102,14 +102,7 @@ class DeviceSink:
 
     def _burst(self, x, at):
         """x as one burst from `at`, sent whole before it returns"""
-        self.sdr.start_tx([self.channel], at=at)
-        try:
-            n = self.sdr.write(x, channel=self.channel)
-        except BaseException:
-            self.sdr.stop_tx()
-            raise
-        self.sdr.stop_tx(drain=True)
-        return n
+        return self.sdr.write_burst(x, at=at, channel=self.channel)
 
     def __rrshift__(self, blocks):
         """blocks >> sink (a list or generator of blocks)"""

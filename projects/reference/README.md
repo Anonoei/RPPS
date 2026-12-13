@@ -30,6 +30,9 @@ Then keep the result where the radio is described:
 
     sdr.set_freq_correction(-13.941, accuracy=0.066)       # the radio's reference (what it already had, plus the residual)
 
+`frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into the radio's entry of such
+a file (JSON; an LNB's LO is added by hand).
+
 or, to keep it across runs, in the server's pysdrlib frontends file (`pysdrlib server --frontends FILE`, JSON or TOML;
 pysdrlib 0.8 and newer; illustrative values):
 
@@ -60,7 +63,7 @@ the band, so a delay between feeds doesn't matter and a copy far under the noise
 - **reuse**: on both feeds but not the same signal: two carriers at one frequency, one per polarization.
 
 `--record` sets each channel's chain (`Chain(port, channel=k, polarization=...)`, keeping the radio's own LO) and writes
-`PREFIX.<name>.sigmf` with each channel's receive context, so the recordings name their feeds. Synthetic checks (40 seeds): a −25 dB
+`PREFIX-<name>.sigmf` with each channel's receive context, so the recordings name their feeds. Synthetic checks (40 seeds): a −25 dB
 leak reads 24.9–26.4 dB, a −35 dB one (under the noise) 34.5–36.5 dB.
 
 ## power.py

@@ -422,9 +422,10 @@ class Monitor:
 # ---- sources -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def radio_source(cf, fs, gain, stop, remote=None, driver=None, serial=None, label=None):
-    sdr = radio_io.open_radio(cf, fs, remote=remote, driver=driver, serial=serial, label=label); radio_io.set_gain(sdr, gain); sdr.start_rx()
+    sdr = radio_io.open_radio(cf, fs, remote=remote, driver=driver, serial=serial, label=label); sdr.set_rx_gain(gain, flush=True); sdr.start_rx()
     try:
-        yield from radio_io.blocks(sdr, 2**16, stop)
+        with sdr.stream(2**16, stop=stop, flush=False) as rx: # (what is queued, in order)
+            yield from rx
     finally:
         try:
             sdr.close()  # releases the radio (for a remote one: the server's device)

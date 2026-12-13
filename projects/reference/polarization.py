@@ -24,6 +24,7 @@ Feeds are named from the receive contexts (`chain.polarization`: "H", "V", "RHCP
 """
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -212,10 +213,9 @@ def polarization(a, b, signals=None, Fs=None, cf=None, samples=2**20, nfft=None,
 
 
 def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
-    """Record channels 0 and 1 of one radio (radio_io: $PYSDRLIB_RADIO) into `prefix`.<name>.sigmf, each
+    """Record channels 0 and 1 of one radio (radio_io: $PYSDRLIB_RADIO) into `prefix`-<name>.sigmf, each
     with its channel's receive context. names: the feed on each channel ("H", "V"), set as its chain's polarization"""
     import pysdrlib
-    from pysdrlib.file import sigmf
     import radio_io
     sdr = radio_io.open_radio(cf=freq, fs=Fs)
     try:
@@ -226,17 +226,14 @@ def record(prefix, freq, Fs, seconds, gain=0.4, names=None):
             sdr.set_rx_antenna(ants[0], channel=0)
             sdr.set_rx_antenna(ants[1], channel=1)
         for ch in (0, 1):
-            radio_io.set_gain(sdr, gain, channel=ch)
+            sdr.set_rx_gain(gain, channel=ch, flush=True)
         if names:
             _set_feeds(sdr, names)
-        done = pysdrlib.record(sdr, f"{prefix}.sigmf", "cf32", samples=int(seconds*Fs), channel=(0, 1), timeout=3.0)
+        done = pysdrlib.record(sdr, f"{prefix}.sigmf", "cf32", samples=int(seconds*Fs), channel=(0, 1), names=tuple(names or ("a", "b")),
+                               timeout=3.0)
     finally:
         sdr.close()
-    paths = [f"{prefix}.{t}.sigmf" for t in names or ("a", "b")]
-    for part, path in zip(done.channels, paths): # pysdrlib names them by channel: ours by feed
-        for written, wanted in zip(sigmf.paths(part.path), sigmf.paths(path)):
-            written.replace(wanted)
-    return paths
+    return [str(Path(part.path).with_suffix(".sigmf")) for part in done.channels]
 
 
 def _set_feeds(sdr, names):
@@ -254,7 +251,7 @@ def main():
     ap.add_argument("files", nargs="*", help="one SigMF recording per feed (one: its feed from its receive chain)")
     ap.add_argument("--names", nargs=2, help="the feeds' names (H V, RHCP LHCP), when the recordings don't say")
     ap.add_argument("--samples", type=count, default=2**20, help="samples read from each feed (default 1048576)")
-    ap.add_argument("--record", metavar="PREFIX", help="record two channels of the radio first (PREFIX.<name>.sigmf)")
+    ap.add_argument("--record", metavar="PREFIX", help="record two channels of the radio first (PREFIX-<name>.sigmf)")
     ap.add_argument("--freq", type=mhz, help="centre frequency over the air [Hz, as 409M] (--record)")
     ap.add_argument("--fs", type=mhz, default=20.0, help="sample rate [samples/s] (--record, default 20M)")
     ap.add_argument("--seconds", type=seconds, default=0.5, help="how long to record (--record, default 0.5)")

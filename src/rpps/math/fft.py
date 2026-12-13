@@ -5,7 +5,8 @@
     fft(y, out=X)                   # into an array held between calls
 
 These are `pysdrlib.fft`'s (its kernel, its plans, its threads; its docstring says what lengths it takes), with the
-threads bounded at RPPS_THREADS and the vector level at RPPS_SIMD, and numpy's where the kernel isn't there
+threads bounded at RPPS_THREADS and each call's vector level at RPPS_SIMD (the program's own `pysdrlib.fft.set_simd`
+and PYSDRLIB_SIMD are left alone), and numpy's where the kernel isn't there
 (RPPS_NO_NATIVE). rpps calls these, not np.fft's.
 
 `fft_hops` and `ifft_bins` are RPPS's own kernels (rpps._native), on the same transform."""
@@ -18,17 +19,17 @@ from .. import _accel, _env
 from .. import _batcher
 from . import settings
 
-_SET = None # the (threads, vector level) pysdrlib.fft was given
+_SET = None # the threads pysdrlib.fft was given
 
 def _follow():
-    """Bound pysdrlib.fft's threads at RPPS_THREADS (else the CPUs) and its vector level at RPPS_SIMD, as the kernels of
-    rpps._native are, when those changed"""
+    """Bound pysdrlib.fft's threads at RPPS_THREADS (else the CPUs), as the kernels of rpps._native are, when that
+    changed; -> the vector level of RPPS_SIMD, for the call's `simd=` (None: not capped)"""
     global _SET
-    now = (_env.get("RPPS_THREADS"), _env.get("RPPS_SIMD"))
-    if now != _SET:
-        _SET = now
-        _fft.set_threads(max(1, int(now[0] or 0) or os.cpu_count() or 1))
-        _fft.set_simd(now[1] or None)
+    now = _env.get("RPPS_THREADS")
+    if (now,) != _SET:
+        _SET = (now,)
+        _fft.set_threads(max(1, int(now or 0) or os.cpu_count() or 1))
+    return _env.get("RPPS_SIMD") or None
 
 def kernel_takes(n):
     """Whether transforms of n points run on the kernel"""
@@ -100,7 +101,7 @@ def _together(name, asked, n, norm, gpu=None):
     x = asked[0] if len(asked) == 1 else np.concatenate(asked)
     y = None if gpu is None else _on_device(name, x, n, norm, gpu)
     if y is None:
-        y = getattr(_fft, name)(x, n, -1, norm)
+        y = getattr(_fft, name)(x, n, -1, norm, simd=_env.get("RPPS_SIMD") or None)
     return [y] if len(asked) == 1 else np.split(y, np.cumsum([len(a) for a in asked])[:-1])
 
 def _on_device(name, x, n, norm, gpu):
@@ -115,13 +116,13 @@ def _on_device(name, x, n, norm, gpu):
 def _run(name, a, n, axis, norm, out):
     if _accel.native is None: # (the Python loops: numpy's)
         return _given(getattr(np.fft, name)(a, n, axis, norm), out)
-    _follow()
+    simd = _follow()
     if (batcher := _batcher.current()) is not None and out is None and isinstance(a, np.ndarray) and a.ndim in (1, 2) \
             and axis in (-1, a.ndim - 1) and a.size <= settings.fft.BATCHED:
         # (one of a task's: with the same transform of the other tasks, their rows after its own)
         y = batcher.call((name, a.shape[-1], a.dtype.char, n, norm), lambda asked: _together(name, asked, n, norm, batcher.gpu), np.atleast_2d(a))
         return y[0] if a.ndim == 1 else y
-    return getattr(_fft, name)(a, n, axis, norm, out)
+    return getattr(_fft, name)(a, n, axis, norm, out, simd=simd)
 
 def fft(a, n=None, axis=-1, norm=None, out=None):
     """np.fft.fft"""

@@ -55,11 +55,9 @@ _hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good",
                                        suffixes=u.parse_time.suffixes)) # (negative allowed)
 
 def _gain(text):
-    """--gain, as rpps.source.source.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto",
+    """--gain, as pysdrlib.units.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto",
     "auto-clip", or a mode kept"""
-    from rpps.source.source import parse_gain
-    _units() # (pysdrlib missing: said as for the others)
-    return parse_gain(text)
+    return _units().parse_gain(text)
 
 def _show(title, groups, width):
     """Print a title, then one wrapped, aligned line per group"""
@@ -133,6 +131,8 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
     options.add_device_args(p, flag="--device", help=f"{what}: a pysdrlib driver or target (hackrf, hackrf@SERIAL, "
                             "HOST/DRIVER, HOST/: the server picks), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
                             "to), tcpiq://:PORT (listen for one) or udpiq://:PORT (datagrams)")
+    p.add_argument("--servers", metavar="HOSTS", help="--device */ (or */DRIVER): the pysdrlib servers to pick the radio "
+                   "from, host or host:port, separated by commas (else those announcing themselves)")
     p.add_argument("--gain", type=_gain, default=None, help=f"--device: {gain}")
     if receive:
         p.add_argument("--lo-offset", type=_lo, default=None, help="--device: tune the LO this far off (Hz, or auto) "
@@ -142,18 +142,27 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
                        help="--device: take a strong signal at this frequency out of the stream (repeatable; Hz, width 10k)")
 
 def _radio(args, want=None):
-    """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample
-    format, and of nothing else. ValueError: what is wrong"""
-    from pysdrlib import options, targets
+    """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --servers: where `*/` picks
+    it from; --fmt: a stream's sample format, and of nothing else. ValueError: what is wrong"""
+    from pysdrlib import err, options, targets
     from rpps.source.source import program_name
     req = options.request(args, args.device)
     stream = targets.is_stream(args.device)
-    if stream:
-        req.open_args.setdefault("sample_format", getattr(args, "fmt", None) or "cf32")
-    elif getattr(args, "fmt", None) is not None:
-        raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// or udpiq:// stream has a sample "
-                         "format to say)")
-    return req.open(program=program_name(), **({} if stream or not want else {"want": want}))
+    if getattr(args, "fmt", None) is not None:
+        if stream:
+            req.open_args.setdefault("sample_format", args.fmt)
+        else:
+            raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// or udpiq:// stream has a sample "
+                             "format to say)")
+    more = {} if stream or not want else {"want": want}
+    if getattr(args, "servers", None):
+        if not str(args.device).startswith("*"):
+            raise ValueError("--servers: with --device */ (or */DRIVER), which picks among them")
+        more["servers"] = args.servers
+    try:
+        return req.open(program=program_name(), **more)
+    except (OSError, err.Error) as e: # (no such radio, busy, a server of another version...: said, not a traceback)
+        raise ValueError(f"{args.device}: {e}") from None
 
 def _param_arg(p, what="a profile parameter"):
     """--param NAME=VALUE (repeatable): `what` it sets, in the help"""
@@ -190,10 +199,10 @@ def _device(rp, args, **kw):
         want = {"rate": args.fs, **({} if cf is None else {"freq": cf})}
         src = rp.source.Device(_radio(args, want), cf=cf, Fs=args.fs, rx_gain=args.gain,
                                lo_offset=getattr(args, "lo_offset", None), **kw)
-    except (OSError, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue, err.RemoteError) as e:
+    except (OSError, err.Error) as e:
         raise ValueError(f"{args.device}: {e}") from None
     if pysdrlib.targets.is_stream(args.device) and pysdrlib.targets.parse_stream(args.device)[1].get("listen"):
-        print(f"listening on port {getattr(src.sdr, 'port', '?')} for {args.fmt or 'cf32'} samples", file=sys.stderr)
+        print(f"listening on port {src.sdr.port} for {args.fmt or 'cf32'} samples", file=sys.stderr)
     return src
 
 def _capture(rp, args, sps=0.0):

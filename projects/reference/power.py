@@ -109,6 +109,12 @@ def _report(lv, src):
     print(f"pysdrlib: sdr.set_level_calibration({lv.offset:+.2f}, accuracy={lv.accuracy:.2f})")
 
 
+def point(lv, ctx):
+    """The frontends file's `level` point of a Level measured with the receive context `ctx`"""
+    return {"freq": ctx.freq, "span": ctx.rate, "gain_db": {k: v for k, v in ctx.gains.items() if v is not None},
+            "offset_db": round(lv.offset, 2), "accuracy": round(lv.accuracy, 2)}
+
+
 def main():
     import argparse
     import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
@@ -129,6 +135,8 @@ def main():
     p_yf.add_argument("--off", required=True, help="the capture with it off")
     for p in (p_fl, p_tn, p_yf):
         reference_io.add_source_args(p, fs=10.0, seconds=0.2, freq_required=p is not p_yf)
+        if p is not p_yf: # (that one reads captures, which do not say which radio made them)
+            reference_io.add_save_arg(p)
     a = ap.parse_args()
     if a.how == "yfactor":
         on, off = reference_io.source(a, a.on), reference_io.source(a, a.off)
@@ -143,6 +151,8 @@ def main():
     else:
         lv = tone(tone_dbfs(x, src.Fs, a.offset*1e3), a.dbm, a.sigma)
     _report(lv, src)
+    if a.save:
+        reference_io.save(src, a.save, level=[point(lv, src.context)])
     return 0
 
 

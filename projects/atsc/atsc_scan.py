@@ -10,7 +10,6 @@ summarised with ts_info.py (the PSIP virtual channel names).
 """
 import argparse
 import sys
-import time
 
 import numpy as np
 
@@ -23,7 +22,7 @@ import radio_io
 import ts_info
 
 FS = 20e6
-GAINS = [0.5, 0.42, 0.58, 0.33, 0.67] # gain fractions (radio_io.set_gain), mid-range first: the best MER of these is kept
+GAINS = [0.5, 0.42, 0.58, 0.33, 0.67] # gain fractions (set_rx_gain), mid-range first: the best MER of these is kept
 
 
 def lower_edge(n):
@@ -45,7 +44,7 @@ def main(argv=None):
                 continue
             best = None
             for g in GAINS:
-                radio_io.set_gain(sdr, g)
+                sdr.set_rx_gain(g, flush=True)
                 x = radio_io.grab(sdr, int(FS*0.4)); clip = radio_io.clipped(x)
                 if clip > 1e-4:
                     continue
@@ -61,7 +60,7 @@ def main(argv=None):
             if best is None:
                 print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): no ATSC lock", flush=True); continue
             mer, g = best
-            radio_io.set_gain(sdr, g); time.sleep(0.1)
+            sdr.set_rx_gain(g, flush=True)
             x = radio_io.grab(sdr, int(FS*a.seconds)).astype(np.complex64)
             path = out_dir/f"ch{n}.cf32"; capture_file.save(path, x, FS)
             print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): locked, gain {radio_io.describe(sdr)}, equalized MER {mer:.1f} dB; decoding {a.seconds:g} s ...", flush=True)

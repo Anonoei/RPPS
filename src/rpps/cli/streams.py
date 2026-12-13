@@ -501,6 +501,9 @@ def cmd_tx(args):
                     status.bytes = min(a + size, len(bits))//8
                 put(enc.bits(bits[a:a + size], last=k == len(starts) - 1))
             n_in = len(data)
+    except ValueError as e: # (a radio that can't be opened or tuned, a value the profile refuses)
+        print(e, file=sys.stderr)
+        return 1
     finally:
         if sink is not None:
             sink.close()
@@ -597,7 +600,7 @@ def _reply(answer, message, sink, args):
     if args.delay is not None and isinstance(sink, DeviceSink):
         try:
             sink.write(out, at=message.time + args.delay)
-        except err.InvalidValue: # (the time had passed by the time the reply was made: it goes now)
+        except err.Late: # (the time had passed by the time the reply was made: it goes now)
             late = True
             sink.write(out)
     else:

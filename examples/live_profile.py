@@ -25,9 +25,7 @@ def source(args):
     req = options.request(args, args.radio)
     if targets.is_stream(args.radio):
         req.open_args["sample_format"] = args.format
-        sdr = req.open(program="rpps live_profile")
-    else:
-        sdr = req.open(program="rpps live_profile", want={"freq": args.cf, "rate": args.fs})
+    sdr = req.open(program="rpps live_profile", want={"freq": args.cf, "rate": args.fs}) # (a stream has no choice: ignored)
     return rp.source.Device(sdr, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
 
 def choose(survey, pick):

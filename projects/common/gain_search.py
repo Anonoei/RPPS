@@ -17,7 +17,7 @@ import sys
 from types import SimpleNamespace
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import fft, units
 
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
@@ -27,8 +27,7 @@ GAINS = tuple(round(g, 2) for g in np.linspace(0, 1, 21)) # gain fractions tried
 NFFT = 2**14
 
 def _spectrum(x, Fs, cf):
-    seg = x[:len(x)//NFFT*NFFT].reshape(-1, NFFT)*np.hanning(NFFT)
-    P = 10*np.log10(np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0) + 1e-20)
+    P = 10*np.log10(fft.framed_psd(x, NFFT, window=np.hanning(NFFT)).mean(0) + 1e-20)
     return np.fft.fftshift(np.fft.fftfreq(NFFT, 1/Fs)) + cf, P
 
 def _lines(fr, P, mask, over=6.0, merge=30e3):
@@ -63,11 +62,11 @@ def search(sdr, cf, Fs, sig, vac, gains=GAINS, verbose=True):
     Returns (gain, rows); each row is a namespace with the setting (`gain`), the measurements and the score."""
     rows = []
     settings = list(gains)
-    step = 2 if radio_io.dual(sdr) else 1 # two channels: two settings per capture
+    step = 2 if len(sdr.rx_channels) > 1 else 1 # two channels: two settings per capture
     for k in range(0, len(settings), step):
         group = settings[k:k + step]
         for ch, st in enumerate(group):
-            radio_io.set_gain(sdr, st, channel=ch)
+            sdr.set_rx_gain(st, channel=ch, flush=True)
         if step == 2:
             x = radio_io.grab2(sdr, 2**21)
             got = [measure_x(x[ch], cf, Fs, sig, vac) for ch in range(len(group))]

@@ -18,7 +18,6 @@ class work: # rpps.ui.work
     LOG_BYTES = 1 << 14 # read back from the end of its log for them
     RECORD = 60.0 # Seconds a recording made from the page holds at most
     SECONDS = 2.0 # and where the browser says none
-    HEARD = 1.5 # Seconds the first look for radios waits for servers to announce themselves
     WINDOW = 0.5 # Seconds a live view holds, where the browser says none
     FIRST = 10.0 # Seconds a radio has to give its first window
     LOWEST = 1e4 # A frequency under this [Hz] is taken for a unit left off

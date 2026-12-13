@@ -176,11 +176,11 @@ const shell = (() => {
     // [name, label, the vias it is of (null: all), attributes]
     const FIELDS = [
         ["servers", "Server", ["radio"], {placeholder: "empty: this machine's radios",
-            title: "a pysdrlib server to use the radios of, as 10.0.0.5 or 10.0.0.5:5556. Servers that announce themselves are listed " +
-            "without being named"}],
+            title: "a pysdrlib server to use the radios of, as 10.0.0.5 or 10.0.0.5:5556, or several separated by commas. " +
+            "Servers that announce themselves are listed without being named"}],
         ["device", "Device", ["radio"], {list: "radios", placeholder: "pick one below", required: "",
             title: "a radio below, or typed: a driver (hackrf), one unit (hackrf@SERIAL), a published stream (shm@NAME). " +
-            "With a Server, leave it empty and the server chooses the radio nearest the frequency and sample rate"}],
+            "With a Server, leave it empty to have the radio nearest the frequency and sample rate chosen"}],
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
@@ -243,7 +243,7 @@ const shell = (() => {
         const list = make("div", undefined, "found"), problems = make("small", undefined, "warning");
         const again = make("button", "Look again");
         again.type = "button";
-        again.title = "look for radios here and on the servers again (a radio plugged in since)";
+        again.title = "look for radios here and on the servers again";
         again.addEventListener("click", () => look(true));
         const radios = make("div", undefined, "radios");
         radios.append(make("span", "Radios found", "muted"), again);
@@ -271,7 +271,7 @@ const shell = (() => {
             inputs.rate.placeholder = rate ? "2.4M (needed)" : RATES[via()];
             inputs.rate.required = rate || via() !== "radio";
             inputs.device.required = !inputs.servers.value.trim(); // (a server chooses where none is picked)
-            inputs.device.placeholder = inputs.servers.value.trim() ? "empty: the server chooses the radio that fits" : "pick one below";
+            inputs.device.placeholder = inputs.servers.value.trim() ? "empty: the radio that fits is chosen" : "pick one below";
             said();
         };
         const said = () => { inputs.level.previousSibling.textContent = `Level ${Math.round(100 * inputs.level.value)}%`; };

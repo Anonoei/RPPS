@@ -11,7 +11,6 @@ only DF17 / 18 are kept). The ICAO address is the aircraft; type codes 1-4 give 
 """
 import argparse
 import sys
-import time
 from collections import defaultdict
 
 import numpy as np
@@ -108,19 +107,19 @@ def main(argv=None):
     if a.file:
         x = capture_file.load(a.file)
     else:
-        sdr = radio_io.open_radio(cf=1090e6, fs=FS); sdr.start_rx(); time.sleep(0.2)
+        sdr = radio_io.open_radio(cf=1090e6, fs=FS); sdr.start_rx()
         try:
             if a.tune:
                 best = None
                 for g in radio_io.GAINS_FINE:
-                    radio_io.set_gain(sdr, g)
+                    sdr.set_rx_gain(g, flush=True)
                     x = radio_io.grab(sdr, int(FS*6)); n, _ = decode(x.astype(np.complex64)); c = radio_io.clipped(x)
                     print(f"gain {radio_io.describe(sdr)}: {n:3d} valid messages in 6 s, clipped {c:.0e}", flush=True)
                     if c < 1e-3 and (best is None or n > best[0]):
                         best = (n, g)
                 print(f"best: gain {best[1]:.2f} ({best[0]} messages)")
                 a.gain = best[1]
-            radio_io.set_gain(sdr, a.gain); time.sleep(0.1)
+            sdr.set_rx_gain(a.gain, flush=True)
             x = radio_io.grab(sdr, int(FS*a.seconds))
         finally:
             sdr.close()

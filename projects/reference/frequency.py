@@ -245,6 +245,7 @@ def main():
     import reference_io
     ap = argparse.ArgumentParser(description="Measure the radio's reference error (and an LNB's LO) from LTE cells in a capture")
     reference_io.add_source_args(ap)
+    reference_io.add_save_arg(ap)
     a = ap.parse_args()
     src = reference_io.source(a)
     cal = calibrate(src, seconds=a.seconds)
@@ -263,6 +264,8 @@ def main():
     print(f'frontends file, the radio\'s entry: "ppm": {total:.3f}, "ppm_accuracy": {cal.ppm_sigma:.3f}')
     if ctx is not None and ctx.chain is not None and ctx.chain.lo:
         print(f'frontends file, its chain: "lo": {ctx.chain.lo + cal.lo_error:.0f}, "lo_accuracy": {max(cal.lo_sigma, 1.0):.0f}')
+    if a.save: # (an external LO's is added by hand: the file has to say which chain it is)
+        reference_io.save(src, a.save, ppm=round(total, 3), ppm_accuracy=cal.ppm_sigma)
     return 0
 
 if __name__ == "__main__":

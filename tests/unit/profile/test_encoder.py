@@ -83,6 +83,11 @@ class FakeRadio:
     def write(self, x, timeout=None, channel=None):
         self.written.append(np.array(x))
         return len(x)
+    def write_burst(self, x, at=None, channel=None):
+        self.start_tx([channel], at=at)
+        n = self.write(x, channel=channel)
+        self.stop_tx(drain=True)
+        return n
 
 def test_device_sink():
     radio = FakeRadio()

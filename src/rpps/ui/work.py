@@ -35,8 +35,6 @@ class Via(StrEnum):
     TCP = "tcp"     # raw I/Q: a sender connected to, or listened for
     UDP = "udp"     # raw I/Q in datagrams
 
-FIXED = {"shm"} # drivers whose rate and frequency are their publisher's
-
 def number(v, what, above=None):
     """A browser's number. ValueError: it is none (or not above `above`)"""
     try:
@@ -91,45 +89,37 @@ def _not_a_server(device):
     """ValueError where `device` is the address of a server (192.168.1.10:5555): pysdrlib takes that as a driver; a server goes
     in the form's Server field"""
     from ..source import formats
-    pysdrlib = formats.pysdrlib()
-    from pysdrlib import devices, targets
-    if targets.is_target(device) or targets.is_stream(device) or device in devices.ls() or device in devices.families():
-        return
-    try:
-        server = targets.servers(device)
-    except ValueError:
-        return
-    if server and ("." in device or ":" in device):
+    formats.pysdrlib()
+    from pysdrlib import targets
+    if targets.is_server_address(device) and not targets.is_target(device): # (a `tcp://HOST` is a target: the server chooses)
         raise ValueError(f"{device} is a server, not a radio: enter it under Server, and leave Device empty to let it choose the radio "
                          "nearest the frequency and sample rate")
 
 def _chosen_by(servers):
-    """`HOST/`: the target that lets one server (the form's Server) choose its radio, nearest the frequency and rate (pysdrlib
-    does: `open`'s `want`). ValueError: more than one, or a bad address"""
+    """-> (device, servers) that let the form's Server choose the radio, nearest the frequency and rate (pysdrlib does:
+    `open`'s `want`): `HOST/` for one, `*/` and their addresses for several. ValueError: none, or a bad address"""
     from ..source import formats
     formats.pysdrlib()
     from pysdrlib import targets
     named = targets.servers(str(servers))
-    if len(named) != 1:
-        raise ValueError("server: one, to choose a radio (or pick a device of it below)")
-    return targets.format_target(named[0], None)
+    if not named:
+        raise ValueError("server: host or host:port")
+    return (targets.format_target(named[0], None), None) if len(named) == 1 else ("*/", named)
 
 def _radio(m):
-    device = str(m.get("device") or "").strip()
+    device, servers = str(m.get("device") or "").strip(), None
     if not device and str(m.get("servers") or "").strip():
-        device = _chosen_by(m["servers"])
+        device, servers = _chosen_by(m["servers"])
     if not device or device.startswith("-"):
         raise ValueError("a device: pick a radio below, or name a server to choose one")
     _not_a_server(device)
     gain = str(m.get("gain") or "").strip()
-    from ..source.source import parse_gain
-    _units()
-    _said(gain, "gain", parse_gain) # (checked: the device and `rpps monitor` take the text)
+    _said(gain, "gain", _units().parse_gain) # (checked: the device and `rpps monitor` take the text)
     lo = str(m.get("lo") or "").strip()
     if lo not in ("", "auto"):
         raise ValueError("DC leakage: auto, or left where it is")
-    return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")), "gain": gain or None,
-            "lo_offset": lo or None, "fmt": None}
+    return {"device": device, "servers": servers, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")),
+            "gain": gain or None, "lo_offset": lo or None, "fmt": None}
 
 def _raw(scheme):
     """What reads a browser's raw I/Q stream of `scheme`"""
@@ -146,13 +136,14 @@ def _raw(scheme):
             raise ValueError(f"samples: one of {', '.join(tcpiq.FORMATS)}")
         if (fs := rate(m.get("fs"))) is None:
             raise ValueError("sample rate: the sender's, which raw I/Q does not say")
-        return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
+        return {"device": device, "servers": None, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
     return of
 
 _STREAMS = {Via.RADIO: _radio, Via.TCP: _raw("tcpiq"), Via.UDP: _raw("udpiq")}
 
 def stream(m):
-    """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "fs", "cf" [Hz]
+    """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "servers" (those
+    `*/` picks from, or None), "fs", "cf" [Hz]
     (None: as the stream has it), "gain" (0-1,
     "30dB", "auto" or None), "lo_offset" ("auto" or None; sent as "lo"), "fmt" (a raw stream's samples, else None)}"""
     return _STREAMS[Via(m.get("via") or Via.RADIO)](m)
@@ -162,33 +153,26 @@ def device(s):
     from ..source import Device
     want = {k: v for k, v in (("freq", s["cf"]), ("rate", s["fs"])) if v is not None} # (where the target leaves the radio to pysdrlib)
     return Device(s["device"], cf=s["cf"], Fs=s["fs"], rx_gain=s["gain"], lo_offset=s["lo_offset"],
-                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}), **({"want": want} if want else {}))
+                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}), **({"want": want} if want else {}),
+                  **({"servers": s["servers"]} if s["servers"] else {}))
 
 class Finder:
-    """What pysdrlib finds, with the servers announcing themselves listened for from the first look until `close`
+    """The radios there are: pysdrlib's `RadioBrowser`, from the first look until `close`
 
-        find = Finder(on_change)    # on_change(): a server announced itself, changed or went (pysdrlib's Browser)
+        find = Finder(on_change)    # on_change(): a radio came, went or changed, or a server stopped or resumed answering
         find("host:5556")    # {"radios": [{"target", "label", "state", "fixed"}], "problems": [why one is missing]}
+        find.found()         # the same as it is now, without looking
+        find.idle()          # nobody is shown the radios: none are looked at until the next call
         find.close()
 
-    radios: those attached here (streams published in shared memory among them), and those of the servers heard and of
-    those named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here. Servers that can't be heard (no zeroconf, no multicast) are said in "problems", and the ones named are
-    asked all the same."""
+    radios: those attached here (streams published in shared memory among them), and those of the servers announcing
+    themselves and of those last named (else $PYSDRLIB_SERVERS). fixed: its rate and frequency are not set here."""
     def __init__(self, on_change=None):
         self._browser = None
         self._lock = threading.Lock()
-        self._on_change = on_change # called, on pysdrlib's thread, when a server announces itself, changes or goes
+        self._on_change = on_change # called, on pysdrlib's thread
 
-    def _heard(self, errors):
-        """The addresses of the servers announcing themselves"""
-        from pysdrlib.remote import Browser
-        with self._lock:
-            if self._browser is None:
-                self._browser = Browser(on_change=self._announced)
-                time.sleep(settings.work.HEARD) # (the first answers)
-            return [s["address"] for s in self._browser.servers(errors=errors)]
-
-    def _announced(self, servers):
+    def _changed(self, *what):
         if self._on_change is not None:
             self._on_change()
 
@@ -199,22 +183,34 @@ class Finder:
         asked = targets.servers(str(servers) if servers else None)
         if servers and any(not a.startswith("tcp://") for a in asked): # (an ipc one is a path of this machine's)
             raise ValueError("a server: host or host:port")
-        errors, problems = [], []
-        try:
-            asked = asked + self._heard(errors)
-        except Exception as e: # (announcements off or not heard: the servers named are asked all the same)
-            problems.append(f"servers announcing themselves are not heard: {str(e) or type(e).__name__}")
-        asked = list(dict.fromkeys(asked))
-        try:
-            radios = pysdrlib.discover(servers=asked, virtual=True, quiet=True, errors=errors)
-        except ImportError as e: # (no pyzmq: what is here is still listed)
-            radios, problems = pysdrlib.discover(servers=[], virtual=True, quiet=True), problems + [str(e)]
-        problems += [f"{server}: {e}" for server, e in errors]
-        log.info("looked for radios (%s): %d found", ", ".join(targets.short(a) for a in asked) or "this machine", len(radios))
-        for problem in problems:
+        with self._lock:
+            if self._browser is None:
+                self._browser = pysdrlib.RadioBrowser(on_change=self._changed, on_error=self._changed, servers=asked,
+                                                      virtual=True, announced=True, block=False)
+            else:
+                self._browser.set_servers(asked)
+                self._browser.resume()
+            browser = self._browser
+        browser.refresh()
+        got = self.found()
+        log.info("looked for radios (%s): %d found", ", ".join(targets.short(a) for a in browser.servers()) or "this machine",
+                 len(got["radios"]))
+        for problem in got["problems"]:
             log.warn("looking for radios: %s", problem)
-        rows = [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.driver in FIXED} for r in radios]
-        return {"radios": rows, "problems": problems}
+        return got
+
+    def found(self):
+        """What the last look found (none before the first)"""
+        browser = self._browser
+        if browser is None:
+            return {"radios": [], "problems": []}
+        rows = [{"target": r.target, "label": r.label, "state": r.state, "fixed": r.fixed} for r in browser.list()]
+        return {"radios": rows, "problems": [f"{server}: {e}" for server, e in browser.errors]}
+
+    def idle(self):
+        with self._lock:
+            if self._browser is not None:
+                self._browser.pause()
 
     def close(self):
         with self._lock:

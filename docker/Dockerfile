@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libvulkan1 mesa
 # The release installed, and the pysdrlib it works with (docker-publish.yml passes the tag's version; these defaults are
 # the current one's). --only-binary: no wheel is an error, not a build without the kernels
 ARG RPPS_VERSION=0.11.0
-ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.10.0,<0.11"
+ARG PYSDRLIB_SPEC="pysdrlib[remote]>=0.11,<1"
 RUN pip install --no-cache-dir --only-binary=rpps,pysdrlib "rpps[gpu,ui]==$RPPS_VERSION" "$PYSDRLIB_SPEC" \
     && python -c "import rpps._native"
 USER rpps

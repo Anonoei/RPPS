@@ -81,26 +81,27 @@ class Radio:
         self.sdr.start_rx()
         self.dropped = 0 # samples lost (pysdrlib's RxMeta.dropped of the blocks read)
         self.lock = threading.RLock() # one user of the radio at a time
-        self.name = f"{getattr(self.sdr, 'id', None) or radio_io.driver_name(driver, remote)} " + (f"at {remote}" if remote else "(local)")
+        self.name = self.sdr.label # (on a server: with its id and where)
         self.cf = 500e6
 
     def tune(self, cf, gain=None):
         """Retune (and set the gain): the next read is all at the new setting, after its settling (pysdrlib's flush, local or remote)"""
         self.sdr.set_rx_freq(cf, flush=True); self.cf = cf
         if gain is not None:
-            radio_io.set_gain(self.sdr, gain)
+            self.sdr.set_rx_gain(gain, flush=True)
 
     def gain(self, g):
-        radio_io.set_gain(self.sdr, g)
+        self.sdr.set_rx_gain(g, flush=True)
 
     def grab(self, seconds):
         return radio_io.grab(self.sdr, int(FS*seconds))
 
     def blocks(self, n, stop):
         """Blocks of `n` samples, in order, until `stop` is set; samples lost on the way are counted in `dropped`"""
-        for x, m in radio_io.blocks(self.sdr, n, stop, meta=True):
-            self.dropped += m.dropped
-            yield x
+        with self.sdr.stream(n, stop=stop, meta=True, flush=False) as rx: # (what is queued, in order)
+            for x, m in rx:
+                self.dropped += m.dropped
+                yield x
 
     def close(self):
         try:
