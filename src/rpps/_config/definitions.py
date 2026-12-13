@@ -11,10 +11,19 @@ from .files import _real, locate
 
 def read(path):
     """The definition in a file, its "extends" applied (see `expand`). An abstract definition (a parent only children load) is an error"""
+    if path is None: # (what `find` gives for a definition no config path has)
+        raise ConfigError("a definition that is needed is in none of the config paths (rpps.config_paths); the shipped ones are "
+                          "left out by use_shipped(False) or $RPPS_CONFIG_SHIPPED=0")
     obj = expand(path)
     if obj.get("abstract"):
         raise ConfigError(f"{path}: abstract (a parent for other definitions to extend), load one of its children")
     return obj
+def table_rows(ref):
+    """The "rows" of the table `ref`, a list of what a search tries: empty where no config path has it (the shipped ones
+    left out)"""
+    path = locate("table", ref)[0]
+    return [] if path is None else read(path)["rows"]
+
 _CHOSEN_KEYS = ("branch", "from", "default", "identify", "comment", "when", "branches")
 
 def chosen_branches(obj, where="definition"):

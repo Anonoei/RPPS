@@ -26,7 +26,6 @@ analysis/identify/_scans.py _decode
 analysis/identify/_streams.py _base
 analysis/identify/capture/_codes.py _deep
 analysis/identify/capture/_jobs.py _total
-analysis/monitor/ask.py _EXTRA
 analysis/monitor/ask.py _next_id
 analysis/survey/read.py _excess
 analysis/survey/read.py _range
@@ -42,7 +41,6 @@ code/types/rs_soft.py _to_dual
 link/encap.py _data
 link/encap.py _stream
 logger.py _rpps
-parallel/executor.py _EXTRA
 parallel/worker.py _build
 profile/_chart.py _from_table
 profile/_chart.py _head
@@ -64,7 +62,6 @@ profile/pipeline.py _read
 profile/pipeline.py _sync
 profile/pipeline.py _tlock
 profile/pipeline.py _trunk
-profile/receive.py _EXTRA
 profile/steps/_sync.py _turns
 signal/condition.py _run
 signal/filters/serial.py _default_taps

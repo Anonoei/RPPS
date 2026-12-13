@@ -557,7 +557,9 @@ function entries() {
         }
     }
     const rank = e => { const i = FIRST.indexOf(e.form.verb); return i < 0 ? FIRST.length : i; };
-    return out.sort((a, b) => rank(a) - rank(b) || a.form.verb.localeCompare(b.form.verb) || a.detail.localeCompare(b.detail));
+    const ours = e => e.detail === state?.mod ? 0 : 1; // the constellation the chain names, ahead of the others
+    return out.sort((a, b) => rank(a) - rank(b) || a.form.verb.localeCompare(b.form.verb) || ours(a) - ours(b)
+        || a.detail.localeCompare(b.detail));
 }
 
 const loose = text => text.toLowerCase().replace(/[_/.,()-]+/g, " ");

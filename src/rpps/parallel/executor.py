@@ -99,15 +99,13 @@ class ThreadExecutor(Executor):
 
 _CHILD = None
 
-def _child_init(worker, paths, threads):
-    """Runs in each worker process: its own copy of the worker (its operators and plans), the config paths of the parent, and
+def _child_init(worker, state, threads):
+    """Runs in each worker process: its own copy of the worker (its operators and plans), the config state of the parent, and
     a share of the cores for the native kernels"""
     global _CHILD
     _env.put("RPPS_THREADS", threads)
-    if paths:
-        from .. import _config
-        for p in paths:
-            _config.add_config_path(p)
+    from .. import _config
+    _config.restore(state)
     _CHILD = worker
 
 def _child_run(batch):
@@ -146,7 +144,7 @@ class ProcessExecutor(Executor):
         threads = max(1, (os.cpu_count() or 1)//self.workers)
         with warnings.catch_warnings(): # (3.12 warns about forking a process that has threads, such as a BLAS pool)
             warnings.simplefilter("ignore", DeprecationWarning)
-            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, list(_config.current._EXTRA), threads))
+            self._pool = mp.get_context(method).Pool(self.workers, _child_init, (worker, _config.state(), threads))
 
     def submit(self, batch):
         n = min(self.workers, max(1, len(batch)//self.min_rows))

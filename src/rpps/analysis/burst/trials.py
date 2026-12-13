@@ -42,11 +42,13 @@ from ..._sentinel import SENTINEL
 from .. import settings
 
 
-@functools.lru_cache(maxsize=None)
 def chirp_systems():
     """[(name, profile, sync word, bandwidths)] of config/table/analysis/chirp_systems"""
-    rows = _config.read(_config.find("table", "analysis/chirp_systems"))["rows"]
-    return [(n, p, int(w, 0), tuple(b)) for n, p, w, b in rows]
+    return _chirp_systems(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _chirp_systems(state):
+    return [(n, p, int(w, 0), tuple(b)) for n, p, w, b in _config.table_rows("analysis/chirp_systems")]
 
 # The demap of FSK's levels, by its tones (two: the higher is a one; four: as P25 and DMR label them)
 FSK_DEMAP = {2: {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
@@ -479,7 +481,8 @@ def _lora(bursts, Fs_b, looks, t):
     slope = float(np.median([abs(l["slope"]) for l in looks]))
     # A slope is as many (bandwidth, SF) pairs as bandwidths (B^2/2^SF: twice the band at SF+2 sweeps alike): the
     # LoRa bandwidth nearest the band swept, within a factor sqrt(2), then the SF its slope gives
-    bw = min(sorted({b for *_, bws in chirp_systems() for b in bws}), key=lambda b: abs(np.log(b/sweep)))
+    bws = sorted({b for *_, bws in chirp_systems() for b in bws})
+    bw = min(bws, key=lambda b: abs(np.log(b/sweep))) if bws else sweep
     if abs(np.log(bw/sweep)) > 0.5*np.log(2):
         bw = sweep
         t.why.append(f"the sweep, {units.format(sweep, 'Hz', precision=4, prefix='k')}, is no LoRa bandwidth")
@@ -488,7 +491,7 @@ def _lora(bursts, Fs_b, looks, t):
     if raw is not None and abs(raw - round(raw)) > 0.2:
         t.why.append(f"the slope gives SF {raw:.2f} at that bandwidth: not a whole spreading factor")
     t.lora = {"sf": sf, "bw": bw, "slope": slope, "sync": None}
-    if sf is None or sf < 7:
+    if sf is None or sf < 7 or not chirp_systems(): # (no chirp system's profile to read frames with)
         return
     st = settings.burst
     q = Fraction(bw/Fs_b).limit_denominator(256)

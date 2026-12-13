@@ -140,6 +140,8 @@ class SignalID:
         if self.tone is not None:
             steps += [dict(s) for s in _tone.STEPS]
         rolloffs = {float(n.replace("p", ".")): n for n in _config.ls("pulse").get("rrc", ()) if n.replace("p", "").isdigit()}
+        if not rolloffs: # (the shipped definitions left out, and no pulse of one's own)
+            return None, None, "no rrc pulse definition to filter it with (config/pulse/rrc)"
         pulse = rolloffs[min(rolloffs, key=lambda b: abs(b - (det.beta or 0.35)))]
         left = round(sps/max(down, 1), 4)
         steps += [{"wave": "shape", "pulse": f"rrc/{pulse}", "sps": left}, {"sync": "timing", "method": "mat", "sps": left},

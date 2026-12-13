@@ -24,10 +24,13 @@ from .. import settings
 from ... import _config
 from ...math.fft import fft, ifft
 
-@functools.lru_cache(maxsize=None)
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
-    return [(name, tu, cp) for name, tu, cp in _config.read(_config.find("table", "analysis/ofdm_numerologies"))["rows"]]
+    return _numerologies(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _numerologies(state):
+    return [(name, tu, cp) for name, tu, cp in _config.table_rows("analysis/ofdm_numerologies")]
 
 def envelope(x):
     """E|x|^4/E|x|^2^2, the envelope's kurtosis.

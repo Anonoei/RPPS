@@ -119,10 +119,13 @@ def search(bits, max_degree=31, max_taps=2, top=20):
 
 # Recurrences s[n] = s[n-a] ^ s[n-b] ^ ... known by name, by their taps (a polynomial and its reciprocal are one sequence
 # read backwards, so both are looked up)
-@functools.lru_cache(maxsize=None)
 def known_lfsr():
     """{taps: name} of the recurrences known by name (config/table/analysis/lfsr)"""
-    return {tuple(t): name for t, name in _config.read(_config.find("table", "analysis/lfsr"))["rows"]}
+    return _known_lfsr(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _known_lfsr(state):
+    return {tuple(t): name for t, name in _config.table_rows("analysis/lfsr")}
 
 def _poly(taps):
     """1 + sum x^t as an int (bit i: the coefficient of x^i)"""

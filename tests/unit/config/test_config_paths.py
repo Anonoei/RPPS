@@ -1,6 +1,7 @@
 """Named config paths: the directories searched have names, and the blind tools can be narrowed to some of them"""
 import json
 import os
+import warnings
 
 import numpy as np
 import pytest
@@ -8,7 +9,7 @@ import pytest
 import rpps as rp
 from rpps import _config
 from rpps.cli import main
-from rpps.errors import ConfigError
+from rpps.errors import ConfigError, ConfigWarning
 
 
 def write(root, ref, obj):
@@ -40,6 +41,7 @@ def test_directories_have_names(hf, tmp_path):
         with pytest.raises(ConfigError, match="config path's name"):
             rp.add_config_path(tmp_path, bad)
 
+@pytest.mark.filterwarnings("ignore::rpps.errors.ConfigWarning") # (made-up folders)
 def test_the_environment_names_them(monkeypatch):
     monkeypatch.setattr(_config.current, "_NAMES", {})
     got = _config._env_paths(os.pathsep.join(["my-hf=/cfg/hf", "/cfg/other", "", "/cfg/a=b"]))
@@ -205,3 +207,24 @@ def test_locate_does_no_path_arithmetic_per_call(monkeypatch):
     for _ in range(20):
         _config.locate("scramble", "additive/lte_pdcch")
     assert not calls
+
+def test_a_missing_folder_in_the_environment_is_warned_of(tmp_path, monkeypatch):
+    monkeypatch.setattr(_config.current, "_NAMES", dict(_config.current._NAMES))
+    with pytest.warns(ConfigWarning, match="not a folder"):
+        _config._env_paths(f"mine={tmp_path/'mistyped'}")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        _config._env_paths(str(tmp_path))
+
+def test_without_the_shipped_definitions_tables_are_empty_and_searches_still_run(tmp_path, monkeypatch, rng):
+    from rpps.analysis import catalogue
+    from rpps.analysis.chain import Chain
+    monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])
+    monkeypatch.setattr(_config.current, "_SHIPPED", False)
+    assert _config.table_rows("analysis/sync_words") == []
+    assert catalogue.family("qpsk") == "qpsk"
+    bits = rng.integers(0, 2, 20000).astype(np.uint8)
+    with Chain(bits, kind="bits") as c:
+        c.build()
+    with pytest.raises(ConfigError, match="none of the config paths"):
+        _config.read(_config.find("table", "analysis/sync_words"))

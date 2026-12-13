@@ -123,8 +123,9 @@ def candidates(names=None):
             _CANDIDATES[(where, name)] = pts
         out[name] = pts
     if chosen and not out:
-        raise ConfigError("no constellation to look for: the selected tags or config paths leave the blind tools none (add "
-                          "\"builtin\" to rp.select_paths, or give `names`)")
+        raise ConfigError("no constellation to look for: what is searched has none (the shipped definitions left out by "
+                          "use_shipped(False), or narrowed by rp.select_paths or select_tags): add your own to "
+                          "config/constellation, search \"builtin\", or give `names`")
     return out
 
 def turned_candidates(names):

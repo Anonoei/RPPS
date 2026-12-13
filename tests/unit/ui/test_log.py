@@ -12,13 +12,17 @@ from rpps.ui._log import refused
 from rpps.ui.server import Server
 
 def test_a_refusal_is_a_line_and_a_fault_has_its_traceback(caplog):
+    from rpps.errors import ConfigError, StreamError
     with caplog.at_level(logging.INFO, logger="rpps"):
         refused("monitor start", ValueError("no run"))
+        for e in (ConfigError("no such definition"), StreamError("wrong kind of data")):
+            refused("generator gen_make", e)
         try:
             {}.nothing
         except AttributeError as e:
             refused("workbench run", e)
-    refusal, fault = caplog.records
+    refusal, *library, fault = caplog.records
+    assert [r.levelno for r in library] == [logging.WARNING]*2
     assert refusal.levelno == logging.WARNING and refusal.getMessage() == "monitor start: ValueError: no run"
     assert fault.levelno == logging.ERROR and "Traceback" in fault.getMessage() and "a fault" in fault.getMessage()
 

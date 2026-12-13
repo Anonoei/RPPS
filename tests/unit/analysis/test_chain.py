@@ -19,6 +19,24 @@ def test_search_all_from_samples(rng, tmp_path, config_layer):
         assert c.layers[-1]["rep"] == "messages" or len(c.layers[-1]["messages"]) >= 140, c.steps
         assert c.save("mine/fsk", tmp_path)[-1].exists()
 
+def test_search_all_after_bursts_are_cut_with_no_symbol_rate(rng):
+    """A burst cutter given no rate gives samples with no samples a symbol: what a search finds still says its own"""
+    Fs, sps = 80e3, 4
+    k = np.arange(-8*sps, 8*sps + 1)/sps + 1e-9
+    h = (np.sin(np.pi*k*0.65) + 1.4*k*np.cos(np.pi*k*1.35))/(np.pi*k*(1 - (1.4*k)**2))
+    x = [np.zeros(8000)]
+    for _ in range(4):
+        up = np.zeros(2400*sps)
+        up[::sps] = rng.integers(0, 2, 2400)*2 - 1
+        x += [np.convolve(up, h), np.zeros(8000)]
+    x = np.concatenate(x)
+    x = x + 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    with Chain(x.astype(np.complex64), "samples", Fs=Fs) as c:
+        c.add({"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.06, "max_s": 0.24, "carriers": [{"freq": 0.0, "width": 30e3}]})
+        assert not c.layers[-1]["sps"]
+        c.build()
+        assert c.layers[-1]["rep"] == "bits", c.steps
+
 def test_a_band_taken_out():
     steps, sps, Fs = Region(30e3, 90e3).steps(1e6, 4)
     assert [s["signal"] for s in steps] == ["shift", "resample"] and steps[0]["freq"] == -60e3

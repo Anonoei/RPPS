@@ -258,6 +258,13 @@ what to use instead.
 
 ### Fixed
 
+- With the shipped definitions left out (`use_shipped(False)`), the blind tools no longer stop on a table, a pulse or a
+  definition that is not there: they try what you have. A `$RPPS_CONFIG` folder that does not exist is warned of.
+- Worker processes (the monitor, `rp.profile.Receiver`, a pipeline, a process executor) search as the process that
+  started them does: `use_shipped`, `select_paths` and `select_tags` set in code reach them.
+- A matched filter step that says its `sps` works on samples that carry none (bursts cut with no symbol rate), so
+  **Search all** goes on after **Demodulate**.
+
 #### Survey
 - A weak FSK signal's tones are one box, not several (`join.join_tones`).
 

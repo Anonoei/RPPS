@@ -58,12 +58,20 @@ class Generator:
             rate = importlib.import_module("rpps.profile.catalogue").info(name).requires["baud"]
         except Exception: # (a profile whose rate is open, or none)
             pass
-        enc = rp.profile.Encoder(name, rate or 1.0)
+        enc = self._sends(name, rp.profile.Encoder(name, rate or 1.0))
         try:
             fields = [{"name": f["name"], "bits": f.get("bits")} for f in enc.header().fields if isinstance(f, dict) and "name" in f]
         except Exception: # (a profile with no link header to take fields of: frames of what it is given)
             fields = []
         return {"rate": rate, "fields": fields, "bursts": bool(enc.bursts)}
+
+    @staticmethod
+    def _sends(name, enc):
+        """`enc`, refused where its profile ends in samples or symbols: a receive front end takes no message"""
+        from ..base.types import Rep
+        if (end := enc.profile.steps[-1].gives) in (Rep.SAMPLES, Rep.SYMBOLS):
+            raise ValueError(f"{name}: its steps end in {end.name.lower()}, not data: there is no message to send through it")
+        return enc
 
     def _encoder(self, name, rate, fields, gap):
         import rpps as rp
@@ -71,7 +79,8 @@ class Generator:
         if rate is None:
             raise ValueError("rate: the data's bits or symbols a second at the profile's first step, as 40k")
         gap = work.seconds(gap, None)
-        return rp.profile.Encoder(name, rate, fields={k: number(v) for k, v in (fields or {}).items() if str(v).strip() != ""} or None, gap=gap)
+        fields = {k: number(v) for k, v in (fields or {}).items() if str(v).strip() != ""} or None
+        return self._sends(name, rp.profile.Encoder(name, rate, fields=fields, gap=gap))
 
     def _write(self, label, blocks, Fs, said):
         """Blocks of samples into a recording of the work folder -> (its name, a line about it)"""
@@ -103,6 +112,9 @@ class Generator:
             enc.gap = enc.gap if enc.gap is not None else settings.generator.GAP
         bits = np.unpackbits(np.frombuffer(data, np.uint8)).astype(bool)
         blocks = [enc.bits(bits, last=k == repeat - 1) for k in range(repeat)]
+        if enc.bursts: # (a burst is found by the quiet around it: the recording begins and ends with some)
+            quiet = np.zeros(int(round(settings.generator.GAP*enc.Fs)), np.complex64)
+            blocks = [quiet, *blocks, quiet]
         return self._write(f"gen-{name}", blocks, enc.Fs, f", {len(data)} bytes through {name}" + (f" ×{repeat}" if repeat > 1 else ""))
 
     def sweep(self, name, rate, kind, text, sweeps, fields=None, fuzz=0, seed=0, gap=None):
@@ -121,6 +133,9 @@ class Generator:
                 continue
             Fs = out.meta.Fs
             quiet = np.zeros(int(round((settings.generator.GAP if enc.gap is None else enc.gap)*Fs)), np.complex64)
+            if enc.bursts and not blocks: # (the first burst's quiet ahead of it, as `make` gives)
+                blocks.append(np.concatenate((np.zeros(int(round(settings.generator.GAP*Fs)), np.complex64), np.asarray(out.data), quiet)))
+                continue
             blocks.append(np.concatenate((np.asarray(out.data), quiet)))
         if Fs is None:
             raise ValueError("no variant could be built")

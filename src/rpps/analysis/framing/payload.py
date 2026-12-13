@@ -348,10 +348,13 @@ def ethernet(bits, z_min=8.0, shortest=64, longest=1518):
                              detail=f"{hits} of {len(starts)} preambles, bytes sent {order} first")
     return best
 
-@functools.lru_cache(maxsize=None)
 def known_words():
     """[(name, word, bits, periods or None)] of the sync words looked for (config/table/analysis/sync_words)"""
-    rows = _config.read(_config.find("table", "analysis/sync_words"))["rows"]
+    return _known_words(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _known_words(state):
+    rows = _config.table_rows("analysis/sync_words")
     return [(n, int(w, 0), int(k), None if per is None else tuple(per)) for n, w, k, per in rows]
 
 def sync_words(bits, z_min=8.0):

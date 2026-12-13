@@ -35,7 +35,7 @@ from .selection import (selected_paths, selecting, _effective, _tag_tuple, selec
     selected_tags, _check_tags, restore, state, tags, tag_children, expand_tags)
 from .files import (layers, find_file, find_config, _roots, _files, _resolved, _real, 
     _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
-from .definitions import (read, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
+from .definitions import (read, table_rows, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
     _NOT_INHERITED, place, base_of, file_base, _parent, merge, STEP_KINDS, step_id, patch_steps, 
     _deep, join_comments, _stamp, expand, _current, stamp, watching, seen, unchanged, _expand, spliced, _splice, 
     _use, _filled)

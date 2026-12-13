@@ -44,7 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _memory
+from .. import _config, _memory
 from ..errors import OutOfMemory
 from . import settings
 from .ring import InPieces, Reader, Ring
@@ -97,27 +97,26 @@ class _Output:
             if f is not None:
                 f.close()
 
-def _setup(paths, effort, nice):
+def _setup(state, effort, nice):
     """A worker process before its work -> rpps"""
     signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it ends the signals, their frames out)
     if nice and hasattr(os, "nice"):
         os.nice(nice)
     import rpps as rp
-    for d in paths:
-        rp.add_config_path(d)
+    _config.restore(state)
     rp.set_effort(effort)
     return rp
 
 def _why(e):
     return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
 
-def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done, stop):
+def _work(key, demod, Fs, cf, cut, folder, again, packets, state, effort, nice, inbox, outbox, done, stop):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
     counter of the ring's blocks; stop: once set, the blocks still waiting are left unread. cut: None where the blocks are the stream's; else frames of its channels
     (rpps.profile.shared), those of what came before first"""
     out, read = None, Reader(done)
     try:
-        rp = _setup(paths, effort, nice)
+        rp = _setup(state, effort, nice)
         out = _Output(key, folder, again, packets, outbox)
         D, own = 1, None
         if cut is not None: # The bank's channels the signal lies in, put together here
@@ -162,13 +161,13 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
         if out is not None:
             out.close()
 
-def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done, stop):
+def _work_group(plan, Fs, cf, state, effort, nice, inbox, outbox, done, stop):
     """A group's process: from inbox ("add", key, folder, again, packets, offset, start, backlog or None),
     ("remove", key), (start, samples) and None for the end"""
     rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
     read = Reader(done)
     try:
-        _setup(paths, effort, nice)
+        _setup(state, effort, nice)
         from .group import Group
         group = Group(plan, Fs, cf=cf)
         load, sent = None, 0
@@ -367,14 +366,13 @@ class Receiver:
         return self._mp.Queue(depth or self._depth)
 
     def _start(self, work, inbox, *args):
-        """A worker process: work(*args, paths, effort, nice, inbox, outbox)"""
-        from .._config import current
+        """A worker process: work(*args, state, effort, nice, inbox, outbox)"""
         from .._effort import level
-        paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
+        state = _config.state() # (paths, selections and the shipped switch as set in code: the workers take them)
         done = self._mp.RawValue("q", 0)
         if self._stop is None:
             self._stop = self._mp.RawValue("b", 0)
-        p = self._mp.Process(target=work, daemon=True, args=(*args, paths, level(),
+        p = self._mp.Process(target=work, daemon=True, args=(*args, state, level(),
                                                              settings.receive.NICE if self.drop else 0, inbox,
                                                              self._results, done, self._stop))
         had = {v: os.environ.get(v) for v in THREADS}

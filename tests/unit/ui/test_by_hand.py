@@ -8,6 +8,7 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
+from rpps.ui import settings
 from rpps.ui.generator import Generator, payload
 from rpps.ui.work import Work
 from rpps.ui.workbench import Workbench
@@ -266,7 +267,8 @@ def test_a_message_is_made_into_a_recording_the_workbench_opens(made):
         assert w.input.kind == "samples" and w.input.Fs == 320000.0
     x, Fs = g.made[name]
     a, _ = g.make("zwave/r2", "", "text", "hello", {"src": "3", "dst": "0x2"}, repeat=1)   # (the profile's rate, said nowhere)
-    assert len(g.made[a][0])*2 - len(x) < len(x)//4
+    quiet = 2*int(round(settings.generator.GAP*Fs)) # (ahead of a recording's bursts and after them: once each)
+    assert len(g.made[a][0])*2 - len(x) - quiet < len(x)//4
     # what the fields say is in the frame: a different source is a different signal
     b, _ = g.make("zwave/r2", "40k", "text", "hello", {"src": "4", "dst": "0x2"}, repeat=2)
     assert not np.array_equal(g.made[b][0], x)
@@ -286,6 +288,26 @@ def test_a_sweep_is_a_frame_for_each_value(made):
     assert "variants" in said and name in work.captures()
     with pytest.raises(ConfigError, match="no whole-number field 'nonsense'"):
         g.sweep("zwave/r2", "40k", "text", "hello", {"nonsense": "all"})
+
+def test_a_recording_of_bursts_begins_and_ends_in_quiet(made):
+    g, _ = made
+    for name, _said in (g.make("zwave/r2", "40k", "text", "hello", repeat=2), g.sweep("zwave/r2", "40k", "text", "hello", {"src": "edges"})):
+        x, Fs = g.made[name]
+        quiet = int(round(settings.generator.GAP*Fs))
+        assert not np.any(x[:quiet]) and not np.any(x[-quiet:]) and np.any(x)
+
+def test_a_receive_front_end_takes_no_message(made, tmp_path):
+    front = tmp_path/"mine"/"profile"/"test"/"front.json"
+    front.parent.mkdir(parents=True)
+    front.write_text(json.dumps({"params": {"sps": {"default": 4}}, "steps": [
+        {"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"}]}))
+    rp.add_config_path(tmp_path/"mine")
+    try:
+        for make in (lambda: made[0].form("test/front"), lambda: made[0].make("test/front", "10k", "text", "hello")):
+            with pytest.raises(ValueError, match="no message to send"):
+                make()
+    finally:
+        rp._config.remove_config_path(tmp_path/"mine")
 
 def test_what_is_too_much_is_refused(made, monkeypatch):
     from rpps.ui import settings

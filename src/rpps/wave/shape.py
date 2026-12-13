@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base.data import Data
+from ..base.meta import Meta
 from ..base.device import DeviceForm
 from ..signal.filters.filter import FIR
 from ..signal.sample.up import Interpolate
@@ -46,14 +47,17 @@ class Matched(FIR):
     (the peak of pulse * matched filter), so a symbol of 1 comes back as 1. At the stream's end it gives its delay too
     (half its taps, of the input's zeros): Shape sends the pulse's tail, so a stream that ends with the signal still
     has its last symbols' peaks"""
-    __slots__ = ("pulse", "unit")
-    def __init__(self, pulse, unit=True):
+    __slots__ = ("pulse", "unit", "sps")
+    def __init__(self, pulse, unit=True, sps=None):
         self.pulse, self.unit = pulse, bool(unit)
+        self.sps = sps # For a stream that carries none (a burst cutter given no symbol rate)
 
     def __str__(self):
         return f"Matched({self.pulse})"
 
     def make_taps(self, meta):
+        if self.sps and not meta.sps:
+            meta = Meta(meta.Fs, self.sps, meta.cf)
         taps = np.conj(np.asarray(self.pulse.new_state(meta).taps)[::-1])
         # As many from each end as together hold no more than TAIL of the energy: a root-raised-cosine of 25 symbols
         # keeps 11 of them at a roll-off of 0.35, nearly all at 0.05

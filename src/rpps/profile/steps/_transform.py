@@ -42,7 +42,7 @@ def _wave_shape(kind, spec, rep, ctx):
         make, pulse_kind = _pulse(spec["pulse"])
     sent = _pulse(spec["tx_pulse"])[0] if spec.get("tx_pulse") else make # (a transmit filter of its own: NXDN's)
     tx = [(STAGE, wave.Shape(int(_need({"sps": sps} if sps is not None else {}, "sps", "wave shape")), sent(), spec.get("held", False)))]
-    rx = [(STAGE, wave.Matched(make()))] if pulse_kind == "symbol" else [] # (a frequency pulse has no matched filter)
+    rx = [(STAGE, wave.Matched(make(), sps=spec.get("sps")))] if pulse_kind == "symbol" else [] # (a frequency pulse has no matched filter)
     return rx, tx, Rep.SAMPLES
 
 def _wave_stagger(kind, spec, rep, ctx):

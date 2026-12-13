@@ -7,7 +7,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, Thr
 
 import numpy as np
 
-from ... import _env, _memory
+from ... import _config, _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..signalfile import SignalFile
@@ -26,8 +26,8 @@ def _until(parent):
         pass
     os._exit(0)
 
-def _start(paths, effort, nice, threads, parent):
-    """A process: the config paths and effort of the one that made it, `nice` below it (the CPU's priority), its kernels
+def _start(state, effort, nice, threads, parent):
+    """A process: the config state (paths, selections) and effort of the one that made it, `nice` below it (the CPU's priority), its kernels
     on `threads` (0: as they would be)"""
     if threads and not _env.get("RPPS_THREADS"):
         _env.put("RPPS_THREADS", threads)
@@ -36,8 +36,7 @@ def _start(paths, effort, nice, threads, parent):
     if nice and hasattr(os, "nice"):
         os.nice(nice)
     import rpps as rp
-    for d in paths:
-        rp.add_config_path(d)
+    _config.restore(state)
     rp.set_effort(effort)
 
 def _ready():
@@ -102,7 +101,6 @@ class Identifier:
     nice: of its processes; live: a radio's (one more is identified at once only where memory holds it); keep: a folder
     each signal's channel samples are written into as they are taken (None: not written)"""
     def __init__(self, file, tracks, tell, Fs, cf, capture, jobs, kw, nice=0, live=False, keep=None, channels=()):
-        from ..._config import current
         from ..._effort import level
         self.file, self.tracks, self.tell = file, tracks, tell
         self.Fs, self.cf, self.capture, self.kw = Fs, cf, capture, kw
@@ -125,7 +123,7 @@ class Identifier:
             os.environ.setdefault(v, "1")
         try:
             threads = settings.monitor.IDENTIFY_THREADS if live else 0
-            start = (_start, ([str(d) for d in reversed(current._EXTRA)], level(), nice, threads, self._parent))
+            start = (_start, (_config.state(), level(), nice, threads, self._parent))
             self.pool = ProcessPoolExecutor(self.jobs, context, *start)
             self.tries = ProcessPoolExecutor(1, context, *start) # (never behind identify)
         finally:

@@ -90,10 +90,13 @@ def systems(fresh=False):
 
 _configured = systems # `match` takes a `systems` argument
 
-@functools.lru_cache(maxsize=None)
 def aliases():
     """{name: family} of the modulation names folded to the catalogue's (config/table/analysis/modulation_names)"""
-    return {n: f for n, f in _config.read(_config.find("table", "analysis/modulation_names"))["rows"]}
+    return _aliases(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _aliases(state):
+    return {n: f for n, f in _config.table_rows("analysis/modulation_names")}
 
 def family(name):
     """A modulation name from any tool as the catalogue's family name (lower case, aliases folded)"""

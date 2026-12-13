@@ -50,4 +50,18 @@ def config_layer(_process_state):
     yield rp.add_config_path
     _config.current._EXTRA[:] = extra
 
+@pytest.fixture
+def without_shipped(tmp_path_factory, monkeypatch):
+    """No definitions at all: the shipped ones off (rp.use_shipped) and one empty folder searched, here and in processes
+    started. -> the folder"""
+    empty = tmp_path_factory.mktemp("no_definitions")
+    shipped = _config.current._SHIPPED
+    monkeypatch.setenv("RPPS_CONFIG_SHIPPED", "0")
+    monkeypatch.setenv("RPPS_CONFIG", str(empty))
+    rp.use_shipped(False)
+    rp.add_config_path(empty)
+    yield empty
+    _config.remove_config_path(empty)
+    rp.use_shipped(shipped)
+
 os.environ.setdefault("RPPS_CONFIG_CACHE", "0") # (nor on a snapshot it built)
