@@ -94,11 +94,11 @@ def test_a_loaded_code_is_named_by_its_ref():
 def test_user_layer(tmp_path, config_layer):
     (tmp_path / "crc").mkdir(parents=True)
     (tmp_path / "fec" / "block" / "rs").mkdir(parents=True)
-    src = _config.find("crc", "crc16_arc")
-    (tmp_path / "crc" / "mycrc.json").write_text(src.read_text())
-    (tmp_path / "crc" / "crc16_arc.json").write_text(src.read_text().replace("CRC-16/ARC", "mine"))
-    rs = _config.find("fec", "rs/204_188", "block")
-    (tmp_path / "fec" / "block" / "rs" / "255_223.json").write_text(rs.read_text().replace("204", "255").replace("188", "223"))
+    arc = json.dumps({k: v for k, v in _config.read(_config.find("crc", "crc16_arc")).items() if k != "base"})
+    (tmp_path / "crc" / "mycrc.json").write_text(arc)
+    (tmp_path / "crc" / "crc16_arc.json").write_text(arc.replace("CRC-16/ARC", "mine"))
+    rs = json.dumps({k: v for k, v in _config.read(_config.find("fec", "rs/204_188", "block")).items() if k != "base"})
+    (tmp_path / "fec" / "block" / "rs" / "255_223.json").write_text(rs.replace("204", "255").replace("188", "223"))
     config_layer(tmp_path)
     assert "mycrc" in rp.link.ls()["crc"]
     assert _config.find("crc", "crc16_arc").parent == tmp_path / "crc"

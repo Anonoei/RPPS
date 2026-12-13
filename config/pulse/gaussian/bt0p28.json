@@ -1,9 +1,0 @@
-{
-  "type": "gaussian",
-  "comment": "Gaussian frequency pulse, BT 0.28, 4 symbols (VDL Mode 4's GFSK, modulation index 0.25)",
-  "ref": "ETSI EN 302 842-1 5.2; ICAO Annex 10 Vol III 6.9",
-  "tags": ["vdl4"],
-  "kind": "frequency",
-  "bt": 0.28,
-  "span": 4
-}

@@ -29,7 +29,7 @@
     "min_samples": "Fs*0.04"
   },
   "steps": [
-    {"wave": "shape", "id": "rrc", "pulse": "rrc/0p22", "sps": {"param": "sps"}},
+    {"wave": "shape", "id": "rrc", "pulse": "rrc/0p22"},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
       "sync": "frame",

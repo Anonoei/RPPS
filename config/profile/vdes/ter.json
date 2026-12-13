@@ -47,7 +47,7 @@
       "gate": 0.5,
       "correct": true
     },
-    {"wave": "shape", "pulse": "rrc/0p30", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p30"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "turn", "degrees": [45, 0]},
     {

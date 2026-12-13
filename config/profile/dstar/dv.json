@@ -20,8 +20,8 @@
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 3600.0, "transition": 2400.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.5},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing"},
     {
       "sync": "frame",

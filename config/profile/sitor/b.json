@@ -20,8 +20,8 @@
   "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"signal": "lowpass", "cutoff": 150.0, "transition": 100.0, "atten_db": 40},
-    {"wave": "fm", "h": 1.7, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 1.7},
+    {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "invert"},

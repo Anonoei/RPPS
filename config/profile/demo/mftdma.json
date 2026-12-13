@@ -45,7 +45,7 @@
       "Fs": 8000000.0,
       "carriers": {"param": "carriers"}
     },
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0.5, "clock": false},
     {
       "sync": "frame",

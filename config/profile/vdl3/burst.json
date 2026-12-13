@@ -46,7 +46,7 @@
       "gate": 0.2,
       "correct": true
     },
-    {"wave": "shape", "pulse": "rrc/0p60", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},

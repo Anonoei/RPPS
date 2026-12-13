@@ -24,7 +24,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": 7000.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "deviation": 2012.46118, "squelch": true},
-    {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}, "held": true},
+    {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
     {"sync": "frame", "id": "fs", "sequence": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
     {"symbol": "constellation", "name": "ask/4level"},

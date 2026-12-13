@@ -1,5 +1,6 @@
 """The registry of step kinds and sync methods, and building one step (rpps.profile.steps)"""
 from dataclasses import dataclass, field
+from operator import attrgetter
 
 from ... import _config
 from ... import _work
@@ -166,6 +167,33 @@ def _one(make):
         return [(STAGE, make(spec, ctx))], [], rep
     builder.__doc__ = make.__doc__
     return builder
+
+BUILT_FROM = {} # (sync kind, method) or (category, kind) -> (class path, keys, rename, fixed) of those that are one class
+
+def _construct(cls, keys, m, rename, fixed):
+    """`cls` (its path below rpps) with what the step gives of `keys`, each the argument of that name unless `rename`
+    says another; `fixed` stands where the step gives none, the class's own defaults for the rest (null too)"""
+    import rpps
+    args = {**fixed, **{rename.get(k, k): v for k in keys if (v := m.get(k)) is not None}}
+    return attrgetter(cls)(rpps)(**args)
+
+def sync_class(kind, method, cls, doc, keys, rename=None, profile_sps=False, **fixed):
+    """Register a sync method that is one class of rpps, its keys the class's arguments (`_construct`). profile_sps:
+    a step that gives no `sps` takes the profile's"""
+    def builder(m, rep, ctx):
+        more = {"sps": ctx["params"].get("sps")} if profile_sps and m.get("sps") is None else {}
+        return _construct(cls, keys, m, rename or {}, {**fixed, **more})
+    BUILT_FROM[(kind, method)] = (cls, tuple(keys), rename or {}, fixed)
+    builder.__doc__ = doc
+    register_sync_method(kind, method, keys)(builder)
+
+def step_class(category, kind, cls, doc, keys, rename=None, **fixed):
+    """Register a receive-only step that is one class of rpps, its keys the class's arguments (`_construct`)"""
+    def builder(_, spec, rep, ctx):
+        return [(STAGE, _construct(cls, keys, spec, rename or {}, fixed))], [], rep
+    BUILT_FROM[(category, kind)] = (cls, tuple(keys), rename or {}, fixed)
+    builder.__doc__ = doc
+    register_step(category, kind, keys=keys)(builder)
 
 def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`

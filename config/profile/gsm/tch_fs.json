@@ -33,7 +33,7 @@
   },
   "define": {
     "burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148"}]],
-    "pick": {"sync": "timing", "method": "fixed", "sps": {"param": "sps"}, "offset": {"param": "slot_offset"}},
+    "pick": {"sync": "timing", "method": "fixed", "offset": {"param": "slot_offset"}},
     "eq": {
       "sync": "equalize",
       "method": "mlse",

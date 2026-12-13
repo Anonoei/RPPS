@@ -109,7 +109,7 @@
       "gap_s": 0.001,
       "gate": {"param": "gate"}
     },
-    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 96, "gate": 0, "clock": false},
     {"signal": "shift", "id": "derotate", "cycles": -0.25, "phase": -0.125},
     {

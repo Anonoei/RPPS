@@ -18,6 +18,12 @@ what to use instead.
 
 ### Breaking
 
+#### Definitions
+- Small shipped definitions of one kind are rows (`"variants"`) of one file in their folder (CRCs, sync words, recurrences,
+  additive scramblers, pulses, RS and cyclic codes, link types, space-time designs). Names and contents are the same and
+  `rp.load`, `rpps show` and `rpps new --from` take them as before, but they have no file of their own: a program that
+  read `config/crc/crc32_ieee.json` asks for the definition instead.
+
 #### Radios, sources and commands
 - RPPS needs pysdrlib 0.10.0. A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
   moving to the nearest, and transmitting through a server needs it started with `--allow-tx`.
@@ -241,6 +247,7 @@ what to use instead.
 - `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.
 
 #### Profiles
+- A profile step key given as null leaves the operator's default, as the step reference says (some passed it on).
 - A step that fails says every mistake of it at once: what each wrong value's key is for, the keys it does not take with the one meant
   and the ones it takes. A param with a setting that is not one (`deafult`) is warned about, with the one meant.
 - `rpps schema` rejected `atsc/8vsb` (a `sync timing` `word` as a list): a key that the methods of one step kind take as different

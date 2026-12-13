@@ -24,7 +24,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "deviation": 1788.854382},
-    {"wave": "shape", "pulse": "rrc/0p50_span8", "sps": {"param": "sps"}, "held": true},
+    {"wave": "shape", "pulse": "rrc/0p50_span8", "held": true},
     {"sync": "timing"},
     {
       "sync": "frame",

@@ -1,5 +1,0 @@
-{
-  "type": "recurrence",
-  "comment": "Zeros: the sequence of a scrambler that is switched off",
-  "sequences": [{"length": 1, "taps": [0], "init": [0]}]
-}

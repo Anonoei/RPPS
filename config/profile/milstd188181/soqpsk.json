@@ -10,7 +10,7 @@
   "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "sps*8192"},
   "steps": [
     {"sync": "cpm", "name": "soqpsk/milstd188181", "sps": {"param": "sps"}},
-    {"wave": "cpm", "name": "soqpsk/milstd188181", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "soqpsk/milstd188181"},
     {"code": "uncoded"}
   ]
 }

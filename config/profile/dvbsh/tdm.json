@@ -81,7 +81,7 @@
     "comment": "any symbol rate: given, or measured"
   },
   "steps": [
-    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing"},
     {"sync": "carrier", "id": "carrier", "order": {"param": "modulation.order"}},
     {

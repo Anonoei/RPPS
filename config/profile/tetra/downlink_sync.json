@@ -22,7 +22,7 @@
       "correct": true,
       "offset": {"expr": "-107*sps"}
     },
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk"},

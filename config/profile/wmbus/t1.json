@@ -24,7 +24,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 0.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.001, "max_s": 0.1, "gap_s": 0.002, "lead": 24},
-    {"wave": "fm", "h": {"expr": "sep/rate"}, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
     {
       "sync": "preamble",
       "id": "sync_wave",
@@ -33,7 +33,7 @@
       "gate": 0.6,
       "correct": true
     },
-    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "tll", "bw": 0.02, "damping": 1.0, "ted": "zx"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {"sync": "delimit", "id": "sync", "sequence": "wmbus_t_start", "errors": 2, "keep": true},

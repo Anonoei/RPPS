@@ -80,7 +80,7 @@
       "gate": 0.5,
       "correct": true
     },
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window": 16},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "R090 inverted"},

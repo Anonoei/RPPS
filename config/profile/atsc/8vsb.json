@@ -36,7 +36,7 @@
   "loopback": {"data": "ts", "bytes": 56400},
   "steps": [
     {"sync": "tone", "freq": -0.25, "unit": "baud", "search": {"param": "search"}},
-    {"wave": "vsb", "rolloff": 0.1152, "pilot": 1.25, "sps": {"param": "sps"}},
+    {"wave": "vsb", "rolloff": 0.1152, "pilot": 1.25},
     {"sync": "timing", "method": "word", "word": [5, -5, -5, 5], "period": 832},
     {
       "sync": "equalize",

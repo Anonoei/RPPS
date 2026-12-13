@@ -30,7 +30,7 @@
   "loopback": {"bytes": 100, "frames": 4},
   "steps": [
     {"sync": "burst", "factor": 2.0, "win": 88, "min_s": 0.00015, "gap_s": 2e-05, "tail": 88},
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "sequence": "barker11"},
     {"sync": "carrier", "order": 4, "max_frequency": 0.0114},
     {"sync": "spread", "sequence": "barker11", "hold": 2},

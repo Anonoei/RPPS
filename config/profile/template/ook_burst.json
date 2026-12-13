@@ -32,7 +32,7 @@
     {"sync": "burst", "factor": 6.0, "win": 64, "min_s": 0.002, "max_s": 0.5, "gap_s": 0.02},
     {"wave": "am", "alpha": null},
     {"sync": "agc"},
-    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing", "method": "preamble", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
     {"symbol": "constellation", "shape": "OOK"},
     {

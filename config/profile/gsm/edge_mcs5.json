@@ -35,7 +35,7 @@
   "define": {
     "timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]],
     "psk_burst": [
-      {"sync": "timing", "id": "{p}_pick", "method": "fixed", "sps": {"param": "sps"}},
+      {"sync": "timing", "id": "{p}_pick", "method": "fixed"},
       {"signal": "shift", "id": "{p}_turn", "cycles": 0.0625},
       {
         "sync": "equalize",
@@ -96,7 +96,7 @@
       },
       "branches": {
         "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}},
+          {"sync": "timing", "id": "sch_pick", "method": "fixed"},
           {
             "sync": "equalize",
             "id": "sch_eq",

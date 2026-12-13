@@ -1,9 +1,0 @@
-{
-  "type": "word",
-  "comment": "DVB-S2 start of frame: the 26 symbols that open every PLHEADER, sent pi/2-BPSK, first bit first",
-  "ref": "EN 302 307-1 5.5.2.1",
-  "tags": ["dvb-s2"],
-  "word": "0x18D2E82",
-  "bits": 26,
-  "order": "msb"
-}

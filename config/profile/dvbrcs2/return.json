@@ -99,7 +99,7 @@
       "Fs": {"param": "Fs"},
       "carriers": {"param": "carriers"}
     },
-    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0, "clock": false},
     {
       "signal": "shift",

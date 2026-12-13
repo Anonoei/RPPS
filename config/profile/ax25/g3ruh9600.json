@@ -35,7 +35,7 @@
     {"wave": "fm", "deviation": {"param": "deviation"}},
     {"signal": "dc_block", "r": 0.999},
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "shape", "pulse": "rc/0p50_frequency", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rc/0p50_frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "scramble", "name": "feedthrough/g3ruh"},

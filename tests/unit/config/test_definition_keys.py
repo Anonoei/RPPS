@@ -32,7 +32,7 @@ def test_every_shipped_kind_declares_its_keys():
 @pytest.fixture
 def crc(tmp_path, config_layer):
     """Write crc/mine from CRC-16/ARC with keys changed"""
-    base = json.loads(_config.find("crc", "crc16_arc").read_text())
+    base = {k: v for k, v in _config.read(_config.find("crc", "crc16_arc")).items() if k != "base"}
     (tmp_path / "crc").mkdir()
     config_layer(tmp_path)
     def put(drop=(), **more):

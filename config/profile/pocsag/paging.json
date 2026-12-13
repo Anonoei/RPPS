@@ -27,8 +27,8 @@
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0, "clock": false}},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "deviation + 1500"}, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": {"expr": "2*deviation/bit_rate"}, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": {"expr": "2*deviation/bit_rate"}},
+    {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "surround", "lead": {"word": "0xAAAAAAAA", "bits": 32, "repeat": 18}},

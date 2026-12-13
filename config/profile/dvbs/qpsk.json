@@ -35,7 +35,7 @@
   "loopback": {"data": "ts", "bytes": 18800},
   "defaults": {"timing": {"method": "mat"}},
   "steps": [
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing"},
     {"sync": "carrier", "order": 4, "constellation": "qpsk"},
     {"symbol": "constellation", "name": "qpsk", "mapping": "R090 inverted"},

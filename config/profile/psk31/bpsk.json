@@ -15,7 +15,7 @@
   },
   "loopback": {"data": "text", "bytes": 40},
   "steps": [
-    {"wave": "shape", "pulse": "lrc/hann2", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "lrc/hann2"},
     {"sync": "timing"},
     {"sync": "carrier"},
     {"symbol": "differential"},

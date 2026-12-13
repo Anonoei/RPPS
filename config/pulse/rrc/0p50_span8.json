@@ -1,9 +1,0 @@
-{
-  "type": "rrc",
-  "comment": "Root-raised-cosine, roll-off 0.5, 8 symbols long (M17: 81 taps at 10 samples a symbol)",
-  "ref": "M17 Protocol Specification, Physical Layer",
-  "tags": ["m17"],
-  "kind": "symbol",
-  "beta": 0.5,
-  "span": 8
-}

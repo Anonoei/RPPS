@@ -27,7 +27,7 @@
     "min_samples": "Fs*0.12"
   },
   "steps": [
-    {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband", "sps": {"param": "sps"}},
+    {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband"},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
       "sync": "frame",

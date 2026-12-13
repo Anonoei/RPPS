@@ -28,7 +28,7 @@
   },
   "parallel": "plscram",
   "steps": [
-    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing"},
     {"sync": "inversion", "header": "dvbs2_pl", "window": 33282},
     {"sync": "carrier", "id": "carrier", "order": 8},

@@ -1,9 +1,0 @@
-{
-  "type": "word",
-  "comment": "TETRA extended training sequence x1..x30 of the uplink control burst, x1 first",
-  "ref": "ETSI EN 300 392-2 9.4.4.3.3",
-  "tags": ["tetra"],
-  "word": "0x2743a743",
-  "bits": 30,
-  "order": "msb"
-}

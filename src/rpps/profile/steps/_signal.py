@@ -1,45 +1,13 @@
 """signal steps (receive only, but a known rotation, shift by `cycles`, and a subcarrier's phase modulation)"""
 from ... import _config
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _one, _need, _given, declare_steps
+from ._core import STAGE, register_step, _one, _need, _given, declare_steps, step_class
 
 
 @register_step("signal", "filter")
 def _signal_filter(kind, spec, rep, ctx):
     from ... import signal
     return [(STAGE, signal.filters.load(_need(spec, "name", "signal filter")))], [], rep # "fir/...", "iir/..."
-
-@register_step("signal", "decimate")
-@_one
-def _decimate(spec, ctx):
-    from ... import signal
-    return signal.sample.down.Decimate(_need(spec, "ratio", "signal decimate"), spec.get("offset", 0))
-
-@register_step("signal", "dc_block")
-@_one
-def _dc_block(spec, ctx):
-    from ... import signal
-    return signal.DCBlock(**_given(spec, ("r",)))
-
-@register_step("signal", "level")
-@_one
-def _level(spec, ctx):
-    """A level taken away and a gain: the threshold of a demodulated signal made its zero"""
-    from ... import signal
-    return signal.Level(**_given(spec, ("level", "gain")))
-
-@register_step("signal", "erase")
-@_one
-def _erase(spec, ctx):
-    """Spans of the samples (positions among those it is given) muted, or with `delete` taken out"""
-    from ... import signal
-    return signal.Erase(_need(spec, "spans", "signal erase"), spec.get("delete", False))
-
-@register_step("signal", "deemphasis")
-@_one
-def _deemphasis(spec, ctx):
-    from ... import signal
-    return signal.Deemphasis(**_given(spec, ("tau",)))
 
 @register_step("signal", "shift")
 def _shift(kind, spec, rep, ctx):
@@ -62,13 +30,6 @@ def _subcarrier(kind, spec, rep, ctx):
     f, phase = _need(spec, "freq", "signal subcarrier"), spec.get("phase", 0.0)
     return ([(STAGE, signal.filters.ShiftFreq(-f, -phase))],
             [(STAGE, signal.Subcarrier(f, spec.get("index", 1.0), phase))], rep)
-
-@register_step("signal", "conjugate")
-@_one
-def _conjugate(spec, ctx):
-    """Spectral inversion of the capture (I and Q swapped, a lower-sideband mixer)"""
-    from ... import signal
-    return signal.Conjugate()
 
 @register_step("signal", "resample")
 @_one
@@ -110,17 +71,37 @@ declare_steps("signal",
     highpass=_FIR,
     bandpass=_FIR,
     bandstop=_FIR,
-    decimate={"ratio": "int! keep one sample in this many", "offset": "int the first kept"},
     resample={"up": "int! interpolation", "down": "int! decimation", "taps": "int|list the polyphase filter"},
     channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
     "oversample": "float output rate, in widths"},
     shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
            "phase": "float turns at the first sample"},
     subcarrier={"freq": "float! the subcarrier [Hz]", "index": "float transmitting: the peak phase deviation [rad]",
-                "phase": "float the subcarrier's turns at the first sample"},
-    conjugate={},
-    dc_block={"r": "float the pole's radius"},
-    level={"level": "float the value taken away (a slicer's threshold)", "gain": "float the factor after it"},
-    erase={"spans": "list! [first, stop] positions among the samples it is given (stop null: the end)",
-           "delete": "bool take them out instead of setting them to zero"},
-    deemphasis={"tau": "float time constant [s]"})
+                "phase": "float the subcarrier's turns at the first sample"})
+
+# ---- the steps that are one class: their keys are its arguments, the defaults its own (rpps.profile.steps._core)
+
+step_class("signal", "decimate", "signal.sample.down.Decimate",
+    "",
+    {"ratio": "int! keep one sample in this many", "offset": "int the first kept"})
+
+step_class("signal", "dc_block", "signal.DCBlock",
+    "",
+    {"r": "float the pole's radius"})
+
+step_class("signal", "level", "signal.Level",
+    """A level taken away and a gain: the threshold of a demodulated signal made its zero""",
+    {"level": "float the value taken away (a slicer's threshold)", "gain": "float the factor after it"})
+
+step_class("signal", "erase", "signal.Erase",
+    """Spans of the samples (positions among those it is given) muted, or with `delete` taken out""",
+    {"spans": "list! [first, stop] positions among the samples it is given (stop null: the end)",
+           "delete": "bool take them out instead of setting them to zero"})
+
+step_class("signal", "deemphasis", "signal.Deemphasis",
+    "",
+    {"tau": "float time constant [s]"})
+
+step_class("signal", "conjugate", "signal.Conjugate",
+    """Spectral inversion of the capture (I and Q swapped, a lower-sideband mixer)""",
+    {})

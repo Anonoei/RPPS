@@ -21,7 +21,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "shift/2 + 0.8*baud"}, "transition": {"expr": "baud"}, "atten_db": 40},
     {"wave": "fm", "deviation": {"expr": "shift/2"}},
-    {"sync": "startstop", "data": 5, "stop": {"param": "stop"}, "mark": {"param": "mark"}, "sps": {"param": "sps"}},
+    {"sync": "startstop", "data": 5, "stop": {"param": "stop"}, "mark": {"param": "mark"}},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "uncoded"},
     {"link": "text", "name": "ita2"}

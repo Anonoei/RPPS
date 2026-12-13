@@ -34,7 +34,7 @@
   "steps": [
     {"wave": "am", "alpha": null},
     {"sync": "agc"},
-    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {"symbol": "constellation", "shape": "OOK"},
     {"sync": "delimit", "id": "preamble", "sequence": {"param": "pair"}, "errors": 3, "keep": true},

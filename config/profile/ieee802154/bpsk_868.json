@@ -18,7 +18,7 @@
     "comment": "chips at 300 kchip/s"
   },
   "steps": [
-    {"wave": "shape", "pulse": "rc/1p00", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rc/1p00"},
     {"sync": "timing"},
     {"sync": "spread", "sequence": "ieee802154_bpsk15"},
     {"symbol": "spread", "sequence": "ieee802154_bpsk15"},

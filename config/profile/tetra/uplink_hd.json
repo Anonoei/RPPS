@@ -30,7 +30,7 @@
       "correct": true,
       "offset": {"expr": "-110*sps"}
     },
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
     {
       "sync": "frame",

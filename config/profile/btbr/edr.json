@@ -87,7 +87,7 @@
       "word": {"expr": "sync"},
       "bits": {"expr": "syncbits"}
     },
-    {"wave": "shape", "pulse": "rrc/0p40", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p40"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {

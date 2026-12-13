@@ -56,7 +56,7 @@
       "polarity": true,
       "cfo": true
     },
-    {"wave": "cpm", "name": "gmsk/gsm", "sps": {"param": "sps"}, "receive": "laurent"},
+    {"wave": "cpm", "name": "gmsk/gsm", "receive": "laurent"},
     {
       "branch": "slots",
       "id": "slots",
@@ -115,7 +115,7 @@
       },
       "branches": {
         "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "offset": 0},
           {
             "sync": "equalize",
             "id": "sch_eq",
@@ -130,7 +130,7 @@
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "ccch": [
-          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "offset": 0},
           {
             "sync": "equalize",
             "id": "ccch_eq",

@@ -1,5 +1,7 @@
 """Every step kind and sync method declares its keys: checked at load, printed, and written as a JSON Schema"""
+import inspect
 import json
+from operator import attrgetter
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +25,11 @@ def test_every_shipped_kind_and_method_declares_its_keys():
                if (c, k) not in _core.KEYS]
     missing += [(k, m) for k in _core.METHODS for m in steps.methods(k) if (k, m) not in _core.METHOD_KEYS]
     assert missing == []
+
+def test_a_step_that_is_one_class_takes_only_its_arguments():
+    for path, keys, rename, fixed in _core.BUILT_FROM.values():
+        takes = inspect.signature(attrgetter(path)(rp)).parameters
+        assert {*(rename.get(k, k) for k in keys), *fixed} <= set(takes), path
 
 def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     def builder(kind, spec, rep, ctx):

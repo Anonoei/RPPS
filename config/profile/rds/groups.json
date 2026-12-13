@@ -16,7 +16,7 @@
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 256, "window": 0}
   },
   "steps": [
-    {"wave": "shape", "pulse": "biphase/rect", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "biphase/rect"},
     {"sync": "timing"},
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},

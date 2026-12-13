@@ -38,7 +38,7 @@
       "gate": 0.5,
       "correct": true
     },
-    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {
       "sync": "carrier",

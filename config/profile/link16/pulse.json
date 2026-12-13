@@ -25,8 +25,8 @@
   "defaults": {"timing": {"method": "known"}},
   "loopback": {"bits": 75, "frames": 3},
   "steps": [
-    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.5},
+    {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {"sync": "delimit", "id": "sync", "sequence": "link16_sync", "errors": 4, "keep": true, "length": 992},

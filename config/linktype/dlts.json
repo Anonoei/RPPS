@@ -1,0 +1,27 @@
+{
+  "abstract": true,
+  "comment": "Pcap link types: one a row",
+  "variants": {
+    "columns": ["name", "dlt", "dissector", "fcs", "arphrd", "proto", "from", "signature", "ref", "comment"],
+    "rows": [
+      ["ax25", 3, "ax25", "none", null, null, null, null, "https://www.tcpdump.org/linktypes.html", "AX.25 frames from the destination address, without flags or FCS"],
+      ["ax25_kiss", 202, "ax25_kiss", "none", 3, "0x0002", {"ax25": [{"prefix": 0, "bytes": 1}]}, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "AX.25 frames after a one-byte KISS header (port and command: 0x00 data), without flags or FCS (Linux's ARPHRD_AX25)"],
+      ["ble_ll", 251, "btle", "required", null, null, null, null, "https://www.tcpdump.org/linktypes.html", "Bluetooth LE link layer packets: the access address (4 bytes, little endian), the PDU, the 3-byte CRC; no preamble"],
+      ["ble_ll_phdr", 256, "btle_rf", "required", null, null, null, null, "https://www.tcpdump.org/linktypes.html", "Bluetooth LE link layer packets after a 10-byte pseudo-header: RF channel, signal and noise power, access address offenses, reference access address, flags (dewhitened, signal and noise valid, CRC checked, CRC valid), then as ble_ll"],
+      ["c_hdlc", 104, "chdlc", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "Cisco HDLC: address (0x0F unicast, 0x8F broadcast), control 0x00, a 16-bit EtherType, then the packet"],
+      ["ethernet", 1, "eth_withoutfcs", null, 1, null, null, {"min": 14, "valid": "ethertype in (0x0800, 0x86DD, 0x0806, 0x8100, 0x88A8, 0x8847, 0x88CC, 0x88B5) or ethertype == size - 14", "fields": [{"name": "dst", "bits": 48}, {"name": "src", "bits": 48}, {"name": "ethertype", "bits": 16}], "next": {"field": "ethertype", "at": 14, "linktypes": {"0x0800": "ipv4", "0x86DD": "ipv6"}}}, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "Ethernet II / IEEE 802.3 frames from the destination address, without preamble or FCS (a TAP carries these)"],
+      ["ieee802_11", 105, "wlan", "optional", 801, null, null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "IEEE 802.11 MAC frames (MPDUs), from the frame control field; the FCS may be present (Wireshark's \"Assume packets have FCS\")"],
+      ["ieee802_11_radiotap", 127, "radiotap", "optional", 803, null, null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "IEEE 802.11 MPDUs after a radiotap header (rate, channel, signal, the FCS-present flag)"],
+      ["ieee802_15_4", 195, "wpan", "required", null, null, {"ieee802_15_4_nofcs": [{"fcs": "crc16_kermit", "order": "little"}]}, null, "https://www.tcpdump.org/linktypes.html", "IEEE 802.15.4 MAC frames (PSDUs) with their 2-byte FCS, from the frame control field; no PHR"],
+      ["ieee802_15_4_nofcs", 230, "wpan_nofcs", "none", 804, "0x00F6", null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "IEEE 802.15.4 MAC frames without their FCS, from the frame control field; no PHR (Linux's ARPHRD_IEEE802154)"],
+      ["ipv4", 228, "ip", null, 65534, "0x0800", null, {"min": 20, "valid": "version == 4 and ihl >= 5 and total_length == size", "check": {"crc": "internet16", "bytes": "ihl*4"}, "fields": [{"name": "version", "bits": 4}, {"name": "ihl", "bits": 4}, {"name": "tos", "bits": 8}, {"name": "total_length", "bits": 16}]}, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "An IPv4 packet, from its header"],
+      ["ipv6", 229, "ipv6", null, 65534, "0x86DD", null, {"min": 40, "valid": "version == 6 and payload_length + 40 == size", "fields": [{"name": "version", "bits": 4}, {"name": "traffic_class", "bits": 8}, {"name": "flow", "bits": 20}, {"name": "payload_length", "bits": 16}]}, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "An IPv6 packet, from its header"],
+      ["mpeg2_ts", 243, null, null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "MPEG-2 transport stream packets, 188 bytes each starting with the 0x47 sync byte"],
+      ["ppp", 9, "ppp", null, 512, null, null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "PPP frames from the address and control bytes (0xFF 0x03) and the 16-bit protocol, no flags, escapes or FCS (RFC 1661, 1662)"],
+      ["ppp_hdlc", 50, "ppp_hdlc", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "PPP in HDLC-like framing as on the wire, flags and escapes included (RFC 1662)"],
+      ["raw", 101, "raw_ip", null, 65534, null, null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "Raw IP: each packet an IPv4 or IPv6 packet, told apart by its version (a TUN carries these)"],
+      ["upper_pdu", 252, "exported_pdu", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "Wireshark's exported PDU: tags (the dissector's name, column texts) then the PDU, for a payload Wireshark has a dissector but no link type for (LTE RRC, GSE)"],
+      ["user0", 147, "rpps", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "A private link type (DLT_USER0): RPPS's own header (tools/wireshark/rpps.lua) then the packet, for the packets no other link type carries, or every packet with its metadata"]
+    ]
+  }
+}

@@ -34,7 +34,7 @@
     {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
     {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.004, "max_s": 0.065, "gap_s": 0.004, "lead": 64, "tail": 4},
     {"sync": "preamble", "id": "sync_wave", "name": "sync_wave", "sequence": "gbas_sync", "gate": 0.2, "correct": true},
-    {"wave": "shape", "pulse": "rrc/0p60", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},

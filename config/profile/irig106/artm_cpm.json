@@ -10,7 +10,7 @@
   "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.3*baud", "min_samples": "sps*8192"},
   "steps": [
     {"sync": "cpm", "name": "multih/artm", "sps": {"param": "sps"}},
-    {"wave": "cpm", "name": "multih/artm", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "multih/artm"},
     {"code": "uncoded"}
   ]
 }

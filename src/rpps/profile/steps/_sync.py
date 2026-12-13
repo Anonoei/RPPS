@@ -4,7 +4,7 @@ import numpy as np
 from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, register_sync_method, _by_method, _sync_method, _need, _given, _complex, _word, _one, ARGS, NAME, SPS, MAP, LAYOUT, WINDOW, BW, GATE, BURST_TX, declare, declare_steps, declare_methods, declare_merged
+from ._core import STAGE, register_step, register_sync_method, sync_class, _by_method, _sync_method, _need, _given, _complex, _word, _one, ARGS, NAME, SPS, MAP, LAYOUT, WINDOW, BW, GATE, BURST_TX, declare, declare_steps, declare_methods, declare_merged
 
 def _layout_source(spec):
     """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
@@ -18,49 +18,6 @@ def _sps(m, ctx, where):
     sps = m.get("sps", ctx["params"].get("sps"))
     return _need({"sps": sps}, "sps", where) if sps is None else sps
 
-@register_sync_method("timing", "oerder_meyr")
-def _om(m, rep, ctx):
-    """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr)."""
-    from ... import sync
-    return sync.time.OerderMeyr(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
-                                m.get("gate", 2.0), m.get("name", "timing"), m.get("clock", True),
-                                m.get("gpu", False), code=m.get("sequence"))
-
-@register_sync_method("timing", "mm")
-def _mm(m, rep, ctx):
-    """Mueller & Muller, a per-symbol loop (second class, rpps.sync.loops.MM): "alpha" (loop gain), "interp"
-    (interpolation factor), "biphase" (Manchester symbols, timed on their mid-symbol transition: RDS)"""
-    from ... import sync
-    return sync.loops.MM(m.get("alpha", 0.3), interp=m.get("interp", 32), biphase=m.get("biphase", False), ted="mm")
-
-@register_sync_method("timing", "gardner")
-def _gardner(m, rep, ctx):
-    """Gardner, a per-symbol loop (second class, rpps.sync.loops.MM): "alpha" (loop gain)"""
-    from ... import sync
-    return sync.loops.MM(m.get("alpha", 0.3), ted="gardner")
-
-@register_sync_method("timing", "tll")
-def _tll(m, rep, ctx):
-    """A timing locked loop (second class, rpps.sync.loops.TLL): "bw" (of the symbol rate), "damping", "ted" (zx, el)"""
-    from ... import sync
-    return sync.loops.TLL(m.get("sps", ctx["params"].get("sps")), m.get("bw", 0.01), m.get("damping", 0.7071),
-                          m.get("name", "timing"), m.get("ted", "zx"))
-
-@register_sync_method("timing", "mat")
-def _mat(m, rep, ctx):
-    """The matched filter and timing in one (rpps.sync.time.MatTrack): the profile fuses the `wave shape` step's matched
-    filter into it. "gpu": true evaluates it on the GPU of rpps._accel.gpu()"""
-    from ... import sync
-    return sync.time.MatTrack(m.get("sps"), m.get("window", 1e-3), m.get("min_symbols", 2048), m.get("bw", 0.25),
-                              m.get("delta"), m.get("grid", 16), m.get("gate", 0.02), m.get("relock", 4), m.get("group", 16),
-                              m.get("gpu", False), m.get("name", "timing"))
-
-@register_sync_method("timing", "known")
-def _known(m, rep, ctx):
-    """Known timing; `anchor`: the name of a preamble step whose find starts the symbol grid (one grid per burst)"""
-    from ... import sync
-    return sync.time.Known(m.get("sps", ctx["params"].get("sps")), anchor=m.get("anchor"))
-
 @register_sync_method("timing", "preamble")
 def _preamble_timing(m, rep, ctx):
     """Frames sent whenever there is one: the symbol grid placed anew at every preamble found (a `sequence` word, or
@@ -73,9 +30,8 @@ def _preamble_timing(m, rep, ctx):
     if bits: # inline: a number and its length
         value = int(word, 0) if isinstance(word, str) else int(word)
         word = [value >> k & 1 for k in (range(bits - 1, -1, -1) if order == "msb" else range(bits))]
-    return sync.time.PreambleTiming(word, m.get("sps", ctx["params"].get("sps")), m.get("gate"), m.get("hold", 0),
-                                     m.get("name", m.get("id", "preamble")),
-                                     m.get("pairs", False), m.get("above"))
+    return sync.time.PreambleTiming(word, m.get("sps", ctx["params"].get("sps")), name=m.get("name", m.get("id", "preamble")),
+                                     **_given(m, ("gate", "hold", "pairs", "above")))
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
@@ -108,15 +64,8 @@ def _mpower(m, rep, ctx):
         c = (symbol.load(m["constellation"]) if "constellation" in m else symbol.generate(m["shape"]) if "shape" in m
              else None) # A definition, or a generated shape, as the constellation step names them
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
-    return sync.phase.MPower(order, offset, m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("bw", 0.25),
-                             m.get("gate", 3.0), m.get("relock", 4), m.get("name", "carrier"),
-                             m.get("acquire", 16384), m.get("group", 16), m.get("max_frequency"))
-
-@register_sync_method("carrier", "costas")
-def _costas(m, rep, ctx):
-    """The Costas loop, per symbol (second class, rpps.sync.loops.Costas): "bw" (of the symbol rate), "order" """
-    from ... import sync
-    return sync.loops.Costas.from_bandwidth(m.get("bw", 0.01), order=m.get("order", 4))
+    return sync.phase.MPower(order, offset, **_given(m, ("window", "min_symbols", "bw", "gate", "relock", "name", "acquire",
+                                                         "group", "max_frequency")))
 
 @register_sync_method("carrier", "dd")
 def _dd(m, rep, ctx):
@@ -124,12 +73,7 @@ def _dd(m, rep, ctx):
     "window" (symbols)"""
     from ... import sync, symbol
     _need(m, "constellation", "carrier dd")
-    return sync.phase.DDCarrier(symbol.load(m["constellation"]).points, m.get("window", 32), m.get("bw", 0.25), m.get("name", "carrier"))
-
-@register_sync_method("carrier", "ff")
-def _ff(m, rep, ctx):
-    from ... import sync
-    return sync.phase.FFCarrier(m.get("window", 64))
+    return sync.phase.DDCarrier(symbol.load(m["constellation"]).points, **_given(m, ("window", "bw", "name")))
 
 register_sync_method("carrier", "none")(lambda m, rep, ctx: None) # The carrier is already off, or no estimator fits yet
 
@@ -140,11 +84,9 @@ def _ls(m, rep, ctx):
     "feedback" taps (decision feedback)"""
     from ... import sync, symbol
     try:
-        return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), m.get("taps", 7),
-                                     m.get("window", 1e-3), m.get("min_symbols", 1024), m.get("iters", 3), m.get("blend", 0.5),
-                                     m.get("gate", 0.5), m.get("name", "equalizer"), m.get("blind", False),
-                                     m.get("blind_iters", 8), scramble=_scramble(m),
-                                     **_given(m, ("layout", "feedback", "data", "repeat", "sps")))
+        return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), scramble=_scramble(m),
+                                     **_given(m, ("taps", "window", "min_symbols", "iters", "blend", "gate", "name",
+                                                  "blind", "blind_iters", "layout", "feedback", "data", "repeat", "sps")))
     except ValueError as e:
         raise ConfigError(f"equalize ls: {e}") from None
 
@@ -225,12 +167,7 @@ def _lms(m, rep, ctx):
     "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the centre tap leads)"""
     from ... import sync, symbol
     pts = symbol.load(m["constellation"]).points if "constellation" in m else None
-    return sync.loops.LMS(m.get("taps", 11), m.get("mu", 0.01), points=pts, training=_training(m))
-
-@register_sync_method("equalize", "cma")
-def _cma(m, rep, ctx):
-    from ... import sync
-    return sync.loops.CMA(m.get("taps", 11), m.get("mu", 0.01))
+    return sync.loops.LMS(points=pts, training=_training(m), **_given(m, ("taps", "mu")))
 
 def _sync_one(kind, tx=None):
     """A sync kind with a single way to do it: make(m, ctx) -> the stage; tx(m) -> its transmit stages ([] none)"""
@@ -254,14 +191,12 @@ def _burst(kind, spec, rep, ctx):
         raise ConfigError(f"sync burst: cuts samples, not {rep}")
     if any(k in spec for k in ("carriers", "plan", "gate", "origin")): # Many carriers, a burst time plan (rpps.sync.plan)
         return _bursts(spec)
-    op = sync.Burst(spec.get("factor", 6.0), spec.get("win", 100), spec.get("min_s", 0.0), spec.get("max_s"),
-                    spec.get("percentile", 20), spec.get("history", 1 << 17), spec.get("settle", 512), spec.get("quiet", 3.0),
-                    spec.get("tail", 0), spec.get("lead", 0))
+    op = sync.Burst(**_given(spec, (*_BURST_KEYS, "lead")))
     hop = spec.get("hop")
     if hop is not None and (not isinstance(hop, list) or not hop):
         raise ConfigError("sync burst: hop is a list of carrier offsets [Hz]")
     try:
-        tx = sync.BurstTx(spec.get("Fs"), spec.get("gap_s", 0.0), spec.get("ramp_s", 0.0), hop)
+        tx = sync.BurstTx(hop=hop, **_given(spec, ("Fs", "gap_s", "ramp_s")))
     except ValueError as e:
         raise ConfigError(f"sync burst: {e}") from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
@@ -333,8 +268,8 @@ def _align(m, ctx):
             raise ConfigError(f"sync align: the word {pattern['sequence']!r} is {len(w.bits)} bits, not whole units of {u}")
         pattern = [int("".join("1" if b else "0" for b in w.bits[i:i + u]), 2) for i in range(0, len(w.bits), u)]
     return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=pattern, unit=m.get("unit", 8),
-                      polarity=m.get("polarity", True), name=m.get("name", "align"), start=m.get("start", "any"),
-                      publish=m.get("publish", False), **_given(m, ("check", "ok", "acquire", "threshold", "misses", "stride")))
+                      **_given(m, ("polarity", "name", "start", "publish", "check", "ok", "acquire", "threshold", "misses",
+                                   "stride")))
 
 def _confirm(steps, beacon):
     """The function of a beacon's `confirm`: a block's samples (its symbols with their prefixes), the cell's identity and the FFT
@@ -453,8 +388,8 @@ def _puncture(m, ctx):
             rot = bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol)
         except Exception:
             rot = None
-    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), m.get("window", 4000), rotations=rot,
-                         rails=m.get("rails", False)) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
+    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), rotations=rot,
+                         **_given(m, ("window", "rails"))) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
 
 def _map(m, where):
     """The resource map a step names ("map", with "args"; rpps.symbol.resource)"""
@@ -475,31 +410,7 @@ def _agc(m, rep, ctx):
     if "mu" in m:
         raise ConfigError('agc: `mu` is the loop\'s rate; the AGC is block estimation: give `window` (seconds), or name '
                           'the loop ("method": "loop")')
-    return sync.AGC(m.get("target", 1.0), **_given(m, ("window", "log", "min_gain", "max_gain")))
-
-@register_sync_method("agc", "loop")
-def _agc_loop(m, rep, ctx):
-    """The gain followed sample by sample, second class (rpps.sync.loops.AGC): "target", "mu", "log" """
-    from ... import sync
-    return sync.loops.AGC(m.get("target", 1.0), **_given(m, ("mu", "log", "min_gain", "max_gain")))
-
-@register_sync_method("agc", "peak")
-def _peak_agc(m, rep, ctx):
-    """The gain from the peak, followed at once (bursts, on-off keying)"""
-    from ... import sync
-    return sync.PeakAGC(m.get("target", 1.0), m.get("decay", 0.999))
-
-@register_sync_method("squelch", "power")
-def _squelch(m, rep, ctx):
-    """Silence while the power is under a threshold (rpps.sync.Squelch)"""
-    from ... import sync
-    return sync.Squelch(**_given(m, ("threshold_db", "hysteresis_db", "alpha", "relative", "hold", "window")))
-
-@register_sync_method("squelch", "noise")
-def _noise_squelch(m, rep, ctx):
-    """Silence an FM discriminator's output while it is noise: its power above `cutoff` [Hz] (rpps.sync.NoiseSquelch)"""
-    from ... import sync
-    return sync.NoiseSquelch(**_given(m, ("cutoff", "threshold_db", "hysteresis_db", "span")))
+    return sync.AGC(**_given(m, ("target", "window", "log", "min_gain", "max_gain")))
 
 @_sync_one("quality")
 def _quality(m, ctx):
@@ -722,8 +633,8 @@ def _delimit(m, ctx):
             raise ConfigError(f"sync delimit: {m.get('header')} has no preamble word")
     else:
         word, bits, order = _word(m, "sync delimit")
-    return sync.Delimiter(word, bits, order, m.get("errors", 0), m.get("name", m.get("id", "delimiter")), m.get("length"),
-                          m.get("keep", False), m.get("polarity", False))
+    return sync.Delimiter(word, bits, order, name=m.get("name", m.get("id", "delimiter")),
+                          **_given(m, ("errors", "length", "keep", "polarity")))
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
 
@@ -737,28 +648,50 @@ _GAIN = {"target": "float the output level", "log": "bool track the gain in dB",
 _WORD = {"sequence": "str the word (config/sequence)", "word": "int|str the word inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order"}
 
+# ---- the methods that are one class: their keys are its arguments, the defaults its own (rpps.profile.steps._core)
+
+sync_class("timing", "oerder_meyr", "sync.time.OerderMeyr",
+    """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr).""",
+    {"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
+    "gpu": "bool on the GPU", "sequence": "str a spreading code: the line is the despread power's, a code symbol long (chips filtered with no excess bandwidth have none of their own)"}, rename={"sequence": "code"})
+
+sync_class("timing", "mm", "sync.loops.MM",
+    """Mueller & Muller, a per-symbol loop (second class, rpps.sync.loops.MM): "alpha" (loop gain), "interp"
+    (interpolation factor), "biphase" (Manchester symbols, timed on their mid-symbol transition: RDS)""",
+    {"alpha": "float loop gain", "interp": "int interpolation", "biphase": "bool Manchester symbols"}, ted="mm")
+
+sync_class("timing", "gardner", "sync.loops.MM",
+    """Gardner, a per-symbol loop (second class, rpps.sync.loops.MM): "alpha" (loop gain)""",
+    {"alpha": "float loop gain"}, ted="gardner")
+
+sync_class("timing", "tll", "sync.loops.TLL",
+    """A timing locked loop (second class, rpps.sync.loops.TLL): "bw" (of the symbol rate), "damping", "ted" (zx, el)""",
+    {"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
+    "ted": "str{zx,el} the detector"}, profile_sps=True)
+
+sync_class("timing", "mat", "sync.time.MatTrack",
+    """The matched filter and timing in one (rpps.sync.time.MatTrack): the profile fuses the `wave shape` step's matched
+    filter into it. "gpu": true evaluates it on the GPU of rpps._accel.gpu()""",
+    {"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
+    "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
+    "gpu": "bool on the GPU", "name": NAME})
+
+sync_class("timing", "known", "sync.time.Known",
+    """Known timing; `anchor`: the name of a preamble step whose find starts the symbol grid (one grid per burst)""",
+    {"sps": SPS, "anchor": "str the preamble step whose find starts the grid"}, profile_sps=True)
+
 declare("sync", "equalize", {"args": "dict the layout's params"})
 
 for _kind in ("timing", "carrier", "agc", "ofdm", "squelch"):
     declare("sync", _kind, {})
 
 declare_methods("timing",
-    oerder_meyr={"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
-    "gpu": "bool on the GPU", "sequence": "str a spreading code: the line is the despread power's, a code symbol long (chips filtered with no excess bandwidth have none of their own)"},
-    mat={"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
-    "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
-    "gpu": "bool on the GPU", "name": NAME},
-    known={"sps": SPS, "anchor": "str the preamble step whose find starts the grid"},
     fixed={"sps": SPS, "offset": "float the first sample taken"},
     preamble={"sps": SPS, "sequence": "str the preamble's word", "word": "int|str or inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "gate": "float the correlation coefficient a find needs",
     "hold": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME,
     "pairs": "bool pulse position bits follow the word, decided as a sequence",
-    "above": "float a find's pulses are this many times the quiet level, of an on-off envelope (left out: not checked)"},
-    mm={"alpha": "float loop gain", "interp": "int interpolation", "biphase": "bool Manchester symbols"},
-    gardner={"alpha": "float loop gain"},
-    tll={"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
-    "ted": "str{zx,el} the detector"})
+    "above": "float a find's pulses are this many times the quiet level, of an on-off envelope (left out: not checked)"})
 
 declare_methods("carrier",
     mpower={"order": "int the power", "offset": "float the constellation's angle in it",
@@ -770,8 +703,6 @@ declare_methods("carrier",
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
     "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",
     "search": "any search for the frame start"},
-    ff={"window": "int symbols"},
-    costas={"bw": "float loop bandwidth, of the symbol rate", "order": "int 2, 4 or 8"},
     none={})
 
 declare_methods("equalize",
@@ -784,20 +715,10 @@ declare_methods("equalize",
     dfe=_PROBES,
     mlse={**_PROBES, "maxlog": "bool max-log soft output", "detector": "str{mlse,dfe} the detector"},
     lms={"taps": "int taps", "mu": "float step size", "constellation": "str decisions after training",
-    "training": "str|list|dict the first outputs"},
-    cma={"taps": "int taps", "mu": "float step size"})
-
-declare_methods("squelch",
-    power={"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing",
-    "relative": "bool the thresholds are under the level the signal has had", "hold": "float samples that level is held", "window": "int samples the relative level is averaged over"},
-    noise={"cutoff": "float the level is measured above [Hz] (default: 1.5 symbol rates)",
-    "threshold_db": "float opens under (dB re the deviation squared)", "hysteresis_db": "float closes this far over",
-    "span": "float symbols the level is averaged over"})
+    "training": "str|list|dict the first outputs"})
 
 declare_methods("agc",
-    agc={**_GAIN, "window": "float seconds an estimate spans", "mu": "any refused: the loop's setting"},
-    loop={**_GAIN, "mu": "float the loop's rate"},
-    peak={"target": "float the output level", "decay": "float how the peak falls"})
+    agc={**_GAIN, "window": "float seconds an estimate spans", "mu": "any refused: the loop's setting"})
 
 declare_methods("ofdm",
     cp={"map": "str|dict the resource map (or n_fft, n_cp)", "args": ARGS, "n_fft": "int FFT size", "n_cp": "int prefix",
@@ -877,3 +798,34 @@ declare_steps("sync",
     spread={"sequence": "str! a chip sequence or waveform set", "window": "int symbols an estimate takes",
     "pair": "bool chips even on I, odd on Q (complex chips at half rate)",
     "hold": "int windows running on one offset after which it stays for the stream (else followed for ever)"})
+
+sync_class("carrier", "ff", "sync.phase.FFCarrier",
+    "",
+    {"window": "int symbols"})
+
+sync_class("carrier", "costas", "sync.loops.Costas.from_bandwidth",
+    """The Costas loop, per symbol (second class, rpps.sync.loops.Costas): "bw" (of the symbol rate), "order" """,
+    {"bw": "float loop bandwidth, of the symbol rate", "order": "int 2, 4 or 8"}, bw=0.01, order=4)
+
+sync_class("equalize", "cma", "sync.loops.CMA",
+    "",
+    {"taps": "int taps", "mu": "float step size"}, mu=0.01)
+
+sync_class("agc", "loop", "sync.loops.AGC",
+    """The gain followed sample by sample, second class (rpps.sync.loops.AGC): "target", "mu", "log" """,
+    {**_GAIN, "mu": "float the loop's rate"})
+
+sync_class("agc", "peak", "sync.PeakAGC",
+    """The gain from the peak, followed at once (bursts, on-off keying)""",
+    {"target": "float the output level", "decay": "float how the peak falls"})
+
+sync_class("squelch", "power", "sync.Squelch",
+    """Silence while the power is under a threshold (rpps.sync.Squelch)""",
+    {"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing",
+    "relative": "bool the thresholds are under the level the signal has had", "hold": "float samples that level is held", "window": "int samples the relative level is averaged over"})
+
+sync_class("squelch", "noise", "sync.NoiseSquelch",
+    """Silence an FM discriminator's output while it is noise: its power above `cutoff` [Hz] (rpps.sync.NoiseSquelch)""",
+    {"cutoff": "float the level is measured above [Hz] (default: 1.5 symbol rates)",
+    "threshold_db": "float opens under (dB re the deviation squared)", "hysteresis_db": "float closes this far over",
+    "span": "float symbols the level is averaged over"})

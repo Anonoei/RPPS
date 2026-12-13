@@ -217,14 +217,16 @@ to the parent's would have), the others the keys a child file would write, a dot
 }
 ```
 `fec/block/bch/dvbs2_1_2` is a row of `bch/dvbs2_normal.json`; `python -m rpps show` says so. A row's name can't also
-be a file. A child with large values (an LDPC table) or its own standard's `ref`, tags and notes (the punctured rates of
-`fec/conv/<mother>/`) reads better as a file of its own.
+be a file, `comment` and `ref` are each row's own, and `null` in a column leaves the key out (the parent's too). Small
+definitions of one kind are kept as one such table; one with large values (an LDPC table) reads better as a file of its
+own.
 
-Families written this way: `constellation/psk` (QPSK, 8PSK as rings; `qpsk_axes` a child file),
-`fec/conv/<mother>.json` (the generators; every rate in `<mother>/`, the unpunctured 1/n too, is a child file adding its
-`puncture`), `fec/block/ldpc` (a file per rate), `bch/dvbs2_normal` and `dvbs2_short` (a row per rate),
-`turbo/ccsds`, `rs/p25*`, `interleave/block/dvbs2_8psk_210`, `profile/dvbs/qpsk` (the rate a `code` param, a row per
-rate).
+Families written this way: the CRCs (`crc/catalogue.json`), sync words (`sequence/word/sync_words.json`), recurrences,
+additive scramblers, RRC and Gaussian pulses, RS and cyclic codes, link types and space-time designs, `constellation/psk`
+(QPSK, 8PSK as rings; `qpsk_axes` a child file), `bch/dvbs2_normal` and `dvbs2_short` (a row per rate), `turbo/ccsds`,
+`rs/p25*`, `interleave/block/dvbs2_8psk_210`, `profile/dvbs/qpsk` (the rate a `code` param, a row per rate). Child files:
+`fec/conv/<mother>/` (every rate of a mother code, the unpunctured 1/n too, adding its `puncture`) and
+`fec/block/ldpc` (a file per rate).
 
 ### A standard's labelling is a map, its sizes a choice
 A standard that labels a shipped point set its own way adds a named map to that set, not a file:

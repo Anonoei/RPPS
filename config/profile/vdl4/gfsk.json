@@ -47,8 +47,8 @@
       "correct": true,
       "when": "training"
     },
-    {"wave": "fm", "h": 0.25, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "gaussian/bt0p28", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.25},
+    {"wave": "shape", "pulse": "gaussian/bt0p28"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},

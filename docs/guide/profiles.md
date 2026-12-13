@@ -133,7 +133,7 @@ inverted, in reverse, on transmit; a sync step is skipped on transmit.
  "steps": [
    {"sync": "carrier"},
    {"wave": "stagger", "delay": 0.5},
-   {"wave": "shape", "pulse": "halfsine/halfsine", "sps": {"param": "sps"}},
+   {"wave": "shape", "pulse": "halfsine/halfsine"},
    {"sync": "timing"},
    {"symbol": "keying", "name": "ieee802154_2450", "pair": true}
  ]}
@@ -143,6 +143,7 @@ builds `rx = carrier + Stagger("i") + halfsine matched + timing + Keying decode`
 `tx = Keying encode + Shape(4, halfsine) + Stagger("q")`. The carrier comes before `Stagger("i")`: a phase offset mixes
 I into Q while Q is half a symbol late.
 
+- The `wave` steps (`shape`, `fm`, `cpm`, `vsb`) take the profile's `sps` param; a step says `"sps"` only to differ.
 - A step that loads a definition names its kind and reference as the loaders take them:
   `{"code": "conv", "name": "k7_171_133/3_4"}`, `{"code": "interleave", "name": "forney/12_17"}`,
   `{"symbol": "constellation", "name": "psk/qpsk"}`.

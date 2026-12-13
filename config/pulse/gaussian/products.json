@@ -1,0 +1,18 @@
+{
+  "abstract": true,
+  "type": "gaussian",
+  "comment": "Gaussian frequency pulses: one a row",
+  "kind": "frequency",
+  "span": 4,
+  "variants": {
+    "columns": ["name", "bt", "tags", "ref", "comment"],
+    "rows": [
+      ["bt0p25", 0.25, [], "K. Murota, K. Hirade, IEEE Trans. Comm. 29(7), 1981", "Gaussian frequency pulse, BT 0.25, 4 symbols (GMSK of CCSDS and other low-spectrum links)"],
+      ["bt0p28", 0.28, ["vdl4"], "ETSI EN 302 842-1 5.2; ICAO Annex 10 Vol III 6.9", "Gaussian frequency pulse, BT 0.28, 4 symbols (VDL Mode 4's GFSK, modulation index 0.25)"],
+      ["bt0p3", 0.3, ["gsm"], "3GPP TS 45.004", "Gaussian frequency pulse, BT 0.3, 4 symbols (GSM GMSK, h 0.5)"],
+      ["bt0p4", 0.4, ["ais"], "ITU-R M.1371-5 Annex 2 2.3.1", "Gaussian frequency pulse, BT 0.4, 4 symbols (AIS GMSK, h 0.5: the transmitter's largest BT)"],
+      ["bt0p5", 0.5, ["ble"], "Bluetooth Core Vol 6 Part A 3.1", "Gaussian frequency pulse, BT 0.5, 4 symbols (Bluetooth LE GFSK, h 0.5)"],
+      ["bt0p6", 0.6, ["zwave"], "ITU-T G.9959 7.1.2.4", "Gaussian frequency pulse, BT 0.6, 4 symbols (Z-Wave R3 GFSK)"]
+    ]
+  }
+}

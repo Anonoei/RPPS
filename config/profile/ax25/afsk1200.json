@@ -48,8 +48,8 @@
   "steps": [
     {"signal": "shift", "freq": {"expr": "-centre"}},
     {"signal": "lowpass", "cutoff": 1500, "transition": 1000, "atten_db": 40},
-    {"wave": "fm", "h": 0.8333, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.8333},
+    {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
