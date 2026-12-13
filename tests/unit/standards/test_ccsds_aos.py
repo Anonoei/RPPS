@@ -51,7 +51,8 @@ def test_the_transmitter_packs_space_packets_as_the_standard_does(name):
     p = rp.profile.load(name)
     want = transmit_frames(p, frames).data
     for cuts in (None, (5, 3000, 1, 0, 20000)):
-        assert np.array_equal(send(p, stream, cuts, vcid=5, scid=0x5A).data, want)
+        # (to rounding: without the kernels a cut stream's samples differ in the last bits)
+        np.testing.assert_allclose(send(p, stream, cuts, vcid=5, scid=0x5A).data, want, rtol=0, atol=1e-6)
 
 def test_the_last_frame_is_filled_with_an_idle_packet():
     rng = np.random.default_rng(8)

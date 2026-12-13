@@ -80,7 +80,7 @@ def test_installing_a_user_service_writes_the_unit(systemd, tmp_path, capsys, mo
     monkeypatch.chdir(tmp_path)
     assert main(["serve", "runs", "--work", "w", "--install-service", "--user", "--memory-max", "3G"]) == 0
     text = systemd.read_text()
-    assert f"serve {tmp_path/'runs'} --work {tmp_path/'w'}" in text and "--install-service" not in text and "MemoryMax=3G" in text
+    assert shlex.join(["serve", str(tmp_path/"runs"), "--work", str(tmp_path/"w")]) in text and "--install-service" not in text and "MemoryMax=3G" in text
     said = capsys.readouterr().out
     assert "systemctl --user daemon-reload && systemctl --user enable --now rpps" in said and "enable-linger" in said
 
@@ -99,4 +99,4 @@ def test_the_unit_keeps_the_config_file_by_its_path_so_a_change_reaches_a_restar
     f = tmp_path/"s.toml"
     f.write_text("port = 9000\n")
     assert main(["serve", "--config", str(f), "--install-service", "--user"]) == 0
-    assert f"serve --config {f}\n" in systemd.read_text() and "9000" not in systemd.read_text()
+    assert shlex.join(["serve", "--config", str(f)]) + "\n" in systemd.read_text() and "9000" not in systemd.read_text()
