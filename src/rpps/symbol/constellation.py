@@ -10,6 +10,7 @@ import numpy as np
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, FRAME
+from ..base.rows import Rows
 from ..base.device import DeviceForm, DeviceIn, SOFT, SYMBOLS
 from ..errors import ConfigError
 from ..math import demap
@@ -305,6 +306,22 @@ class Constellation(Modulation):
             pts = [point(p) for p in obj["points"]]
         pts = np.asarray(pts, dtype=np.complex128)*np.exp(1j*np.deg2rad(obj.get("rotate", 0.0)))
         return Constellation(list(pts), obj.get("maps"), name=name, normalize=obj.get("normalize", True))
+
+    def rows_form(self, i, rows):
+        """`data / self` over `rows` streams of symbols (rpps.base.rows): one call for all while their lengths agree, each
+        row's noise its own (`llr`)"""
+        labels = self.labels().astype(bool)
+        bps = labels.shape[1]
+        maxlog = _effort.choice("maxlog", self.maxlog)
+        def push(x, flush):
+            if x is None or not x.x.shape[1]:
+                return Rows(np.zeros((rows, 0), np.float32))
+            if not x.full: # (a row's noise is measured over its own symbols alone)
+                return Rows.of([self.llr(x.row(r), maxlog=maxlog).astype(np.float32) for r in range(rows)], np.float32)
+            out = demap.llr_rows(np, x.x.astype(np.complex128), np.asarray(self.points), labels, demap.mask_matrix(labels),
+                                 None, maxlog, floor=_MIN_VAR)
+            return Rows(out.astype(np.float32))
+        return DeviceForm(push, DeviceIn(SOFT, i.cap*bps, i.Fs*bps, 1))
 
     def device_form(self, i, gpu, rows):
         """rpps.base.device"""

@@ -22,7 +22,7 @@ import functools
 import numpy as np
 from .. import settings
 from ... import _config
-from ...math.fft import fft, ifft, padded_length
+from ...math.fft import fft, ifft, padded_length, zoom
 
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
@@ -155,17 +155,19 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     Li = int(round(L))
     g = x[Li:]*np.conj(x[:-Li])
     m = 4*len(g)
-    G = np.abs(fft(g - g.mean(), m))
-    G = G + G[(-np.arange(m)) % m]
-    f = np.fft.fftfreq(m, 1/Fs)
-    band = np.nonzero((f > 1/(1.5*tu)) & (f < 1/(1.003*tu)))[0]
+    # (the band's bins alone, of the m-point transform: m is whatever the capture's length makes it)
+    step = 1.0/(m*(1/Fs)) # (Hz a bin, as np.fft.fftfreq has it)
+    k = np.arange(max(int(1/(1.5*tu)/step) - 1, 0), min(int(1/(1.003*tu)/step) + 2, (m + 1)//2))
+    band = k[(k*step > 1/(1.5*tu)) & (k*step < 1/(1.003*tu))]
     if not len(band):
         return None
-    kk = band[np.argmax(G[band])]
-    line = float(G[kk]/np.median(G[band]))
+    up, down = np.abs(zoom(g - g.mean(), m, [band[0], -band[-1]], len(band)))
+    G = up + down[::-1]
+    kk = int(np.argmax(G))
+    line = float(G[kk]/np.median(G))
     if line < 6:
         return None
-    tcp = 1/f[kk] - tu
+    tcp = 1/(band[kk]*step) - tu
     # A cyclic prefix correlates at Tu only; a comb (every m-th subcarrier used) repeats m times within its symbol, and
     # correlates at 2x and 3x the lag too. Its symbol is m x the lag, and the prefix found is no prefix
     comb = None

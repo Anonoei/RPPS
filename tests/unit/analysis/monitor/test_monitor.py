@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.analysis.monitor.channels import narrow
 from rpps.analysis.monitor.monitor import _skirt
 from rpps.analysis.monitor.pace import Pace
 from rpps.cli import main
@@ -268,7 +269,7 @@ def test_one_read_and_left_unnamed_is_not_asked_again(tmp_path, monkeypatch):
 def test_what_overlaps_one_left_unnamed_waits_for_what_is_new(tmp_path):
     with rp.analysis.Monitor(8e6, tmp_path, live=True, jobs=1) as mon:
         ids, asked = mon.identifier, []
-        ids._send = lambda items, blocks: asked.extend(k for k, *_ in items)
+        ids._send = lambda items, *_: asked.extend(k for k, *_ in items)
         mon.file.add(0.0, 1e6, demod={"profile": None, "solved": False, "unsolved": "fec: no definition fits"})
         mon.file.add(0.1e6, 0.5e6, snr=30.0) # (a piece of it, the strongest)
         mon.file.add(2e6, 0.5e6, snr=10.0)
@@ -542,3 +543,22 @@ def test_the_spectrum_file_stays_small(tmp_path, monkeypatch):
         log.add(float(k), v, v + 1)
         times = [json.loads(line)["time"] for line in log.path.read_text().splitlines()]
         assert min(k + 1, 5) <= len(times) < 10 and times[-1] == k and times == sorted(times)
+
+def test_channels_cut_ahead_are_those_cut_when_asked(tmp_path):
+    r = np.random.default_rng(0)
+    blocks = [(r.standard_normal(1 << 17) + 1j*r.standard_normal(1 << 17)).astype(np.complex64) for _ in range(3)]
+    picks = {1: (A, 2e5), 2: (B, 2e5)}
+    item = lambda k: (k, None, {"offset": picks[k][0], "width": picks[k][1]}, None)
+    with rp.analysis.Monitor(Fs, tmp_path, jobs=1) as mon:
+        ids = mon.identifier
+        first = ids._cut([item(1)], blocks, {2: picks[2]}, (0, 1))
+        assert list(first) == [1] and list(ids._ahead) == [2]
+        second = ids._cut([item(2)], blocks, {}, (0, 1))
+        assert not ids._ahead
+        for k, (rate, y) in {**first, **second}.items():
+            alone = narrow(Fs, blocks, {k: picks[k]})[k]
+            assert rate == alone[0]
+            np.testing.assert_array_equal(y, alone[1])
+        ids._cut([item(1)], blocks, {2: picks[2]}, (0, 1))
+        ids._cut([item(1)], blocks, {}, (0, 2)) # (other samples: what was held goes)
+        assert not ids._ahead

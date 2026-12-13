@@ -282,6 +282,11 @@ class Stage(Pipe):
         """Create this stage's carried state"""
         return None
 
+    def rows_form(self, i, rows):
+        """This stage over `rows` streams of `i` (rpps.base.rows): a row at a time, unless it works on them together"""
+        from .rows import looped
+        return looped(self, i, rows)
+
     def step(self, samples, st, meta):
         """Process a block, returning the output. Set meta.op (the output rates) and add to meta.delay as needed"""
         raise NotImplementedError()

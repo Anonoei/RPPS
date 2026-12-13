@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
+from ..base.pieces import in_pieces
 
 class FM(Stage):
     """Frequency modulator: a shaped level signal becomes a constant-envelope signal whose frequency follows it. The phase is
@@ -70,4 +71,5 @@ class FMDemod(Stage):
         st.last = samples[-1]
         z = np.concatenate(([last], samples))
         gain = self.gain if self.deviation is None else -meta.Fs/(2*np.pi*self.deviation)
-        return -gain*discriminate(z)
+        dtype = np.float32 if z.dtype in (np.float32, np.complex64) else np.float64
+        return in_pieces(lambda v: -gain*discriminate(v), z, len(samples), 1, dtype)

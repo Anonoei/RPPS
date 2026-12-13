@@ -148,6 +148,13 @@ need each other), with a list of what broke it when it was written: the list onl
 3. What a stream leaves behind lives in `new_state` or `ctx`, never on the operator.
 4. A key is declared beside the code that reads it where registration allows it (`keys=`).
 5. A function of several phases sharing mutable locals becomes a class.
+6. Everything is batched, and meant for the GPU: see below.
+
+**Batched first.** Every process (operators, codecs and the analysis: identify, survey, monitor) should be able to take
+many channels, signals, windows or hypotheses in one call, and be optimized for GPUs. Batching speeds the host too (fewer
+calls, vector instructions, threads across rows), so write new work with a batch axis from the start: batched in NumPy or
+C++, then its [device form](#device-kernels-gpu), the host path staying as the reference. Much of the library does not yet
+do this; a loop over items one at a time is something to remove, not a pattern to copy. Measure each step.
 
 ## Native kernels
 

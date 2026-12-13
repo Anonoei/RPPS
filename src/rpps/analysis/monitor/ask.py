@@ -11,7 +11,7 @@ from ... import _config, _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..signalfile import SignalFile
-from .channels import narrow
+from .channels import narrow, channel_bytes, length
 from .tracks import ranked
 
 NOTHING = "not found in the samples taken" # (an answer of identify's that read nothing)
@@ -92,6 +92,7 @@ def _processes(wanted, Fs, capture, live):
     seconds, the margin past them and what the reader runs ahead, complex64) and the trials' process"""
     s, run = settings.monitor, settings.run
     held = int((capture + (s.LIVE_MARGIN if live else s.MARGIN) + s.QUEUE)*Fs)*np.dtype(np.complex64).itemsize
+    held += 0 if live else s.AHEAD_BYTES
     each = run.PROCESS_BYTES + run.SAMPLE_BYTES*int(min(capture*Fs, s.IDENTIFY_SAMPLES))
     return max(1, _memory.fits(wanted + 1, each, spare=held) - 1)
 
@@ -111,6 +112,7 @@ class Identifier:
         self._cutting = set() # ids whose samples are being cut only to be kept (`_keep_unasked`)
         if keep is not None:
             keep.mkdir(parents=True, exist_ok=True)
+        self._ahead = {} # {id: (the samples' stamp, offset, width, Fs, y)}: channels cut before they are asked (a file's)
         self.channels = list(channels) # [(profile, offset, width)]: the fixed carriers the stream holds
         self._channel_jobs, self._channel_tried = {}, {} # {(profile, offset): its trial; where it was asked}
         self._channel_cuts = {} # {(profile, offset): the samples its trial read, to keep once it has an id}
@@ -281,7 +283,42 @@ class Identifier:
                 track.trial = items[-1][3]
             else:
                 track.job = items[-1][3]
-        self.cutter.submit(self._send, items, backlog.pieces(start))
+        later = None
+        if not self.live: # (the stream stands still: what is asked next is cut from the same samples)
+            later = {k: (entry(k)["offset"], entry(k)["width"]) for k in order if k not in {i[0] for i in items}}
+        self.cutter.submit(self._send, items, backlog.pieces(start), later, (start, position))
+
+    def _cut(self, items, blocks, later, stamp):
+        """{id: (Fs, samples)} of the items' channels of the blocks. later: {id: (offset, width)} of signals to be asked
+        from the same samples (`stamp`: which): those whose channel takes the same transform length are cut in the same
+        pass, up to settings.monitor.AHEAD_BYTES, and held until asked. A channel's samples are the same either way"""
+        most = settings.monitor.IDENTIFY_SAMPLES
+        asked = {k: (e["offset"], e["width"]) for k, _, e, _ in items}
+        if later is None:
+            return narrow(self.Fs, blocks, asked, most=most)
+        cut = {}
+        for k, pick in list(asked.items()):
+            held = self._ahead.pop(k, None)
+            if held is not None and held[:3] == (stamp, *pick):
+                cut[k] = held[3:]
+                del asked[k]
+        self._ahead = {k: v for k, v in self._ahead.items() if v[0] == stamp}
+        room = settings.monitor.AHEAD_BYTES - sum(v[4].nbytes for v in self._ahead.values())
+        samples = sum(map(len, blocks))
+        groups = {}
+        for k, pick in asked.items():
+            groups.setdefault(length(self.Fs, pick[1]), {})[k] = pick
+        for n, picks in groups.items():
+            extra = {}
+            for k, pick in later.items():
+                if k not in self._ahead and length(self.Fs, pick[1]) == n:
+                    size = channel_bytes(self.Fs, pick[1], n, samples, most)
+                    if size <= room:
+                        extra[k], room = pick, room - size
+            got = narrow(self.Fs, blocks, {**picks, **extra}, most=most)
+            cut.update({k: got[k] for k in picks})
+            self._ahead.update({k: (stamp, *pick, *got[k]) for k, pick in extra.items()})
+        return cut
 
     def _keep_unasked(self, position, backlog, entry):
         """A signal identify is not asked about (a bursty one, found in too few looks) has its samples kept all the same,
@@ -308,10 +345,10 @@ class Identifier:
         for key, (Fs, y) in narrow(self.Fs, blocks, todo).items():
             self._keep(key, y, Fs, self.cf + todo[key][0], todo[key][0])
 
-    def _send(self, items, blocks):
+    def _send(self, items, blocks, later=None, stamp=None):
         """Send each of the items (id, the demods to try, its entry, its future) to a process: its own channel of the blocks"""
         try:
-            cut = narrow(self.Fs, blocks, {k: (e["offset"], e["width"]) for k, _, e, _ in items}, most=settings.monitor.IDENTIFY_SAMPLES)
+            cut = self._cut(items, blocks, later, stamp)
             for key, todo, e, future in items:
                 Fs, y = cut[key]
                 cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y)

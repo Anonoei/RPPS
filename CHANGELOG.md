@@ -204,7 +204,11 @@ what to use instead.
   command line under "Running it".
 
 #### Library
-- `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
+-- Operators take many streams at once on the host (`rpps.base.rows`): every stage a row at a time, `FIR` and the
+  constellations' demapper all rows together.
+- Every code takes words in batches: `encode_batch` and `decode_batch(words, soft, status)`, a row at a time unless
+  the code has a way to do them together. Rows of several words work for segmented and laid-out codes.
+ `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
   (`carrier: staggered`) takes a half-sine offset QPSK's carrier off before its rails are realigned. `ieee802154/frames`
   uses both (tested on synthetic signals).
 - `ieee802154_phr` checks the FCS (`fcs_failed`): a call's data is the PSDU without it.
@@ -236,7 +240,14 @@ what to use instead.
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
-- GPU chains (`rp.parallel.Channels`) are up to twice as fast, with about a third less host CPU a block.
+-- Identify's OFDM test computes only the bins of the symbol-rate line it reads (`math.fft.zoom`, a chirp-z).
+- `np.asarray(block)` gives a block's array at once (numpy read it one item at a time); like `block.data`, it is not a
+  copy.
+- A file's monitor cuts, in the same pass, the channels of signals it will ask identify about later.
+- MPower's carrier acquisition has a C++ kernel.
+- Identify holds less memory: a long filtered or FM-demodulated block is worked in pieces, and channels and inverted
+  copies are held only while they are used.
+ GPU chains (`rp.parallel.Channels`) are up to twice as fast, with about a third less host CPU a block.
 - Identify is faster on bursty captures: variants that can't find a sync word are skipped, and replica search and
   product codes no longer repeat work.
 - Burst and `try`-step receivers copy less (Bluetooth BR's `check --loopback` is about 5x faster).

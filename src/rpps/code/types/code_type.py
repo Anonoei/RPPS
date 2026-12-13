@@ -68,6 +68,23 @@ class CodeType:
         """(output, errors per codeword or None)"""
         raise NotImplementedError()
 
+    def encode_batch(self, bits):
+        """Messages (W, num), each a word of its own -> words (W, den): a row at a time, as `encode` gives each. A code
+        with a way to do them together overrides it"""
+        return np.array([self.encode(np.asarray(x).astype(bool)) for x in bits])
+
+    def decode_batch(self, words, soft=None, status=False):
+        """Words (W, n), each decoded as a word of its own -> messages (W, m), with status=True also the errors of all of
+        them (None where the decoder gives none): a row at a time, as `decode` gives each. A code with a way to do them
+        together overrides it"""
+        kw = {} if soft is None else {"soft": soft}
+        got = [self.decode(w, status=True, **kw) for w in words]
+        out = np.array([g[0] for g in got])
+        if not status:
+            return out
+        errors = [g[1] for g in got]
+        return out, (None if not errors or errors[0] is None else np.concatenate([np.atleast_1d(e) for e in errors]))
+
     def pad(self, bits):
         padded = 0
         while not len(bits) % self.den == 0:

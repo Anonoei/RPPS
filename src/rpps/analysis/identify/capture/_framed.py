@@ -1,4 +1,5 @@
 """Frames found on timed symbols by a shipped profile, and a preamble's offset (rpps.analysis.identify.capture)"""
+import functools
 import json
 from collections import Counter, OrderedDict
 
@@ -471,7 +472,11 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     channels = [np.concatenate((a, b)) for a, b in zip(bank.step(x[:n]), bank.flush())]
     dead = {} # head key -> the burst length windows [s] a profile of it found no sync word in
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
+    last = {t[3]: n for n, t in enumerate(todo, 1)} # A channel's last candidate: the channel is let go after it
     for n_try, (name, params, r, key) in enumerate(todo, 1):
+        for k, held in enumerate(keys):
+            if last[held] < n_try:
+                channels[k] = None
         events.emit("trying", name, done=n_try, total=len(todo))
         k_ran = ran(name, params, key)
         done[k_ran] = None # (what it gives, once run: nothing, a verified or a synced tuple)
@@ -502,14 +507,15 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
         except Exception:
             continue
         # A turned-over spectrum turns a discriminator over, and with it the sync word: an FM profile is run both ways up
-        turned = []
+        turned = [] # (made when their turn comes: each is as large as what it turns)
         if any(s.get("wave") == "fm" for s in prof.obj["steps"]):
-            turned = [(np.conj(v), True) for v in inputs]
+            turned = [(functools.partial(np.conj, v), True) for v in inputs]
         elif r["input"] == "audio":
-            turned = [(-inputs[-1], True)] # (the discriminator's output)
+            turned = [(functools.partial(np.negative, inputs[-1]), True)] # (the discriminator's output)
         best = None # (frames, step id, inverted, checks): the way up the sync word was found most
         silent = head is not None
-        for v, inverted in [(v, False) for v in inputs] + turned:
+        for way, inverted in [(v, False) for v in inputs] + turned:
+            v = way() if inverted else way
             found, syncs, quiet = {}, {}, {}
             got = _run(prof, v, Fs=float(r["Fs"]), sps=float(r["Fs"])/float(r["baud"]), found=found, syncs=syncs, quiet=quiet)
             if got is None:

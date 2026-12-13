@@ -103,6 +103,9 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
   never on the operator (`docs/contributing.md`, Design rules).
 - **Keys are declared** beside the code that reads them, in the change that does: a step's at the end of its builder's
   module (`rpps/profile/steps/`), a definition's beside its loader's `register_domain` (`python -m rpps keys <resource>`).
+- **Batched first, for the GPU:** every process (operators, codecs, identify, survey, monitor) should take many
+  channels, signals, windows or hypotheses in one call. It speeds NumPy and C++ too; give new work a batch axis, then a
+  device form, and measure (`docs/contributing.md`, Design rules).
 - **Python first, then C++:** write the stage in Python with a block-cut test; move hot loops to `csrc/` behind
   `rpps._accel.native`, keeping the Python loop as the reference the tests compare against. A primitive's kernel goes
   behind a `rpps.math`/`rpps.signal` wrapper that stages share; one stage's loop stays in that stage until a second caller.

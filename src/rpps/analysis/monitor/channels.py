@@ -12,7 +12,7 @@ def narrow(Fs, blocks, picks, most=None):
     s = settings.monitor
     if not picks:
         return {}
-    bank = FFTBank(Fs, [], n=_length(Fs, min(w for _, w in picks.values())))
+    bank = FFTBank(Fs, [], n=length(Fs, min(w for _, w in picks.values())))
     widths = {k: min(max(w*s.CHANNEL, bank.narrowest), Fs) for k, (o, w) in picks.items()}
     ch = {k: bank.add(o, widths[k]) for k, (o, w) in picks.items()}
     out, held = {k: [] for k in ch}, dict.fromkeys(ch, 0)
@@ -34,7 +34,15 @@ def narrow(Fs, blocks, picks, most=None):
         return np.concatenate(v)
     return {k: (bank.Fs_out[ch[k]], joined(v)) for k, v in out.items()}
 
-def _length(Fs, width):
+def channel_bytes(Fs, width, n, samples, most=None):
+    """About the bytes `narrow` gives a signal `width` [Hz] wide of `samples` of the stream, with transforms of n"""
+    from ...signal import FFTBank
+    bank = FFTBank(Fs, [], n=n)
+    k = bank.add(0.0, min(max(width*settings.monitor.CHANNEL, bank.narrowest), Fs))
+    got = samples//bank.D[k]
+    return np.dtype(np.complex64).itemsize*(got if most is None else min(got, most))
+
+def length(Fs, width):
     """The bank's transform length for channels from `width` [Hz] up: its skirt must fit (rp.signal.FFTBank.narrowest)"""
     from ...signal import FFTBank
     n = 1 << 12

@@ -179,6 +179,8 @@ class monitor: # rpps.analysis.monitor
     LEAST = 2**15      # Samples to identify from, at least
     IDENTIFY_SAMPLES = 1 << 24 # ... and to identify or try a demod from, at most, the newest: a long capture of a very wide signal
                        # is hundreds of MB a copy, several held at once, where a fraction of a second of it names it
+    AHEAD_BYTES = 1 << 29 # A file's: signals' channels cut before they are asked, held at most (one pass over the stream serves
+                          # many; without, a wide capture's monitor spends most of its own time cutting them one by one)
     CHANNEL_CAPTURE = 0.5 # Seconds a profile's fixed channel is tried on (rp.profile.channels: BLE passes 7 checks in 0.25 s)
     CHANNEL_RETRY = 5.0   # Seconds between tries of a fixed channel nothing is received on
     IDENTIFY_BYTES = 3 << 29 # A radio's: what identifying one signal may take (a profile's long code search over a wide band does): a

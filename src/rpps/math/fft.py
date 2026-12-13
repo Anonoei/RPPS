@@ -62,6 +62,29 @@ def padded_length(n):
         m += 1
     return 8*m
 
+def zoom(x, m, k0, count):
+    """Bins k0 .. k0 + count - 1 (modulo m) of the m-point DFT of 1-D x (len(x) <= m, zeros after it), as np.fft.fft(x, m)
+    gives them: the chirp-z transform, three transforms of a fast length near len(x) + count. For a few bins of a long
+    transform of an awkward length
+
+    k0: an int, or a list of them: then one row of bins for each"""
+    x = np.asarray(x, np.complex128)
+    n, count, m = len(x), int(count), int(m)
+    size = padded_length(n + count - 1)
+    phase = lambda j: np.exp(-1j*np.pi/m*(j*j % (2*m))) # e^{-i pi j^2 / m}, the square taken modulo exactly
+    j = np.arange(n, dtype=np.int64)
+    chirp = phase(j)
+    kernel = np.zeros(size, np.complex128)
+    kernel[:count] = np.conj(phase(np.arange(count, dtype=np.int64)))
+    kernel[size - n + 1:] = np.conj(phase(np.arange(n - 1, 0, -1, dtype=np.int64)))
+    kernel = fft(kernel)
+    out = []
+    for first in np.atleast_1d(k0):
+        turned = x*chirp*np.exp(-2j*np.pi/m*(j*(int(first) % m) % m))
+        y = ifft(fft(turned, size)*kernel)[:count]
+        out.append(y*phase(np.arange(count, dtype=np.int64)))
+    return out[0] if np.ndim(k0) == 0 else np.array(out)
+
 def autocorrelation(x, lags):
     """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalised). The
     transform is a power of 2 long: padding to twice len(x), where that has a large prime factor, takes 10x the time"""

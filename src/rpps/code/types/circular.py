@@ -110,14 +110,14 @@ class circular_buffer(CodeType):
         (None: not so)"""
         return ("circular_buffer", self.num, self.index.tobytes()) if n == self.E else None
 
-    def decode_batch(self, words, soft=None):
+    def decode_batch(self, words, soft=None, status=False):
         """Words (W, E) of LLRs -> (W, streams * length), each as decode() gives it"""
         llr = as_llr(words, soft)
         W, n = len(llr), self.num
         at = (self.index[None, :] + n*np.arange(W)[:, None]).reshape(-1)
         out = np.bincount(at, weights=llr.reshape(-1), minlength=n*W).reshape(W, n)
         out[:, self.certain] = KNOWN
-        return out
+        return (out, None) if status else out
 
     def _decode(self, values, soft=None):
         llr = as_llr(values, soft)

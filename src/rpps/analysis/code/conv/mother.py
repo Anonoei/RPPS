@@ -178,8 +178,7 @@ def soft_mismatch_batch(code, llr):
     the effective number of bits ((sum |L|)^2 / sum L^2) that share is over. Returns (shares (W,), n_eff (W,), bits)"""
     llr = np.asarray(llr, dtype=np.float64)
     dec, enc = code.decoder, code.encoder
-    u = dec.decode_batch(llr, soft=True) if hasattr(dec, "decode_batch") else np.array([dec.decode(r, True) for r in llr])
-    e = enc.encode_batch(u) if hasattr(enc, "encode_batch") else np.array([enc.encode(np.asarray(x).astype(bool)) for x in u])
+    e = enc.encode_batch(dec.decode_batch(llr, soft=True))
     n = min(e.shape[1], llr.shape[1])
     w = np.abs(llr[:, :n])
     off = e[:, :n].astype(bool) != (llr[:, :n] < 0)

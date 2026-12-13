@@ -128,9 +128,89 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
     return out;
 }
 
+// The strongest line of z = unit(y)^M over each window y[starts[w] .. + n), zero padded to N points: what a carrier's
+// acquisition is made of (rpps/sync/phase/mpower.py). -> (frequency in cycles a symbol, within 1/(2M); sum_i z_i turned back
+// by that line about the window's centre; sum |z|). The power is by squaring, a zero stays zero, the peak a parabola's
+template <typename C>
+py::tuple mth_power_peaks(carray<C> y_a, carray<std::int64_t> starts_a, long long n, int M, long long N, double max_frequency,
+                          int threads) {
+    const long long W = starts_a.size(), total = y_a.size();
+    if (M < 1 || n < 1 || n > N || !pysdrlib::fft::fits(N)) throw std::invalid_argument("mth_power_peaks: order, n or N");
+    const std::int64_t *starts = starts_a.data();
+    for (long long w = 0; w < W; w++)
+        if (starts[w] < 0 || starts[w] + n > total) throw std::invalid_argument("mth_power_peaks: a window outside the signal");
+    auto freq = empty<double>(static_cast<std::size_t>(W)), mags = empty<double>(static_cast<std::size_t>(W));
+    auto sums = empty<cf64>(static_cast<std::size_t>(W));
+    double *fo = freq.mutable_data(), *go = mags.mutable_data();
+    cf64 *so = sums.mutable_data();
+    const C *y = y_a.data();
+    {
+        py::gil_scoped_release nogil;
+        const auto p = plan<double>(N);
+        const long long kept = max_frequency >= 0 ? static_cast<long long>(std::floor(max_frequency*M*static_cast<double>(N))) : N;
+        parallel_for(W, fft_threads(W, N, threads), [&](long long w) {
+            double *work = scratch<double>(4*N);
+            static thread_local std::vector<cf64> z, Z;
+            static thread_local std::vector<double> mag;
+            if (static_cast<long long>(z.size()) < N) { z.resize(N); Z.resize(N); mag.resize(N); }
+            const C *x = y + starts[w];
+            double total_mag = 0.0;
+            for (long long i = 0; i < n; i++) {
+                const double yr = x[i].real(), yi = x[i].imag();
+                const double a = std::sqrt(yr*yr + yi*yi), inv = 1.0/std::max(a, 1e-30);
+                double ur = yr*inv, ui = yi*inv, rr = 1.0, ri = 0.0, um = a*inv, rm = 1.0; // um: |u|
+                for (int m = M; m; m >>= 1) {
+                    if (m & 1) { const double t = rr*ur - ri*ui; ri = rr*ui + ri*ur; rr = t; rm *= um; }
+                    const double t = ur*ur - ui*ui; ui = 2*ur*ui; ur = t; um *= um;
+                }
+                z[i] = cf64(rr, ri);
+                total_mag += rm;
+            }
+            std::fill(z.begin() + n, z.begin() + N, cf64(0.0, 0.0));
+            run(*p, z.data(), false, work, Z.data());
+            long long k = 0;
+            double best = -1.0;
+            for (long long i = 0; i < N; i++) {
+                const long long bin = i < (N + 1)/2 ? i : i - N; // (np.fft.fftfreq's order)
+                const double v = std::llabs(bin) > kept ? 0.0 : std::sqrt(Z[i].real()*Z[i].real() + Z[i].imag()*Z[i].imag());
+                mag[i] = v;
+                if (v > best) { best = v; k = i; }
+            }
+            const double a = mag[(k + N - 1) % N], b = mag[k], c = mag[(k + 1) % N], den = a - 2*b + c;
+            const double d = den == 0 ? 0.0 : 0.5*(a - c)/den;
+            double at = (static_cast<double>(k) + d)/static_cast<double>(N) + 0.5;
+            at -= std::floor(at);
+            const double f = (at - 0.5)/M, rate = 2*3.14159265358979323846*M*f;
+            const double sr = std::cos(rate), si = -std::sin(rate);
+            double tr = 0.0, ti = 0.0;
+            for (long long a0 = 0; a0 < n; a0 += 64) { // (a phasor, started exactly every 64 symbols)
+                const double ph = rate*(static_cast<double>(a0) - 0.5*static_cast<double>(n));
+                double wr = std::cos(ph), wi = -std::sin(ph);
+                for (long long i = a0, end = std::min(n, a0 + 64); i < end; i++) {
+                    tr += z[i].real()*wr - z[i].imag()*wi;
+                    ti += z[i].real()*wi + z[i].imag()*wr;
+                    const double t = wr*sr - wi*si;
+                    wi = wr*si + wi*sr;
+                    wr = t;
+                }
+            }
+            fo[w] = f;
+            so[w] = cf64(tr, ti);
+            go[w] = total_mag;
+        });
+    }
+    return py::make_tuple(freq, sums, mags);
+}
+
 } // namespace
 
 void bind(py::module_ &m) {
+    const char *pdoc = "mth_power_peaks(y complex64/128, starts int64, n, M, N, max_frequency (under 0: all), threads) -> "
+                       "(frequencies, sums, magnitudes): the strongest line of unit(y)^M over each window y[start:start + n]";
+    m.def("mth_power_peaks", &mth_power_peaks<cf32>, pdoc, py::arg("y").noconvert(), py::arg("starts"), py::arg("n"),
+          py::arg("order"), py::arg("N"), py::arg("max_frequency") = -1.0, py::arg("threads") = 0);
+    m.def("mth_power_peaks", &mth_power_peaks<cf64>, pdoc, py::arg("y"), py::arg("starts"), py::arg("n"),
+          py::arg("order"), py::arg("N"), py::arg("max_frequency") = -1.0, py::arg("threads") = 0);
     m.def("fft_fits", &pysdrlib::fft::fits, "fft_fits(n): whether the kernel transforms n points", py::arg("n"));
     m.def("fft_hops", &fft_hops, "fft_hops(x complex64, n, hop, rows, threads) -> the transforms of x[r hop .. r hop + n)",
           py::arg("x"), py::arg("n"), py::arg("hop"), py::arg("rows"), py::arg("threads") = 0, py::arg("out") = py::none());

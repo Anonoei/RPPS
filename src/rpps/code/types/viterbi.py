@@ -114,12 +114,15 @@ class viterbi(CodeType):
                 None if self.puncture is None else (self.puncture.shape, self.puncture.tobytes()),
                 None if self.invert is None else self.invert.tobytes())
 
-    def decode_batch(self, words, soft=None, gpu=None):
+    def decode_batch(self, words, soft=None, gpu=None, status=False):
         """Words (W, L), each decoded as a frame of its own: decisions (W, T), the same as decode() on each row. In C++
         (rpps._native.viterbi_batch) on several threads; a loop over decode() without the kernels. gpu: on that backend
         (rpps._accel.gpu()), in float32, for up to 256 states: hard bits give the same decisions, soft ones but for ties
-        within float32 rounding"""
-        words = np.asarray(words)
+        within float32 rounding. status: (decisions, None), a path has no count of errors"""
+        out = self._words(np.asarray(words), soft, gpu)
+        return (out, None) if status else out
+
+    def _words(self, words, soft, gpu):
         if len(words) == 0 or (gpu is None or self.n_states > 256) and _accel.native is None:
             return np.array([self.decode(w, soft) for w in words], dtype=bool).reshape(len(words), -1)
         llr = self._depuncture_batch(as_llr(words, soft)) # (W, T, n)

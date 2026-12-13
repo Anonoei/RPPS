@@ -265,13 +265,13 @@ class arranged(CodeType):
     def encode_batch(self, bits):
         """Messages (W, num) to words (W, den)"""
         bits = np.asarray(bits)
-        return self.encode(bits.reshape(-1)).reshape(len(bits), self.den)
+        return self.encode(bits.reshape(-1)).reshape(len(bits), -1) # (a row: one or more whole words)
 
     def decode_batch(self, words, soft=None, status=False):
         """Words (W, den) to messages (W, num); status=True: with the errors per word"""
         words = np.asarray(words)
         u, errs = self.decode(words.reshape(-1), soft=soft, status=True)
-        u = np.asarray(u).reshape(len(words), self.num)
+        u = np.asarray(u).reshape(len(words), -1)
         return (u, errs) if status else u
 
     def _decode(self, x, soft=None, **kw):

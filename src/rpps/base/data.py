@@ -190,6 +190,11 @@ class DataBlock:
     def __exit__(self, *args, **kwargs):
         return self._data.__exit__(*args, **kwargs) # type: ignore
 
+    def __array__(self, dtype=None, copy=None):
+        """`np.asarray(block)` is `block.data`, not a copy (without this numpy reads it one item at a time)"""
+        x = np.asarray([] if self._data is None else self._data, dtype=dtype)
+        return x.copy() if copy else x
+
     def __iter__(self, *args, **kwargs):
         return self._data.__iter__(*args, **kwargs)
 

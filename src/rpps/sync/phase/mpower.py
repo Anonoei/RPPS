@@ -80,6 +80,11 @@ class MPower(Stage):
         """[(frequency in cycles per symbol, sum z, sum |z|)] of an acquisition over each [a, b) of stream positions in
         `spans`, all of one length: their FFTs made in one batch"""
         M, n = self.order, spans[0][1] - spans[0][0]
+        if _accel.native is not None and _accel.native.fft_fits(self._size(n)):
+            f, s, mag = _accel.native.mth_power_peaks(
+                st.buf, np.array([a - st.base for a, _ in spans], np.int64), n, M, self._size(n),
+                -1.0 if self.max_frequency is None else self.max_frequency)
+            return list(zip(f.tolist(), s.tolist(), mag.tolist()))
         z = _power(_unit(np.stack([st.buf[a - st.base:b - st.base] for a, b in spans]).astype(np.complex128)), M)
         N = self._size(n)
         mag = np.abs(fft(z, N, axis=-1))
