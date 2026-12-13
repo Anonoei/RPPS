@@ -77,7 +77,8 @@ background and received from where it appeared. One gone for `--hold` seconds (n
 floor, `settings.monitor.KEEP_DB`) stops, and takes up again when it returns; one that gives nothing good for `--stale`
 seconds is identified again. A signal without a profile gets those already received, as each is first received, and
 takes one that reads it (`settings.monitor.TRIAL_GOOD`) without waiting for identify. One no profile was found for is tried again while it stays (`settings.monitor.TRIES`,
-`RETRY`). `out/signals.json` is the state: set `"skip"` or write a `demod` while it runs, and a later run on the same
+`RETRY`). Bursts that no shipped profile names are described by the sync word they share or repeat and their time
+plan. `out/signals.json` is the state: set `"skip"` or write a `demod` while it runs, and a later run on the same
 folder starts from what it holds. A file is read only as fast as identification allows; a radio is not waited for. Each
 signal's `"received"` counts what came of it; at the end the monitor prints them a channel a line
 (`rp.analysis.SignalFile.load(path).summary()`).
