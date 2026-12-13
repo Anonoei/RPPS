@@ -22,7 +22,7 @@ import functools
 import numpy as np
 from .. import settings
 from ... import _config
-from ...math.fft import fft, ifft
+from ...math.fft import fft, ifft, padded_length
 
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
@@ -43,7 +43,7 @@ def envelope(x):
 def autocorr(x):
     """|sum x(n+L) x*(n)| / sum |x|^2 for every lag L >= 0 (by FFT)"""
     n = len(x)
-    X = fft(x, 2*n)
+    X = fft(x, padded_length(2*n)) # (any length from 2n holds every lag)
     r = ifft(np.abs(X)**2)[:n]
     return np.abs(r)/np.real(r[0])
 

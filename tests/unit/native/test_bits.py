@@ -7,7 +7,7 @@ import rpps as rp
 from rpps.math import bits
 from support.native import both
 
-@pytest.mark.parametrize("L", [1, 7, 8, 32, 63, 64])
+@pytest.mark.parametrize("L", [1, 7, 8, 32, 63, 64, 65, 128, 129, 328])
 def test_distance_at_every_position(L):
     rng = np.random.default_rng(L)
     b = rng.integers(0, 2, 5000).astype(np.uint8)
@@ -18,6 +18,18 @@ def test_distance_at_every_position(L):
     assert np.array_equal(ref, got) and len(got) == len(b) - L + 1
     assert got[100] == 0 and got[900] == L
     assert 100 in bits.find(b, w) and 900 in bits.find(b, 1 - w)
+
+@pytest.mark.parametrize("L", [16, 64, 65, 200])
+def test_marks_are_the_word_and_its_inverse_within_errors(L):
+    rng = np.random.default_rng(L)
+    b = rng.integers(0, 2, 3000).astype(np.uint8)
+    w = rng.integers(0, 2, L).astype(np.uint8)
+    b[100:100 + L], b[900:900 + L] = w, 1 - w
+    b[105] ^= 1
+    d = bits.distance(b, w)
+    for up, down in both(lambda: bits.marks(b, w, 2)):
+        assert np.array_equal(up, np.flatnonzero(d <= 2)) and np.array_equal(down, np.flatnonzero(d >= L - 2))
+        assert 100 in up and 900 in down
 
 def test_distance_of_a_word_longer_than_the_bits_or_of_none():
     assert len(bits.distance(np.ones(5, np.uint8), np.ones(8, np.uint8))) == 0

@@ -244,6 +244,8 @@ what to use instead.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
 - Identify and survey are several times faster in places (CRC search, `FrameSync`, DVB-S2, symbol rates).
+- Identify is about 10% faster with the same answers: frame markers of any length are searched by the kernel, and
+  carrier acquisition and autocorrelation do less per transform.
 - A transmitter can give its output a block at a time (`Runner.blocks(data, limit=)`), so long loopbacks take far less
   memory (GPS L5: 0.7 GB, was 5.7). `rp.sync.Pilot.add(inplace=True)` adds a pilot without a copy.
 - GPS and CDMA code tracking (`PatternTrack`) is about 4x faster, and `PatternSearch` needs less memory.

@@ -53,6 +53,15 @@ def fast_length(n):
         p2 *= 2
     return best
 
+def padded_length(n):
+    """The shortest length from n that the kernel takes (a multiple of 8 whose quotient has no prime factors but 2, 3 and
+    5): what to zero-pad a transform to where any length of at least n serves, several times faster than one with a
+    large prime factor"""
+    m = max(1, -(-int(n)//8))
+    while fast_length(m) != m:
+        m += 1
+    return 8*m
+
 def autocorrelation(x, lags):
     """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalised). The
     transform is a power of 2 long: padding to twice len(x), where that has a large prime factor, takes 10x the time"""

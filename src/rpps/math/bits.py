@@ -30,15 +30,15 @@ def hamming(a, b):
 
 def distance(bits, word):
     """The Hamming distance to `word` at every position of `bits` (len(bits) - len(word) + 1 of them, int): 0 where the
-    word starts, len(word) where its inverse does. In C++ for words of up to 64 bits (a shift register and a popcount a
-    bit); a longer word by its correlation; without the kernels, and as their reference, a window by window count"""
+    word starts, len(word) where its inverse does. In C++ (a shift register and a popcount per 64 bits of the word);
+    without the kernels, and as their reference, a window by window count (by correlation past 64 bits)"""
     from .. import _accel
     b = np.ascontiguousarray(bits, dtype=np.uint8)
     w = np.ascontiguousarray(word, dtype=np.uint8)
     if len(w) < 1 or len(b) < len(w):
         return np.zeros(0, np.int64)
-    if _accel.native is not None and len(w) <= 64:
-        return _accel.native.bit_distance(b & 1, w & 1).astype(np.int64)
+    if _accel.native is not None and len(w) <= 32767: # (its counts are int16)
+        return _accel.native.bit_distance(b, w).astype(np.int64)
     if len(w) > 64: # (the +-1 correlation is len(word) - 2 x the distance: exact in floats, and no window copied)
         c = np.correlate(2.0*(b & 1) - 1.0, 2.0*(w & 1) - 1.0, "valid")
         return ((len(w) - c)//2).astype(np.int64)
@@ -48,6 +48,17 @@ def distance(bits, word):
 def find(bits, word, errors=0):
     """Where `word` starts in `bits` with at most `errors` bits wrong"""
     return np.nonzero(distance(bits, word) <= errors)[0]
+
+def marks(bits, word, errors=0):
+    """(where `word` starts in `bits` with at most `errors` bits wrong, where its inverse does): `find` for both
+    polarities in one pass"""
+    from .. import _accel
+    b = np.ascontiguousarray(bits, dtype=np.uint8)
+    w = np.ascontiguousarray(word, dtype=np.uint8)
+    if _accel.native is not None and 0 < len(w) <= 32767:
+        return _accel.native.bit_marks(b, w, int(errors))
+    d = distance(b, w)
+    return np.flatnonzero(d <= errors), np.flatnonzero(d >= len(w) - errors)
 
 def fir_byte_counts(bits, taps):
     """For each row of `taps` (delays; under 1: none), d = the bits through that GF(2) FIR (math.gf2.fir: a feedthrough

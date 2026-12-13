@@ -110,6 +110,15 @@ def test_fast_length_is_the_longest_2_3_5_smooth_up_to_n():
     assert fast_length(0) == 0
 
 
+def test_padded_length_is_the_next_the_kernel_takes():
+    def takes(m):
+        return m % 8 == 0 and fft.fast_length(m//8) == m//8
+    for n in (1, 8, 9, 100, 2*104857, 2*65531):
+        m = fft.padded_length(n)
+        assert m >= n and takes(m) and not any(takes(k) for k in range(n, m)), n
+    assert fft.padded_length(8*27) == 8*27
+
+
 @pytest.mark.parametrize("n,native", [(7, False), (8, True), (56, False), (96, True), (100, False), (120, True), (8640, True), (8*7*7, False)])
 def test_the_kernel_takes_8_times_2_3_5_smooth_lengths(n, native):
     if _accel.native is None:

@@ -96,11 +96,9 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
     if len(bits) < min_frames*L:
         return None
     checkpoint() # (a marker a call)
-    corr = L - 2*mbits.distance(bits, marker) # (the +-1 correlation)
-    need = L - 2*max_errors - 0.5
     best = None
-    for inverted in (False, True):
-        hits = np.flatnonzero((-corr if inverted else corr) >= need)
+    for inverted, hits in enumerate(mbits.marks(bits, marker, int(max_errors))):
+        inverted = bool(inverted)
         if len(hits) < min_frames:
             continue
         gaps = Counter(np.diff(hits).tolist())
