@@ -1,6 +1,6 @@
 """APCO P25 phase 2 (two-slot TDMA, H-DQPSK downlink, 6000 baud) channel decoder: symbols, slots, ISCH, DUID, descrambling, MAC messages, ESS and voice frames
 
-    python projects/p25_dmr/p25p2.py data/survey/w852.7.cf32 --fs 4M --cf 852.7M --freq 853.8125M --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --seconds 20
+A library: p25p2_audio.py writes a carrier's voice to a WAV file, and p25_monitor.py follows carriers from the control channel.
 
 Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, Annex E burst bit locations), read from the standards, not from another decoder.
   demod      the channel is mixed to zero, low-passed, resampled to 48 kS/s (8 per symbol) and the carrier offset found (the PSD centre, then the pi/4 fine step: differential phases to the 4th
@@ -13,7 +13,7 @@ Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, An
              ID, message indicator, source, group), END_PTT, IDLE, ACTIVE, HANGTIME and their Group Voice Channel User messages
   ESS        the (44,16,29) code over the four 4V bursts (ESS-B) and the 2V burst (ESS-A): algorithm ID, key ID, message indicator
   voice      the 72-bit voice frames (c0..c3 of the half-rate vocoder; p25p2_voice.py decodes them)
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import sys

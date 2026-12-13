@@ -28,9 +28,9 @@ NAME = "rpps_extcap"
 ARGS = [
     ("profile", "Profile", "selector", "The signal's profile: what is received and decoded", "Signal"),
     ("file", "Capture file", "fileselect", "Raw samples, .npy or a SigMF recording (or a radio below)", "Source"),
-    ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (10.0.10.35 or tcp://10.0.10.35:5555), comma separated; this machine's are always listed", "Source"),
+    ("server", "Radio servers", "string", "pysdrlib servers to look for radios on (192.168.1.10 or tcp://192.168.1.10:5555), comma separated; this machine's are always listed", "Source"),
     ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file", "Source"),
-    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (10.0.10.35/b210) or raw I/Q from the network (tcpiq://host:port, udpiq://:port)", "Source"),
+    ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (192.168.1.10/b210) or raw I/Q from the network (tcpiq://host:port, udpiq://:port)", "Source"),
     ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own", "Tuning"),
     ("cf", "Centre frequency [Hz]", "string", "As 433.92M", "Tuning"),
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto", "Tuning"),
@@ -98,7 +98,7 @@ def capture_argv(a):
         raise ValueError("a capture file or a radio, one of them" + what)
     if re.fullmatch(r"(tcp|ws|udp)://[^/]*/?", a.device): # (a pysdrlib server's address: it needs the radio on it named)
         raise ValueError(f"{a.device} is a pysdrlib server, not a radio: choose one from the Radio list (set Radio servers, "
-                         "then refresh), or name it as 10.0.10.35/b210")
+                         "then refresh), or name it as 192.168.1.10/b210")
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \
            ["rx", a.profile, *([a.file] if a.file else ["--device", a.device])]
     for flag, value in (("--fs", a.fs), ("--cf", a.cf), ("--gain", a.gain), ("--kinds", a.kinds)):

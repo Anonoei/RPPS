@@ -32,6 +32,7 @@ logs/
 site/
 docs/api/
 docs/profiles/
+docs/reference/
 docs/llms.txt
 docs/llms-full.txt
 

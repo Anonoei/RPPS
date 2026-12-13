@@ -8,7 +8,7 @@ is the setting (`pfa`: expected false boxes in a capture of pure noise), not a t
 wider one (a jammer on a carrier, carriers on a transponder's pedestal) is a box of its own, `over` the wider one,
 which `holds` it.
 
-`rp.analysis.survey.Finder` does the same on a stream, one block at a time, for a display: ids stay with
+`Finder` (rpps.analysis.survey) does the same on a stream, one block at a time, for a display: ids stay with
 their signals from block to block, and what it finds does not depend on how the stream is cut into blocks. Effort
 levels choose how hard it looks (`rp.effort("fast")` for a display, a few milliseconds a block). A signal not found
 again stays, `stale`, for the Finder's `hold` [s] (-1, the default: for good). A signal on part of the time is a

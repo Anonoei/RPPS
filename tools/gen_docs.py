@@ -1,6 +1,6 @@
 """Generate the parts of the documentation that come from the code: API pages, profile pages and the llms files
 
-    python tools/gen_docs.py             # writes docs/api/, docs/profiles/, docs/llms.txt, docs/llms-full.txt
+    python tools/gen_docs.py             # writes docs/api/, docs/profiles/, docs/reference/, docs/llms.txt, docs/llms-full.txt
     python tools/gen_docs.py --check     # exits 1 if zensical.toml's nav disagrees with the packages or the profiles
 
 `python tools/builder.py -d` runs this, then `zensical build`. Zensical runs no MkDocs plugins (gen-files), so the pages that
@@ -11,6 +11,9 @@ A profile page per family holds each shipped profile's flow chart (rp.profile.ch
 profile with its default params, so a profile that no longer builds fails here. The user's own definitions
 ($RPPS_CONFIG) are never read.
 
+The reference pages are lists the code already holds: the command line from its parser, the environment variables from
+rpps._env.
+
 llms.txt (llmstxt.org) lists the pages; llms-full.txt is AGENTS.md, every public package's docstring and a one-line
 signature and summary of every public class and function, so an agent can read the whole library in one file.
 """
@@ -18,6 +21,7 @@ import argparse
 import ast
 import contextlib
 import html
+import os
 import pathlib
 import re
 import sys
@@ -224,12 +228,62 @@ def profile_pages(docs=DOCS, only=None):
     (out / "index.md").write_text("# Shipped profiles\n\n" + table(("Profile", ""), rows) + "\n")
 
 
+# ---- reference pages
+
+def cli_reference():
+    """Every command's help, as `rpps <command> --help` prints it"""
+    saved = {k: os.environ.get(k) for k in ("COLUMNS", "NO_COLOR", "PYTHON_COLORS")}
+    os.environ.update(COLUMNS="100", NO_COLOR="1", PYTHON_COLORS="0") # the same page from any terminal
+    try:
+        with shipped():
+            from rpps.cli import parser
+            top = parser()
+            sub = next(a for a in top._actions if isinstance(a, argparse._SubParsersAction))
+            summary = {a.dest: a.help for a in sub._choices_actions}
+            out = ["# Command line", "", "`rpps <command>` (or `python -m rpps <command>`). Each command's `--help`, "
+                   "from the parser itself.", "", "| Command | What it does |", "|---|---|"]
+            out += [f"| [`rpps {n}`](#rpps-{n}) | {escape(summary.get(n, ''))} |" for n in sub.choices]
+            for n, command in sub.choices.items():
+                out += ["", f"## rpps {n}", "", "```text", command.format_help().rstrip(), "```"]
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return "\n".join(out) + "\n"
+
+
+def environment_reference():
+    from rpps._env import VARIABLES
+    rows = [f"| `{name}` | {escape(what)} |" for name, what in sorted(VARIABLES.items())]
+    return "\n".join(["# Environment variables", "", "Every variable RPPS reads. wgpu has its own "
+                      "(`WGPU_BACKEND_TYPE`, `WGPUPY_WGPU_ADAPTER_NAME`), and `OPENBLAS_NUM_THREADS=1` stops OpenBLAS "
+                      "spinning between calls, which can slow everything around it.", "",
+                      "| Variable | Effect |", "|---|---|", *rows]) + "\n"
+
+
+def reference_pages(docs=DOCS):
+    out = docs / "reference"
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.md"):
+        old.unlink()
+    (out / "cli.md").write_text(cli_reference())
+    (out / "environment.md").write_text(environment_reference())
+
+
 # ---- nav
 
 def api_order():
-    """The API pages in the nav's order: the packages, the profile steps' and definitions' keys after profile"""
-    i = ORDER.index("profile") + 1
-    return ORDER[:i] + ["steps", "keys"] + ORDER[i:]
+    """The API pages in the nav's order: the packages"""
+    return ORDER
+
+
+def sections():
+    """The nav's lists that follow from the code (the steps' and definitions' keys stay under api/, where links know them)"""
+    return (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
+            ("Reference", ["reference/cli.md", "reference/environment.md", "api/keys.md", "api/steps.md"]),
+            ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()]))
 
 
 def nav(section):
@@ -243,8 +297,7 @@ def nav(section):
 
 def check_nav():
     ok = True
-    for section, want in (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
-                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()])):
+    for section, want in sections():
         if nav(section) != want:
             print(f"zensical.toml nav {section} should be:\n" + "\n".join(f'    "{p}",' for p in want))
             ok = False
@@ -252,11 +305,10 @@ def check_nav():
 
 
 def fix_nav():
-    """zensical.toml's Profiles and API lists written as they should be (a new profile family is a page the nav must list)"""
+    """zensical.toml's generated lists written as they should be (a new profile family is a page the nav must list)"""
     path = ROOT / "zensical.toml"
     text = path.read_text()
-    for section, want in (("Profiles", ["profiles/index.md"] + [f"profiles/{n}.md" for n in families()]),
-                          ("API", ["api/index.md", "api/rpps.md"] + [f"api/{n}.md" for n in api_order()])):
+    for section, want in sections():
         m = re.search(r'(\{ "%s" = \[\n)(.*?)(  \] \})' % section, text, re.S)
         if m:
             text = text[:m.start(2)] + "".join(f'    "{p}",\n' for p in want) + text[m.start(3):]
@@ -328,13 +380,16 @@ def llms(docs=DOCS):
              "- [AGENTS.md](https://github.com/Anonoei/RPPS/blob/main/AGENTS.md): orientation for agents working on the code", ""]
     groups = {}
     for sec, title, page in pages():
-        if page.startswith(("api/", "profiles/")): # generated: listed below
+        if page.startswith(("api/", "profiles/", "reference/")): # generated: listed below
             continue
         url = f"{SITE}/" + re.sub(r"(index)?\.md$", "", page) + ("/" if page not in ("index.md",) and not page.endswith("index.md") else "")
         groups.setdefault(sec or "Docs", []).append(f"- [{title or h1(DOCS / page)}]({url.replace('//', '/').replace(':/', '://')})")
     for sec, items in groups.items():
         lines += ["", f"## {sec}", ""] + items
     lines += ["", "## Profiles", "", f"- [Shipped profiles]({SITE}/profiles/)"]
+    lines += ["", "## Reference", ""] + [f"- [{title}]({SITE}/{page}/)" for title, page in
+              (("Command line", "reference/cli"), ("Environment variables", "reference/environment"),
+               ("Definition keys", "api/keys"), ("Profile steps", "api/steps"))]
     lines += ["", "## API", "", f"- [API reference]({SITE}/api/): every package, rendered from its docstrings"]
     for name in ["rpps"] + [f"rpps.{n}" for n in ORDER]:
         path = SRC / "__init__.py" if name == "rpps" else SRC / name.split(".")[1] / "__init__.py"
@@ -371,13 +426,14 @@ def main(argv=None):
         sys.exit(0 if check_nav() else 1)
     api_pages()
     profile_pages()
+    reference_pages()
     llms()
     if not check_nav():
         fix_nav() # (a new family: its page is listed in order)
         print("zensical.toml nav rewritten")
         if not check_nav():
             sys.exit(1)
-    print(f"wrote {DOCS / 'api'}, {DOCS / 'profiles'}, {DOCS / 'llms.txt'}, {DOCS / 'llms-full.txt'}")
+    print(f"wrote {DOCS / 'api'}, {DOCS / 'profiles'}, {DOCS / 'reference'}, {DOCS / 'llms.txt'}, {DOCS / 'llms-full.txt'}")
 
 
 if __name__ == "__main__":

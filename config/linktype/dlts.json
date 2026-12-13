@@ -21,7 +21,7 @@
       ["ppp_hdlc", 50, "ppp_hdlc", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "PPP in HDLC-like framing as on the wire, flags and escapes included (RFC 1662)"],
       ["raw", 101, "raw_ip", null, 65534, null, null, null, "https://www.tcpdump.org/linktypes.html, Linux include/uapi/linux/if_arp.h", "Raw IP: each packet an IPv4 or IPv6 packet, told apart by its version (a TUN carries these)"],
       ["upper_pdu", 252, "exported_pdu", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "Wireshark's exported PDU: tags (the dissector's name, column texts) then the PDU, for a payload Wireshark has a dissector but no link type for (LTE RRC, GSE)"],
-      ["user0", 147, "rpps", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "A private link type (DLT_USER0): RPPS's own header (tools/wireshark/rpps.lua) then the packet, for the packets no other link type carries, or every packet with its metadata"]
+      ["user0", 147, "rpps", null, null, null, null, null, "https://www.tcpdump.org/linktypes.html", "A private link type (DLT_USER0): RPPS's own header (rpps/source/rpps.lua) then the packet, for the packets no other link type carries, or every packet with its metadata"]
     ]
   }
 }

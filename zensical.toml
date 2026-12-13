@@ -18,8 +18,12 @@ nav = [
     ] },
     { "Signals you know" = [
       "guide/profiles.md",
+      "guide/profile-building.md",
       "guide/definitions.md",
+      "guide/resources.md",
+      "guide/config.md",
       "guide/editor.md",
+      "guide/gnuradio.md",
     ] },
     { "Signals you do not" = [
       "guide/unknown-signals.md",
@@ -107,6 +111,12 @@ nav = [
     "profiles/ysf.md",
     "profiles/zwave.md",
   ] },
+  { "Reference" = [
+    "reference/cli.md",
+    "reference/environment.md",
+    "api/keys.md",
+    "api/steps.md",
+  ] },
   { "API" = [
     "api/index.md",
     "api/rpps.md",
@@ -118,8 +128,6 @@ nav = [
     "api/code.md",
     "api/link.md",
     "api/profile.md",
-    "api/steps.md",
-    "api/keys.md",
     "api/parallel.md",
     "api/sequence.md",
     "api/plan.md",

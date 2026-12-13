@@ -88,7 +88,7 @@ def seconds(v, otherwise):
     return otherwise if t is None else t
 
 def _not_a_server(device):
-    """ValueError where `device` is the address of a server (10.0.10.35:5555): pysdrlib takes that as a driver; a server goes
+    """ValueError where `device` is the address of a server (192.168.1.10:5555): pysdrlib takes that as a driver; a server goes
     in the form's Server field"""
     from ..source import formats
     pysdrlib = formats.pysdrlib()

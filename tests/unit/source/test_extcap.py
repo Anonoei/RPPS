@@ -54,15 +54,15 @@ def test_the_capture_file_is_chosen_with_a_file_dialog(capsys):
     assert "{call=--file}{display=Capture file}{type=fileselect}" in out[0] and "{mustexist=true}" in out[0]
 
 def test_the_radios_are_listed_and_a_server_address_is_not_a_radio(capsys, monkeypatch):
-    monkeypatch.setattr(extcap, "radios", lambda servers="": [("10.0.10.35/b210@1", "B210 [attached]")] if servers else [])
-    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor", "--extcap-reload-option", "radio", "--server", "10.0.10.35")
-    assert out[0].startswith("value {arg=2}{value=}") and "{value=10.0.10.35/b210@1}{display=B210 [attached]}" in out[1]
+    monkeypatch.setattr(extcap, "radios", lambda servers="": [("192.168.1.10/b210@1", "B210 [attached]")] if servers else [])
+    out = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor", "--extcap-reload-option", "radio", "--server", "192.168.1.10")
+    assert out[0].startswith("value {arg=2}{value=}") and "{value=192.168.1.10/b210@1}{display=B210 [attached]}" in out[1]
     cfg = ask(capsys, "--extcap-config", "--extcap-interface", "rpps-monitor")
     assert any("{call=--radio}" in l and "{type=selector}" in l and "{reload=true}" in l for l in cfg)
     parse = lambda *x: extcap.parser().parse_args(["--capture", "--extcap-interface", "rpps-monitor", "--fifo", "f", *x])
-    assert "10.0.10.35/b210@1" in extcap.capture_argv(parse("--radio", "10.0.10.35/b210@1"))
+    assert "192.168.1.10/b210@1" in extcap.capture_argv(parse("--radio", "192.168.1.10/b210@1"))
     with pytest.raises(ValueError, match="pysdrlib server, not a radio"):
-        extcap.capture_argv(parse("--device", "tcp://10.0.10.35:5555"))
+        extcap.capture_argv(parse("--device", "tcp://192.168.1.10:5555"))
     with pytest.raises(ValueError, match="one of them"):
         extcap.capture_argv(parse())
 

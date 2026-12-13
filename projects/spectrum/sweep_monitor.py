@@ -20,7 +20,7 @@ Keeping artifacts and level steps out of the display (each can be switched off, 
   frequencies whatever the tuning) fall with the gain, real signals stay put. The average, peak hold, spectrogram and signal list use a sweep
   only where it agrees with the neighbouring sweep (within 4 dB, else the lower value); the unconfirmed average stays on screen as a dim trace. The peak hold decays (--peak-decay) and can be reset.
 Still not removed: anything that is the same at every sample rate and tile position, and a signal that only the first of two consecutive sweeps saw (bursts). wide_survey.py's two-pass confirmation remains the
-tool for deciding what is real. Meant to be upstreamed into RPPS.
+tool for deciding what is real.
 """
 import argparse
 import json

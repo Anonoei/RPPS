@@ -12,7 +12,6 @@ The offline receiver (atsc_probe.recover + atsc_decode) estimates everything fro
   spacing removes the channel (the two real degrees of freedom per symbol of the T/2 real equalizer of atsc_probe), the segments go through the trellis (C), the byte de-interleaver (state carried), Reed-Solomon
   (atsc_decode.rs_decode: all codewords in one call, rpps._native) and the de-randomizer, field after field, with no chunk edges. The equalizer is re-solved every region from decision-directed least squares with a forgetting factor; the
   segment-sync position of the unequalized signal drives the symbol clock; a field sync that stops correlating drops back to acquire.
-Meant to be upstreamed into RPPS (rp.symbol.VSB, rp.signal.filters.equalizer).
 """
 import argparse
 import queue

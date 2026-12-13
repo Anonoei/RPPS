@@ -7,19 +7,24 @@ RPPS_BUILD_JOBS.
 import os
 
 VARIABLES = {
-    "RPPS_CACHE_DIR": "where the built config is kept (rpps cache)",
+    "RPPS_BUILD_JOBS": "files compiled at once when building the kernels (default: a job a CPU)",
+    "RPPS_CACHE_DIR": "where the built config is kept (rpps cache; default: the user's cache directory)",
     "RPPS_CONFIG": "extra config directories, each \"path\" or \"name=path\"",
-    "RPPS_CONFIG_CACHE": "keep what was read of the config: 0, 1 or disk",
-    "RPPS_CONFIG_SHIPPED": "0: leave the shipped config out",
-    "RPPS_EFFORT": "fast, balanced or max (rpps._effort)",
-    "RPPS_GPU": "none or wgpu (rpps._accel)",
-    "RPPS_MAX_MEMORY": "bytes, or with K, M, G (rpps._memory)",
-    "RPPS_NO_NATIVE": "any value: never load the C++ kernels",
+    "RPPS_CONFIG_CACHE": "keep what was read of the config: 0, 1 (in memory) or disk (memory and disk)",
+    "RPPS_CONFIG_SHIPPED": "0: leave the shipped definitions out",
+    "RPPS_EFFORT": "the effort level at start: fast, balanced or max",
+    "RPPS_GPU": "none: never use a GPU; wgpu: require one, a software adapter too",
+    "RPPS_MAX_MEMORY": "the most one large read, capture or collect() may take, and what the processes of identify (jobs) and of "
+                       "rp.profile.Receiver must fit together: bytes, or with K, M, G (default: the free physical memory, never "
+                       "swap; 0: don't check)",
+    "RPPS_NO_LANES": "any value: batch Viterbi, LDPC min-sum and max-log SISO one word at a time (for finding a fault)",
+    "RPPS_NO_NATIVE": "any value: never load the C++ kernels (for finding a fault)",
     "RPPS_REQUIRE_NATIVE": "any value: a kernel build that fails is an error (setup.py; set by rpps build)",
-    "RPPS_SELECT_PATHS": "the config paths blind tools try, comma separated",
-    "RPPS_SELECT_TAGS": "the tags selected, comma separated",
-    "RPPS_SIMD": "generic, avx2 or avx512: the vector paths' cap",
-    "RPPS_THREADS": "threads for kernels and executors that spread work",
+    "RPPS_SELECT_PATHS": "searches try only these config paths and what they use, comma separated (rp.select_paths)",
+    "RPPS_SELECT_TAGS": "searches try only definitions with these tags, comma separated (rp.select_tags)",
+    "RPPS_SIMD": "generic, avx2 or avx512: cap the kernels' vector paths (default: the widest the CPU has)",
+    "RPPS_THREADS": "threads for kernels and executors that spread work (default: every CPU for kernels and FFTs, half of "
+                    "them for executors' workers)",
 }
 
 def get(name, default=None):

@@ -29,8 +29,7 @@ References:
                          the sample clock against its 5 ms half-frames. The base stations are GPS-locked (0.05 ppm)
     find, calibrate      the references every LTE-wide signal in a capture gives; a source's Calibration from them
 
-On air (2026-11-26): a HackRF at 751 MHz, one LTE cell (PCI 25), -13.94 +- 0.07 ppm in 2 s; its half-frames alone
--14.6 +- 0.5 ppm.
+On air, 2 s of one LTE cell gives the error to under 0.1 ppm; its half-frames alone to about 0.5 ppm.
 """
 from dataclasses import dataclass, field
 from typing import Optional

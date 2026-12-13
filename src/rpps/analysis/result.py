@@ -112,7 +112,7 @@ class Guess:
         return self.FOLDER[self.kind]
 
     def save(self, name, dest=None, overwrite=False):
-        """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file (rp.save). dest: a config directory laid out
+        """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file. dest: a config directory laid out
         like config/; default the first one added with `rp.add_config_path`, never the shipped one. Refuses to replace a
         file unless `overwrite`"""
         from .. import _config

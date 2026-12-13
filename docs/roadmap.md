@@ -83,6 +83,9 @@ All are tested on synthetic signals; "on air" marks those also seen on real ones
 - GPS L2C and L5 (`gps/l2c`, `gps/l5`, `gps/cnav`, `gps/cnav_l5`)
 - GPS L1C (`gps/l1c`, `gps/cnav2`)
 - Bluetooth LE data channels (`ble/data`) and Coded advertising (`ble/coded`)
+- DME pulse pairs (`dme/x`, `dme/y_reply`), VDL Mode 3 and 4 (`vdl3/burst`, `vdl4/gfsk`), GBAS (`gbas/vdb`), VDES (`vdes/ter`)
+- Wireless M-Bus (`wmbus/t1`, `wmbus/c1_a`), 802.15.4 sub-GHz (`ieee802154/oqpsk_915`, `ieee802154/bpsk_868`), 802.11b short preamble (`ieee80211b/short`)
+- TETRA uplink (`tetra/uplink`), DVB-RCS return (`dvbrcs/return`), DECT-2020 (`dect2020/type1`, receive only), Link 16 pulses (`link16/pulse`, structure assumed)
 - Bursts received and transmitted (placed, ramped, hopping); branches driving one another
 - P25 phase 1 control channel (`p25/tsdu`), DMR bursts (`dmr/burst`)
 - MF-TDMA by burst time plan (`rpps.plan`, `dvbrcs2/forward`)
@@ -101,7 +104,7 @@ All are tested on synthetic signals; "on air" marks those also seen on real ones
 - Signals in a capture: `survey`, a streaming `Finder`, `measure_band`; symbol rate, modulation, OFDM, TDMA bursts
 - Codes (hard or soft): convolutional, linear block, Reed-Solomon, polar, quasi-cyclic LDPC; scramblers, interleavers, frame markers
 - CRCs, header fields, checksums and message types (`framing.crc`, `framing.fields`, `framing.checksum`, `framing.messages`); randomness (NIST SP 800-22)
-- A receive chain to a profile, or what is unsolved (`analysis.profile`, `rpps identify`)
+- A receive chain to a profile, or what is unsolved (`rpps identify`)
 - Naming by evidence: a profile's own checks verify it; Doppler rate measured and taken off
 
 ### [Viz](https://github.com/Anonoei/RPPS/tree/main/src/rpps/viz)
@@ -189,7 +192,7 @@ Each is tested on synthetic signals only unless it says otherwise.
 | GSM, EDGE | Traffic and control channels beyond C0, uplink bursts, other coding schemes, USF, incremental redundancy |
 | BLE Coded (`ble/coded`) | Transmit at S=2, following a connection's hops (channel selection #1 and #2 are plan hop expressions; BIS/CIS subevents are not) |
 | DECT (`dect/rfp`, `dect/pp`) | The B-field in the profiles (2-level B-field headers exist for full, half, long and double slots), 4+-level X-CRCs, protected subfields, B-CRC, tail message fields, multi-carrier and multi-slot, other modulations |
-| TETRA (`tetra/downlink_sync`) | Other logical channels, uplink, pi/8-D8PSK and QAM, DMO, voice codec, encryption, transmit |
+| TETRA (`tetra/downlink_sync`, `tetra/uplink`) | Other logical channels, pi/8-D8PSK and QAM, DMO, voice codec, encryption, transmit |
 | IEEE 802.15.4g (`ieee802154g/fsk`, `fsk_coded`) | Whitened coded bits, 4-FSK, mode switch, O-QPSK and OFDM PHYs |
 | GPS L2C, L5, L1C (`gps/l2c`, `gps/l5`) | Following L1C's TMBOC pilot (`pattern/gps_l1cp` exists; needs 12 MS/s), message fields beyond the first, L5 search from samples, L2 CL and Q5 pilots receiving, GPS III L2 codes past PRN 37 |
 | Z-Wave (`zwave/r1`..`r3`) | Beam frames, config 3's own MPDU layout, R1 EOF violations, short preambles, R1's 20 kHz offsets |

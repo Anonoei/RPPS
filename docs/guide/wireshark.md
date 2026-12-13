@@ -27,9 +27,9 @@ dialog (profile, capture file (a file chooser) or radio, sample rate, centre fre
 Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
 packets are the same ones.
 
-The **Radio** list shows the radios found on this machine and on the **Radio servers** you name (`10.0.10.35`, comma
+The **Radio** list shows the radios found on this machine and on the **Radio servers** you name (`192.168.1.10`, comma
 separated; the refresh button beside the list looks again): choose one, no typing. Or type one in **Radio (by name)**: a pysdrlib
-driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`10.0.10.35/b210`; a server's own `tcp://host:5555` is refused: it needs the radio on it named), or raw I/Q from the network (`tcpiq://host:port`, `udpiq://:port`). A rate and frequency are written as
+driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`192.168.1.10/b210`; a server's own `tcp://host:5555` is refused: it needs the radio on it named), or raw I/Q from the network (`tcpiq://host:port`, `udpiq://:port`). A rate and frequency are written as
 `16M` and `894M`, and gain a fraction, decibels (`30dB`) or `auto`.
 
 **RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and

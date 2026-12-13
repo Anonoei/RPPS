@@ -71,7 +71,7 @@ def _taken(reports, op):
     return mine
 
 class Reporting:
-    """A receiver that says what it does as rp.events.StreamEvents: its stages' own, and "found" or "failed" for each
+    """A receiver that says what it does as `rp.events.StreamEvent`s: its stages' own, and "found" or "failed" for each
     frame, when given a `progress` (Profile.rx(progress=)). A runner defines `_call` (a block through it) and `_new_messages`
     (the frames since the last)"""
     _listener, _said = None, ()

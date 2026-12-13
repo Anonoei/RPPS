@@ -119,15 +119,17 @@ what to use instead.
   options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
-- The stream form has a **Server** (a pysdrlib server to use; those that announce themselves are listed without it) above **Device**. Left empty with a server named, Device lets the server choose the radio nearest the frequency and sample rate (`HOST/`: pysdrlib's own choice). The list follows the servers as they come and go (pysdrlib's `Browser`), with no polling; **Look again** looks for radios plugged in. A server typed where a radio goes is told where it belongs. The page's recordings and live views pass the frequency and rate on to pysdrlib's choice (`rp.source.Device(..., want={"freq", "rate"})`).
-- The Monitor and the Workbench share one **Source** card (File, Stream, Recording): one stream form, one list of recordings, and what is set in one view is there in the other. The stream form is grouped as Type, Server, Device and radios found, **Tuning**, **Receiver**, and (workbench only) **Watch or record**. The address says the kind as `source=` and the fold as `folded=`.
-- A live run's clock in the page reads the stream's time, not the radio's wall clock (the `radio` line of `status.jsonl` no longer carries the radio's own `time`).
-- `rpps serve` says what it shows, the versions and whether transmit is on when it starts, and logs as it goes (`--log LEVEL`, `--log-file FILE`): browsers coming and going, runs started and ended (with their last words when one fails), radios looked for, what a request is refused for, and a fault with its traceback.
+- The stream form has a **Server** field above **Device**: with a server named and Device left empty, the server chooses
+  the radio nearest the frequency and sample rate (`HOST/`).
+- The Monitor and the Workbench share one **Source** card (File, Stream, Recording), so what is set in one view is set in
+  the other. A live run's clock in the page reads the stream's time.
+- `rpps serve` logs as it goes (`--log LEVEL`, `--log-file FILE`).
 - No password: it listens on this machine only.
 
 #### Analysis
-- `tools/bench_boxes.py`: the survey's boxes on scenes of real transmissions with known bands (adjacent carriers, bursts, the shipped profiles' signals, FM AFSK at 8 dB, a transponder hump). `--set read.NAME=value` shows what a setting would do.
-- `tools/bench_work.py`: the work the library does counted exactly (`rpps._work`: definitions loaded, profiles and steps built, operators copied, scans run) with its CPU time over a calibration loop and the memory each workload grows by (an error past 1 GB); a count that grows shows repeated work on a busy machine, where wall time does not.
+- `tools/bench_boxes.py`: the survey's boxes on scenes with known bands. `--set read.NAME=value` shows what a setting
+  would do.
+- `tools/bench_work.py`: counts the library's work and memory exactly, so repeated work shows on a busy machine.
 - `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of a
   capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
 - `analysis.burst.Trial.cut_steps`, `Group.records`, `Group.index`; `analysis.spectrum.hopping.spacing`.
@@ -196,14 +198,20 @@ what to use instead.
 - DAB packet mode: `header/link/dab_packet`, `dab_fec_packet` and `block/chain/dab_fec` (the RS (204,188) FEC frame).
 - **Not validated** against real signals: all of the above (written out from the standards' text and tables, and for BLE
   channel selection the core spec's sample data).
+- Docs site: a Reference section (command line and environment variables generated from the code, definition keys,
+  profile steps). The Profiles and Definitions guides are split: framing and signalling, resources, config directories
+  and GNU Radio have pages of their own.
 
 #### Library
-- `framing.payload.signatures` also finds AX.25 frames (HDLC with the X.25 FCS and callsign addresses), MPEG-2 sections (CRC-32 residue 0, so MPE too) and Ethernet frames (preamble and FCS). `waveform.classify` reads linear chirps (chirp spread spectrum): `Waveform.chirps` has the sweep rate, span and duration, and `kind` is `chirps`. Both are tested on synthetic signals, not on captures.
-- `sync.SpreadSync(lock=[...])` reads a frame's preamble and delimiter as the code's symbols at every offset and takes the offset at each frame where all but one of them match, and the frame's carrier (phase and frequency) from the same word: frames that come one after another each at an offset and phase of its own are each aligned and turned back, where a window of 64 symbols gave one offset to all of them (802.15.4's codes, shifted copies of each other, read nearly as well two chips off). `ieee802154/frames` uses it: six frames at gaps of 896, 933, 1000 and 1024 samples all decode clean (the window got 2 of 6 at 933 and 1000), and with a carrier offset, phase, timing offset and noise added 4 to 6 of 6 (3 to 5 before). Not on the sub-GHz O-QPSK frames (their symbol numbering differs); not tested on a capture. `sync.phase.StaggeredCarrier` (`carrier: staggered`) takes a half-sine offset QPSK's carrier phase and frequency off before the rails are realigned, whichever the phase (the realigning lost every frame at phases around a quarter turn, and the frames after the first few under a carrier offset) up to about 20 kHz: the squares' chip-rate lines give it to a half turn, the SHR's symbol tells the rails apart. `ieee802154/frames` uses it, so a survey of a capture of it now names it (the survey's pieces were not read before). `ieee802154_phr` checks the FCS (CRC-16/KERMIT over the PSDU, `fcs_failed`): a call's data is the PSDU without it, and the capture hands Wireshark the frame with it. Identify tries the shipped profiles on a signal the survey reports as holding others (LTE taken apart into pieces was taken for a transponder floor).
-- A profile with a burst step takes `rx(parallel=...)`: each burst on a worker (`rpps.parallel.bursts`), the serial runner's outputs and
-  messages in order (4 processes 2.1x on `ieee80211a/ofdm`; light bursts do not pay for a process).
-- `rp.parallel.Channels` runs `ccsds/tm_rs` wholly on a GPU (about 4x the host at 32 channels) and `ccsds/aos`
-  up to its header: a delimiter takes LLRs there where what follows decides hard anyway.
+- `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
+  (`carrier: staggered`) takes a half-sine offset QPSK's carrier off before its rails are realigned. `ieee802154/frames`
+  uses both (tested on synthetic signals).
+- `ieee802154_phr` checks the FCS (`fcs_failed`): a call's data is the PSDU without it.
+- `framing.payload.signatures` also finds AX.25 frames, MPEG-2 sections and Ethernet frames, and `waveform.classify`
+  reads linear chirps (`Waveform.chirps`, kind `chirps`); tested on synthetic signals.
+- Identify tries the shipped profiles on a signal the survey reports as holding others.
+- A profile with a burst step takes `rx(parallel=...)`: each burst on a worker, with the serial runner's output.
+- `rp.parallel.Channels` runs `ccsds/tm_rs` wholly on a GPU and `ccsds/aos` up to its header.
 - GPU: `gpu.profile()` counts submissions, waits and the time in each shader; `tools/bench_wgpu.py` and
   `tools/bench_parallel.py` print it with `--profile`.
 - `rp.signal.PFBank`, `rp.signal.filters.CorrelationBank`, `rpps.math.fft.rfft` and `fast_length`.
@@ -222,23 +230,17 @@ what to use instead.
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
-- GPU chains (`rp.parallel.Channels`) are up to twice as fast, most on few channels, with about a third less host
-  CPU a block: bind groups are kept, and Reed-Solomon computes a word's syndromes a thread each.
-- A burst's receiver copy shares the loaded codes (a code keeps nothing of a decode): copying a turbo code's tables took 1 ms of each burst's runner.
-- Identify runs the variants of a shipped burst profile that share its preamble and delimiter only until one finds no sync word: the others, on bursts of lengths it took, are not run (a TDMA capture's 64 rates and orders of five DVB-RCS profiles: 14 s to 8 s; the profiles named are unchanged on the benchmark's burst set).
-- The replica search (bursts that are one filter of another) solves one system a degree where the latest start's equations contradict, not one a start: 32,416 solves to 34 on a TDMA capture, same fits.
-- Identify reads a signal again at other rates and constellations only where no code was found: a code found past the code scan (a product code) no longer sends it to re-run a 6 s search for the same answer (two tests 14 s to 3 s, 12 s to 2 s). A burst profile whose burst step cut none from a capture is not run again in its variants on bursts of those lengths (an FSK capture's 1,280 DVB-RCS runs: 12 s to 3.5 s).
-- A profile with a `try` step (Bluetooth BR's ACL, ...) reads each definition its hypotheses name once, not once a hypothesis: its `check --loopback` about 5x faster (19 s to 3.6 s for a DH5 packet); CRCs and frames are shared within a search as headers are.
+- GPU chains (`rp.parallel.Channels`) are up to twice as fast, with about a third less host CPU a block.
+- Identify is faster on bursty captures: variants that can't find a sync word are skipped, and replica search and
+  product codes no longer repeat work.
+- Burst and `try`-step receivers copy less (Bluetooth BR's `check --loopback` is about 5x faster).
 - Viterbi about 5x; a polyphase bank replaces `FFTBank` in `rp.profile.Receiver` for wide streams.
 - DVB-S (now `timing: mat`), 802.11b, BPSK/QPSK demapping, alignment search and FFTs are faster.
 - Many-frame profiles (`adsb/mode_s`, `dme`, `acars/vhf`, `p25/tsdu`) and burst branch profiles are faster.
 - Identify and survey are several times faster in places (CRC search, `FrameSync`, DVB-S2, symbol rates).
-- A transmitter can give its output a block at a time (`Runner.blocks(data, limit=)`, `settings.runner.OUT_BLOCK`): a step that
-  makes many samples of each item it takes (`FollowTx`, GPS L5's 6 s messages) is given its input in pieces, so a long
-  loopback (`rpps check --loopback`, GPS L5: 245 M samples) takes 0.7 GB, was 5.7 GB. The blocks joined are what a call gives.
-  `rp.sync.Pilot.add(inplace=True)` adds the pilot without a second copy.
-- `PatternTrack` (GPS, CDMA code tracking) is about 4x faster, same results (the GPS L2C loopback takes 5 s, was 19 s); `PatternSearch` needs
-  less memory (GPS L2C 0.96 GB, was 1.35 GB) and `rpps check --loopback` finds the sent data faster.
+- A transmitter can give its output a block at a time (`Runner.blocks(data, limit=)`), so long loopbacks take far less
+  memory (GPS L5: 0.7 GB, was 5.7). `rp.sync.Pilot.add(inplace=True)` adds a pilot without a copy.
+- GPS and CDMA code tracking (`PatternTrack`) is about 4x faster, and `PatternSearch` needs less memory.
 - `rpps.math.fft` calls `pysdrlib.fft` (more lengths), with its threads bounded at `RPPS_THREADS` and its vector level at
   `RPPS_SIMD`; pysdrlib is now needed to build.
 
@@ -251,10 +253,10 @@ what to use instead.
 ### Fixed
 
 #### Survey
-- The survey joins the tones of a weak FSK signal (`join.join_tones`, `settings.read.JOIN_TONE_*`): two boxes of one strength, apart by 2 to 30 of their widths, with the floor between them raised over their sum (the skirts), are one box, weak boxes between them taken in. AX.25 on an FM channel at 8 dB a symbol read as three narrow boxes and none of them its own; it is one box again.
+- A weak FSK signal's tones are one box, not several (`join.join_tones`).
 
 #### Blind analysis
-- `rp.sync.detect` named 32QAM only from 15 dB (5.5 dB before 2026-11-26): `constellation/apsk/16apsk` `gamma` defaults to 3.15 again (2.7 read 32QAM as 16APSK; 32APSK's `gamma1`, `gamma2` to 2.84, 5.27, DVB-S2 3/4), and the carrier drift fitted in `correct` needs 6 standard errors, not 4 (a dense QAM's weak 4th power gave false drifts). 16APSK and the rest keep their thresholds.
+- `rp.sync.detect` names 32QAM from 5.5 dB again, not 15, and no longer finds false carrier drift on dense QAM.
 
 #### Profiles
 - A profile step key given as null leaves the operator's default, as the step reference says (some passed it on).
@@ -264,7 +266,8 @@ what to use instead.
   types now takes them all.
 - `nxdn/traffic` at 4800 symbols a second (9600 bit/s) sent and read a deviation of 700 Hz between symbols instead of the standard's
   1600 Hz (TS 1-A table 3.3-1); the test signal had it wrong the same way.
-- A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`: where its octets start is not known, so `rpps check --loopback` no longer fails it for data that comes back misaligned.
+- A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`, so
+  `rpps check --loopback` doesn't fail it for data that comes back misaligned.
 
 #### Monitor and long runs
 - Ran out of memory within minutes on a wide live band.
@@ -273,7 +276,7 @@ what to use instead.
 - Stopped on `OutOfMemory`, or with a traceback while starting, or called a working receiver stalled.
 
 #### Receiving
-- `rpps check --loopback` failed nothing: a profile that got back none of the data, or whose loopback raised, was reported ok. It is now an error (`ieee802154/bpsk_868` and `bpsk_915` get back none of their data in it).
+- `rpps check --loopback` reported ok a profile that got back none of its data, or whose loopback raised.
 - `ieee80211a/ofdm` and `ieee80211n/ht40_mixed` read little or nothing from a signal a thousand times weaker than the transmitter's: the demapper's noise floor was of the channel's gain, not of unit symbols.
 - `adsb/mode_s` read nothing half a sample off its 2 MS/s grid.
 - `ieee80211b` read almost nothing of real packets (carrier, timing, CCK alignment).
@@ -1000,7 +1003,7 @@ Definitions and steps:
 ## 0.8.2 (2026-12-02)
 
 ### Added
-- A config cache for slow storage ([Definitions](docs/guide/definitions.md#reading-the-config-once)):
+- A config cache for slow storage ([Definitions](docs/guide/config.md#reading-the-config-once)):
   `rp.config_cache(True)` reads the config once, `disk=True` also keeps it as one local file for later processes.
   `RPPS_CONFIG_CACHE=1` or `disk`, `RPPS_CACHE_DIR`, `python -m rpps cache`. A first profile load from a network share:
   50 s -> 0.3 s.
@@ -1625,7 +1628,7 @@ Rebuild the kernels (`python tools/builder.py -c`) in a source checkout.
   `{"sync": "inversion", "header": ...}` or a complex `sequence`) matches a known sequence that turns (DVB-S2's
   pi/2-BPSK SOF) forwards and backwards on the symbol steps, so before carrier and frame sync, decides the sense by
   accumulated evidence and conjugates the stream back. `dvbs2/normal` and `dvbs2/mis` have it after timing: an inverted
-  DVB-S2 carrier decodes as is (the pool's 23.8 MBd group). `CodeDetection.inverted` says the sense by a code on a
+  DVB-S2 carrier decodes as is. `CodeDetection.inverted` says the sense by a code on a
   standard's labelling (a shipped profile's map that decodes only conjugated, or only as received; None when that can't
   tell), and a signal profile always has a `spectrum` step: inverted, normal, or not observable. Random data on a
   constellation the same conjugated (every PSK, QAM, APSK) can't show the sense: only known structure or a code can.

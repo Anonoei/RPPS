@@ -1,4 +1,4 @@
-// The occupancy detector (rpps.analysis.spectrum.find)
+// The occupancy detector (rpps.analysis.survey.find)
 #include "core/common.hpp"
 
 #include <algorithm>
@@ -10,7 +10,7 @@ namespace rpps::spectrum {
 
 namespace {
 
-// rpps.analysis.spectrum.find._Detector._detect_py: the occupied bins of whitened spectra Z (R rows of n bins, already
+// rpps.analysis.survey.detect._Detector._detect_py: the occupied bins of whitened spectra Z (R rows of n bins, already
 // over their noise level). At each width k = 2^L (levels of them), the means of k bins at a stride of k/2 (the most
 // over the rows), seeded over hi[L] and grown over lo[L]; a run marks bins from its first window's centre - k/4 to its
 // last's + k/4 and is excised (set to 1) before the next width. From pool_from bins on it runs on means of `pool` bins.
@@ -187,7 +187,7 @@ py::tuple occupied_bins(carray<double> Z, carray<double> hi, carray<double> lo, 
 } // namespace
 
 void bind(py::module_ &m) {
-    m.def("occupied_bins", &occupied_bins, "occupied_bins(Z (R, n), hi (levels), lo (levels), pool, pool_from) -> (occ, score, kmin): rpps.analysis.spectrum.find's detector",
+    m.def("occupied_bins", &occupied_bins, "occupied_bins(Z (R, n), hi (levels), lo (levels), pool, pool_from) -> (occ, score, kmin): rpps.analysis.survey.find's detector",
           py::arg("Z"), py::arg("hi"), py::arg("lo"), py::arg("pool"), py::arg("pool_from"));
 }
 

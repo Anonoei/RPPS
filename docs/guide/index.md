@@ -8,6 +8,10 @@ Pick by what you are doing. Each guide starts with what it is for, and embeds ex
 | receive a signal from a file or a radio, stage by stage | [Receiving a signal](receiving.md) |
 | receive or transmit a standard that ships (BLE, ADS-B, DVB-S2, LTE, ...) | [Profiles](profiles.md), and [the list of them](../profiles/index.md) |
 | describe a signal of my own, or change a shipped one | [Profiles](profiles.md), then [Definitions](definitions.md) |
+| add sync words, OFDM, header-driven changes or burst plans to a profile | [Framing and signalling](profile-building.md) |
+| look up a resource, its loader or how a code is written | [Resources](resources.md) |
+| keep my definitions apart, or speed up a slow config disk | [Config directories](config.md) |
+| move over from GNU Radio | [Coming from GNU Radio](gnuradio.md) |
 | get completion and error underlines in my editor | [Editor setup](editor.md) |
 | find out what is in a capture I know nothing about | [Unknown signals](unknown-signals.md) |
 | watch a band, with every signal found, identified and received | [Unknown signals](unknown-signals.md), [In a browser](ui.md) |

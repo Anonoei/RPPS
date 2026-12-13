@@ -12,7 +12,7 @@ the receiver runs in real time (three threads: front end in C, equalizer regions
 re-encodes to H.264 / AAC in fragmented MP4, and the page plays that through Media Source Extensions (`/video`). Latency is ~3-5 s. While watching, the sweep is paused (one radio), and the page shows the live
 receiver: lock state, SNR, Reed-Solomon yield, clock error, how far behind real time it is, per-thread load, bit rate, a spectrum of the channel and a history of SNR / yield.
 The web server listens on 127.0.0.1 only (--host to change it); requests must carry a local Host header. Needs ffmpeg for video. Nothing is written to disk.
-Meant to be upstreamed into RPPS.
+
 """
 import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):

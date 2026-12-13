@@ -311,8 +311,8 @@ class read: # rpps.analysis.survey.read
     PROMINENT = 10     # a peak this many steps over where it meets another is a thing though its sides never held (a
                        # rounded hump: 802.11b's sidelobe stands 7 dB over its null)
     FILL = 0.5         # a thing what stands on it fills this much of is only them (carriers side by side, a skirt, a
-                       # signal's own hump: 4FSK's fills 0.61 of it). True
-                       # carriers on a pedestal take 0.0 (median) to 0.7 (90%) of it
+                       # signal's own hump: 4FSK's fills 0.61 of it). True carriers on a pedestal take 0.0 (median) to
+                       # 0.7 (90%) of it
     LINE_BINS = 8      # a line is this wide or less [bins: 12 kHz at capture.BIN_HZ]; a median over twice as many takes
                        # them out of what is read (narrower leaves more fragments)
     LINE_HELD = 0.98   # of a narrow box's power in LINE_BINS adjacent bins: a line (a tone holds 0.999 and more)

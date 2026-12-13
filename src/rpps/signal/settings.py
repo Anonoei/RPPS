@@ -13,7 +13,7 @@ class convolve: # rpps.signal.filters.convolve
     DIRECT = 16        # Filters shorter than this are cheaper to convolve directly
     MIN_SIGNAL = 4096  # and so are short signals
     GROUP = 1 << 18    # Samples per FFT call: the blocks of that many go through together
-    BANK_BLOCK = 4     # CorrelationBank: FFT blocks this many times its longest template (measured 4-8 best, 2026-12-08)
+    BANK_BLOCK = 4     # CorrelationBank: FFT blocks this many times its longest template (4-8 cost least)
     BANK_CHUNK = 1 << 22 # CorrelationBank: products (templates x blocks x block length) per inverse-FFT call
 
 class fftbank: # rpps.signal.fftbank

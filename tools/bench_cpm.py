@@ -20,7 +20,7 @@ Throughput: symbols a second of one stream through the stream receiver (sync and
 65536 symbols, best of 2 after a first block (the search, the tables). IRIG rates are bit rates: SOQPSK-TG and PCM/FM
 send a bit a symbol, ARTM CPM two.
 
-Findings (2026-11-28, native kernels, a machine loaded by other work; about 1e6 symbols or 100 errors a point), the
+Findings (native kernels, a machine loaded by other work; about 1e6 symbols or 100 errors a point), the
 Eb/N0 (dB) at BER 1e-4, read between the measured points:
 
     modulation            ideal   full   stream   linear   offline (aligned)

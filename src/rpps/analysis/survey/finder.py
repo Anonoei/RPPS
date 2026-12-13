@@ -1,6 +1,7 @@
 """Signals in a capture: centre, width, SNR and when they are on, with a false-alarm rate you set
 
-    sv = rp.analysis.survey.find(x, Fs, cf=cf)       # a Survey of Signal (the same types as rp.analysis.survey)
+    from rpps.analysis.survey import find, Finder
+    sv = find(x, Fs, cf=cf)                          # a Survey of Signal (the same types as rp.analysis.survey)
     for s in sv: s.lo, s.hi, s.snr, s.t0, s.t1, s.bursts
 
 How it works, each step a known detector:

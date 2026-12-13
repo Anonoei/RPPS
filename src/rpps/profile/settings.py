@@ -71,8 +71,8 @@ class receive: # rpps.profile.receive
     STATUS_SECONDS = 0.1 # ... or this much of its stream, whichever is first (a banked signal's blocks are long: its counts
                        # must not be old against the monitor's `stale`)
     # A wideband stream's channels are cut out once, by a filter bank in the parent (rpps.profile.shared):
-    SPACING = 50e3     # ... its channels this far apart [Hz], or a little less (a power of two of them: 2048 at 100 MS/s). Measured
-                       # 2026-12-10: 25-50 kHz costs least at 100 MS/s; 6 kHz 1.5x that, and a 10 MHz signal slower than real time
+    SPACING = 50e3     # ... its channels this far apart [Hz], or a little less (a power of two of them: 2048 at 100 MS/s). 25-50 kHz
+                       # costs least at 100 MS/s; 6 kHz 1.5x that, and a 10 MHz signal slower than real time
     BANK_SECONDS = 1.0 # ... its thread may be this far behind the stream before a radio's blocks are dropped
     PIECE = 1 << 17    # Samples of a large array sent to a process at a time (rpps.profile.ring.InPieces)
     NICE = 5           # A radio's: how far below the process feeding them the signals run (os.nice)

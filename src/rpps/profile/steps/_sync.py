@@ -239,7 +239,7 @@ def _bursts(spec):
 def _preamble(kind, spec, rep, ctx):
     """A burst's preamble (rpps.sync.Preamble): by its repetition ({"repeat": 16, "window": 128}), or by its waveform, made
     from bits (a `sequence` word, or `word` + `bits`, after `lead` bits) through the profile's own transmit side, from the
-    steps after this one down to the symbol mapping (the profile builds it: rpps.profile.Profile._templates). Timing
+    steps after this one down to the symbol mapping (the profile builds it: rpps.profile.Profile._template). Timing
     {"method": "known", "anchor": <its name>} then places the symbols on what it found.
     "attach": true transmits it (Preamble.attach_tx) before every stream (burst): for a preamble no later step sends
     (a marker step sends a word of its own)"""

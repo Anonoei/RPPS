@@ -20,9 +20,9 @@ full.
 | own_profile.py | Your own profile found in a capture, with each result as it comes | [Unknown signals](guide/unknown-signals.md#your-own-definitions) |
 | own_definitions.py | A new signal as JSON definitions in your own config directory, one profile extending another | [Definitions](guide/definitions.md#your-own-signal-in-your-own-directory) |
 | profile_variants.py | One profile, several variants (choices and `when`), and an HDLC FCS built from two CRC-8s (a composite check) | [Definitions](guide/definitions.md#variants-choices-and-when) |
-| zc_modes.py | A Zadoff-Chu preamble whose root picks each frame's modulation and code, through a table, frame by frame | [Profiles](guide/profiles.md#a-preamble-that-says-what-follows) |
-| ofdm_links.py | IEEE 802.11a/g, DVB-T and DAB+ from resource maps: each transmitted through echoes and a carrier offset and received by its profile | [Profiles](guide/profiles.md#ofdm-systems) |
-| mftdma.py | An MF-TDMA network: the burst time plan and clock read from the forward link (DVB-RCS2 tables in GSE), each return burst decoded and named by its slot and terminal; then a plan learned from the bursts | [Profiles](guide/profiles.md#burst-time-plans) |
+| zc_modes.py | A Zadoff-Chu preamble whose root picks each frame's modulation and code, through a table, frame by frame | [Profiles](guide/profile-building.md#a-preamble-that-says-what-follows) |
+| ofdm_links.py | IEEE 802.11a/g, DVB-T and DAB+ from resource maps: each transmitted through echoes and a carrier offset and received by its profile | [Profiles](guide/profile-building.md#ofdm-systems) |
+| mftdma.py | An MF-TDMA network: the burst time plan and clock read from the forward link (DVB-RCS2 tables in GSE), each return burst decoded and named by its slot and terminal; then a plan learned from the bursts | [Profiles](guide/profile-building.md#burst-time-plans) |
 | list_definitions.py | Every shipped definition, as `python -m rpps ls` prints them | [Definitions](guide/definitions.md) |
 | integrating.py | `rp.sync.Lock` found once and followed on later blocks; `rp.profile.Decoder` from a band at another rate and offset to `Message` records | [Building on RPPS](guide/integrating.md#a-lock-and-a-profiles-messages) |
 | by_hand.py | A signal taken apart by hand: a demodulated signal read as bits (`slicer`), a span erased, fields of frames named | [In a browser](guide/ui.md#by-hand) |

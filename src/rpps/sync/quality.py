@@ -29,7 +29,7 @@ constellation's kurtosis, no decisions; rpps.sync.detect scores each candidate a
   eigenvalues are not flat and it says None, but where the filter's edge is right at the signal's band all it sees is
   the stopband, flat, and it reads 26-38 dB high. Use it only where the noise is white across Fs.
 
-Measured (2026-11-23, error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, roll-off 0.35):
+Measured (error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, roll-off 0.35):
 
     Es/N0                     -10          -5           0            10           20           noise through a front-end filter
     from_sequence, ZC 63      -0.3 / 3.0                +0.1 / 1.1                +0.15 / 0.6  within 0.5

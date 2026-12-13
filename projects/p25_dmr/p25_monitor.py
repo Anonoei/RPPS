@@ -1,8 +1,8 @@
 """Live P25 monitor (phase 1 voice and phase 2 signalling and voice): one HackRF (or a recording played back in real time) -> control-channel decoding, voice channels followed from the grants, unencrypted voice to the browser
 
-    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 8M --control 407.6125M --gain 0.7            # then open http://127.0.0.1:8025/
-    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 4M --control 407.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
-    python projects/p25_dmr/p25_monitor.py --file data/survey/w409.0.cf32 --cf 409.0M --fs 8M --control 407.6125M   # replay a recording as if live
+    python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 8M --control 450.6125M --gain 0.7            # then open http://127.0.0.1:8025/
+    python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 4M --control 450.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
+    python projects/p25_dmr/p25_monitor.py --file data/survey/w452.0.cf32 --cf 452.0M --fs 8M --control 450.6125M   # replay a recording as if live
 
 Pipeline (all streaming, nothing is read twice): the radio's samples go through one FFT channelizer (overlap-save; the channel is cut out of the spectrum, turned into 48 kS/s baseband with
 phase continuity kept across blocks), then per channel the 7 kHz low-pass, FM discriminator and the same sync / NID / TSBK / LDU code as p25_sync.py, p25_voice.py and p25_audio.py. The control
@@ -11,7 +11,7 @@ is caught from its first frame. Each call's LDU2 encryption algorithm ID is read
 encrypted calls are listed and never decoded, no key is used or attempted. Audio is 8 kS/s 16-bit PCM streamed over HTTP to the page, kept in memory only, never written to disk.
 The web server listens on 127.0.0.1 only (--host to change it); requests must carry a local Host header. Phase 2 (TDMA) carriers are followed from the grants too: p25p2.py decodes both slots (calls, talkgroup, unit, encryption algorithm) and p25p2_voice.py the half-rate voice of unencrypted calls. Limits: the capture span limits which
 voice channels are reachable, the 0x02 grant update is ignored (its layout is unverified), and the half-rate voice decoder has not been checked on speech (no clear phase 2 call recorded yet). `load` on the page is processing time per second of signal: above 1.0 the monitor drops samples (`overruns`).
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import json

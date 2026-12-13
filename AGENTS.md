@@ -65,12 +65,11 @@ Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey
 | `src/rpps/<pkg>/__init__.py` | **the package's documentation** (its docstring), rendered in the API reference |
 | `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, beacon, linktype, table, plan, profile; `tags.json` |
 | `csrc/rpps_native/` | C++17 kernels (pybind11), a folder per package, compiled via `units/`; the Python loop in the calling stage is the reference |
-| `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/` and `docs/llms*.txt` are generated |
+| `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/`, `docs/reference/` and `docs/llms*.txt` are generated |
 | `tools/` | (`tools/README.md` says what each does) `builder.py` (setup, kernels, tests, docs, release), `gen_docs.py` (API and profile pages, llms files), benchmarks (`bench_*.py`) |
 | `examples/` | one self-checking script per recommended usage; the guides embed them and the tests run them |
 | `tests/unit/` | a folder per package, plus `standards/`, `policy/`, `native/`; helpers in `tests/support/` |
 | `projects/` | worked receivers on real signals, each with a README |
-| `private/` | untracked captures and tooling: **never commit or quote it** |
 
 Imports run down the chain: nothing in the data path imports `analysis`, `profile` or `parallel` (`test_layering.py`).
 Nothing under `src/` may import scipy (`test_numpy_only.py`).
@@ -84,7 +83,8 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | Profile features (bursts, branches, grids, messages, kinds, requires) | `rpps.profile`; header-driven control: `rpps.profile.control` |
 | What else a profile can say (before adding a feature) | the table in `rpps.profile`; `python -m rpps keys profile` |
 | Step kinds a profile can name, and their keys | `rpps.profile.steps`, `python -m rpps steps [category kind method]` |
-| Definition format, names, `extends`, tags, named config paths | `docs/guide/definitions.md` |
+| Definition format, names, `extends`, tags | `docs/guide/definitions.md` |
+| What each resource holds; named config paths and the cache | `docs/guide/resources.md`, `docs/guide/config.md` |
 | Which blind tool answers which question | `rpps.analysis` |
 | Parallel region, batch kernels | `rpps.parallel` |
 | Effort levels and measured gains | `rpps._effort` |

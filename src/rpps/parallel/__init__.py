@@ -68,7 +68,7 @@ fork), on the host without one.
   `settings.om.GPU_MIN`. Carrier estimation and per-sample loops stay on the CPU.
 - Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,
   Intel and Metal are untested.
-  `python tools/bench_device.py` measures a machine.
+  `rpps bench compute` measures a machine.
 """
 from .frame import Frame, Result, OK, DROPPED
 from .executor import Executor, InlineExecutor, ThreadExecutor, ProcessExecutor, make

@@ -1,6 +1,6 @@
 # atsc: ATSC (8VSB) digital TV
 
-Run from the repo root. [ATSC.md](ATSC.md) has the full story: the method, the parameters, the traps, the planned scan/probe/play feature and what should become part of RPPS.
+Run from the repo root. [ATSC.md](ATSC.md) has the parameters, the receiver's design and how to check each assumption.
 
 ## atsc_monitor.py: the live monitor in the browser (real time)
 
@@ -16,7 +16,6 @@ The page plays `/video`; `ffmpeg -i http://127.0.0.1:8035/video out.mp4` while w
 
 ## atsc_live.py: chunked tools: list, watch, curses monitor (older, not real time)
 
-
     python projects/atsc/atsc_live.py                          # curses monitor: up/down, Enter = programs, w = watch, x = stop, r = rescan, q = quit
     python projects/atsc/atsc_live.py scan                     # pilot level of every channel, once
     python projects/atsc/atsc_live.py list 19                  # decode a channel, print its virtual channels (PSIP names) and streams
@@ -29,7 +28,7 @@ refreshing. Status: OK (>= 90% of codewords corrected), marginal, weak, no lock.
 dropped and the chunks join, keeps the packets of the chosen program and paces them to the player at the stream's rate.
 Speed: the trellis and Reed-Solomon stages are `rp.code` (`trellis/atsc_8vsb`, `RS(207, 187)`, run by the `rpps._native` C++ kernels when built, `RPPS_NO_NATIVE=1` for the Python loops; `atsc_decode.rs_decode` batches the codewords), `atsc_probe` trains each equalizer on at most 120 000 symbols and works in blocks.
 **It is not real time on a laptop yet**: a 2 s chunk costs ~12 CPU-seconds and, being memory-bound, 8 workers decode about 0.4 s of air per second (measured on an 8-core Ryzen). `watch` therefore skips chunks (a gap)
-when the pool is behind, and the stream is only continuous when the air is slower than that (`--replay-speed 0.35` is: the output decodes to 1080p in ffmpeg). What is left is in ATSC.md ("Getting to real time").
+when the pool is behind, and the stream is only continuous when the air is slower than that (as with `--replay-speed 0.35`). `atsc_rx.py` is the real-time receiver.
 Remote radio notes: after a retune the pipeline holds ~0.25 s of the old frequency (`Radio.tune` flushes 0.45 s), and a few blocks per second are dropped on the link (`dropped blocks` in the status): a chunk with a gap does not lock.
 
 ## atsc_probe.py: look at an ATSC (8VSB) TV channel
@@ -46,12 +45,12 @@ and the slicer error rate. Tune so the radio's DC spike is outside the 6 MHz cha
     python projects/atsc/atsc_diag.py layout --soft data/atsc19_soft.npy      # one check per assumption: relation, levels, edges, rotation, ...
 
 The decoder runs the trellis (Viterbi), byte layout, de-interleaver, Reed-Solomon (rp.code.RS(207, 187)), derandomizer and
-writes the MPEG transport stream. The diagnostics are what found each problem on the way (every one prints a number that is ~50%
-when its assumption is wrong). **projects/atsc/ATSC.md** has the story, the parameters, the traps, and what should become part of RPPS.
+writes the MPEG transport stream. Each diagnostic prints a number that is at chance when its assumption is wrong
+([ATSC.md](ATSC.md) says what each checks).
 
-The equalizer is trained per block of `atsc_probe.BLOCK_FIELDS` (10) fields, not once per capture: the channel changes during a capture, and the taps trained on 6 s of channel 35 differed 28% from those of its first second.
-With one equalizer the Reed-Solomon failures piled up (76% of blocks correctable over 6 s, with the start of the capture at ~100% bad); with 10-field blocks it is 97.6% (40-field blocks: 89%). Sample-clock drops are not the cause: the segment-sync
-position track has no jumps. `recover(..., block=0)` gives the old single equalizer; `atsc_decode.py --chunk` (decode in pieces) is only for bounding memory now.
+The equalizer is trained per block of `atsc_probe.BLOCK_FIELDS` (10) fields, not once per capture, since the channel
+changes during a capture. `recover(..., block=0)` gives a single equalizer; `atsc_decode.py --chunk` (decode in pieces) only
+bounds memory.
 
 ## atsc_scan.py: find the stations in your area
 

@@ -1,13 +1,13 @@
 """Look for APCO P25 phase 1 (C4FM, 4800 baud, 12.5 kHz) frame sync in a capture, and read the network ID after each one
 
-    python projects/p25_dmr/p25_sync.py data/fed/fed_407.cf32 --fs 4M --cf 407M --freq 407.6187M 406.7437M 406.4438M 406.1562M --seconds 10
+    python projects/p25_dmr/p25_sync.py data/uhf/uhf_420.cf32 --fs 4M --cf 420M --freq 420.6125M 419.7375M 419.4375M 419.1625M --seconds 10
 
 Per channel: mix to zero (the channel's strongest line is used as the carrier), 7 kHz low-pass, 48 kS/s (10 samples per symbol), FM demodulate, pick the best of 10 sample phases, scale to
 levels +-1/+-3 and correlate with the 24-symbol frame sync 0x5575F5FF77FF (dibits 01 = +3, 00 = +1, 10 = -1, 11 = -3). Peaks above --corr are sync hits (a random signal never reaches 0.9; noise-free
 sync gives 1.00). After each hit the 32 NID symbols are sliced and printed as NAC (12 bits) and DUID (4 bits).
 The NID is BCH(63,16, t=11) over GF(2^6) (poly 0x43) plus a 64th bit P = S1 xor S0 of the DUID: the definition `bch/p25_nid` decodes it, and a NAC / DUID counts only when the decode succeeds. The levels of each sync word
 (all +-3) calibrate the slicer for the 32 NID symbols that follow. Limits: the fixed sample-phase pick is the only timing recovery. DMR and NXDN are also 4800 baud 4-level but use other sync words.
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 from fractions import Fraction

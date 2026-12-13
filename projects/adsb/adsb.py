@@ -7,7 +7,7 @@
 Mode S replies are 8 us of preamble (pulses at 0, 1, 3.5, 4.5 us) and 56 or 112 bits of pulse-position modulation at 1 Mbit/s: a pulse in the first half of a microsecond is a 1, in the second half a 0.
 At 2 MS/s that is two samples per bit. A message counts when its 24-bit CRC (poly 0xFFF409, rpps.link.crc) is zero (DF17 / DF18 extended squitter, DF11 all-call replies carry the interrogator id in the CRC so
 only DF17 / 18 are kept). The ICAO address is the aircraft; type codes 1-4 give the callsign, 9-18 barometric altitude and a CPR position (decoded globally from an even and an odd frame within 10 s),
-19 ground speed and track. ADS-B is a public broadcast meant to be received by anyone. Meant to be upstreamed into RPPS.
+19 ground speed and track. ADS-B is a public broadcast meant to be received by anyone.
 """
 import argparse
 import sys

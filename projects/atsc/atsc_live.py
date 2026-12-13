@@ -14,7 +14,7 @@ then the PAT / PMT / PSIP tables give the programs and their names. Watching str
 decoded by a pool of worker processes (about 8 CPU-seconds per second of air), the codewords of every chunk get an absolute field number from their time, so overlaps are dropped and the stream is
 stitched, and the packets of the chosen program are paced out at the transport stream's own rate to the player. Latency is the chunk plus the decode (~15-25 s with 8+ workers).
 The signal has to be good: ATSC needs ~15 dB SNR. The SNR column is measured on the segment syncs, which a decision-directed equalizer cannot flatter (atsc_probe's `mer_eq` can).
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import curses

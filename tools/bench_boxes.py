@@ -1,4 +1,4 @@
-"""The survey's boxes scored on scenes of real transmissions with known bands: repeatably
+"""The survey's boxes scored on scenes of real transmissions with known bands, repeatably
 
     python tools/bench_boxes.py                          # every scene kind, 6 seeds, the totals and each kind's
     python tools/bench_boxes.py --kinds adjacent afsk --seeds 12

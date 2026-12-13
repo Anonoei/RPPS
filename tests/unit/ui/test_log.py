@@ -27,7 +27,7 @@ def test_browsers_and_what_is_refused_are_logged(tmp_path, caplog):
         async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
             assert any("Ctrl-C" in line for line in s.describe()) and s.describe()[0].startswith("showing the workbench")
             async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                await ws.send(json.dumps({"type": "start", "from": "stream", "via": "radio", "device": "10.0.10.35:5555", "fs": 1e6}))
+                await ws.send(json.dumps({"type": "start", "from": "stream", "via": "radio", "device": "192.168.1.10:5555", "fs": 1e6}))
                 async with asyncio.timeout(30):
                     while json.loads(await ws.recv()).get("type") != "error":
                         pass
@@ -35,4 +35,4 @@ def test_browsers_and_what_is_refused_are_logged(tmp_path, caplog):
         asyncio.run(run())
     said = [r.getMessage() for r in caplog.records]
     assert any(m.startswith("browser connected") for m in said) and any(m.startswith("browser from") and m.endswith("left") for m in said)
-    assert any("monitor start: ValueError: 10.0.10.35:5555 is a server" in m for m in said)
+    assert any("monitor start: ValueError: 192.168.1.10:5555 is a server" in m for m in said)

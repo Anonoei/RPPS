@@ -15,7 +15,7 @@ demapping and decoding, best of 3 over one batch, at the threshold (where `max` 
 The timing rows (OerderMeyr) are the EVM floor of a noiseless QPSK stream at 2 and 4 samples a symbol, and its symbols a
 second.
 
-Findings (2026-11-22, native kernels, one thread, FER 1e-1, 20 errors a point; speeds on a noisy box, +-30%):
+Findings (native kernels, one thread, FER 1e-1, 20 errors a point; speeds on a noisy box, +-30%):
 
     chain                          Es/N0 threshold dB       Eb/N0 dB (balanced)    Mbit/s at threshold (1 dB above)
                                    fast   balanced  max                            fast         balanced     max

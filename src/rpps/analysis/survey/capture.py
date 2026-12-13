@@ -94,7 +94,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
     samples: how many samples to read [settings.capture.FRAMES frames of bin_hz or settings.capture.SAMPLES, the more: 2**20
         at 100 MS/s and under]; under FRAMES frames, the bins are coarser; an array is taken whole
     more: if some signal is too narrow for its bins, read up to `more` samples (at most twice as many) and look again in
-        bins as much finer [0: never; finer bins split a rough wide signal into specks, and find no more signals]
+        bins as much finer [0: never; finer bins split a rough wide signal into specks and find no more signals]
     baud: also estimate each signal's symbol rate (Signal.baud_est)
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them

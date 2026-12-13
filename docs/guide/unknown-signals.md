@@ -130,7 +130,7 @@ The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams
 | `blind=False` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | seconds of work a signal, then it is left unfinished |
 
-Where the config is on slow storage, see [Reading the config once](definitions.md#reading-the-config-once).
+Where the config is on slow storage, see [Reading the config once](config.md#reading-the-config-once).
 
 ## Your own definitions
 

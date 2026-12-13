@@ -11,7 +11,7 @@ categories' contracts, the streaming rules) is [`rpps.base`](api/base.md); read 
 | How to use RPPS for a task (recommended ways, end to end) | a guide in `docs/guide/`, embedding a script from `examples/` with `--8<-- "examples/<name>.py"` |
 | A runnable, self-checking demonstration | `examples/<name>.py`, run by `tests/unit/policy/test_examples.py` |
 | What agents need first | `AGENTS.md`; `llms.txt` / `llms-full.txt` are generated from it and the docstrings |
-| Definition file formats | `docs/guide/definitions.md` |
+| Definition file formats | `docs/guide/definitions.md`, `docs/guide/resources.md` |
 
 Python blocks in README.md and `docs/` run in `tests/unit/policy/test_docs.py` unless they hold `# docs: skip`. `python tools/builder.py
 -d` builds the site with `--strict`, so a broken snippet path or docstring cross-reference fails the build.
@@ -48,10 +48,10 @@ tests/unit/          the test suite, a folder per package
 tests/support/       helpers the tests share; tests/vectors/ reference vectors
 tests/run_wheel_tests.py  the kernel tests and examples against an installed wheel (cibuildwheel)
 examples/            one script per recommended way of doing a thing, each checking itself
-docs/                the guides (markdown; docs/api/, docs/profiles/ and the llms files are generated)
+docs/                the guides (markdown; docs/api/, profiles/, reference/ and the llms files are generated)
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
 data/                captures (git-ignored)
-tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
+tools/               builder.py (the local build helper), gen_docs.py (API, profile and reference pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
                      finder, boxes, work, effort, lte, parallel, wgpu, resample, catalogue, monitor), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
@@ -161,15 +161,9 @@ tools' slow loops (`analysis/`). Without a compiler the build warns and RPPS run
 two (`tests/unit/native/`, `tests/unit/parallel/`): a kernel changes speed, never results beyond rounding.
 Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 
-| Variable | Effect |
-|---|---|
-| `RPPS_NO_NATIVE=1` | never load the kernels |
-| `RPPS_REQUIRE_NATIVE=1` | a failed native build is an error (CI and wheels) |
-| `RPPS_THREADS=n` | threads for kernels and executors that spread work |
-| `RPPS_CONFIG` | extra config directories |
-| `RPPS_SIMD=generic\|avx2\|avx512` | cap the vector paths (never above the CPU's); the shared hot loops take the first value they see |
-| `RPPS_NO_LANES=1` | batch Viterbi, LDPC min-sum and max-log SISO one word at a time |
-| `RPPS_BUILD_JOBS=n` | files the build compiles at once (default: one a CPU) |
+`RPPS_NO_NATIVE=1` leaves the kernels out, `RPPS_REQUIRE_NATIVE=1` makes a failed build an error (CI and wheels) and
+`RPPS_SIMD` caps the vector paths (the shared hot loops take the first value they see): all are in
+[Environment variables](reference/environment.md), made from `rpps._env.VARIABLES`, where a new one is listed.
 
 **Layout.** One folder per package the kernels serve (`signal/`, `sync/`, `wave/`, `symbol/`, `code/`, `math/`,
 `analysis/`), with `core/` (shared helpers, the thread pool, the module) and `simd/`. A kernel file is
@@ -318,9 +312,19 @@ their own `src` first on the path). It warns when a commit is good after one tha
 - `tests/support/` holds what several files share, imported as `from support.signals import awgn`: signals, block
   cuts, the kernel switch (`support.native`). No test file imports another.
 - `policy/test_contracts.py` runs every definition against its category's contract, so new definitions are covered automatically.
+- Documentation is tested: `policy/test_docs.py` runs its Python blocks, and `policy/test_docs_names.py` checks that what
+  it names is there (`rpps` commands and options, `rp.` names, environment variables, script commands, links and
+  anchors). A name that is gone on purpose goes in its `GONE`.
 - A statistical test asserts with a margin measured over many seeds, not one lucky seed.
 - `projects/tests` hold the worked examples' tests; they need no radio. Run them on their own (`pytest projects/tests`).
 
+
+## Documentation
+
+- **One home per fact.** Write each in one place and link to it from everywhere else: a second copy goes stale.
+- **A list the code holds is generated** (`tools/gen_docs.py`: commands, environment variables, step and definition
+  keys), never typed. One that has to be typed (the table of resources) gets a test against the code.
+- **Guides say how to do a thing**; the Reference and API pages list what there is.
 
 ## Changelog
 

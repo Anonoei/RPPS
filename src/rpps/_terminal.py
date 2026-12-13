@@ -209,7 +209,7 @@ class Status(_status.Status):
 
 
 class RxStatus(Status):
-    """`rx --status`: how far the receive is, from the receiver's and the source's rpps.events.StreamEvents"""
+    """`rx --status`: how far the receive is, from the receiver's and the source's `rpps.events.StreamEvent`s"""
     def __init__(self, source, stream=None):
         super().__init__(stream)
         self.source = source

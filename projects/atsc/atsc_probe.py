@@ -167,7 +167,7 @@ def mer_of(d):
     """Error vector magnitude of the data symbols against the nearest level [dB]"""
     return 10*np.log10(21/np.mean((d - slice_levels(d))**2))
 
-BLOCK_FIELDS = 10 # fields per equalizer block (~0.24 s; 6 s of channel 35: 76% correctable Reed-Solomon blocks with one equalizer, 89% with 40-field blocks, 97.6% with 10); 0 trains one for the whole capture
+BLOCK_FIELDS = 10 # fields per equalizer block (~0.24 s): the channel changes during a capture
 
 def recover(x, Fs, cf, lower, verbose=True, refine=2, block=BLOCK_FIELDS):
     """Capture -> equalized soft symbols. Returns a namespace:

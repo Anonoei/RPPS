@@ -41,8 +41,7 @@ pysdrlib 0.8 and newer; illustrative values):
 The module (`FrequencyReference`, `RateReference`, `rate`, `fit`, `lte`, `find`, `calibrate`) takes other references
 too: a beacon at a known frequency, a symbol rate a standard fixes (ATSC's 10.762238 MBd).
 
-On air (2026-11-26): the HackRF at 751 MHz, one LTE cell (PCI 25): -13.941 +- 0.066 ppm in 2 s; the half-frames alone
--14.6 +- 0.5 ppm.
+On air, 2 s of one LTE cell gives the error to under 0.1 ppm; the half-frames alone to about 0.5 ppm.
 
 ## polarization.py
 

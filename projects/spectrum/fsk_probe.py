@@ -1,13 +1,13 @@
 """Is this channel an FSK data signal, and at what baud rate? For finding EDACS (9600 baud 2-FSK control channels), MDC-1200 / POCSAG / FLEX-like paging, and other unidentified digital channels
 
-    python projects/spectrum/fsk_probe.py data/lmr/p25_854.cf32 --fs 8M --cf 854M --freq 851.425M 852.575M 853.325M
+    python projects/spectrum/fsk_probe.py data/lmr/p25_772.cf32 --fs 8M --cf 772M --freq 769.425M 770.575M 771.325M
 
 Per channel: the channel is mixed to zero and FM demodulated (fm_audio.baseband / fm_demod's discriminator, 15 kHz wide), restricted to the frames where the carrier is present. Reported:
   duty        share of 10 ms frames with the carrier present
   levels      the instantaneous-frequency distribution: two clear peaks = 2-level FSK (separation and spread are printed), four = 4-level (P25 C4FM / DMR 4FSK / NXDN), one bell = analog or noise
   baud        the strongest line, between 200 and 20000 Hz, in the spectrum of (frequency - its mean)^2 (an NRZ-like frequency signal has a line at the symbol rate once the filtering rounds the
               transitions); the table of well-known rates is searched: 9600 EDACS / ProVoice / GMSK, 4800 P25 / DMR / NXDN, 6000 P25 phase 2, 3600 / 2400 / 1200 / 512 paging and MDC
-Not a decoder: it says whether a decoder for a given 2-FSK system is worth writing. Meant to be upstreamed into RPPS.
+Not a decoder: it says whether a decoder for a given 2-FSK system is worth writing.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401

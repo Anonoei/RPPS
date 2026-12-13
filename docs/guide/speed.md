@@ -154,7 +154,7 @@ Every lookup checks the config's files, so an edit is used at once. On a hard di
 `python -m rpps cache` keeps the config as one local file, used from then on (`cache status`, `cache clear`): each
 process compares it with the files once. Or take the config as it is with `rp.config_cache(True)` (memory) or
 `rp.config_cache(True, disk=True)`. In all of these, edits made while a process runs are not seen until a refresh:
-[Reading the config once](definitions.md#reading-the-config-once).
+[Reading the config once](config.md#reading-the-config-once).
 
 ## Blind searches
 
@@ -173,27 +173,8 @@ process compares it with the files once. Or take the config as it is with `rp.co
 
 ## Environment variables
 
-| Variable | Effect |
-|---|---|
-| `RPPS_EFFORT=fast\|balanced\|max` | the effort level at start |
-| `RPPS_THREADS=n` | threads for kernels and executors that spread work (default: the CPU count) |
-| `RPPS_GPU=none\|wgpu` | `none`: never use a GPU; `wgpu`: require it, a software adapter too |
-| `RPPS_SIMD=generic\|avx2\|avx512` | cap the kernels' vector paths (else the widest the CPU has) |
-| `RPPS_MAX_MEMORY=4G` | the most one large read, capture or `collect()` may take, and what the processes of identify (`jobs`) and of `rp.profile.Receiver` (one a signal; a signal without room waits) must fit together (default: the free physical memory, never swap); `0`: don't check |
-| `RPPS_BUILD_JOBS=n` | files compiled at once when building the kernels |
-| `RPPS_CONFIG_CACHE=1\|disk` | start with the config cache on (memory, or memory and disk) |
-| `RPPS_CACHE_DIR=dir` | where the disk cache is kept (default: the user's cache directory) |
-| `RPPS_SELECT_TAGS=a,b` | searches try only definitions with these tags, with `blind=False` too (`rp.select_tags`) |
-| `RPPS_SELECT_PATHS=name,name` | searches try only these config paths and what they use, with `blind=False` too (`rp.select_paths`) |
-| `RPPS_CONFIG_SHIPPED=0` | leave the shipped definitions out |
-| `OPENBLAS_NUM_THREADS=1` | stops OpenBLAS spinning between calls, which can slow everything around it |
-
-For finding a fault or comparing paths, not for speed:
-
-| Variable | Effect |
-|---|---|
-| `RPPS_NO_NATIVE=1` | never load the C++ kernels |
-| `RPPS_NO_LANES=1` | batch Viterbi, LDPC min-sum and max-log SISO one word at a time |
+The effort level, threads, the GPU, the vector paths, memory, the config cache and what searches try all have a variable:
+[Environment variables](../reference/environment.md) lists every one.
 
 ## GPUs (WebGPU)
 

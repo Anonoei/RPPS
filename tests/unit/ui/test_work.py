@@ -89,18 +89,18 @@ def test_a_server_announcing_itself_is_passed_on(offline, monkeypatch):
     find.close()
 
 def test_a_server_named_with_no_device_chooses_the_radio():
-    assert stream({"servers": "10.0.10.35", "fs": 1e6})["device"] == "10.0.10.35/"
-    assert stream({"servers": "10.0.10.35:5556", "device": "sim", "fs": 1e6})["device"] == "sim"
+    assert stream({"servers": "192.168.1.10", "fs": 1e6})["device"] == "192.168.1.10/"
+    assert stream({"servers": "192.168.1.10:5556", "device": "sim", "fs": 1e6})["device"] == "sim"
     with pytest.raises(ValueError, match="one"):
         stream({"servers": "a, b", "fs": 1e6})
     with pytest.raises(ValueError, match="pick a radio"):
         stream({"fs": 1e6})
 
 def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
-    for bad in ("10.0.10.35:5555", "10.0.10.35", "radiohost.lan"):
+    for bad in ("192.168.1.10:5555", "192.168.1.10", "radiohost.lan"):
         with pytest.raises(ValueError, match="under Server"): # (the default port is not written)
             stream({"device": bad, "fs": 1e6})
-    for good in ("10.0.10.35:5555/", "10.0.10.35/b210", "tcp://10.0.10.35:5555", "hackrf", "sim", "uhd", "shm@rpps.x", "hackrf@123"):
+    for good in ("192.168.1.10:5555/", "192.168.1.10/b210", "tcp://192.168.1.10:5555", "hackrf", "sim", "uhd", "shm@rpps.x", "hackrf@123"):
         assert stream({"device": good, "fs": 1e6})["device"] == good
 
 def test_record_try_and_record_again(tmp_path, offline):

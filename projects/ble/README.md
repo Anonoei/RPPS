@@ -37,12 +37,11 @@ The standard is the Bluetooth Core Specification v6.0, [Vol 6 Part B, Link Layer
 
 Receiver: capture at 20 MS/s, decimate to 4 MS/s (4 samples per symbol), find bursts by energy (60 us to 3 ms), FM discriminator (`angle(x[n] conj(x[n-1]))`), remove the burst's median frequency (the radio's ~36 kHz
 offset at 2.4 GHz is 14% of the deviation), smooth over one symbol, slice at each of the four sample phases and look for the access address (at most 2 wrong bits out of 32, preceded by an alternating
-preamble), de-whiten the header, read the length, de-whiten the rest, check the CRC-24. A packet counts only if the CRC passes (chance 6e-8). The first run passed the CRC on the first attempt,
-which also confirms the bit orders and the LFSR/CRC conventions above (they are easy to get subtly wrong: there is no free parameter left to tune).
+preamble), de-whiten the header, read the length, de-whiten the rest, check the CRC-24. A packet counts only if the CRC passes (chance 6e-8). A passing CRC also confirms the bit orders and the LFSR and CRC conventions above, which are easy to get subtly wrong.
 
 ## Gain
 Strong Wi-Fi next to channel 38 (2422 and 2427 MHz) clips the 20 MS/s ADC even though it is outside the 4 MS/s channel, so the capture uses `radio_io.capture_clean`: the highest gain that does not clip over a 1 s check window, then if the
-capture itself still clipped more than 1e-4 it steps down and captures again. In the first run channel 38 clipped (4.6e-4) at amp on / LNA 24 / VGA 8 and still decoded; the rule gives LNA 16 there.
+capture itself still clipped more than 1e-4 it steps down and captures again.
 
 ## Not done / ideas
 - LE Coded PHY and 2M PHY (secondary channels), extended advertising's auxiliary packets (the `ADV_EXT_IND` header is recognized but its extended header and AUX packets on the data channels are not followed): these need the

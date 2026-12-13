@@ -25,7 +25,7 @@ point stops as soon as the target is met or missed). The threshold is the lowest
 floor. Es/N0 is per symbol at unit symbol energy.
 detect scores against --names (the generated constellations, unit rms); a modulation outside them is n/a there.
 
-Findings (2026-11-23, cumulant columns 2026-12-01; native kernels, 100 trials a point, Pc >= 0.9, 0.25 dB; cumulants
+Findings (native kernels, 100 trials a point, Pc >= 0.9, 0.25 dB; cumulants
 4096 symbols, detect 2048 at 4 sps; detect scoring each candidate at its own M2M4 Es/N0, the fit above 12.5 dB; the confusion is what the misses
 were named just below the threshold):
 

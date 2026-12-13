@@ -72,7 +72,7 @@ radio you transmit on says when it ran short of samples (`underrun`) or stopped 
 When one process is not enough (`stream.realtime()` over 1.0), there are three ways to split the work:
 
 1. **A process per signal, each reading the radio.** On a pysdrlib server's machine every RPPS process opens
-   `Device("remote")`. The server shares its samples in memory, so each process reads at its own pace, and each does
+   the same radio (`rp.source.Device("localhost/hackrf-0")`): one controls it and the others receive from it. The server shares its samples in memory, so each process reads at its own pace, and each does
    its own wideband downconversion.
 2. **One channelizer, a process per channel.** The wideband work is done once: one process publishes each channel as a
    pysdrlib shared-memory stream (`rp.source.ShmSink`), and each demodulator receives its channel like a radio,

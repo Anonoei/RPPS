@@ -1,13 +1,13 @@
 """Bursts of one narrowband channel: count, timing, FM statistics, and the tone in each burst
 
-    python projects/spectrum/burst_tones.py data/fed/fed_142.4.cf32 --fs 2M --cf 142.4M --freq 142.8525M
-    python projects/spectrum/burst_tones.py CAPTURE --fs 2M --cf 142.4M --freq 142.8525M --list 100 --wav bursts.wav
+    python projects/spectrum/burst_tones.py data/vhf/vhf_155.cf32 --fs 2M --cf 155M --freq 155.4525M
+    python projects/spectrum/burst_tones.py CAPTURE --fs 2M --cf 155M --freq 155.4525M --list 100 --wav bursts.wav
 
 The channel at --freq is mixed to zero, low-passed and decimated to 50 kS/s; bursts are runs of 2 ms frames more than --thresh dB over the channel's median power (at least --min-ms long).
 Reported: burst count and durations, envelope cv (constant-envelope FM is ~0.05-0.2, voice AM > 0.3), carrier offset from --freq (subtract the ~15 ppm HackRF clock error for the true
 channel), frequency deviation, 99 % power bandwidth, a histogram of the instantaneous frequency (two peaks = 2-FSK, one bell = analog FM or noise), and for each burst the dominant FM-audio
 frequency with its peak/median ratio (short bursts give unreliable values; a tone that repeats across many bursts is real). `--list N` prints the first N bursts in time order with the gap to
-the previous one. `--wav` writes the demodulated bursts (silence between) for listening. Meant to be upstreamed into RPPS.
+the previous one. `--wav` writes the demodulated bursts (silence between) for listening.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401

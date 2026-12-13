@@ -318,7 +318,7 @@ def produced(msgs, heads, est):
     return out
 
 def deeper(name, params, raw, det, inverted=False, skip=6000, max_symbols=400000, ties=(), correct=None, symbols=None):
-    """A profile extending `name` (at any depth: rp.profile.catalogue.lineage) whose added layers verify on the timed
+    """A profile extending `name` (at any depth: rp.profile.lineage) whose added layers verify on the timed
     symbols: (its name, its params, evidence as in framed), or None. A code names the most general profile with its steps
     (identify.match_profile: ccsds/tm_rs for ccsds/tm_packets, whose packet layer the code doesn't show); this runs
     the ones built on it and names the deepest whose own steps' checks pass (a packet layer: its lengths meeting the
