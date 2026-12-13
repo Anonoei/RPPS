@@ -36,14 +36,14 @@ def name(path):
 
 
 def docstring(path):
-    return ast.get_docstring(ast.parse(path.read_text())) or ""
+    return ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
 
 
 def code(path):
     """The lines of a page that are code: fenced and indented blocks, and spans; a script's: its docstring's indented
     lines and spans. A line ending in a backslash is joined to the next"""
     script = path.suffix == ".py"
-    text = docstring(path) if script else path.read_text()
+    text = docstring(path) if script else path.read_text(encoding="utf-8")
     text = re.sub(r"\\\n\s*", " ", text)
     lines, fenced = [], False
     for line in text.splitlines():
@@ -95,7 +95,7 @@ def test_commands_exist(path):
 
 GONE = {"rp.source.Socket"} # named to say it is no more
 # rpps.lua's display filter fields: Wireshark's names, not Python's
-FILTERS = set(re.findall(r"""["'](rpps\.[\w.]+)""", (ROOT / "src/rpps/source/rpps.lua").read_text()))
+FILTERS = set(re.findall(r"""["'](rpps\.[\w.]+)""", (ROOT / "src/rpps/source/rpps.lua").read_text(encoding="utf-8")))
 
 
 def resolves(dotted):
@@ -117,7 +117,7 @@ def resolves(dotted):
 
 @pytest.mark.parametrize("path", PAGES + SCRIPTS, ids=name)
 def test_python_names_exist(path):
-    text = docstring(path) if path.suffix == ".py" else path.read_text()
+    text = docstring(path) if path.suffix == ".py" else path.read_text(encoding="utf-8")
     # not a path (rpps/source), a shared-memory stream (shm@rpps.ch3), a file (rpps.lua) or a key in quotes; a name
     # followed by * stands for several
     found = re.findall(r"(?<![\w./@\"-])((?:rp|rpps)(?:\.[A-Za-z_]\w*)+)(?![\w*]|\.\*)", text)
@@ -133,8 +133,8 @@ def test_environment_variables_exist():
         root = ROOT / top
         for path in [root] if root.is_file() else root.rglob("*"):
             if path.is_file() and path.suffix not in (".md", ".so", ".pyc", ".o"):
-                read |= set(re.findall(r"RPPS_[A-Z0-9_]+", path.read_text(errors="ignore")))
-    named = {v for p in PAGES for v in re.findall(r"RPPS_[A-Z0-9_]+", p.read_text())}
+                read |= set(re.findall(r"RPPS_[A-Z0-9_]+", path.read_text(encoding="utf-8", errors="ignore")))
+    named = {v for p in PAGES for v in re.findall(r"RPPS_[A-Z0-9_]+", p.read_text(encoding="utf-8"))}
     # a trailing underscore is a family (RPPS_SELECT_*)
     unknown = sorted(v for v in named - read if not (v.endswith("_") and any(r.startswith(v) for r in read)))
     assert not unknown, f"documented, read nowhere: {unknown}"
@@ -142,7 +142,7 @@ def test_environment_variables_exist():
 
 def test_every_resource_is_in_the_table():
     """The table of resources in the guides, against the registry"""
-    text = (DOCS / "guide" / "resources.md").read_text()
+    text = (DOCS / "guide" / "resources.md").read_text(encoding="utf-8")
     table = text[text.index("## Every resource"):].split("\n## ")[0]
     rows = set(re.findall(r"^\| `(\w+)` \|", table, re.M))
     missing, gone = set(_config.domains()) - rows, rows - set(_config.domains())
@@ -156,7 +156,7 @@ def sources(script):
         path = todo.pop()
         if path in seen:
             continue
-        seen[path] = path.read_text()
+        seen[path] = path.read_text(encoding="utf-8")
         for found in re.findall(r"^\s*(?:from|import) ([\w., ]+)", seen[path], re.M):
             for module in re.split(r"[ ,]+", found):
                 todo += [p for d in (path.parent, ROOT / "projects" / "common", ROOT / "tools")
@@ -176,7 +176,7 @@ def test_script_commands_run_something(path):
             target = ROOT / script
             if not target.is_file():
                 bad.append(f"`{line}`: no {script}")
-            elif not script.startswith("examples/") and "__main__" not in target.read_text():
+            elif not script.startswith("examples/") and "__main__" not in target.read_text(encoding="utf-8"):
                 bad.append(f"`{line}`: {script} has no command line")
             else:
                 text = sources(target)
@@ -188,7 +188,7 @@ def test_script_commands_run_something(path):
 def slugs(path):
     """The anchors of a page's headings, as the site (python-markdown) and GitHub make them"""
     out, seen, fenced = set(), {}, False
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("```"):
             fenced = not fenced
         found = None if fenced else re.match(r"#{1,6} +(.+)", line)
@@ -207,7 +207,7 @@ def test_links_resolve(path):
     """Relative links and links into this repository: the file is there, and the heading a #anchor names. Pages under
     docs/api, docs/profiles and docs/reference are generated
     (test_docs.test_gen_docs builds them), so only their folder is known"""
-    text = re.sub(r"^```.*?^```", "", path.read_text(), flags=re.S | re.M)
+    text = re.sub(r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.S | re.M)
     bad = []
     for link in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`\n]*`", "x", text)):
         if link.startswith(REPOSITORY):

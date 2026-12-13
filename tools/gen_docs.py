@@ -57,7 +57,7 @@ def modname(path):
 def own_members(pkg):
     """What a package's own page block renders: its modules and what its __init__ defines (not nested packages)"""
     mods = [f.stem for f in sorted(pkg.glob("*.py")) if public(f.stem)]
-    tree = ast.parse((pkg / "__init__.py").read_text())
+    tree = ast.parse((pkg / "__init__.py").read_text(encoding="utf-8"))
     defs = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and public(n.name)]
     return mods + defs
 
@@ -85,7 +85,7 @@ def first_sentence(doc):
 
 
 def docstring(path):
-    return ast.get_docstring(ast.parse(path.read_text())) or ""
+    return ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
 
 
 def named(name):
@@ -104,22 +104,22 @@ def api_pages(docs=DOCS):
         old.unlink()
     rows = ["| Package | What it is |", "|---|---|", f"| [rpps](rpps.md) | {first_line(docstring(SRC / '__init__.py'))} |"]
     root = ["::: rpps\n    options:\n      members: false"] + [f"::: {m}" for m in ROOT_EXTRA]
-    (out / "rpps.md").write_text(named("rpps") + "\n\n".join(root) + "\n")
+    (out / "rpps.md").write_text(named("rpps") + "\n\n".join(root) + "\n", encoding="utf-8")
     for name in ORDER:
         pkg = tops[name]
-        (out / f"{name}.md").write_text(named(name) + "\n\n".join(block(pkg)) + "\n")
+        (out / f"{name}.md").write_text(named(name) + "\n\n".join(block(pkg)) + "\n", encoding="utf-8")
         rows.append(f"| [rpps.{name}]({name}.md) | {first_line(docstring(pkg / '__init__.py'))} |")
     with shipped(): # (importing rpps registers the step kinds)
         from rpps.profile import steps
-        (out / "steps.md").write_text(steps.reference() + "\n")
+        (out / "steps.md").write_text(steps.reference() + "\n", encoding="utf-8")
         from rpps import _definitions_doc
-        (out / "keys.md").write_text(_definitions_doc.markdown() + "\n")
+        (out / "keys.md").write_text(_definitions_doc.markdown() + "\n", encoding="utf-8")
     rows.insert(rows.index(next(r for r in rows if r.startswith("| [rpps.profile]"))) + 1,
                 "| [Profile steps](steps.md) | Every step kind and sync method, and the keys it takes |")
     rows.insert(2, "| [Definition keys](keys.md) | What each resource's definitions take, type by type |")
     (out / "index.md").write_text("# API reference\n\nEvery public package, rendered from its docstrings. The design "
                                   "(model, categories, contracts, streaming rules) is [rpps.base](base.md).\n\n"
-                                  + "\n".join(rows) + "\n")
+                                  + "\n".join(rows) + "\n", encoding="utf-8")
 
 
 # ---- profile pages
@@ -221,11 +221,11 @@ def profile_pages(docs=DOCS, only=None):
                     sys.exit(f"gen_docs: profile {name} does not build: {chart.data['error']}")
                 sections.append(profile_section(name, chart))
                 if not chart.data["abstract"]:
-                    (out / "html" / f"{anchor(name)}.html").write_text(chart.html())
+                    (out / "html" / f"{anchor(name)}.html").write_text(chart.html(), encoding="utf-8")
                 about = first_sentence(chart.data["comment"])
                 rows.append((f"[{name}]({family}.md#{anchor(name)})", escape(about)))
-            (out / f"{family}.md").write_text("\n\n".join([f"# {family}"] + sections) + "\n")
-    (out / "index.md").write_text("# Shipped profiles\n\n" + table(("Profile", ""), rows) + "\n")
+            (out / f"{family}.md").write_text("\n\n".join([f"# {family}"] + sections) + "\n", encoding="utf-8")
+    (out / "index.md").write_text("# Shipped profiles\n\n" + table(("Profile", ""), rows) + "\n", encoding="utf-8")
 
 
 # ---- reference pages
@@ -268,8 +268,8 @@ def reference_pages(docs=DOCS):
     out.mkdir(parents=True, exist_ok=True)
     for old in out.glob("*.md"):
         old.unlink()
-    (out / "cli.md").write_text(cli_reference())
-    (out / "environment.md").write_text(environment_reference())
+    (out / "cli.md").write_text(cli_reference(), encoding="utf-8")
+    (out / "environment.md").write_text(environment_reference(), encoding="utf-8")
 
 
 # ---- nav
@@ -288,7 +288,7 @@ def sections():
 
 def nav(section):
     """The pages zensical.toml's nav lists in a section"""
-    cfg = tomllib.loads((ROOT / "zensical.toml").read_text())
+    cfg = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))
     for entry in cfg["project"]["nav"]:
         if section in entry:
             return [p if isinstance(p, str) else next(iter(p.values())) for p in entry[section]]
@@ -307,12 +307,12 @@ def check_nav():
 def fix_nav():
     """zensical.toml's generated lists written as they should be (a new profile family is a page the nav must list)"""
     path = ROOT / "zensical.toml"
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     for section, want in sections():
         m = re.search(r'(\{ "%s" = \[\n)(.*?)(  \] \})' % section, text, re.S)
         if m:
             text = text[:m.start(2)] + "".join(f'    "{p}",\n' for p in want) + text[m.start(3):]
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 # ---- llms files
@@ -332,7 +332,7 @@ def signature(node):
 
 def summaries(path):
     """`name(args): first docstring line` for each public class and function a module defines"""
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     out = []
     for n in tree.body:
         if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and public(n.name):
@@ -356,7 +356,7 @@ def walk(pkg):
 
 
 def pages():
-    cfg = tomllib.loads((ROOT / "zensical.toml").read_text())
+    cfg = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))
     def flat(items, section=""):
         for it in items:
             for title, val in it.items() if isinstance(it, dict) else [(None, it)]:
@@ -368,7 +368,7 @@ def pages():
 
 
 def h1(path):
-    m = re.search(r"^# (.+)$", path.read_text(), re.M)
+    m = re.search(r"^# (.+)$", path.read_text(encoding="utf-8"), re.M)
     return m.group(1) if m else path.stem
 
 
@@ -395,9 +395,9 @@ def llms(docs=DOCS):
         path = SRC / "__init__.py" if name == "rpps" else SRC / name.split(".")[1] / "__init__.py"
         page = "rpps" if name == "rpps" else name.split(".")[1]
         lines.append(f"- [{name}]({SITE}/api/{page}/): {first_line(docstring(path))}")
-    (docs / "llms.txt").write_text("\n".join(lines) + "\n")
+    (docs / "llms.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    full = [(ROOT / "AGENTS.md").read_text().rstrip(), "", "# Package docstrings and public API", "",
+    full = [(ROOT / "AGENTS.md").read_text(encoding="utf-8").rstrip(), "", "# Package docstrings and public API", "",
             "One section per module: the package's docstring in full, then `name(args): summary` per public class and "
             "function. Module docstrings other than packages' are summarized to their first line.", ""]
     mods = [SRC / "__init__.py", SRC / "_effort.py"] + [m for n in ORDER for m in walk(SRC / n)]
@@ -415,7 +415,7 @@ def llms(docs=DOCS):
             full += [""] + items
         full.append("")
     text = re.sub(r"\bsettings\.\w+\.(?=[A-Z])", "", "\n".join(full)) # a tuning value by its name: the budget is tight
-    (docs / "llms-full.txt").write_text(text.rstrip() + "\n")
+    (docs / "llms-full.txt").write_text(text.rstrip() + "\n", encoding="utf-8")
 
 
 def main(argv=None):

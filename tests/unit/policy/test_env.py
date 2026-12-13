@@ -25,7 +25,7 @@ def test_rpps_variables_go_through_env(path):
 def test_the_build_and_kernel_variables_are_listed():
     """What setup.py and the kernels read themselves is in the list too: the reference page is made from it"""
     files = [ROOT / "setup.py", *(ROOT / "csrc").rglob("*.cpp"), *(ROOT / "csrc").rglob("*.hpp")]
-    read = {v for f in files for v in re.findall(r"""(?:getenv\(|environ(?:\.get\(|\[))\s*["'](RPPS_\w+)""", f.read_text())}
+    read = {v for f in files for v in re.findall(r"""(?:getenv\(|environ(?:\.get\(|\[))\s*["'](RPPS_\w+)""", f.read_text(encoding="utf-8"))}
     assert read and not read - set(_env.VARIABLES), sorted(read - set(_env.VARIABLES))
 
 def test_an_unlisted_variable_is_refused():
