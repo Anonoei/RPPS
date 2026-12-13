@@ -10,7 +10,9 @@ something: each `write` is one burst, sent whole, starting at a time (`at`: seco
 one, else the computer's, as `Source.time_of` and a Message's `time` are) or at once:
 
     radio = rp.source.DeviceSink("uhd", cf=868e6, Fs=1e6, tx_gain=0.2, bursts=True)
-    radio.write(reply, at=message.time + 150e-6)      # the reply's first sample leaves 150 us after the frame began A block's rate must be the sink's (be explicit: resample first,
+    radio.write(reply, at=message.time + 150e-6)      # the reply's first sample leaves 150 us after the frame began
+
+A block's rate must be the sink's (be explicit: resample first,
 or make the sink at the block's rate). Receive with rp.source.Device.
 """
 import contextlib

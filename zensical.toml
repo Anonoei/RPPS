@@ -15,6 +15,7 @@ nav = [
     { "Concepts" = [
       "guide/data-model.md",
       "guide/receiving.md",
+      "guide/transmitting.md",
     ] },
     { "Signals you know" = [
       "guide/profiles.md",
@@ -31,6 +32,7 @@ nav = [
       "gallery.md",
     ] },
     { "Running it" = [
+      "guide/receive-transmit.md",
       "guide/real-time.md",
       "guide/speed.md",
       "guide/wireshark.md",

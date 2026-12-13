@@ -200,7 +200,8 @@ what to use instead.
   channel selection the core spec's sample data).
 - Docs site: a Reference section (command line and environment variables generated from the code, definition keys,
   profile steps). The Profiles and Definitions guides are split: framing and signalling, resources, config directories
-  and GNU Radio have pages of their own.
+  and GNU Radio have pages of their own. A Transmitting guide sits beside Receiving, and one for the
+  command line under "Running it".
 
 #### Library
 - `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`

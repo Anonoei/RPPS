@@ -258,8 +258,7 @@ Host work is a few milliseconds; the radio's own buffering comes on top, so a st
 sample leaves that long after the received frame began, by pysdrlib's timed transmit (`start_tx(at=)`, on radios that
 have `caps.timed_tx`; others start by the computer's clock). A delay already past sends at once and marks the line `"late"`.
 
-Transmitting through a pysdrlib server (`--device radiohost/hackrf-0`) needs a server started with `--allow-tx` (pysdrlib 0.10.0
-on: without it every radio is hosted as one that only receives).
+What a radio needs before it transmits is in [Transmitting](transmitting.md#out-of-a-radio).
 
 ## More than one core
 
