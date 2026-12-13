@@ -311,9 +311,10 @@ class Header(Pipe):
     def _read(self, bits):
         """Schema.parse of a header's bits, the last kept: a frame's length and its fields are read of the same ones"""
         key = bits.tobytes()
-        if self._last[0] != key:
-            self._last = (key, self.schema.parse(bits))
-        vals, used = self._last[1]
+        last = self._last # (read once: another thread may replace it)
+        if last[0] != key:
+            last = self._last = (key, self.schema.parse(bits))
+        vals, used = last[1]
         return dict(vals), used
 
     def need(self, bits):

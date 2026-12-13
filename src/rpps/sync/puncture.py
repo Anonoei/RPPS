@@ -96,6 +96,7 @@ class Puncture(BitStage):
 
     def step(self, x, st, meta):
         x = np.asarray(x)
+        none = x[:0] # (given while searching: of the input's type)
         out = []
         while True:
             if st.offset is None:
@@ -116,7 +117,7 @@ class Puncture(BitStage):
             st.held, st.last = None, None # (a new search starts on a symbol)
             x = rest
         if not out:
-            return x[:0] if x is not None else np.zeros(0, bool)
+            return none
         return out[0] if len(out) == 1 else np.concatenate(out)
 
     def _checked(self, x, st):

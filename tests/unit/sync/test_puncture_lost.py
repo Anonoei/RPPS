@@ -30,6 +30,15 @@ def test_a_slip_is_found_and_put_right(name):
     packed = np.packbits(bits).tobytes()
     assert any(np.packbits(tail[k:k + 4000 + 7]).tobytes()[:400] in packed for k in range(8))
 
+@pytest.mark.parametrize("dt", (np.float32, bool))
+def test_nothing_of_the_inputs_type_while_searching(dt):
+    stage = rp.sync.Puncture(rp.code.load("conv/k7_171_133/3_4"))
+    x = np.ones(1000, dt)
+    meta = rp.Data(x).meta
+    meta.flush = False
+    y = stage.step(x, stage.new_state(meta), meta)
+    assert len(y) == 0 and y.dtype == x.dtype
+
 @pytest.mark.parametrize("offset", (0.0, -49e3))
 def test_a_receiver_started_on_noise_receives_the_signal_that_follows(offset):
     """DVB-S, 1 MBd: 0.3 s of noise before the carrier, the carrier off as a survey's estimate leaves it"""
