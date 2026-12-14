@@ -166,3 +166,17 @@ def test_a_long_word_too_weak_a_position_at_a_time_is_found(frames_, esn0):
     fr = FR.find(y, max_lag=20000, min_frames=2)
     assert fr is not None and fr.period == 256 + 8192
     assert abs(fr.uw_start - lead) <= 16 and 200 <= fr.uw_length <= 320
+
+
+@pytest.mark.parametrize("period, word, n", [(200, 24, 15596), (64, 8, 8000)])
+def test_a_word_seen_position_by_position_beats_long_stretches_at_other_lags(period, word, n):
+    """At lags that aren't the frame, `fold` adds a strong word's sidelobes into stretches of hundreds of symbols"""
+    for seed in range(3):
+        rng = np.random.default_rng(seed)
+        q = lambda k: (rng.choice([-1, 1], k) + 1j*rng.choice([-1, 1], k))/np.sqrt(2)
+        uw, y = q(word), q(n)
+        for a in range(0, n, period):
+            y[a:a + word] = uw[:len(y[a:a + word])]
+        y = y + 0.1*(rng.standard_normal(n) + 1j*rng.standard_normal(n))
+        fr = FR.find(y.astype(np.complex64), "qpsk", max_lag=n//8)
+        assert (fr.period, fr.uw_start, fr.uw_length) == (period, 0, word)

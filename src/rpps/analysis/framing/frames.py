@@ -250,15 +250,22 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
     # A stream that repeats (whole frames sent again: most positions coherent at some lag) holds coherence at lags that
     # aren't its frame too, beyond what `fold`'s chance allows for independent frames: no fold there
     repeating = repeat is not None or any(floor > threshold for *_, floor in looks)
+    runs = []
     for L, m, sums, prof, floor in looks:
         if floor > threshold: # Most positions coherent: data repeating, no word to single out
             continue
         # A stream repeating every `repeat` symbols, looked at a lag that is not a multiple of it, averages only
         # repeat/gcd different products over and over: that many frames' evidence, not m
         independent = min(m, repeat//math.gcd(L, repeat)) if repeat and L % repeat else m
-        found = _run_word(prof, m, L, len(cands), independent, threshold, min_coherence, false_alarm)
-        if not repeating: # A word weak a position at a time: `fold` adds its positions first. Where the run found
-            fo = _fold(sums)  # some of it too, the fold's word where far stronger (a run in a weak word is its scrap)
+        runs.append((L, sums, prof, floor, _run_word(prof, m, L, len(cands), independent, threshold, min_coherence,
+                                                     false_alarm)))
+    # A word seen position by position at some period isn't a weak one, and `fold` isn't asked: at lags that aren't the
+    # frame it adds such a word's sidelobes, which repeat with it, into long stretches that are no words
+    seen = any(f is not None and float(np.mean(prof[(f[0] + np.arange(f[1])) % L])) > threshold
+               for L, _, prof, _, f in runs)
+    for L, sums, prof, floor, found in runs:
+        if not repeating and not seen: # A word weak a position at a time: `fold` adds its positions first. Where
+            fo = _fold(sums)  # the run found some of it too, the fold's word where far stronger (that run is its scrap)
             if fo is not None and fo[0] > math.log(max(folds, 1)/false_alarm):
                 fw = _folded_word(sums, fo[1], fo[2])
                 strength = lambda w: w[1]*(float(np.mean(prof[(w[0] + np.arange(w[1])) % L])) - floor)
