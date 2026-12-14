@@ -13,7 +13,8 @@ import threading
 
 import numpy as np
 
-PATIENCE = 0.005 # [s] a request waits no longer for tasks that are busy elsewhere (in Python, or holding a lock)
+from ._sentinel import SENTINEL
+
 
 _local = threading.local()
 
@@ -27,7 +28,10 @@ class _Request:
         self.row, self.result, self.error, self.done = row, None, None, False
 
 class Batcher:
-    def __init__(self, gpu=None, patience=PATIENCE):
+    def __init__(self, gpu=None, patience=SENTINEL):
+        if patience is SENTINEL:
+            from .parallel import settings
+            patience = settings.batcher.PATIENCE
         self.gpu = gpu # (a backend, rpps._accel.gpu(): an operation may run its batch on it; its results are float32)
         self.patience = patience
         self._cond = threading.Condition()

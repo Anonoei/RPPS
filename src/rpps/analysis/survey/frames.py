@@ -1,14 +1,12 @@
-"""The spectrogram every step reads, the statistics of its means, and small operations on its masks"""
+"""The statistics of a spectrogram's means, the FFT sizes it is read at, and small operations on its masks"""
 import functools
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...math.fft import kernel_takes
 
 from ...math.mask import runs
 from .. import settings
-from ...math.fft import fft
 
 def _close(m, gap=3):
     """A mask with its holes of up to `gap` points filled (where widths' detections meet they can leave a bin out)"""
@@ -32,35 +30,6 @@ def _paint(n, starts, stops, values=None):
         idx = np.repeat(starts - np.concatenate(([0], np.cumsum(lens)[:-1])), lens) + np.arange(lens.sum())
         np.maximum.at(v, idx, np.repeat(np.asarray(values, np.float32), lens))
     return m, v
-
-def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
-    """P[t, f] (fftshifted, Hann window; power per Hz, or with `density` False |X|^2 as the transform gives it) and the
-    hop (`hop` samples, or nfft*(1 - overlap)). The one framed spectrum of the survey, the burst inventory and hopping"""
-    x = np.ascontiguousarray(x, dtype=np.complex64)
-    hop = max(1, int(nfft*(1 - overlap))) if hop is None else int(hop)
-    M = (len(x) - nfft)//hop + 1
-    if M < 1:
-        raise ValueError(f"Need at least {nfft} samples")
-    win = _hann_win(nfft)
-    # (in single precision where the kernel takes it; else in double: numpy's complex64 FFT is the slower)
-    taper = win.astype(np.float32) if kernel_takes(nfft) else win
-    frames = np.lib.stride_tricks.as_strided(x, (M, nfft), (x.strides[0]*hop, x.strides[0]))
-    P, half = np.empty((M, nfft), np.float32), nfft//2
-    step = max(1, settings.spectrogram.FFT_BINS//nfft) # (in batches: the products and transforms then stay in the cache)
-    for i in range(0, M, step):
-        X = fft(frames[i:i + step]*taper)
-        p = X.real**2
-        p += X.imag**2
-        P[i:i + step, :half] = p[:, nfft - half:] # (fftshift)
-        P[i:i + step, half:] = p[:, :nfft - half]
-    if density:
-        P *= np.float32(1/(np.sum(win**2)*Fs))
-    return P, hop
-
-@functools.lru_cache(maxsize=16)
-def _hann_win(nfft):
-    """The Hann window, float32 values held in double"""
-    return np.hanning(nfft).astype(np.float32).astype(np.float64)
 
 def _run_min(v, w):
     """Minimum over each window of 2w+1 centred on each point (the ends held at their value): van Herk / Gil-Werman, the
@@ -92,7 +61,6 @@ def _nfft_at(Fs, bin_hz, N=None, frames=1):
     """The FFT size for bins of bin_hz at Fs: the 5-smooth size nearest Fs/bin_hz, settings.capture.MIN_BINS at least
     (a narrow capture is read finer), 64 to 2^18; at most N/frames, the 5-smooth size under it (a capture too short for
     that width is read coarser)"""
-    from .. import settings
     sm = _smooth()
     n = int(sm[np.argmin(np.abs(sm - max(Fs/bin_hz, settings.capture.MIN_BINS)))])
     if N is not None:

@@ -4,8 +4,6 @@ import pytest
 
 import rpps as rp
 from support.gridref import lte, nr
-import support.gridref.nr.phy
-import support.gridref.nr.tx
 
 FS = {6: 1.92e6, 25: 7.68e6}
 

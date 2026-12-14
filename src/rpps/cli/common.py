@@ -116,6 +116,11 @@ def _capture_args(p, optional=False, radio=False):
     if radio:
         _radio_args(p, "read a radio instead")
 
+def _bits_format_arg(p, default="by what it holds"):
+    """--format: how a file of bits holds them (rp.source.read_bits); default: what the command takes without it"""
+    p.add_argument("--format", choices=("bits", "bytes", "npy"), help="how a file of bits holds them: bits (one a byte), "
+                   f"bytes (packed) or npy (default: {default})")
+
 def _lo(text):
     """--lo-offset: "auto", or a frequency"""
     return "auto" if text == "auto" else _hz(text)

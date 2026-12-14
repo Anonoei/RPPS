@@ -35,13 +35,12 @@ from pysdrlib import units
 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_live as live  # noqa: E402
 import atsc_rx  # noqa: E402
 import radio_io  # noqa: E402
-import ts_info  # noqa: E402
 
 FS = live.FS
 BLOCK = 1 << 20

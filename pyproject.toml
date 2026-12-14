@@ -95,6 +95,14 @@ branch = true
 source = ["rpps"]
 patch = ["subprocess"] # the xdist workers, and the examples and CLI the tests start
 
+# Errors and pyflakes only: real mistakes (an undefined name, a definition twice), no style
+[tool.ruff.lint]
+select = ["E9", "F"]
+ignore = ["F841"] # (unused locals: often a named part of an unpacking)
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403", "F811"] # (re-exports)
+
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
 pythonpath = ["src", "tests"]

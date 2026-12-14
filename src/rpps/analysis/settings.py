@@ -307,9 +307,6 @@ class cyclic: # rpps.analysis.spectrum.cyclic
     CONSTANT_ENVELOPE = 1.2 # E|x|^4/(E|x|^2)^2 under this: FM, FSK, MSK, CPM (filtered PSK is 1.3 and more)
     REACH = 8
 
-class spectrogram: # rpps.analysis.survey.frames.spectrogram
-    FFT_BINS = 1 << 16 # Bins transformed at once: more and the temporaries leave the cache (2x the time at 2**24)
-
 class read: # rpps.analysis.survey.read
     TRACK_DB = 0.5 # a region's level moving more than this since it was read: read again
     STEP_K = 3.0       # the line's step [noise deviations of the spectrum read: finer breaks sides on the noise,

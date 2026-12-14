@@ -1,9 +1,10 @@
-"""Samples a filter has been through are surveyed and searched inside what it left (survey `band`, chain.passband)"""
+"""Samples a filter has been through are surveyed and searched inside what it left (survey `band`, chain_steps.passband)"""
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.analysis.chain import Chain, passband
+from rpps.analysis.chain import Chain
+from rpps.analysis.chain_steps import passband
 from rpps.signal.filters import low_pass_kaiser
 
 FS = 2e6

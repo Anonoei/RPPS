@@ -2,7 +2,6 @@
 import numpy as np
 import pytest
 
-import rpps as rp
 from rpps.math import demap
 from support.native import both
 from support.signals import named, noisy_symbols

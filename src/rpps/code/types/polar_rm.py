@@ -34,8 +34,7 @@ import numpy as np
 from ... import _effort
 from .code_type import CodeType, register, as_llr, word_errors
 from .polar import encode_u, scl
-
-KNOWN = 1e3 # The LLR of a shortened bit: known to be 0
+from .layout import KNOWN
 
 @functools.lru_cache(maxsize=None)
 def _table(name):

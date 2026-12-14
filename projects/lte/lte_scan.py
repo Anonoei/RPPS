@@ -24,14 +24,13 @@ import contextlib
 import io
 import json
 import sys
-import types
 from collections import Counter
 
 import numpy as np
 from pysdrlib import fft, units
 from rpps.signal.sample import resample_poly
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import gain_search

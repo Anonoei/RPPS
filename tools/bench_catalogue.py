@@ -118,7 +118,7 @@ def build(dst, only=None):
 # ---- the cases
 
 def cases(only, mods=MODS):
-    out = [(f"mine/blk_rs", dict(modulation=m, rolloff=r)) for m in mods for r in ROLL]
+    out = [("mine/blk_rs", dict(modulation=m, rolloff=r)) for m in mods for r in ROLL]
     out += [(f"mine/cv_hdlc_{k}", dict(modulation=m, rolloff=r)) for k in ("x25", "ccitt") for m in mods for r in ROLL]
     out += [("mine/blk_dvbs2", dict(pulse=f"rrc/{r}", modcod=mc)) for mc in (4, 12) for r in ROLL]
     return [c for c in out if not only or c[0].split("/")[1] in only]

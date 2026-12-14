@@ -16,9 +16,8 @@ import pysdrlib
 import pysdrlib.remote
 import rpps as rp
 from rpps.ui.folder import Folder
-from rpps.ui import settings
 from rpps.ui.server import Server
-from rpps.ui.work import Finder, Work, device, stream
+from rpps.ui.work import Finder, Work, stream
 
 SIM = pysdrlib.Radio("Simulated", "sim", "attached", "sim")
 

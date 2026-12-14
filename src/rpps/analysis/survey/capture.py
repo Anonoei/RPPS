@@ -8,25 +8,17 @@ import numpy as np
 from .. import settings
 from .finder import find
 from .floor import fit_floor
-from .frames import _nfft_at, _nfft_for, spectrogram
+from ...math.spectral import spectrogram
+from .frames import _nfft_at, _nfft_for
 from .types import Signal, _whole
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft
 
-def _segments(samps, nfft, overlap):
-    """Windowed periodogram of each segment (rows)"""
-    samps = np.asarray(samps)
-    step = max(1, int(nfft*(1-overlap)))
-    starts = np.arange(0, len(samps) - nfft + 1, step)
-    if len(starts) == 0:
-        raise ValueError(f"Need at least {nfft} samples")
-    win = np.hanning(nfft)
-    return np.stack([np.abs(fft(samps[s:s+nfft]*win))**2 for s in starts]), np.sum(win**2)
-
 def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
-    """Averaged periodogram (Hann window), fftshifted. Returns (power per bin, number of averages)"""
-    seg, wp = _segments(samps, nfft, overlap)
-    return np.fft.fftshift(seg.sum(axis=0)/(len(seg)*wp*Fs)), len(seg)
+    """Averaged periodogram (Hann window), fftshifted: `spectrogram`'s frames averaged. Returns (power per bin, number
+    of averages)"""
+    P, _ = spectrogram(samps, Fs, nfft, overlap)
+    return P.mean(axis=0, dtype=np.float64), len(P)
 
 def noise_floor(db, iters=4, margin=3.0, start=None):
     """Robust noise floor [dB]: median, then median of what is within `margin` dB above it (signals drop out)

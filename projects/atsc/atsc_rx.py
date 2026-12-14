@@ -25,7 +25,7 @@ import numpy as np
 from rpps.signal.filters import convolve
 
 import os
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad

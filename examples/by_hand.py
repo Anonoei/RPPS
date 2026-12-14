@@ -13,7 +13,6 @@ sends frames of a start byte, a counter and two random bytes, with a burst of an
 """
 import numpy as np
 
-import rpps as rp
 from rpps.analysis.chain import Chain
 from rpps.analysis.modulation import slicer
 

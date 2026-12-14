@@ -20,7 +20,7 @@ import rpps as rp
 from rpps.signal.sample import resample_poly
 from rpps.signal.filters import low_pass
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import burst_tones

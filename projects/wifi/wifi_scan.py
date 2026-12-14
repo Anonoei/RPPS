@@ -13,14 +13,13 @@ Only access points are listed: client devices' addresses are neither collected n
 """
 import argparse
 import sys
-import time
 from collections import Counter
 
 import numpy as np
 
 import rpps as rp
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import radio_io

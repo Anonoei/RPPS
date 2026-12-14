@@ -10,23 +10,26 @@ what to use instead.
 
 - `rpps serve` (experimental): monitor runs in a browser, and a workbench to take samples, symbols or bits apart.
 - `rpps monitor`: one id a signal, long runs on wide bands without running out of memory, known channels tried at once.
-- Bursts: `rpps bursts` finds, groups and tries every burst of a capture; the Workbench's burst map and **Find bursts** learn time plans.
+- Bursts: `rpps bursts` finds, groups and tries every burst of a capture; the Workbench's burst map and **Find bursts**
+  learn time plans.
 - Transmitters that mimic real ones for many more profiles (DMR, GSM, 802.11n, D-STAR, M17, NXDN, YSF and more).
 - New profiles: DME, VDL Mode 3 and 4, GBAS, VDES, TETRA uplink, DVB-RCS, DECT-2020, Wireless M-Bus, 802.15.4 sub-GHz.
 - Faster receiving: Viterbi, a polyphase filter bank for wide streams, DVB-S, 802.11b, identify.
-- Needs pysdrlib 0.11 or later. Docker images and compose files in `docker/`; each release's image is published to `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
+- Needs pysdrlib 0.11 or later. Docker images and compose files in `docker/`; each release's image is published to
+  `ghcr.io/anonoei/rpps` and Docker Hub (`anonoei/rpps`).
 
 ### Breaking
 
 #### Definitions
-- Small shipped definitions of one kind are rows (`"variants"`) of one file in their folder (CRCs, sync words, recurrences,
-  additive scramblers, pulses, RS and cyclic codes, link types, space-time designs). Names and contents are the same and
-  `rp.load`, `rpps show` and `rpps new --from` take them as before, but they have no file of their own: a program that
-  read `config/crc/crc32_ieee.json` asks for the definition instead.
+- Small shipped definitions of one kind are rows (`"variants"`) of one file in their folder (CRCs, sync words,
+  recurrences, additive scramblers, pulses, RS and cyclic codes, link types, space-time designs). Names and contents are
+  the same and `rp.load`, `rpps show` and `rpps new --from` take them as before, but they have no file of their own: a
+  program that read `config/crc/crc32_ieee.json` asks for the definition instead.
 
 #### Radios, sources and commands
-- RPPS needs pysdrlib 0.11 (`>=0.11,<1`; a server too: its protocol is 9). A radio refuses a frequency or transmit rate it can't do (`err.InvalidValue`) instead of
-  moving to the nearest, and transmitting through a server needs it started with `--allow-tx`.
+- RPPS needs pysdrlib 0.11 (`>=0.11,<1`; a server too: its protocol is 9). A radio refuses a frequency or transmit rate
+  it can't do (`err.InvalidValue`) instead of moving to the nearest, and transmitting through a server needs it started
+  with `--allow-tx`.
 - `--device` without `--cf` keeps the radio's own frequency instead of tuning to 0 Hz.
 - `--device` takes pysdrlib's options (`--remote`, `--serial`, `--label`, `--init`, `--arg`, `host/`, `udpiq://`).
 - `rp.source.Device` and `DeviceSink` open their radio when made; it closes by `close()` or when lost.
@@ -39,14 +42,18 @@ what to use instead.
   `PYSDRLIB_RADIO` or `PYSDRLIB_SERVERS`, and `--rx-channels 2`.
 
 #### Library and config
-- `rpps.analysis.spectrum.boxes` is `rpps.analysis.survey` (the box finder and survey are not a spectrum tool); the
-  burst inventory and `hopping.track` share its `spectrogram`, and `rpps.math.mask` has `held_runs`, `runs_2d` and `clusters`, and `rpps.math.rolling.box_mean` is the one centred box mean
-  (three copies are gone).
-- One copy where there were two or three: `rpps.profile.branch.select_holds`, `rpps.profile.batch.alone` (search's `_piece`),
-  `rpps.profile.changes` outside changes, `rpps.profile._check.hard_bits` (trace's `_hard`), `rpps.base.control.cut_short`
-  (multilevel and coding frame starts), `rpps.code.serial.permutation` (turbo and duobinary interleavers), `rpps.link._flagged`
-  (`decode_stream` of byte stuffing and HDLC), `rpps._config.load_given` (layers, layout, space-time loaders) and `--param`
-  of the commands (`cli.common._param_arg`); `rp.viz.eye.I` and `Q` share one body.
+- `rpps.analysis.spectrum.boxes` is `rpps.analysis.survey` (the box finder and survey are not a spectrum tool). The one
+  spectrogram, which the burst inventory and `hopping.track` share, is `rpps.math.spectral.spectrogram` (still
+  `rp.analysis.survey.spectrogram`); `rpps.math.mask` has `held_runs`, `runs_2d` and `clusters`, and
+  `rpps.math.rolling.box_mean` is the one centred box mean (three copies are gone).
+- `rp.sync.equalize.symmetry` is `phase_moment`: it gives the moment the phase is read from, which is not the rotational
+  symmetry (`rp.sync.acquire.symmetry`) for some APSK sets.
+- One copy where there were two or three: `rpps.profile.branch.select_holds`, `rpps.profile.batch.alone` (search's
+  `_piece`), `rpps.profile.changes` outside changes, `rpps.profile._check.hard_bits` (trace's `_hard`),
+  `rpps.base.control.cut_short` (multilevel and coding frame starts), `rpps.code.serial.permutation` (turbo and
+  duobinary interleavers), `rpps.link._flagged` (`decode_stream` of byte stuffing and HDLC), `rpps._config.load_given`
+  (layers, layout, space-time loaders) and `--param` of the commands (`cli.common._param_arg`); `rp.viz.eye.I` and `Q`
+  share one body.
 - `rpps.math.fft.SHORTEST` is gone: `rpps.math.fft.kernel_takes(n)`.
 - `out=` of `rpps.math.fft.fft`, `ifft` and `rfft` must be a writable C-order array (a strided one raises).
 - `settings.receive.BANK_D`, `BANK_WIDTH`, `BANK_N` are gone: `SPACING`.
@@ -88,22 +95,26 @@ what to use instead.
 #### Radios and sources
 - `--device a,b/` (or `--device DRIVER --remote a --remote b`) picks the radio nearest the frequency and rate among
   those servers' (the `rpps serve` page does this when several are named and Device is left empty).
-- `projects/reference/frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into a pysdrlib
-  frontends file; `polarization.py --record` names its recordings `PREFIX-H.sigmf` (pysdrlib's names), not `PREFIX.H.sigmf`.
-- `rpps reply --delay SECONDS` sends the reply at a time (pysdrlib timed transmit); `DeviceSink(bursts=True).write(x, at=)` sends one burst at a time. `rpps monitor --device` writes the radio's `status()` (tuning, lock, temperature) into `status.jsonl` when it changes.
+- `projects/reference/frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into a
+  pysdrlib frontends file; `polarization.py --record` names its recordings `PREFIX-H.sigmf` (pysdrlib's names), not
+  `PREFIX.H.sigmf`.
+- `rpps reply --delay SECONDS` sends the reply at a time (pysdrlib timed transmit); `DeviceSink(bursts=True).write(x,
+  at=)` sends one burst at a time. `rpps monitor --device` writes the radio's `status()` (tuning, lock, temperature)
+  into `status.jsonl` when it changes.
 - `notch=` (`--notch`), `lo_offset=` (`--lo-offset`), and gain modes `track`, `track-clip`, `agc` on `rp.source.Device`.
 - `rp.source.Device.record`, `rp.source.Latest`, `rp.source.Blocks.close`, `rp.source.read_bits`.
 - `rpps rx` reads a file of symbols or bits (`--as`, `--format`) for a profile that starts after demodulation.
-- A radio's own reports (pysdrlib's `Device.on_event`) reach `rp.events` as `stalled`, `unlocked`, `relocked` and `reconnected`
-  `StreamEvent`s, placed at the sample they happened; `rpps monitor` says them.
-  `stream.unlocked` keeps where a reference or oscillator was unlocked; a recording (`Device.record`, `Sink`) annotates
-  it (`unlocked`, `locked`), and `dropped` events say where the lost samples began.
+- A radio's own reports (pysdrlib's `Device.on_event`) reach `rp.events` as `stalled`, `unlocked`, `relocked` and
+  `reconnected` `StreamEvent`s, placed at the sample they happened; `rpps monitor` says them. `stream.unlocked` keeps
+  where a reference or oscillator was unlocked; a recording (`Device.record`, `Sink`) annotates it (`unlocked`,
+  `locked`), and `dropped` events say where the lost samples began.
 - `rp.source.DeviceSink` says a transmitting radio's `underrun` (silence sent for want of samples) and `stalled` events.
 
 #### Monitor
 - `rpps monitor --keep` (each signal's samples) and `--spectrum` (the stream's spectrum as it goes).
-- `rpps monitor --band LOW HIGH` (`Monitor(band=(low, high))`) keeps the signals centred between two frequencies. `status.jsonl` has a
-  `clock` line every `settings.monitor.CLOCK` seconds of the stream, so the page's clock moves when nothing else changed.
+- `rpps monitor --band LOW HIGH` (`Monitor(band=(low, high))`) keeps the signals centred between two frequencies.
+  `status.jsonl` has a `clock` line every `settings.monitor.CLOCK` seconds of the stream, so the page's clock moves when
+  nothing else changed.
 - `requires` `channels` and `rp.profile.channels(cf, Fs)`: known carriers are tried directly (BLE, ADS-B, AIS).
 - `rpps monitor` writes an `end` line in `status.jsonl` when it ends.
 
@@ -118,47 +129,47 @@ what to use instead.
   and a **table** view shows bits, hex and text side by side, compares every row with one, and names fields on them.
   Each is a step of the chain, so it is saved with the profile. **Suggest fields** names a table's fields from what
   changes between its rows (counters, ids, lengths, flags, the CRC or checksum); named fields show their values per row.
-  **Is it a check?** tries the CRCs and sums on picked bits. Slicing complex samples adds the demodulator first (or reads
-  DPSK as each symbol against the one before). Erased spans follow their material when the part looked at moves.
-- `rpps serve --install-service [--user] [--memory-max SIZE]` installs it as a systemd service, and `--config FILE` takes its
-  options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
+  **Is it a check?** tries the CRCs and sums on picked bits. Slicing complex samples adds the demodulator first (or
+  reads DPSK as each symbol against the one before). Erased spans follow their material when the part looked at moves.
+- `rpps serve --install-service [--user] [--memory-max SIZE]` installs it as a systemd service, and `--config FILE`
+  takes its options from a TOML file, as pysdrlib's server does (`rpps.cli.service`).
 - A **Generator** tab composes a message for a profile's transmitter (header fields, a sweep or random frames, repeated)
   into a recording to open in the workbench. It transmits only if `rpps serve --allow-tx` (on its own address) says so.
 - The stream form has a **Server** field above **Device**: with a server named and Device left empty, the server chooses
   the radio nearest the frequency and sample rate (`HOST/`). The list of radios follows those plugged in and out.
-- The Monitor and the Workbench share one **Source** card (File, Stream, Recording), so what is set in one view is set in
-  the other. A live run's clock in the page reads the stream's time.
+- The Monitor and the Workbench share one **Source** card (File, Stream, Recording), so what is set in one view is set
+  in the other. A live run's clock in the page reads the stream's time.
 - `rpps serve` logs as it goes (`--log LEVEL`, `--log-file FILE`).
 - Downloads. Packets (pcapng) and messages of a run or of one signal, a signal's samples, `signals.json`;
   in the workbench a layer's bits, messages, packets or samples (or those selected), the profile, a recording.
 - A span selected in one view (samples, bits, a message) is shown where it is in every layer
   (`rp.analysis.chain.Chain.trace`, `trace_message`).
-- Zoom and pan on spectra and waterfalls, a readout under the pointer, time cursors on traces that give a
-  symbol rate, filtering and pausing of messages, keyboard use of the signal table and step list, a narrow-window layout.
+- Zoom and pan on spectra and waterfalls, a readout under the pointer, time cursors on traces that give a symbol rate,
+  filtering and pausing of messages, keyboard use of the signal table and step list, a narrow-window layout.
 - No password: it listens on this machine only.
 
 #### Analysis
 - `tools/bench_boxes.py`: the survey's boxes on scenes with known bands. `--set read.NAME=value` shows what a setting
   would do.
 - `tools/bench_work.py`: counts the library's work and memory exactly, so repeated work shows on a busy machine.
-- `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of a
-  capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
+- `rpps bursts` and `rp.analysis.burst` (`find`, `BurstFinder`, `Inventory`, `group`, `trial`, `keyed`): every burst of
+  a capture, grouped into systems and identified. `rpps identify` uses it where no profile verifies.
 - `analysis.burst.Trial.cut_steps`, `Group.records`, `Group.index`; `analysis.spectrum.hopping.spacing`.
 - `analysis.chain.Chain` (the workbench from a script) and `analysis.Region` (a band and time of a capture); its `erase`
   (spans muted or deleted, as a step) and `label` (fields of frames named, read by a header made of them).
-- `analysis.modulation.slicer`: a demodulated signal read as bits by hand (`slice`, `threshold`, `eye`, `edges`, `trace`,
-  `index`) and the steps that give the same bits (`steps`). `framing.messages.suggest`, `check_at` and `Chain.suggest`, `check`: the fields of
-  frames as `label` takes them, and whether bits are a check.
+- `analysis.modulation.slicer`: a demodulated signal read as bits by hand (`slice`, `threshold`, `eye`, `edges`,
+  `trace`, `index`) and the steps that give the same bits (`steps`). `framing.messages.suggest`, `check_at` and
+  `Chain.suggest`, `check`: the fields of frames as `label` takes them, and whether bits are a check.
 - `rp.analysis.survey(band=)` (`rpps survey --band`) looks inside one band. `Survey.lines` keeps tones and spurs.
 - `SignalID.symbol_steps()` and `SignalID.systems`; `rp.sync.find_symbol` (LTE and NR cell search).
 - `framing.checksum.search`, `framing.messages.read` and `cut`, `Messages.header` (`rpps bursts --messages`).
 - Umbrella tags (`wifi`, `dvb`, `cellular`, `aviation` and more) to list by or narrow a blind search.
 
 #### Profiles
-- `gps/l1c` and the L1CP/L1CD ranging codes take PRN 64 to 210 (IS-GPS-800J table 6.3-1), each checked against the table's first and
-  last 24 chips.
-- Steps `signal level` (a level taken away, a gain) and `signal erase` (spans muted or deleted); `sync timing` method `fixed`
-  takes a `sps` that is not whole (it reads between the samples) and an `offset` that is not.
+- `gps/l1c` and the L1CP/L1CD ranging codes take PRN 64 to 210 (IS-GPS-800J table 6.3-1), each checked against the
+  table's first and last 24 chips.
+- Steps `signal level` (a level taken away, a gain) and `signal erase` (spans muted or deleted); `sync timing` method
+  `fixed` takes a `sps` that is not whole (it reads between the samples) and an `offset` that is not.
 - Aviation and maritime: `dme/pair`, `dme/x`, `dme/y_reply`, `dme/y_interrogation`, `vdl3/burst`, `vdl4/gfsk`,
   `gbas/vdb`, `vdes/ter`, `vdes/ter_11`, `vdes/ter_14`, `vdes/ter_17`, `link16/pulse`.
 - Land mobile and short range: `tetra/uplink`, `tetra/uplink_f`, `tetra/uplink_hd`, `wmbus/t1`, `wmbus/c1_a`,
@@ -177,7 +188,8 @@ what to use instead.
 - `gsm/downlink` (a whole broadcast carrier) and `gsm/tch_fs`.
 - `dmr/voice`, `dpmr/fdma`, `dstar/dv`, `m17/rf`, `nxdn/traffic`, `ysf/dn`, `pocsag/paging`, `acars/vhf`.
 - `gps/l1ca`, `l2c`, `l5`, `cnav2`; `uat/adsb` and `uplink`; `cdma2000/sync`; `ccsds/tc_pm`.
-- Space packets and sections: `ccsds/tm_packets`, `aos_packets`, GOES, Meteor, `dvbs2/si`, `dvbs/si`, `dvbs2/mpe`, `ule`.
+- Space packets and sections: `ccsds/tm_packets`, `aos_packets`, GOES, Meteor, `dvbs2/si`, `dvbs/si`, `dvbs2/mpe`,
+  `ule`.
 - `rpps tx --sweep` / `--fuzz` (`rp.profile.fuzz`) and `rpps reply` (`rp.profile.Responder`).
 - `rpps check --air` (with `--snr`, `--offset`, `--drift`, `--delay`, `--clock`).
 
@@ -194,20 +206,22 @@ what to use instead.
 #### Codes, sequences and links
 - Shift registers (`rpps.sequence.lfsr`) run a block at a time: `scramble`, `descramble` and `get_bits`, for all three
   register forms, and many registers at once (a register of shape `(rows, length)`). Scrambling copies and steps less.
-- Codes: UMTS turbo (`block/turbo/umts`, prime-matrix interleaver; not checked against another implementation), CCSDS C2 LDPC
-  (`block/ldpc/ccsds_c2`, all 28 rows of annex C), ATSC 3.0 LDPC tables (24 codes, `atsc3`), 4B5B and 8b/10b data
+- Codes: UMTS turbo (`block/turbo/umts`, prime-matrix interleaver; not checked against another implementation), CCSDS C2
+  LDPC (`block/ldpc/ccsds_c2`, all 28 rows of annex C), ATSC 3.0 LDPC tables (24 codes, `atsc3`), 4B5B and 8b/10b data
   characters (an fsm trellis with more than 255 branches into a state decodes in Python).
-- NR polar parity-check bits (`pc`, `pcwm`: numpy list decoder only), limited-buffer rate matching (`lbrm`, `blocks`) and
-  `lifted_ldpc.harq` for redundancy versions; permutation kinds `triangular` and `s_random`.
+- NR polar parity-check bits (`pc`, `pcwm`: numpy list decoder only), limited-buffer rate matching (`lbrm`, `blocks`)
+  and `lifted_ldpc.harq` for redundancy versions; permutation kinds `triangular` and `s_random`.
 - `rp.link.Trailer`: ISSY and DNP after each packet and null packets deleted (EN 302 307-1 annex D).
-- Sequence words `dvbs_sync`, `dvbs2_sof`, `ieee80211b_sfd`, `ieee80211b_short_sfd`; align `pattern`, headers' `preamble` and
-  physical headers' `known` take `{"sequence": name}`.
+- Sequence words `dvbs_sync`, `dvbs2_sof`, `ieee80211b_sfd`, `ieee80211b_short_sfd`; align `pattern`, headers'
+  `preamble` and physical headers' `known` take `{"sequence": name}`.
 - `BlockLS` `sps`/step key: half-symbol taps; `Squelch(relative=True)` (thresholds under the signal's peak, a centred
   window) used first in `dmr/voice`; `pattern/gps_l1cp` (TMBOC through a segment's time-multiplexed `subcarrier`).
 - DECT: `recurrence/dect_scramble`, `crc/crc4_dect_x` and 2-level B-field headers `dect_b_full`, `dect_b_half`,
-  `dect_b_long640`, `dect_b_long672`, `dect_b_double`; header `fcs` takes `select` (payload bits covered) and `sent` (over the whitened payload).
+  `dect_b_long640`, `dect_b_long672`, `dect_b_double`; header `fcs` takes `select` (payload bits covered) and `sent`
+  (over the whitened payload).
 - Z-Wave multicast MPDUs (offset, mask bytes, node mask) in `zwave/r2` and `r3`.
-- Expression function `prn16(x, key, rounds)`: BLE channel selection #2 as a plan hop (checked against the core spec's sample data).
+- Expression function `prn16(x, key, rounds)`: BLE channel selection #2 as a plan hop (checked against the core spec's
+  sample data).
 - DAB packet mode: `header/link/dab_packet`, `dab_fec_packet` and `block/chain/dab_fec` (the RS (204,188) FEC frame).
 - **Not validated** against real signals: all of the above (written out from the standards' text and tables, and for BLE
   channel selection the core spec's sample data).
@@ -224,9 +238,9 @@ what to use instead.
   With a burst detector among the operators, the bursts of all the streams are the rows of what follows it: searched
   together, then up to the GPU once.
 - `rp.parallel.Channels` takes every profile: the steps before any header, branch or burst run on the GPU where they can
-  (DVB-S2's matched filter, timing and carrier: the inversion search, which only conjugates, waits for the carrier
-  step; `AMDemod(alpha=None)` and `Stagger` have GPU forms), each channel's own receiver runs the rest, and frame positions are brought back
-  to samples. `rx()` / `tx()` may be called from several threads at once.
+  (DVB-S2's matched filter, timing and carrier: the inversion search, which only conjugates, waits for the carrier step;
+  `AMDemod(alpha=None)` and `Stagger` have GPU forms), each channel's own receiver runs the rest, and frame positions
+  are brought back to samples. `rx()` / `tx()` may be called from several threads at once.
 - With `RPPS_GPU=wgpu` the GPU's kernels are compiled in the background as soon as it is opened, none at first use.
 - `rp.parallel.Channels` with a GPU decodes the channels' LDPC words (codewords of 8192 bits or more, min-sum) as
   one batch there.
@@ -234,7 +248,7 @@ what to use instead.
   faster from (384, 192) up, the same word chosen but for near-ties. Channels' words are searched together.
 - Every code takes words in batches: `encode_batch` and `decode_batch(words, soft, status)`, a row at a time unless
   the code has a way to do them together. Rows of several words work for segmented and laid-out codes.
- `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
+- `sync.SpreadSync(lock=[...])` aligns each frame on its own offset and carrier, and `sync.phase.StaggeredCarrier`
   (`carrier: staggered`) takes a half-sine offset QPSK's carrier off before its rails are realigned. `ieee802154/frames`
   uses both (tested on synthetic signals).
 - `ieee802154_phr` checks the FCS (`fcs_failed`): a call's data is the PSDU without it.
@@ -252,6 +266,8 @@ what to use instead.
 - An icon and wordmark (the letters RPPS as four pulse-shaped symbols): the documentation site, the README and
   `rpps serve`'s tab and toolbar.
 - A new description of what RPPS is for, on PyPI, the documentation site and the README.
+- This changelog is on the documentation site.
+- `RPPS_SKIP_NATIVE=1` installs without building the C++ kernels.
 
 ### Changed
 
@@ -264,8 +280,8 @@ what to use instead.
 #### Monitor and survey
 - One id a signal for the run; clicks, noise bursts, sidelobes and split boxes are left out or joined.
 - Identify is faster and wastes less: unnamed signals aren't retried without a stronger look.
-- The monitor identifies and tries demods from at most `settings.monitor.IDENTIFY_SAMPLES` (the newest) of a wide signal's
-  channel: on a very wide stream it ran out of memory.
+- The monitor identifies and tries demods from at most `settings.monitor.IDENTIFY_SAMPLES` (the newest) of a wide
+  signal's channel: on a very wide stream it ran out of memory.
 - Identify reads the heads of unknown linear bursts, not every burst whole, and the 802.15.4 carrier estimator no longer
   slows with the block's length.
 - Bursts no shipped profile names are described: the sync word they share or repeat, and their time plan.
@@ -281,7 +297,7 @@ what to use instead.
 - MPower's carrier acquisition has a C++ kernel.
 - Identify holds less memory: a long filtered or FM-demodulated block is worked in pieces, and channels and inverted
   copies are held only while they are used.
- GPU chains (`rp.parallel.Channels`) are up to twice as fast, with about a third less host CPU a block.
+- GPU chains (`rp.parallel.Channels`) are up to twice as fast, with about a third less host CPU a block.
 - Identify is faster on bursty captures: variants that can't find a sync word are skipped, and replica search and
   product codes no longer repeat work.
 - Burst and `try`-step receivers copy less (Bluetooth BR's `check --loopback` is about 5x faster).
@@ -298,8 +314,8 @@ what to use instead.
 - A transmitter can give its output a block at a time (`Runner.blocks(data, limit=)`), so long loopbacks take far less
   memory (GPS L5: 0.7 GB, was 5.7). `rp.sync.Pilot.add(inplace=True)` adds a pilot without a copy.
 - GPS and CDMA code tracking (`PatternTrack`) is about 4x faster, and `PatternSearch` needs less memory.
-- `rpps.math.fft` calls `pysdrlib.fft` (more lengths), with its threads bounded at `RPPS_THREADS` and its vector level at
-  `RPPS_SIMD`; pysdrlib is now needed to build.
+- `rpps.math.fft` calls `pysdrlib.fft` (more lengths), with its threads bounded at `RPPS_THREADS` and its vector level
+  at `RPPS_SIMD`; pysdrlib is now needed to build.
 
 #### Receivers and profiles
 - `ieee80211b` checks the PSDU's CRC-32: only frames that pass are given out. The monitor tries Wi-Fi's channels.
@@ -309,7 +325,11 @@ what to use instead.
 
 ### Fixed
 
-- A radio that can't be opened (none there, busy, a server of another pysdrlib version) is said in a line, not a traceback.
+- A spectral peak or prefix fitted where the three points have no maximum is left on its bin, where the CPM, carrier
+  separation, waveform and spreading analyses moved it the wrong way.
+- `analysis.framing`'s occupied bandwidth and centroid leave a channelizer's empty stopband out of the noise floor.
+- A radio that can't be opened (none there, busy, a server of another pysdrlib version) is said in a line, not a
+  traceback.
 - With the shipped definitions left out (`use_shipped(False)`), the blind tools no longer stop on a table, a pulse or a
   definition that is not there: they try what you have. A `$RPPS_CONFIG` folder that does not exist is warned of.
 - Worker processes (the monitor, `rp.profile.Receiver`, a pipeline, a process executor) search as the process that
@@ -325,12 +345,13 @@ what to use instead.
 
 #### Profiles
 - A profile step key given as null leaves the operator's default, as the step reference says (some passed it on).
-- A step that fails says every mistake of it at once: what each wrong value's key is for, the keys it does not take with the one meant
-  and the ones it takes. A param with a setting that is not one (`deafult`) is warned about, with the one meant.
-- `rpps schema` rejected `atsc/8vsb` (a `sync timing` `word` as a list): a key that the methods of one step kind take as different
-  types now takes them all.
-- `nxdn/traffic` at 4800 symbols a second (9600 bit/s) sent and read a deviation of 700 Hz between symbols instead of the standard's
-  1600 Hz (TS 1-A table 3.3-1); the test signal had it wrong the same way.
+- A step that fails says every mistake of it at once: what each wrong value's key is for, the keys it does not take with
+  the one meant and the ones it takes. A param with a setting that is not one (`deafult`) is warned about, with the one
+  meant.
+- `rpps schema` rejected `atsc/8vsb` (a `sync timing` `word` as a list): a key that the methods of one step kind take as
+  different types now takes them all.
+- `nxdn/traffic` at 4800 symbols a second (9600 bit/s) sent and read a deviation of 700 Hz between symbols instead of
+  the standard's 1600 Hz (TS 1-A table 3.3-1); the test signal had it wrong the same way.
 - A profile of bits with no frame (`ieee802154/bpsk_868`, `bpsk_915`) says `"loopback": {"unframed": true}`, so
   `rpps check --loopback` doesn't fail it for data that comes back misaligned.
 
@@ -345,11 +366,13 @@ what to use instead.
   starts again where the signal is far clearer than what it locked to (noise gave a clock rate it could not leave),
   and `sync.Puncture` checks its choice as the stream goes and searches anew after a slip.
 - `rpps check --loopback` reported ok a profile that got back none of its data, or whose loopback raised.
-- `ieee80211a/ofdm` and `ieee80211n/ht40_mixed` read little or nothing from a signal a thousand times weaker than the transmitter's: the demapper's noise floor was of the channel's gain, not of unit symbols.
+- `ieee80211a/ofdm` and `ieee80211n/ht40_mixed` read little or nothing from a signal a thousand times weaker than the
+  transmitter's: the demapper's noise floor was of the channel's gain, not of unit symbols.
 - `adsb/mode_s` read nothing half a sample off its 2 MS/s grid.
 - `ieee80211b` read almost nothing of real packets (carrier, timing, CCK alignment).
 - `meteor/lrpt_oqpsk` failed depending on where the signal started or on its data.
-- A parallel runner's output started at position 0 when the stream began later (a seek); it starts where the serial runner's does.
+- A parallel runner's output started at position 0 when the stream began later (a seek); it starts where the serial
+  runner's does.
 - `vdes/ter_*` and the Bluetooth BR profiles read nothing or little with noise on the signal.
 - `dmr/voice` after quiet; `lora/*` frames read early at high SNR; `acars/vhf` through `rp.profile.Decoder`.
 - HE-SIG-A and U-SIG's CRC-4 had the wrong polynomial.

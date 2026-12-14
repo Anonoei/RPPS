@@ -106,7 +106,6 @@ def test_a_zoomed_spectrum_has_finer_bins():
 
 def test_over_the_socket(run):
     pytest.importorskip("websockets")
-    from websockets.asyncio.client import connect
     from rpps.ui.server import Server
 
     async def go():

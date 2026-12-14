@@ -3,6 +3,7 @@ import copy
 
 import numpy as np
 from ...math.fft import fft
+from ...math.spectral import periodogram
 
 def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, widths=(0.8, 1.3)):
     """The survey's boxes fitted to their signals in a fine spectrum of the capture: `samples` read once (source.peek),
@@ -89,8 +90,7 @@ def centre_band(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
         return 0.0, None
     spectra = {} if spectra is None else spectra
     if (n, m) not in spectra:
-        seg = np.asarray(x[:m*n]).reshape(m, n)*np.hanning(n)
-        spectra[n, m] = np.fft.fftshift(np.mean(np.abs(fft(seg, axis=1))**2, axis=0))
+        spectra[n, m] = periodogram(x, n)
     P = spectra[n, m]
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs)) - mid
     near = np.abs(f) <= bw

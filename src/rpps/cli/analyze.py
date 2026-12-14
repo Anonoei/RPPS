@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 from rpps._sentinel import SENTINEL
 from rpps._terminal import EventView, ProfileTable, outcome
-from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud)
+from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud,
+                     _bits_format_arg)
 
 def cmd_survey(args):
     """Survey a capture or a radio and print each signal found; --watch follows them as it reads"""
@@ -520,7 +521,7 @@ def _symbols(args):
         print(f"{len(x.ravel())} symbols: no code found" + ("" if args.blind else " (--blind looks past the definitions)"))
     else:
         print(f"{len(x.ravel())} symbols: {d.kind} {d.name}" + (f", profile {d.profile_name}" if d.profile_name else "")
-              + (f", spectrum inverted" if d.inverted else ""))
+              + (", spectrum inverted" if d.inverted else ""))
     layers = [(h.kind, h.name, h.z) for h in d.inner]
     if layers:
         print(_layers(layers))
@@ -681,7 +682,7 @@ def add_identify(sub):
     g.add_argument("--baud", type=_baud, help="the symbol rate, when known")
     g.add_argument("--blind", action="store_true", help="also look for what no definition covers (tens of seconds)")
     g = p.add_argument_group("bits (one a byte, packed, or a .npy)")
-    g.add_argument("--format", choices=["bits", "bytes", "npy"], help="how the file holds them (default: bits, one a byte)")
+    _bits_format_arg(g, "bits")
     g.add_argument("--rs-lengths", help="Reed-Solomon codeword lengths to try: 204,255 (default: the common ones)")
     g.add_argument("--exhaustive", action="store_true", help="every Reed-Solomon length")
     g.add_argument("--max-taps", type=int, help="feedthrough scrambler taps searched (default: 2)")

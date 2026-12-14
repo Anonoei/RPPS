@@ -77,6 +77,7 @@ from ..sequence.pattern import Pattern
 from .burst import BurstTx
 from . import settings
 from ..math.fft import fft, ifft
+from ..math.interp import parabolic_offset
 
 
 class PatternHit(SimpleNamespace):
@@ -485,8 +486,7 @@ def _vertex(x, y):
     """Where the parabola through three or more equally spaced points peaks, around their largest"""
     i = int(np.clip(np.argmax(y), 1, len(y) - 2))
     a, b, c = (float(y[i - 1]), float(y[i]), float(y[i + 1]))
-    bend = a - 2*b + c
-    move = 0.0 if bend >= 0 else float(np.clip(0.5*(a - c)/bend, -1, 1))
+    move = float(parabolic_offset(a, b, c, peak_only=True, clip=1))
     return x[i] + move*(x[1] - x[0])
 
 

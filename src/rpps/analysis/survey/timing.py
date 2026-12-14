@@ -5,7 +5,7 @@ from ...math.mask import runs, held_runs
 from ...math.prob import gamma_isf
 from ...math.spectral import periodogram_dof
 from .. import settings
-from .frames import spectrogram
+from ...math.spectral import spectrogram
 
 def _on(c, a, b, local, fine=True):
     """Step 4: the frames a span is on (None: continuous, or too weak a frame to tell), its bursts [(t0, t1)] and duty.

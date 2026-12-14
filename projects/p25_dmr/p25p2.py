@@ -15,7 +15,6 @@ Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, An
   voice      the 72-bit voice frames (c0..c3 of the half-rate vocoder; p25p2_voice.py decodes them)
 
 """
-import argparse
 import sys
 from collections import Counter
 from fractions import Fraction
@@ -26,7 +25,7 @@ from rpps.signal.filters import FIR, low_pass
 
 import rpps as rp
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import burst_tones
 
 BAUD = 6000

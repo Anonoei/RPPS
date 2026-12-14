@@ -74,7 +74,6 @@ def _framed(rng, n):
 
 def bits_of(case, n, rng):
     """About n coded bits of a case"""
-    import rpps as rp
     if case == "conv_k7_12":
         return _conv(K7, 7).encode(rng.integers(0, 2, n//2).astype(bool))
     if case == "conv_k7_34":

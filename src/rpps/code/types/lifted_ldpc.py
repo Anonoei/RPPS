@@ -35,8 +35,7 @@ from ...math import gf2
 from .code_type import register, as_llr, word_errors
 from .ldpc import ldpc
 from .circular import select
-
-KNOWN = 1e3
+from .layout import KNOWN
 
 def set_of(sets, Z):
     """Which of the lifting sets holds Z"""

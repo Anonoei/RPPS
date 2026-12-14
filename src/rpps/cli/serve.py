@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-from .common import _hz
+from .common import _bits_format_arg, _hz
 
 def cmd_serve(args):
     """Show a monitor's folder, or take a file of samples, symbols or bits apart in the workbench, in a browser (rpps.ui)"""
@@ -46,7 +46,7 @@ def add_serve(sub):
     p.add_argument("--fmt", help="a raw file's sample format (default: what its name says, else cf32)")
     p.add_argument("--fs", type=_hz, help="its sample rate [Hz], as 2.4M (symbols: their rate); can be changed in the page")
     p.add_argument("--sps", type=float, help="samples a symbol (a search of samples finds it)")
-    p.add_argument("--format", choices=("bits", "bytes", "npy"), help="bits: one a byte, packed, or .npy (default: by what it holds)")
+    _bits_format_arg(p)
     p.add_argument("--dest", help="where the workbench saves profiles: a config directory (default: the first of "
                    "$RPPS_CONFIG, else my_config)")
     p.add_argument("--work", default="rpps_work", help="where the page keeps the recordings it makes and the monitor "

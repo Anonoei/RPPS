@@ -22,6 +22,7 @@ from . import track
 from . import settings
 from ..math.fft import fft
 from ..base.device import gpu_only
+from ..math.interp import parabolic_offset
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -403,8 +404,7 @@ class FrameSync(Stage):
         k, j = np.unravel_index(int(np.argmax(Z[:, bins])), (len(self.pres), len(bins)))
         at = j - m
         l, c, r = (Z[k, (at + d) % n] for d in (-1, 0, 1))
-        den = l - 2*c + r
-        f = (at + (0.5*(l - r)/den if den < 0 else 0.0))/n
+        f = (at + parabolic_offset(l, c, r, peak_only=True))/n
         g = np.sum(z[k]*np.exp(-2j*np.pi*f*(np.arange(L) - (L - 1)/2)))
         metric = float(abs(g)/np.sqrt(max(float(np.sum(np.abs(y)**2)), 1e-30)*self._eps[k]))
         if metric <= (5/np.sqrt(L) if self.confirm is None else self.confirm):

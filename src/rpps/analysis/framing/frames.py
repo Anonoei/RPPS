@@ -24,6 +24,8 @@ from ...math.mask import runs
 from .. import settings
 from .repeat import repeat_period
 from ...math.fft import fft, ifft
+from ...math.spectral import periodogram
+from ..spectrum.cyclic import spectrum_floor
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -311,13 +313,13 @@ def cut(y, fr, M=None, grid=4):
         a = 2*np.pi/M*np.round(a/(2*np.pi/M))
     f = f*np.exp(-1j*a)[:, None]
     if grid:
-        order, ref = _symmetry(grid)
+        order, ref = _grid_moment(grid)
         if order > 1:
             pay = f[:, U:].ravel()
             f = f*np.exp(-1j*np.angle(np.mean(pay**order)*np.conj(ref))/order)
     return f
 
-def _symmetry(grid):
+def _grid_moment(grid):
     """(M, the M-th power's mean over the points' direction) of `cut`'s grid"""
     if isinstance(grid, (int, np.integer)):
         return int(grid), -1.0 if grid >= 4 else 1.0 # (e^{j pi/4})^4 = -1, (e^{j pi/8})^8 = -1
@@ -524,9 +526,8 @@ def occupied(x, Fs, nfft=1024, share=0.9):
     k = len(x)//n
     if k == 0:
         return Fs
-    S = np.fft.fftshift(np.mean(np.abs(fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
-    floor = np.percentile(S, 10)
-    e = np.maximum(S - 2*floor, 0)
+    S = periodogram(x, n)
+    e = np.maximum(S - 2*spectrum_floor(S), 0)
     if e.sum() <= 0:
         return Fs
     c = np.cumsum(e)/e.sum()
@@ -572,16 +573,16 @@ def gate(x, Fs, smooth=4e-6, contrast=2.5, min_len=64e-6, hang=8e-6, touching=Tr
     return spans
 
 def centroid(x, Fs, nfft=1024):
-    """The power-weighted mean frequency (Hz) of the spectrum's bins above twice its 10th-percentile floor: a coarse
+    """The power-weighted mean frequency (Hz) of the spectrum's bins above twice its floor (`spectrum_floor`): a coarse
     carrier for a signal cut off-centre"""
     x = np.asarray(x, dtype=np.complex128)
     n = min(nfft, 1 << int(np.floor(np.log2(max(len(x), 16)))))
     k = len(x)//n
     if k == 0:
         return 0.0
-    S = np.fft.fftshift(np.mean(np.abs(fft(x[:k*n].reshape(k, n)*np.hanning(n), axis=1))**2, axis=0))
+    S = periodogram(x, n)
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
-    e = np.maximum(S - 2*np.percentile(S, 10), 0)
+    e = np.maximum(S - 2*spectrum_floor(S), 0)
     return float(np.sum(f*e)/np.sum(e)) if e.sum() > 0 else 0.0
 
 def tone_pair(x, Fs, sep, tol=0.02, min_snr=20.0):

@@ -3,11 +3,11 @@ a stream of any block sizes gives what one call does. The host stages are the re
 rpps.sync.phase.MPower"""
 import numpy as np
 
+from ...math.interp import REACH
 from ...sync import settings as sync_settings
 from .core import DeviceArray, operation
 from .stage import RowStage, Rows_
 
-REACH = 6 # Samples past a window the host's timing waits for (rpps.math.interp.REACH)
 
 
 class TimingRows(RowStage):

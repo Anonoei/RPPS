@@ -5,7 +5,7 @@ Reed-Solomon and additive scrambler codes"""
 import numpy as np
 
 from .. import settings
-from .core import DeviceArray, operation
+from .core import operation
 from .stage import RowStage
 
 

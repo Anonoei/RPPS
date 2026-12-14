@@ -4,7 +4,6 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from rpps.parallel import Frame
 from support.gpu import needs_gpu
 from support.parallel import FRAMES, receive
 

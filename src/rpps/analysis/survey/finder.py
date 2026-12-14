@@ -49,7 +49,8 @@ from .. import settings
 from .detect import _Detector
 from .floor import fit_floor
 from .join import join_keyed, join_tones
-from .frames import _Spectrum, _close, _nfft_for, spectrogram
+from ...math.spectral import spectrogram
+from .frames import _Spectrum, _close, _nfft_for
 from .read import Memory, boxes
 from .types import Burst, Signal, Survey
 

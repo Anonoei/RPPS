@@ -12,7 +12,7 @@ from typing import Callable
 from .. import __version__, events
 from ..analysis.chain import Input, Kind
 from . import download, settings, work
-from ._log import log, refused
+from ._log import refused
 from .bursts import Finding
 from .generator import Generator
 from .folder import Folder, plain

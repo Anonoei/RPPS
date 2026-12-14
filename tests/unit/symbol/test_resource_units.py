@@ -1,6 +1,5 @@
 """Resource maps' units: a group's cells counted in units (a standard's resource element groups), the units another map's data
 cells are in dropped (`except`), a choice among those that remain (`keep`), and a frame order across symbols (`frame_rank`)"""
-import numpy as np
 import pytest
 
 import rpps as rp

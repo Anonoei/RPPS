@@ -6,6 +6,7 @@ from . import settings
 from ..base import Stage
 from ..base.rpps import FRAME
 from ..base.control import anchor
+from ..math.interp import parabolic_offset
 
 _SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)
 
@@ -405,8 +406,7 @@ class PilotPhase(Stage):
         F = np.abs(np.exp(-1j*np.outer(w, pos)) @ z)
         j = int(np.clip(np.argmax(F), 1, len(F) - 2))
         l, c, r = F[j - 1:j + 2]
-        den = l - 2*c + r
-        best = w[j] + (step*float(np.clip(0.5*(l - r)/den, -1, 1)) if den < 0 else 0.0)
+        best = w[j] + step*float(parabolic_offset(l, c, r, peak_only=True, clip=1))
         return float(best), float(np.angle(np.exp(-1j*best*pos) @ z))
 
     def _fit(self, y, blocks):

@@ -5,6 +5,9 @@
 Each is read where it is used, so a change takes effect at the next call
 """
 
+class batcher: # rpps._batcher
+    PATIENCE = 0.005 # [s] a request waits no longer for tasks that are busy elsewhere (in Python, or holding a lock)
+
 class executor: # rpps.parallel.executor
     PROCESS_BYTES = 1 << 28 # What a ProcessExecutor's worker is taken to need: no more are started than memory holds
 

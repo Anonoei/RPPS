@@ -218,8 +218,8 @@ def _framed_layer(y, c, differential):
     (rpps.analysis.framing.marked), the streams in bit_streams' order, a marker found in its own polarity first"""
     streams = bit_streams(y, c, differential)
     found, shorts = [], []
-    for key, bits in streams.items():
-        fl, short = _layer(bits)
+    for key, stream in streams.items():
+        fl, short = _layer(stream)
         shorts.append(short)
         if fl is not None and fl.code is not None:
             found.append((fl.inverted, -fl.ok/fl.words, len(found), key, fl))

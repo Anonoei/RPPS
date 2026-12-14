@@ -17,7 +17,6 @@ What each one checks is in projects/atsc/ATSC.md.
 """
 import argparse
 from collections import Counter
-import itertools
 import sys
 import time
 

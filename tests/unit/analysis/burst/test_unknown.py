@@ -1,6 +1,5 @@
 """Bursts no shipped profile names: their header (a sync word they share) and their time plan are still told"""
 import numpy as np
-import pytest
 
 import rpps as rp
 from rpps.analysis.identify.capture._verify import _unknown

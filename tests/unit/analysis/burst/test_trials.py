@@ -1,5 +1,4 @@
 """What a group of bursts is (rpps.analysis.burst.trial): its modulation tried, its rate and its shipped profile named"""
-import time
 
 import numpy as np
 import pytest

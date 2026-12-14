@@ -55,7 +55,7 @@ def waterfall(x, Fs, band=None, count=0):
     """-> ({"rows", "bins", "lo", "hi", "count", "band", "span": samples shown}, a byte a cell from lo to hi dB, the
     earliest row first). Rows past what a screen holds are put together by their strongest value. band: the share of the
     band zoomed to; count: the samples shown, 0: all given"""
-    from ..analysis.survey.frames import spectrogram
+    from ..math.spectral import spectrogram
     x = x[:count] if count > 0 else x
     lo, hi = _band(band)
     nfft = _nfft(len(x)//4, _zoomed(settings.plots.BINS, hi - lo, settings.plots.ZOOM_BINS))
@@ -68,21 +68,6 @@ def waterfall(x, Fs, band=None, count=0):
     head, data = _cells(P[:, a:b], b - a)
     return {**head, "band": [a/nfft, b/nfft], "span": int(len(x))}, data
 
-def overview(at, total, Fs):
-    """The waterfall of a whole file, however long: a row each from as many places spread along it (at(start, count)
-    reads there) -> as `waterfall`"""
-    from ..analysis.survey.frames import spectrogram
-    nfft = _nfft(total//4, settings.plots.BINS)
-    if nfft < settings.plots.MIN_NFFT:
-        return {"rows": 0, "bins": 0, "count": 0}, b""
-    span = nfft*settings.plots.LOOKS
-    rows = min(settings.plots.ROWS, max(1, total//span))
-    P = []
-    for k in range(rows):
-        p, _ = spectrogram(at(k*total//rows, span), Fs, nfft)
-        P.append(p.max(axis=0))
-    return _cells(np.array(P), nfft)
-
 def _cells(P, nfft):
     """The rows' powers as bytes over the range a waterfall's colours span"""
     db = 10*np.log10(P + 1e-20)
@@ -94,7 +79,7 @@ def _cells(P, nfft):
 def overview(at, total, Fs):
     """The waterfall of a whole file, however long: a row each from as many places spread along it (at(start, count)
     reads there) -> as `waterfall`"""
-    from ..analysis.survey.frames import spectrogram
+    from ..math.spectral import spectrogram
     nfft = _nfft(total//4, settings.plots.BINS)
     if nfft < settings.plots.MIN_NFFT:
         return {"rows": 0, "bins": 0, "count": 0}, b""

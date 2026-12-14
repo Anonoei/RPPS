@@ -20,7 +20,6 @@ import warnings
 from pathlib import Path
 
 INTERFACE, MONITOR = "rpps", "rpps-monitor"
-USER0 = 147 # (what the capture's link type says before its first packet: pcapng names each interface's own)
 NAME = "rpps_extcap"
 
 # (option, display, type, tooltip, tab): the dialog, in this order, a tab a group; the monitor takes no profile, kinds or parameters
@@ -153,6 +152,7 @@ def cmd_extcap(args):
         print(f"interface {{value={INTERFACE}}}{{display=RPPS: a profile's packets}}")
         print(f"interface {{value={MONITOR}}}{{display=RPPS monitor: every signal of a capture or radio}}")
     elif args.dlts:
+        from ..source.pcap import USER0
         print(f"dlt {{number={USER0}}}{{name=USER0}}{{display=RPPS packets}}")
     elif args.config and args.extcap_reload_option == "radio":
         radio_values(next(i for i, (n, *_) in enumerate(dialog(args.extcap_interface)) if n == "radio"), args.server)

@@ -18,7 +18,7 @@ from ..base.device import DeviceForm
 from ..base.rows import Rows
 from ..base.rpps import Stage
 from ..math.fft import fft, ifft, padded_length
-from ..signal.filters.convolve import fft_pays
+from ..signal.filters.convolve import correlate, fft_pays
 
 
 class Preamble(Stage):
@@ -110,11 +110,11 @@ class Preamble(Stage):
                 return None
             if real: # Correlation coefficient: the means off (a carrier offset in a discriminator's output is one)
                 t = t - t.mean()
-                c = np.correlate(x, t, mode="valid")
+                c = correlate(x, t)
             elif x.ndim == 2:
-                c = np.sqrt(sum(np.abs(np.correlate(col, t, mode="valid"))**2 for col in x.T))
+                c = np.sqrt(sum(np.abs(correlate(col, t))**2 for col in x.T))
             else:
-                c = np.abs(np.correlate(x, t, mode="valid")) # sum x[n+i] t*[i]
+                c = np.abs(correlate(x, t)) # sum x[n+i] t*[i]
             return self._best(x, c, real, before)
         lag, W = self.repeat, self.window
         if len(x) < W + lag:

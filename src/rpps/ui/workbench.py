@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import _config
-from ..analysis import Region, chain
+from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
 from . import plots, settings, source
 
@@ -49,15 +49,15 @@ def _refuse(step):
     """ValueError for a step a browser may not add: "class" imports whatever it names"""
     def walk(v):
         if isinstance(v, dict):
-            if "class" in v or "tx_class" in v or any(v.get(c) == "class" for c in chain.CATEGORIES):
+            if "class" in v or "tx_class" in v or any(v.get(c) == "class" for c in chain_steps.CATEGORIES):
                 raise ValueError('a "class" step runs code of its own: write it into a profile yourself')
             for x in v.values():
                 walk(x)
         elif isinstance(v, list):
             for x in v:
                 walk(x)
-    if not isinstance(step, dict) or len([c for c in chain.CATEGORIES if c in step]) != 1:
-        raise ValueError(f"a step names one of {', '.join(chain.CATEGORIES)}")
+    if not isinstance(step, dict) or len([c for c in chain_steps.CATEGORIES if c in step]) != 1:
+        raise ValueError(f"a step names one of {', '.join(chain_steps.CATEGORIES)}")
     walk(step)
 
 def _on(category, kind):
@@ -103,7 +103,7 @@ def forms():
         return {"title": title(name), "help": help, "types": list(types), "choices": list(choices), "required": required}
     out = {}
     for category, kinds in steps.kinds().items():
-        if category not in chain.CATEGORIES:
+        if category not in chain_steps.CATEGORIES:
             continue
         for kind in kinds:
             if kind == "class":
@@ -125,7 +125,7 @@ def forms():
                 keys[pick] = {**keys.get(pick, field(pick)), "choices": names}
                 if pick == "name":
                     keys[pick]["title"] = "Definition"
-            out.setdefault(category, {})[kind] = {"verb": chain.VERBS.get((category, kind), kind.replace("_", " ").capitalize()),
+            out.setdefault(category, {})[kind] = {"verb": chain_steps.VERBS.get((category, kind), kind.replace("_", " ").capitalize()),
                                                   "on": list(_on(category, kind)), "keys": keys, "pick": pick, "names": names}
     return out
 
@@ -269,7 +269,7 @@ class Workbench(chain.Chain):
             raise ValueError("these samples are real already")
         step = self._demod(y, mode, sps)
         self.set_steps([*self.steps[:layer], step])
-        return chain.words(step)
+        return chain_steps.words(step)
 
     @_undoable
     def slice(self, layer, sps, offset, threshold, mode=None):
@@ -299,8 +299,8 @@ class Workbench(chain.Chain):
             threshold = float(a*threshold + b)
         # (positions are those of the samples drawn: from the part of the layer the page looked at, which is all of it)
         self.set_steps([*self.steps[:layer], *ahead, *slicer.steps(sps, offset, threshold, turn)])
-        return (f"{chain.words(ahead[0])}, " if ahead else "") + f"sliced at {sps:.6g} samples a bit from {offset:.6g}" + \
-            (f", each against the one before" if turn is not None else f", above {threshold:.4g}")
+        return (f"{chain_steps.words(ahead[0])}, " if ahead else "") + f"sliced at {sps:.6g} samples a bit from {offset:.6g}" + \
+            (", each against the one before" if turn is not None else f", above {threshold:.4g}")
 
     def select(self, layer, f_low, f_high, t_low, t_high, whole=False):
         """A box dragged on a waterfall, cut out (`cut`): of layer's samples (whole: of the whole file's), f_low to
@@ -362,7 +362,7 @@ class Workbench(chain.Chain):
 
     @staticmethod
     def _told(step, y):
-        return {"step": step, "turned": chain.turned(step), "rep": y["rep"], "count": int(len(y["data"])), "complex": np.iscomplexobj(y["data"]),
+        return {"step": step, "turned": chain_steps.turned(step), "rep": y["rep"], "count": int(len(y["data"])), "complex": np.iscomplexobj(y["data"]),
                 "Fs": y["Fs"], "sps": y["sps"], "messages": len(y["messages"]), "words": y["words"], "error": y["error"], "note": y["note"],
                 "bursts": y["bursts"]}
 
@@ -483,7 +483,7 @@ class Workbench(chain.Chain):
         seconds = len(x)/y["Fs"]
         found = []
         steps = self.tried[0] if self.tried is not None and layer > len(self.steps) else self.steps[:layer]
-        band = chain.passband(steps, self.input.Fs) if self.input.Fs else None
+        band = chain_steps.passband(steps, self.input.Fs) if self.input.Fs else None
         for s in sorted(survey(x, y["Fs"], band=band), key=lambda s: -(s.snr if s.snr is not None else s.height))[:settings.plots.BOXES]:
             t0, t1 = getattr(s, "t0", None), getattr(s, "t1", None)
             found.append({"low": float(s.lo), "high": float(s.hi), "snr": None if s.snr is None else float(s.snr),

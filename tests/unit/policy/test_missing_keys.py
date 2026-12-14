@@ -4,7 +4,6 @@ import warnings
 
 import pytest
 
-import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 

@@ -5,7 +5,7 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from support.lmr import dmr_bursts, field_bits, fm4, lead_levels
+from support.lmr import field_bits, fm4, lead_levels
 
 def _bytes(bits):
     return np.packbits(np.asarray(bits).astype(np.uint8)).tobytes()

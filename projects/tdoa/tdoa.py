@@ -25,7 +25,7 @@ import sys
 import numpy as np
 from pysdrlib import units
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import db, mhz, microseconds, seconds  # noqa: E402
 from rpps.math import least_squares

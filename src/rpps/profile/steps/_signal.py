@@ -1,7 +1,7 @@
 """signal steps (receive only, but a known rotation, shift by `cycles`, and a subcarrier's phase modulation)"""
 from ... import _config
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _one, _need, _given, declare_steps, step_class
+from ._core import STAGE, register_step, _one, _need, declare_steps, step_class
 
 
 @register_step("signal", "filter")

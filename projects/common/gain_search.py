@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 from pysdrlib import fft, units
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
 import radio_io
 

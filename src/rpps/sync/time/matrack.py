@@ -8,7 +8,7 @@ from ...base import Stage
 from ...base.data import Data
 from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
 from ...math import interp
-from ...math.interp import peak
+from ...math.interp import peak, parabolic_offset
 from ...signal.filters.convolve import convolve
 from ...signal.sample.fractional import read_python
 from .. import settings, track
@@ -267,10 +267,9 @@ class MatTrack(Stage):
             for n, j in enumerate(run):
                 a0, b = wins[j]
                 em, e0, ep = E[3*n:3*n + 3]
-                den = em - 2*e0 + ep
                 c = (a0 + b)/2
-                if sets[3*n][1] >= 16 and den < 0: # A maximum: its vertex, from where the snapshot put the symbols
-                    d = float(np.clip(delta*(em - ep)/(2*den), -sps/2, sps/2))
+                if sets[3*n][1] >= 16 and em - 2*e0 + ep < 0: # A maximum: its vertex, from where the snapshot put the symbols
+                    d = float(delta*parabolic_offset(em, e0, ep, clip=sps/2/delta))
                     bw = self.bw if tr.windows >= self.ACQUIRE else max(self.bw, 0.6)
                     track.update(tr, track.at(st.snap, c) + d, c, sps, bw)
                 else:

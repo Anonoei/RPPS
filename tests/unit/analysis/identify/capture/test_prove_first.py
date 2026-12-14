@@ -6,7 +6,6 @@ import pytest
 
 import rpps.analysis.identify as I
 from rpps.analysis.identify.capture import _chain as C
-from rpps.analysis.identify.capture import _run as R
 from rpps.analysis.identify.capture import _verify as V
 
 def chain(named=None):

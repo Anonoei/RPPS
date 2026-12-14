@@ -63,7 +63,7 @@ def to_symbol_rate_signal(x, Fs, cf, f_pilot):
 
 def _blocks(x, Fs, cf, size):
     """Blocks of an array as a stream (the same Data a File source gives)"""
-    from rpps.source.source import Blocks, Source
+    from rpps.source.source import Source
     class Arr(Source):
         def _samples(self, count):
             for i in range(0, len(x), count):

@@ -1,5 +1,4 @@
 """wave, symbol, code and link steps: transmit / receive pairs"""
-import copy
 import numpy as np
 
 from ... import _config

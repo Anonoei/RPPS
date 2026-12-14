@@ -178,7 +178,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
             if not row["items"] and msgs: # (a header alone gives messages, no bits)
                 row["note"] = f"(no data bits: {len(msgs)} messages)"
         except ConfigError as e:
-            row["note"] = f"(made with the step after it)" if tg["branch"] is None else f"ConfigError: {str(e)[:70]}"
+            row["note"] = "(made with the step after it)" if tg["branch"] is None else f"ConfigError: {str(e)[:70]}"
         except Exception as e:
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t

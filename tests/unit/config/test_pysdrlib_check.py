@@ -4,7 +4,6 @@ import sys
 
 import pytest
 
-import rpps
 from rpps import _pysdrlib
 
 def test_an_old_pysdrlib_is_named(monkeypatch):

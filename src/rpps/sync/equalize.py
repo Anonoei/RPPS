@@ -161,7 +161,7 @@ class BlockLS(Stage):
         self._start = False
         a2 = np.mean(np.abs(self.points)**2)
         self.modulus = float(np.sqrt(np.mean(np.abs(self.points)**4)/a2))
-        self.order, self.moment = symmetry(self.points)
+        self.order, self.moment = phase_moment(self.points)
 
     def __str__(self):
         return f"BlockLS({self.taps}{f'x{self.sps}' if self.sps > 1 else ''}{f'+{self.feedback}' if self.feedback else ''})"
@@ -1106,9 +1106,10 @@ class FrameLS(Stage):
             taps=None if st.w is None else st.w[:L] + 1j*st.w[L:2*L], bias=None if st.w is None else float(st.w[2*L]))
         return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
 
-def symmetry(points, most=12):
-    """(M, E[a^M]) for the smallest M whose moment E[a^M] is not zero: the constellation's rotational symmetry (2 BPSK,
-    4 QPSK and square QAM, 8 8PSK); (0, 0) when none up to `most` (a constellation with no phase to read)"""
+def phase_moment(points, most=12):
+    """(M, E[a^M]) for the smallest M whose moment E[a^M] is not zero: what the phase is read from (2 BPSK, 4 QPSK and
+    square QAM, 8 8PSK); (0, 0) when none up to `most` (a constellation with no phase to read). Not the rotational
+    symmetry (`rp.sync.acquire.symmetry`), which some APSK sets differ in"""
     p = np.asarray(points, dtype=np.complex128)
     scale = np.mean(np.abs(p))
     for m in range(1, most + 1):

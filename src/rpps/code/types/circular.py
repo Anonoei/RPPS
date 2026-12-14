@@ -27,9 +27,8 @@ signal's, written in its definition (`"derive"` works out rows and buffer sizes 
 import numpy as np
 
 from .code_type import CodeType, register, as_llr
+from .layout import KNOWN
 
-
-KNOWN = 1e3 # The LLR of a bit known to be 0
 
 def select(buffer, start, count, size=None, qm=1):
     """The `count` entries read round `buffer` (its first `size`) from `start`, the negative ones (<NULL>) skipped, then

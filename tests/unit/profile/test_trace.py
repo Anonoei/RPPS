@@ -110,7 +110,6 @@ def test_a_branch_cut_leaves_out_what_names_a_step_cut_away():
 
 
 def test_trace_sets_a_step_key_for_one_run_and_shows_messages():
-    import json
     from pathlib import Path
     path = Path(rp.__file__).parents[2] / "config/profile/btbr/acl.json"
     before = path.read_text()

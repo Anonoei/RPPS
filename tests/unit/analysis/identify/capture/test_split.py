@@ -1,6 +1,5 @@
 """refit_boxes: a survey box fitted to its carrier"""
 import numpy as np
-import pytest
 
 import rpps as rp
 

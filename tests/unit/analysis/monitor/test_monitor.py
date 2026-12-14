@@ -205,7 +205,7 @@ class _Answers:
         pass
 
 def test_one_not_boxed_stays_while_its_band_is_up(tmp_path, monkeypatch):
-    from rpps.analysis.survey import Finder, Survey
+    from rpps.analysis.survey import Finder
     step, done = Finder.step, [0]
 
     def lost(self, x): # (after half a second the survey no longer boxes anything)

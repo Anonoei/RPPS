@@ -16,7 +16,7 @@ def test_load_is_once_a_search_and_kept_while_unchanged():
 
 
 def test_a_kept_profile_is_built_again_when_a_definition_changes(tmp_path, config_layer):
-    import json, os
+    import os
     from rpps import _config
     src = _config.find("profile", "ccsds/tm_rs")
     mine = tmp_path/"profile"/"ccsds"/"tm_rs.json"

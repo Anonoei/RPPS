@@ -1,7 +1,7 @@
 """Every environment variable of RPPS's own that the library reads, in one place
 
 They are read and written through here, and a new one is listed here first (tests/unit/policy/test_env.py). Each reader
-parses its own value. The kernels read RPPS_SIMD and RPPS_NO_LANES themselves, and setup.py RPPS_REQUIRE_NATIVE and
+parses its own value. The kernels read RPPS_SIMD and RPPS_NO_LANES themselves, and setup.py RPPS_SKIP_NATIVE, RPPS_REQUIRE_NATIVE and
 RPPS_BUILD_JOBS.
 """
 import os
@@ -20,6 +20,7 @@ VARIABLES = {
                        "swap; 0: don't check)",
     "RPPS_NO_LANES": "any value: batch Viterbi, LDPC min-sum and max-log SISO one word at a time (for finding a fault)",
     "RPPS_NO_NATIVE": "any value: never load the C++ kernels (for finding a fault)",
+    "RPPS_SKIP_NATIVE": "any value: the kernels are not built (setup.py; CI jobs that never run them)",
     "RPPS_REQUIRE_NATIVE": "any value: a kernel build that fails is an error (setup.py; set by rpps build)",
     "RPPS_SELECT_PATHS": "searches try only these config paths and what they use, comma separated (rp.select_paths)",
     "RPPS_SELECT_TAGS": "searches try only definitions with these tags, comma separated (rp.select_tags)",

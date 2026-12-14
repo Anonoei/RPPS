@@ -24,6 +24,7 @@ from ..spectrum.waveform import envelope
 from ...wave.fm import discriminate
 from .. import settings
 from ...math.fft import fft, ifft
+from ...math.spectral import periodogram, bins_for
 
 class FSK:
     """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (rpps.math.spectral.Line), spacing (Hz between adjacent
@@ -77,9 +78,8 @@ def _kmeans1(v, M, iters=30):
 def _band(x, Fs, margin=0.5, nfft=1024):
     """x with what lies well outside its band (the bins over 0 dB SNR, widened by `margin` of its width each side) taken off"""
     n = len(x)
-    nfft = int(min(nfft, 2**int(np.log2(max(n//8, 16)))))
-    seg = n//nfft
-    S = np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
+    nfft = bins_for(n, nfft)
+    S = periodogram(x, nfft)
     N0 = spectrum_floor(S)
     on = np.flatnonzero(S > 2*N0)
     if len(on) == 0:

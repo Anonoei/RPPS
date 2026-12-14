@@ -10,6 +10,9 @@ class demap: # rpps.math.demap
     EM_SYMBOLS = 1024 # A row's noise is estimated from at most this many of its symbols, evenly strided (`em_stride`): the
                       # variance from a thousand symbols is known to about 3 %, and it only scales the LLRs
 
+class spectrogram: # rpps.math.spectral.spectrogram
+    FFT_BINS = 1 << 16 # Bins transformed at once: more and the temporaries leave the cache (2x the time at 2**24)
+
 class rolling: # rpps.math.rolling
     CHUNK = 1 << 23 # Elements of the window matrix built at a time
 

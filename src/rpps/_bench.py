@@ -4,7 +4,6 @@ compute: the CPU's vector extensions, complex64 against complex128 and each I/Q 
 the CPU, operation by operation and size by size
 storage: what a drive writes and reads
 """
-import os
 import time
 from types import SimpleNamespace
 
@@ -186,30 +185,10 @@ def compute(say=print):
 
 
 def storage(directory, say=print, size=1 << 28):
-    """Write then read a file of `size` bytes in `directory`: {"write", "read" (MB/s), "cached": the read may have come
-    from memory}"""
-    from pathlib import Path
-    f = Path(directory)/f".rpps-optimize-{os.getpid()}"
-    block = np.random.default_rng(0).integers(0, 255, 1 << 22, np.uint8).tobytes()
-    count = size//len(block)
-    try:
-        t = time.perf_counter()
-        with open(f, "wb", buffering=0) as out:
-            for _ in range(count):
-                out.write(block)
-            os.fsync(out.fileno())
-        write = count*len(block)/(time.perf_counter() - t)/1e6
-        cached = True
-        with open(f, "rb", buffering=0) as src:
-            if hasattr(os, "posix_fadvise"): # (drop it from the page cache, so the drive is read)
-                os.posix_fadvise(src.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
-                cached = False
-            t = time.perf_counter()
-            while src.read(len(block)):
-                pass
-            read = count*len(block)/(time.perf_counter() - t)/1e6
-    finally:
-        f.unlink(missing_ok=True)
-    say(f"Storage at {directory}: writes {write:.0f} MB/s ({write/8:.0f} Msps of cf32), reads {read:.0f} MB/s"
-        + (" (maybe from memory)" if cached else ""))
-    return {"directory": str(directory), "write": round(write), "read": round(read), "cached": cached}
+    """pysdrlib.bench.storage (a file of `size` bytes written and read in `directory`), said in samples too: {"directory",
+    "write", "read" (MB/s), "cached": the read may have come from memory}"""
+    from pysdrlib.bench import storage as measure
+    out = measure(directory, say=lambda *_: None, size=size)
+    say(f"Storage at {directory}: writes {out['write']} MB/s ({out['write']/8:.0f} Msps of cf32), reads {out['read']} MB/s"
+        + (" (maybe from memory)" if out["cached"] else ""))
+    return out

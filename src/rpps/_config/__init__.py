@@ -2,6 +2,7 @@
 
 Each module imports only those listed above it:
 
+    settings    tuning values
     common      Constants and the small helpers every other part uses
     current     Every piece of mutable state: the config paths and selections in force, and the caches. Others read and rebind it here
     paths       The config paths: which directories are searched, and their names
@@ -27,7 +28,7 @@ from .paths import (SHIPPED_ONLY, add_config_path, remove_config_path, path_name
 from .registry import (Domain, register_domain, _LAZY_DOMAINS, _ensure, domains, EXAMPLE)
 from .disk import (SNAPSHOT_FORMAT, _Snap, cache_dir, _snapshot_file, _read_tree, 
     snapshot, snapshot_status, clear_snapshots, roots_all, _load_snapshot, _save_snapshot, 
-    _snap, _auto, _isdir, _isfile, _subdirs, IO_THREADS, IO_BATCH, IO_SLOW, _pmap, _scan_dir, 
+    _snap, _auto, _isdir, _isfile, _subdirs, _pmap, _scan_dir, 
     _walk, _entry_mtime, _fingerprint, recording, is_recording)
 from .reading import (read_raw, _prefetch, _snap_file, _json, _variant, _exists, variants, 
     _head)

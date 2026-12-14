@@ -1,5 +1,4 @@
 """rx, tx, wireshark: a profile run on samples (rpps.cli)"""
-import argparse
 import contextlib
 import json
 import os
@@ -12,7 +11,7 @@ from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
 from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
-                     _hold, _gain, _units, _radio_args, _radio)
+                     _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
@@ -544,7 +543,6 @@ def _tx_variants(rp, args, enc, payload, put):
 def cmd_reply(args):
     """Answer what a profile receives (rp.profile.Responder, its rules a JSON file): from a radio or a capture, the replies
     out of a radio or into a sample file, one JSON line a reply on stdout"""
-    import numpy as np
     import rpps as rp
     try:
         _configured(rp, args)
@@ -655,15 +653,10 @@ def add_rx(sub):
     p_rx = sub.add_parser("rx", help="receive a capture file with a profile, or every signal of a signals file")
     p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal; or a signals file (`rpps identify`'s): --out is then a "
                       "folder, a signal each")
-    p_rx.add_argument("file", nargs="?", help="capture: raw samples, .npy, or a SigMF recording (or --device)")
-    _radio_args(p_rx, "receive from a radio instead")
+    _capture_args(p_rx, radio=True)
     p_rx.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help="what the file holds (default: "
                       "by the file and what the profile's first step takes)")
-    p_rx.add_argument("--format", choices=("bits", "bytes", "npy"), help="how a file of bits holds them (default: by what "
-                      "it holds: one a byte, or packed)")
-    p_rx.add_argument("--fs", type=_hz, help="sample rate [Hz] (a SigMF recording says its own)")
-    p_rx.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream (default: cf32)")
-    p_rx.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz]")
+    _bits_format_arg(p_rx)
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
     p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
     _param_arg(p_rx)

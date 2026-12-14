@@ -3,7 +3,6 @@ data unit, read from the same frames as the control channel's TSBKs. The frames 
 import numpy as np
 import pytest
 
-import rpps as rp
 from support.lmr import fm4
 
 from support.p25_voice import VOICE, SIDE, ldu, link_control, encryption_sync, signal, receive # noqa: F401

@@ -65,7 +65,6 @@ class ReplicaFit:
     def hypothesis(self):
         """As a Hypothesis, for the searches that rank them (z: its chance in standard deviations)"""
         from math import sqrt
-        from ...math.prob import log_binom_half_cdf
         z = sqrt(2*max(-self.log10_chance*np.log(10), 0.0))
         return Hypothesis("replica", f"0b{self.generator:b}", z, {"offset": self.offset, "degree": self.degree,
                                                                   "checks": self.checks, "direction": self.direction})

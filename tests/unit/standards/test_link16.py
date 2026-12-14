@@ -5,7 +5,6 @@ NOT VALIDATED against MIL-STD-6016 / STANAG 5516 or any real Link 16 signal: the
 theses, the cover is a placeholder (the real one is keyed) and the RS generator is the usual narrow-sense choice, so this tests
 the profile against the same assumptions, not against the standard."""
 import numpy as np
-import pytest
 
 import rpps as rp
 from support.radio_tx import receive

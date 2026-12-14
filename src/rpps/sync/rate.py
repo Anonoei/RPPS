@@ -8,6 +8,7 @@ from ..math.interp import parabolic_offset
 from ..math.rolling import box_mean
 from . import settings
 from ..math.fft import fft, ifft, rfft
+from ..math.spectral import periodogram
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line
@@ -98,11 +99,9 @@ def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     x = np.asarray(x)
     if nfft is None: # bins of a 64th of the rate or finer (a 0.05 edge is 3 of them; finer bins average fewer segments
         nfft = int(min(2**16, 2**np.ceil(np.log2(64*Fs/baud)), max(64, 2**np.floor(np.log2(max(len(x)//8, 64))))))
-    n = len(x)//nfft*nfft
-    if n == 0:
+    if len(x) < nfft:
         return None, None
-    w = np.hanning(nfft)
-    P = np.mean(np.abs(fft(x[:n].reshape(-1, nfft)*w, axis=1))**2, axis=0)
+    P = periodogram(x, nfft, shift=False)
     f = np.fft.fftfreq(nfft, 1/Fs) - cfo
     f = (f + Fs/2) % Fs - Fs/2
     use = np.abs(f) < min(0.8*baud, 0.5*Fs) # the signal and its edges, with a little floor

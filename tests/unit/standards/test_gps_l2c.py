@@ -1,7 +1,5 @@
 """GPS L2C (sequence/gold/gps_l2cm, pattern/gps_l2c, profile/gps/cnav, gps/l2c) against codes and messages written here from
 IS-GPS-200N: the CM and CL codes' states, the CNAV message with its CRC-24Q and the rate 1/2 code with G2 inverted"""
-import re
-import pathlib
 
 import numpy as np
 import pytest

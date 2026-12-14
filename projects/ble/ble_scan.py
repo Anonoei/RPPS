@@ -12,7 +12,6 @@ Advertisers are shown by kind of address and a 4-hex-digit hash of the address (
 """
 import argparse
 import sys
-import time
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -21,7 +20,7 @@ from pysdrlib import units
 import rpps as rp
 from rpps.signal.sample import resample_poly
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import ble_adv

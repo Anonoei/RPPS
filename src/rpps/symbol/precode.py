@@ -5,7 +5,7 @@ from .modulation import Modulation
 from ..errors import StreamError
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
-from ..base.rpps import align_csi, align_weighted, FLUSH
+from ..base.rpps import align_weighted, FLUSH
 from ..math.fft import fft, ifft
 
 class DFTSpread(Modulation):

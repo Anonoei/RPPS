@@ -215,8 +215,8 @@ def test_block_ls_blind_hands_over_and_any_cut_gives_the_same():
     y2, _ = run(x, make, [777]*(len(x)//777) + [len(x) % 777], Fs=1e6, sps=1)
     assert np.allclose(y1, y2, atol=1e-5)
 
-def test_constellation_symmetry():
-    sym = rp.sync.equalize.symmetry
+def test_constellation_phase_moment():
+    sym = rp.sync.equalize.phase_moment
     assert sym(rp.symbol.load("psk/bpsk").points)[0] == 2
     assert sym(rp.symbol.load("psk/qpsk").points)[0] == 4
     assert sym(rp.symbol.generate("16QAM").points)[0] == 4

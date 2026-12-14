@@ -93,7 +93,6 @@ def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
     skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds"""
     import numpy as np
     import rpps as rp
-    from rpps.analysis import settings
     def survey(seed):
         rng = np.random.default_rng(seed)
         p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)

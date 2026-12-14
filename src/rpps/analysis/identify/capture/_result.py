@@ -6,10 +6,10 @@ from fractions import Fraction
 import numpy as np
 
 from ... import settings
+from ....events import WIDTH
 from . import _tone
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
-WIDTH = 79 # The longest line str(profile) gives
 
 def _wrap(line, indent):
     """`line` within WIDTH columns, what runs over indented by `indent`"""

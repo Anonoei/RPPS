@@ -4,7 +4,6 @@ import pytest
 
 import rpps as rp
 from rpps.base.meta import Stream
-from rpps.base.types import Rep, dtype
 
 PERIOD, WORD = 16, 0x47
 

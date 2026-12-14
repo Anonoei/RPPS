@@ -23,6 +23,7 @@ import numpy as np
 from .. import settings
 from ... import _config
 from ...math.fft import fft, ifft, padded_length, zoom
+from ...math.interp import parabolic_offset
 
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
@@ -148,7 +149,7 @@ def ofdm(x, Fs, tu_min=2e-6, tu_max=5e-3, min_ratio=8.0, min_envelope=1.8, max_s
     if len(side) and peak < min_ratio*np.median(side):
         return None
     a, b, c = r[k - 1], r[k], r[k + 1]
-    L = k + (0.5*(a - c)/(a - 2*b + c) if a - 2*b + c else 0.0)
+    L = k + parabolic_offset(a, b, c, peak_only=True)
     tu = L/Fs
     # The symbol period: the line of x(t) x*(t+Tu) between 1/(1.5 Tu) and 1/(1.003 Tu). Its phase is constant (the
     # carrier offset over Tu), so the line is at +-1/Ts: both sides are added

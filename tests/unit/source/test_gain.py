@@ -1,5 +1,4 @@
 """How a radio's gain is found, and a change while receiving noted (rpps.source.Device)"""
-import types
 
 import numpy as np
 import pytest

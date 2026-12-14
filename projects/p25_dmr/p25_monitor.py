@@ -29,7 +29,7 @@ from rpps.signal.filters import FIR, low_pass
 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
 import radio_io  # noqa: E402
 import imbe  # noqa: E402

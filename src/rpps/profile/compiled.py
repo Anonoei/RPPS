@@ -442,13 +442,13 @@ class CompiledRx:
         for op, fields, pos, _, span, _ in log.published:
             # (a `try` publishes at its frame's start: later branches read that frame with it, as the plain receiver's do)
             self._drive(b, op, [(None, tr)], fields, pos//_POS, span, sid, from_start=True)
-        for op, kind, fields, bits, ok, pos, frame in log.messages:
+        for op, what, fields, bits, ok, pos, frame in log.messages:
             n, item = divmod(pos, _POS)
             i, at = frame_of[n], int(sample[frame_of[n]])
             if item: # (read from within the frame: each its own sample, so two of a kind are two messages)
                 ahead = [] if self.ofdm is None else [(STAGE, self.ofdm)]
                 at += int(round(_within(ahead + chains[i][:len(b.ids) - 1], item)))
-            self._found(found, b, op, [(None, tr)], kind, fields, bits, ok, frame, at, sid)
+            self._found(found, b, op, [(None, tr)], what, fields, bits, ok, frame, at, sid)
 
     def _drive(self, b, op, chain, fields, number, span, sid=None, from_start=False):
         """What a step published, to the branches its controls drive"""

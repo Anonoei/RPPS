@@ -84,6 +84,8 @@ class OptionalBuildExt(build_ext):
         print(f"WARNING: rpps._native was not built ({e}); rpps will use its Python loops", file=sys.stderr)
 
 def native_extensions():
+    if os.environ.get("RPPS_SKIP_NATIVE"): # CI jobs that never run the kernels: the docs, the tests without them
+        return []
     try:
         from pybind11.setup_helpers import Pybind11Extension
     except ImportError:

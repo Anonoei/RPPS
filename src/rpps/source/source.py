@@ -12,7 +12,6 @@ kernels), and a radio is drained while the stages work:
     src(16384).threaded(drop=True).pipelined(agc + timing + carrier) >> sink
 """
 import collections
-import contextlib
 import contextvars
 import queue
 import sys

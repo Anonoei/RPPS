@@ -24,6 +24,7 @@ import numpy as np
 from ...math import spectral
 from ..spectrum import cyclic
 from ...math.fft import fft, ifft, rfft
+from ...math.interp import parabolic_offset
 
 class Period:
     """Result of `period`: lag (samples), fine (the lag between samples, from the peak's shape), seconds, chips (when
@@ -94,8 +95,7 @@ def period(x, Fs, max_period=None, window=None, chip_rate=None, min_lag=None, z_
     chips = int(round(lag/Fs*chip_rate)) if chip_rate else None
     if 0 < lag < len(F) - 1: # the peak between samples: a parabola through it and its neighbours
         a, b, c = F[lag - 1], F[lag], F[lag + 1]
-        den = a - 2*b + c
-        frac = float(lag + 0.5*(a - c)/den) if abs(den) > 1e-300 else float(lag)
+        frac = float(lag + parabolic_offset(a, b, c, peak_only=True))
     else:
         frac = float(lag)
     return Period(lag=lag, fine=frac, seconds=lag/Fs, chips=chips, contrast=float(G[lag]), significant=bool(z[lag] > z_min), z=float(z[lag]),
@@ -213,7 +213,7 @@ def chip_rate(x, Fs, lag, min_sps=2.0, pfa=1e-3, fluct=None, fine=None):
             lo_, hi_ = max(b0 - win, 1), min(b0 + win + 1, len(S) - 1)
             j = lo_ + int(np.argmax(S[lo_:hi_]))
             a, b, c = np.log(S[j - 1:j + 2] + 1e-300)
-            d = 0.5*(a - c)/(a - 2*b + c) if abs(a - 2*b + c) > 1e-12 else 0.0
+            d = parabolic_offset(a, b, c, peak_only=True)
             R = (j + d)*Fs/N
             try:
                 g = code(x, Fs, R, int(k)).gain

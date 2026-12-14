@@ -15,7 +15,7 @@ from pysdrlib import units
 
 from ...math.mask import clusters
 from .cyclic import spectrum_floor
-from ..survey.frames import spectrogram
+from ...math.spectral import spectrogram
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")

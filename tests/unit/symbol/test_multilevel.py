@@ -82,7 +82,6 @@ def test_iterations_and_weights_help():
 
 def test_a_levels_decision_restricts_the_next_ones_points():
     """The LLRs of a level, given the levels before, are those of the points that agree with their decisions"""
-    from rpps.math import demap
     m = mlc()
     c = m.constellation
     lab = c.labels().astype(bool)

@@ -17,7 +17,6 @@ from pysdrlib import units
 import pprint
 from collections import Counter
 
-import numpy as np
 
 import rpps as rp
 

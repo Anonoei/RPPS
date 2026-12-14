@@ -5,7 +5,7 @@ import numpy as np
 from ... import _accel
 from ...base import Stage
 from ...base.device import DeviceIn, streamed, SYMBOLS
-from .. import settings, track
+from .. import track
 from ...math.interp import peak
 from ...math.fft import fft
 from ...base.device import gpu_only

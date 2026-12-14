@@ -34,7 +34,7 @@ the bits of a spectrally inverted signal come out inverted.
 """
 import numpy as np
 
-from ...math.interp import interpolate
+from ...math.interp import interpolate, parabolic_offset
 from ...wave.cpm import Modulation, load
 
 from ... import _accel
@@ -151,8 +151,7 @@ def _peak(P, f, i):
     """f at bin i refined by a parabola through its neighbours"""
     n = len(P)
     a, b, c = P[(i - 1) % n], P[i], P[(i + 1) % n]
-    den = a - 2*b + c
-    return f[i] + (0.5*(a - c)/den if den else 0.0)*(f[1] - f[0])
+    return f[i] + parabolic_offset(a, b, c, peak_only=True)*(f[1] - f[0])
 
 def square_lines(x, Fs, baud=None, min_ratio=10.0, top=12):
     """The x^2 line pair of an h = 1/2 CPM signal (see the module): (baud, cfo, ratio), ratio the weaker line over the

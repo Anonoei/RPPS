@@ -37,7 +37,7 @@ from ...math.rolling import box_mean
 from ...math.prob import gamma_isf
 from ...math.spectral import periodogram_dof
 from .. import settings
-from ..survey.frames import spectrogram
+from ...math.spectral import spectrogram
 
 CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the centre, a band edge, another burst's keying
 _HANN_VAR = 1/3 # bins^2: the power-weighted variance of a tone in a Hann periodogram (its neighbours a quarter of its bin)

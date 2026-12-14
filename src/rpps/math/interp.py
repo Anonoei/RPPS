@@ -1,10 +1,17 @@
 """Interpolation"""
 import numpy as np
 
-def parabolic_offset(a, b, c):
-    """Vertex offset (-0.5..0.5) of the parabola through three equally spaced samples a, b, c (b in the middle)"""
+def parabolic_offset(a, b, c, peak_only=False, clip=None):
+    """Vertex offset of the parabola through three equally spaced samples a, b, c (b in the middle), in their spacing:
+    -0.5..0.5 when b is the largest
+
+    peak_only: 0 unless the parabola has a maximum (a straight line or a dip has no peak to move to)
+    clip: the offset held within +-clip, for a b that may not be the largest"""
     den = a - 2*b + c
-    return 0.0 if den == 0 else 0.5*(a - c)/den
+    if den == 0 or (peak_only and den > 0):
+        return 0.0
+    offset = 0.5*(a - c)/den
+    return offset if clip is None else min(max(offset, -clip), clip)
 
 def peak(spec, circular=False, log=True):
     """Index of the largest value of a spectrum, and the sub-bin offset from a parabola through its neighbours

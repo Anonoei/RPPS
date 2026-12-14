@@ -3,7 +3,7 @@ r"""The signals in a capture, as boxes: find (one capture), Finder (a stream), s
 A capture goes through these files, and each imports only those listed above it:
 
     types     Signal, Burst, Survey: what comes out
-    frames    the spectrogram and the statistics of its means
+    frames    the statistics of a spectrogram's means (`rpps.math.spectral.spectrogram`, which every step reads)
     detect    step 3: occupied bins at a false-alarm rate
     floor     step 2: the noise floor (it detects what to leave out of the fit)
     timing    step 4: when a span is on
@@ -14,7 +14,7 @@ A capture goes through these files, and each imports only those listed above it:
     join      boxes that are one signal, joined
     part      one box cut into the carriers it holds
 
-Call path: `rp.analysis.survey` -> capture.survey -> finder.find -> frames.spectrogram, floor.fit_floor,
+Call path: `rp.analysis.survey` -> capture.survey -> finder.find -> math.spectral.spectrogram, floor.fit_floor,
 finder._find_frames -> detect._Detector (occupied bins), read.boxes (which asks timing) -> a Survey.
 A line (a tone, an unmodulated carrier, a spur) is seen and marked, not a signal: it is in Survey.lines, not among the
 signals, so nothing after the survey processes it.
@@ -24,7 +24,7 @@ join or part it), so its boxes can differ from the survey's.
 """
 from .region import Region
 from .types import Signal, Burst, Survey, Channel
-from .frames import spectrogram
+from ...math.spectral import spectrogram
 from .floor import FloorFit, fit_floor
 from .finder import find, Finder
 from .capture import measure_band, survey, welch, noise_floor, reject_spur_bauds

@@ -31,6 +31,7 @@ from ...math import spectral
 from .. import settings
 from .waveform import envelope
 from ...math.fft import fft, ifft
+from ...math.spectral import periodogram, bins_for
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
@@ -85,9 +86,8 @@ def occupied(x, Fs, nfft=1024):
     """(Wiener mask over FFT bins of x's length, occupied bandwidth Hz, (lowest, highest) frequency over the floor Hz): the
     signal's band estimated from a Welch PSD over its floor (the quietest tenth of the spectrum)"""
     n = len(x)
-    nfft = int(min(nfft, 2**int(np.log2(max(n//8, 16)))))
-    seg = n//nfft
-    S = np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
+    nfft = bins_for(n, nfft)
+    S = periodogram(x, nfft, shift=False)
     S = np.convolve(np.concatenate((S[-2:], S, S[:2])), np.ones(5)/5, mode="valid") # a little smoothing, circular
     N0 = spectrum_floor(S)
     sig = np.maximum(S - N0, 0)
