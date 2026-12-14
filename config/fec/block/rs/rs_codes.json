@@ -1,0 +1,22 @@
+{
+  "abstract": true,
+  "type": "rs",
+  "comment": "Reed-Solomon codes: one a row",
+  "variants": {
+    "columns": ["name", "n", "k", "m", "poly", "fcr", "prim", "params", "zero_fill", "tags", "ref", "comment"],
+    "rows": [
+      ["204_188", 204, 188, 8, 285, 0, 1, null, null, ["dvb-s"], "EN 300 421", "DVB-S shortened RS(255,239), t=8"],
+      ["207_187", 207, 187, 8, 285, 0, 1, null, null, ["atsc"], "ATSC A/53 (Reed-Solomon encoder)", "ATSC shortened RS(255,235), t=10: 187 data bytes (a transport packet without its sync byte) and 20 check bytes"],
+      ["ccsds_255_223", 255, 223, 8, 391, 112, 11, null, null, ["ccsds"], "CCSDS 131.0-B-4 4.2, 4.3", "CCSDS Reed-Solomon (255,223), E=16: field polynomial x^8+x^7+x^2+x+1 (0x187), generator roots alpha^(11 j) for j = 112..143, symbols in the conventional basis (some spacecraft send it so; the standard's dual basis is rs/ccsds_255_223_dual)"],
+      ["ccsds_aos_fhec", 10, 6, 4, 19, 6, 1, null, null, ["ccsds"], "CCSDS 732.0-B-4 4.1.2.6", "CCSDS AOS frame header error control: the shortened RS (10,6) over GF(16) (x^4+x+1), roots alpha^6..alpha^9. Its six information symbols are header bits 0-15 and 40-47, its four check symbols bits 48-63 (a code step over those bits, taken out of the header in that order)"],
+      ["dab_superframe", 120, 110, 8, 285, 0, 1, null, null, ["dab"], "ETSI TS 102 563 V2.1.1 6.1", "DAB+ audio super frame: RS(120,110) shortened from RS(255,245) over GF(256), field polynomial x^8 + x^4 + x^3 + x^2 + 1, roots alpha^0 to alpha^9"],
+      ["dmr_12_9", 12, 9, 8, 285, 1, 1, null, null, ["dmr"], "ETSI TS 102 361-1 V2.6.1 B.3.6", "DMR Reed-Solomon (12,9,4) over GF(256), roots alpha^1..alpha^3: the full link control checksum (ETSI TS 102 361-1 V2.6.1 B.3.6, equals Table B.18). The checksum is then XOR'd with a mask (0x969696 voice LC header, 0x999999 terminator)"],
+      ["gbas_255_249", 255, 249, 8, 391, 120, 1, {"bytes": {"default": 222, "comment": "bytes of the message block (the longest, 222, by default: a short one is a code a blind search finds by chance)"}}, {"expr": "249 - bytes"}, ["gbas"], "ICAO Annex 10 Vol I Appendix B 3.6.3.3.5", "GBAS VDB application FEC (Appendix B 3.6.3.3.5): Reed-Solomon (255,249) over GF(256), x^8 + x^7 + x^2 + x + 1, roots alpha^120..alpha^125, six check symbols. The message block is `bytes` bytes, then 249 - `bytes` bytes of virtual zero fill AFTER it (the fill is the low-order terms of m(x)), `zero_fill`: the code's message is shorter, its parity that of all 249. Symbols are the bytes with the first bit sent the least significant (the profile's interleave steps turn them) and the check symbols are sent b0 first, the other way round. Verified against Table D-7 of Annex 10 Vol I (a Type 1 message block)."],
+      ["link16_31_15", 31, 15, 5, 37, 1, 1, null, null, ["link16"], "public descriptions give the (31,15) size only", "Link 16 message-word Reed-Solomon (31,15) on 5-bit symbols: 16 check symbols, 8 symbols corrected. The field polynomial x^5+x^2+1 (0x25) and roots alpha^1.. alpha^16 are the usual narrow-sense choice and ASSUMED, as the standard's generator was not available NOT VALIDATED against MIL-STD-6016 / STANAG 5516 or any real Link 16 signal."],
+      ["uat_long", 48, 34, 8, 391, 120, 1, null, null, ["uat"], "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)", "UAT long ADS-B message: shortened RS(48,34) over GF(256), field polynomial 0x187, roots alpha^120 up"],
+      ["uat_short", 30, 18, 8, 391, 120, 1, null, null, ["uat"], "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)", "UAT basic ADS-B message: shortened RS(30,18) over GF(256), field polynomial 0x187, roots alpha^120 up"],
+      ["uat_uplink", 92, 72, 8, 391, 120, 1, null, null, ["uat"], "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)", "UAT ground uplink block: shortened RS(92,72) over GF(256), field polynomial 0x187, roots alpha^120 up"],
+      ["vdl3_72_62", 72, 62, 8, 391, 120, 1, null, null, ["vdl3"], "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4.3.1", "VDL Mode 3 user data Reed-Solomon (72,62) over GF(256), field polynomial x^8+x^7+x^2+x+1, roots alpha^120..alpha^129 (five symbols corrected); input shorter than 496 bits is zero padded. Bits are taken most significant first (ASSUMED). Not validated against a real VDL Mode 3 signal."]
+    ]
+  }
+}

@@ -2,6 +2,7 @@
 transmitted and received through echoes, a carrier offset and noise, however the samples are cut (the transmitters and
 the channel are examples/ofdm_links.py's)"""
 import runpy
+import zlib
 
 import numpy as np
 import pytest
@@ -44,6 +45,32 @@ def test_80211a_annex_packet():
     assert np.allclose(got, want, atol=1e-3)
 
 
+def profile_burst(psdu, rate, seed=None):
+    """The profile's own transmitter: one burst of the PSDU (less its FCS, which the header adds)"""
+    tx = rp.profile.load("ieee80211a/ofdm").tx()
+    fields = {"signal": {"rate": rate}, **({"scr": {"seed": seed}} if seed is not None else {})}
+    body = np.unpackbits(np.frombuffer(psdu[:-4], np.uint8)).astype(bool)
+    parts = [o for o in (tx({"data": body}, fields=fields, rate=20e6*64/80), tx.flush()) if o is not None and len(o.data)]
+    assert all(o.Fs == 20e6 for o in parts) # (the rate of the carriers' values in, of the samples out)
+    x = np.concatenate([np.asarray(o.data) for o in parts])
+    on = np.flatnonzero(x) # (the burst, without the gap the burst step leaves around it)
+    return x[on[0]:on[-1] + 1]
+
+
+def test_80211a_profile_transmits_the_annex_packet():
+    """tx(): the SIGNAL's LENGTH from the data, SERVICE, the FCS, tail and pad bits, the scrambler's seed as a field"""
+    x = profile_burst(PSDU, 13)/8
+    assert len(x) == 880
+    for at, want in SAMPLES.items():
+        if at < 800: # (the last symbol carries the FCS, and the 1999 annex's, DA5799ED, is not its message's CRC-32)
+            assert np.allclose(x[at:at + 6], want, atol=0.0016), at
+    fixed = PSDU[:-4] + zlib.crc32(PSDU[:-4]).to_bytes(4, "little")
+    assert np.allclose(x, LINKS["wifi_burst"](fixed, 36, seed=127)/8, atol=1e-6)
+    for mbps in (6, 54):
+        row = next(r for r in rp.profile.table("ieee80211a/rate").rows.values() if r["mbps"] == mbps)
+        assert np.allclose(profile_burst(PSDU, row["rate"], 93), LINKS["wifi_burst"](fixed, mbps, 93), atol=1e-5)
+
+
 def keys(messages):
     return sorted((m.kind, bytes(m.payload) if m.payload is not None else b"", bool(m.crc_ok), m.sample) for m in messages)
 
@@ -71,6 +98,18 @@ def test_80211a_every_rate(mbps, snr):
         assert keys(again) == keys(got)
 
 
+def test_80211a_one_burst_after_another_with_another_rate():
+    """A burst's chain is used again for the next: nothing the last header set (rate, length, lock) may carry over"""
+    rng = np.random.default_rng(5)
+    frames = [(54, 1000), (6, 14), (36, 333), (6, 500), (54, 14), (12, 200)]
+    sent = [LINKS["wifi_frame"](rng, n) for _, n in frames]
+    gap = np.zeros(700, np.complex64)
+    air = np.concatenate([np.concatenate((LINKS["wifi_burst"](f, mbps, 93), gap)) for (mbps, _), f in zip(frames, sent)])
+    got = LINKS["receive"]("ieee80211a/ofdm", LINKS["channel"](air, rng, 32, 40e3/20e6), 20e6)
+    assert [bytes(m.payload) for m in got if m.kind == "psdu" and m.crc_ok] == [f[:-4] for f in sent]
+    assert [m.fields["length"] for m in got if m.kind == "signal"] == [n for _, n in frames]
+
+
 @pytest.mark.parametrize("params, snr, offset", [
     (dict(), 8, 3.37), (dict(constellation="16qam", rate="2/3", guard="1/8"), 18, -5.6),
     (dict(constellation="64qam", rate="3/4", guard="1/16"), 25, 0.4),
@@ -83,8 +122,8 @@ def test_dvbt(params, snr, offset):
     packets = LINKS["ts_packets"](rng, 120)
     y = LINKS["channel"](LINKS["dvbt"](packets, **params), rng, snr, offset/n, ((0, 1), (7, 0.5j), (23, -0.25)))
     got = LINKS["receive"]("dvbt/native", y, 64e6/7, **params)
-    good = [bytes(m.payload) for m in got if m.crc_ok]
-    assert good == packets[:len(good)] and len(good) == len(got) >= len(packets) - 11
+    good = [bytes(m.payload) for m in got if m.crc_ok and bytes(m.payload)[1:3] != b"\x1f\xff"] # (not the null packets)
+    assert good == packets and all(m.crc_ok for m in got) # every packet: the transmitter drains its interleaver
     if not params:
         again = LINKS["receive"]("dvbt/native", y, 64e6/7, cuts_of(len(y), rng, 40000) + [len(y)], **params)
         assert keys(again) == keys(got)

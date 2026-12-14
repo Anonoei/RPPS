@@ -1,4 +1,4 @@
-"""RPPS: RF Parameter Processor Suite, a generic signal processor/generator library
+"""RPPS (RF Parameter Processor Suite): receive, transmit and reverse-engineer radio signals, from samples to packets
 
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage, `>>` writes
 to a sink. The data carries its sample rate and the state of every stage from block to block. The design (the model,
@@ -12,8 +12,8 @@ Packages follow the categories of `rpps.base`; data goes samples -> symbols -> c
 | Package | What is in it |
 |---|---|
 | `rpps.source` | files and their formats, WAV, SigMF, sockets, radios through pysdrlib (imported only when used); sinks |
-| `rpps.signal` | `filters` (FIR, IIR, windows, pulses, fractional delay, polyphase channelizer), `sample` (resampling), `channelize`, `DCBlock`, `Deemphasis`, `Conjugate`, `channel` (the simulated medium); `loops` (the per-sample DCBlock, Deemphasis) |
-| `rpps.sync` | first class: `time.OerderMeyr`, `phase.MPower`, `phase.DDCarrier`, `equalize.BlockLS`/`ProbeDFE`/`ProbeDemap`, `CPSync`, `PilotAlign`, `OFDMFrameSync`, tracked by `track`; `FrameSync`, `Delimiter`, `PilotPhase`, `PilotEqualizer`, `Align`, `Puncture`, `Acquire`, `Lock`, `AcquireFEC`, `PatternSearch`, `PatternTrack`, `Squelch`, `AGC`, `PeakAGC`, `Burst`, `BurstTx`, `Bursts` (many carriers, a burst time plan), `PlanTx`, `Preamble`, `ToneLock`, `CPMSync`. Second class: `loops` (`MM` (Gardner), `TLL`, `Costas`, `AGC`, `PeakAGC`, `Squelch`, `pll`, `LMS`, `CMA`) |
+| `rpps.signal` | `filters` (FIR, IIR, windows, pulses, fractional delay, polyphase channelizer), `sample` (resampling), `channelize`, `DCBlock`, `Deemphasis`, `Conjugate`, `Level`, `Erase`, `channel` (the simulated medium); `loops` (the per-sample DCBlock, Deemphasis) |
+| `rpps.sync` | first class: `time.OerderMeyr`, `phase.MPower`, `phase.DDCarrier`, `equalize.BlockLS`/`ProbeDFE`/`ProbeDemap`, `CPSync`, `PilotAlign`, `OFDMFrameSync`, tracked by `track`; `FrameSync`, `Delimiter`, `PilotPhase`, `PilotEqualizer`, `Align`, `Puncture`, `Acquire`, `Lock`, `AcquireFEC`, `PatternSearch`, `PatternTrack`, `Squelch`, `NoiseSquelch`, `AGC`, `PeakAGC`, `Burst`, `BurstTx`, `Bursts` (many carriers, a burst time plan), `PlanTx`, `Preamble`, `ToneLock`, `CPMSync`. Second class: `loops` (`MM` (Gardner), `TLL`, `Costas`, `AGC`, `PeakAGC`, `Squelch`, `pll`, `LMS`, `CMA`) |
 | `rpps.wave` | `Shape`/`Matched`, `Stagger`, `FM`/`FMDemod`, `OFDMTx`/`OFDMRx`, `AMDemod`, `SSBDemod`, `demod`, `CPM`/`CPMDemod` (`cpm`: coherent continuous-phase modulation); `loops` (the per-sample AMDemod) |
 | `rpps.symbol` | `Constellation` (PSK, QAM, APSK, ASK), `Differential`, `Spread`/`Despread`, `Keying`, `Carriers` / `ResourceMap` (OFDM cells), `Header`, `Layout`/`Pilots` (known symbols), `PhaseScramble` |
 | `rpps.code` | FEC, interleaving, rate matching (`code.types`), scramblers (`code.scram`), `Line`, `Marker`, `Uncoded` |
@@ -39,7 +39,7 @@ with the package (`python -m rpps ls` lists them; `rp.load("<resource>/<name>")`
 Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 """
 
-__version__ = "0.10.1"
+__version__ = "0.11.0"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import _pysdrlib

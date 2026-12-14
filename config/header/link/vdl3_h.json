@@ -1,0 +1,9 @@
+{
+  "type": "link",
+  "comment": "VDL Mode 3 handoff check message: 60 bits. Not validated against a real VDL Mode 3 signal.",
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.4.1.2",
+  "tags": ["vdl3"],
+  "order": "msb",
+  "fields": [],
+  "payload": 60
+}

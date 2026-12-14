@@ -82,8 +82,8 @@ def test_finds_mode_guard_constellation_and_rate(mode, guard, constellation, rat
     assert rx.found == {"mode": mode, "guard": guard, "constellation": constellation, "rate": rate}
     tps = [m for m in got if m.kind == "tps"]
     assert tps and all(m.crc_ok for m in tps)
-    good = [m.payload for m in got if m.kind == "packet" and m.crc_ok]
-    assert good == packets[:len(good)] and len(good) >= len(packets) - 11
+    good = [m.payload for m in got if m.kind == "packet" and m.crc_ok and m.payload[1:3] != b"\x1f\xff"] # (not nulls)
+    assert good == packets # (every one: the transmitter drains its interleaver)
     if mode == "2k":
         _, again = receive(y, cuts_of(len(y), rng, 60000) + [0])
         assert keys(again) == keys(got)

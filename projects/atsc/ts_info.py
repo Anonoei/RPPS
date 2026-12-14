@@ -6,13 +6,13 @@ PAT (PID 0) lists the programs and their PMT PIDs; each PMT lists the elementary
 virtual channel table (table id 0xC8): major.minor channel number, short name (UTF-16, 7 characters), program number, source id. DVB (EN 300 468): the NIT
 (PID 0x10) names the network and, per transport stream, where it is sent (satellite delivery descriptor 0x43: frequency, orbital position, polarization,
 symbol rate, modulation); the SDT (PID 0x11) names each service and its provider (service descriptor 0x48). Sections that were cut off by the capture's length, or whose CRC-32 fails (damaged packets), are skipped.
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import sys
 from collections import defaultdict
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import rpps as rp
 from pysdrlib import units
 

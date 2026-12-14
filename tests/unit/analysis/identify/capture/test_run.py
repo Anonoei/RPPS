@@ -44,7 +44,7 @@ def test_uncoded_symbols_end_in_an_unsolved_step(tmp_path):
     assert "UNSOLVED" in str(p) and "!" in str(p).splitlines()[-1 - len(p.steps[-1].candidates) - bool(p.steps[-1].note)]
 
 def short(dvbs_capture, **kw):
-    return rp.analysis.identify.signals(rp.source.File("ci16t", dvbs_capture.path, Fs=8e6), seconds=SHORT, blind=False, **kw)
+    return rp.analysis.identify.signals(rp.source.File("ci16", dvbs_capture.path, Fs=8e6), seconds=SHORT, blind=False, **kw)
 
 @pytest.mark.kernels
 def test_progress_tells_what_is_found_and_tried(dvbs_capture):
@@ -125,9 +125,9 @@ def test_jobs_profile_the_signals_in_parallel_with_the_same_result(tmp_path, mon
     n = min(len(a), len(b))
     path = tmp_path/"two.cs16"
     capture(path, a[:n] + b[:n], 8e6, 0.0, rng)
-    one = rp.analysis.identify.signals(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6)
+    one = rp.analysis.identify.signals(rp.source.File("ci16", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6)
     seen = []
-    two = rp.analysis.identify.signals(rp.source.File("ci16t", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6, jobs=2, progress=seen.append)
+    two = rp.analysis.identify.signals(rp.source.File("ci16", str(path), Fs=8e6), blind=False, seconds=60*16384/8e6, jobs=2, progress=seen.append)
     assert sorted(e.signal for e in seen if e.kind == "done") == sorted({e.signal for e in seen if e.kind == "acquired"})
     assert all(e.signal is not None for e in seen if e.kind == "read") # (a worker's reading says whose it is)
     assert len([e for e in seen if e.kind == "done"]) == len(two) and sum(e.kind == "survey" for e in seen) == 1
@@ -136,7 +136,7 @@ def test_jobs_profile_the_signals_in_parallel_with_the_same_result(tmp_path, mon
 @pytest.mark.kernels
 def test_a_hint_skips_what_an_earlier_look_found(dvbs_capture):
     """The rate and the code an earlier capture of the signal found: given, the profile comes out the same"""
-    fresh = lambda: rp.source.File("ci16t", dvbs_capture.path, Fs=8e6)
+    fresh = lambda: rp.source.File("ci16", dvbs_capture.path, Fs=8e6)
     pick = lambda ps: min(ps, key=lambda p: abs(p.signal.mid - 1.7e6) - p.signal.width)
     near = lambda s: {"baud": 1e6, "codes": ["k7_171_133/3_4"], "blind": False} if abs(s.mid - 1.7e6) < 2e5 else None
     plain = pick(rp.analysis.identify.signals(fresh(), blind=False))

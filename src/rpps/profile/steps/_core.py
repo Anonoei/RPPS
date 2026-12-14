@@ -1,7 +1,9 @@
 """The registry of step kinds and sync methods, and building one step (rpps.profile.steps)"""
 from dataclasses import dataclass, field
+from operator import attrgetter
 
 from ... import _config
+from ... import _work
 from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
@@ -29,6 +31,7 @@ class Step:
     rebuild: object = None
     loads: str = ""
     source: object = None
+    tx_branches: dict = field(default_factory=dict) # A branch step's branches only the transmitter runs ("transmit_only")
 
     def is_load_arg(self, p):
         """Whether parameter p is a load argument of the step's definition ("args.k")"""
@@ -69,9 +72,15 @@ def step_keys(category, kind, method=None):
     if not methods_:
         return own
     out = dict(own or {})
+    mine = set(out)
     for keys in methods_.values():
         for k, v in keys.items():
-            out.setdefault(k, Key(v.type, v.help, False, v.choices))
+            have = out.get(k)
+            if have is None:
+                out[k] = Key(v.type, v.help, False, v.choices)
+            elif k not in mine and have.type != v.type: # (methods that take a key as other types: all of them are allowed)
+                joined = "any" if "any" in (have.type + "|" + v.type).split("|") else "|".join(dict.fromkeys((have.type + "|" + v.type).split("|")))
+                out[k] = Key(joined, have.help, False, have.choices)
     return out
 
 def _allowed(keys):
@@ -159,6 +168,33 @@ def _one(make):
     builder.__doc__ = make.__doc__
     return builder
 
+BUILT_FROM = {} # (sync kind, method) or (category, kind) -> (class path, keys, rename, fixed) of those that are one class
+
+def _construct(cls, keys, m, rename, fixed):
+    """`cls` (its path below rpps) with what the step gives of `keys`, each the argument of that name unless `rename`
+    says another; `fixed` stands where the step gives none, the class's own defaults for the rest (null too)"""
+    import rpps
+    args = {**fixed, **{rename.get(k, k): v for k in keys if (v := m.get(k)) is not None}}
+    return attrgetter(cls)(rpps)(**args)
+
+def sync_class(kind, method, cls, doc, keys, rename=None, profile_sps=False, **fixed):
+    """Register a sync method that is one class of rpps, its keys the class's arguments (`_construct`). profile_sps:
+    a step that gives no `sps` takes the profile's"""
+    def builder(m, rep, ctx):
+        more = {"sps": ctx["params"].get("sps")} if profile_sps and m.get("sps") is None else {}
+        return _construct(cls, keys, m, rename or {}, {**fixed, **more})
+    BUILT_FROM[(kind, method)] = (cls, tuple(keys), rename or {}, fixed)
+    builder.__doc__ = doc
+    register_sync_method(kind, method, keys)(builder)
+
+def step_class(category, kind, cls, doc, keys, rename=None, **fixed):
+    """Register a receive-only step that is one class of rpps, its keys the class's arguments (`_construct`)"""
+    def builder(_, spec, rep, ctx):
+        return [(STAGE, _construct(cls, keys, spec, rename or {}, fixed))], [], rep
+    BUILT_FROM[(category, kind)] = (cls, tuple(keys), rename or {}, fixed)
+    builder.__doc__ = doc
+    register_step(category, kind, keys=keys)(builder)
+
 def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`
     whose CATEGORY, when it says one, is the step's"""
@@ -215,7 +251,7 @@ def _sync_method(kind, spec, ctx):
     keys = step_keys("sync", kind, method if method in METHODS.get(kind, {}) else None)
     if keys is not None and (method in METHODS.get(kind, {}) or kind not in METHODS):
         if not ctx.get("cache"): # (a header's changes are the operators' to check)
-            _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), COMMON)
+            _config.validate_keys(chosen, keys, f"sync {kind}" + (f" {method}" if kind in METHODS else ""), (*COMMON, *REGISTRY, "method"))
         if _config.current.STRICT and (kind not in METHODS or (kind, method) in METHOD_KEYS):
             chosen.allowed = _allowed(keys)
     ctx.setdefault("method_reads", {}).setdefault(kind, []).append(chosen.read)
@@ -228,6 +264,7 @@ _SYNC_DEFAULTS = {
     "puncture": {"method": "reencode"},
     "pilots": {"method": "ls"},
     "agc": {"method": "agc"},
+    "squelch": {"method": "power"},
     "frame": {"method": "preamble"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
     "delimit": {"method": "word"},
@@ -261,13 +298,14 @@ def build(spec, rep, ctx):
         raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
     cat = cats[0]
     kind = spec[cat]
+    _work.count("step_builds")
     if kind not in REGISTRY[cat]:
         raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
                           f"(have {', '.join(sorted(REGISTRY[cat]))})")
     keys, given = KEYS.get((cat, kind)), spec
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):
-            _config.validate_keys(spec, keys, f"{cat} {kind}", COMMON)
+            _config.validate_keys(spec, keys, f"{cat} {kind}", (*COMMON, *REGISTRY, "method"))
         if _config.current.STRICT:
             given = spec if isinstance(spec, _config.Keys) else _config.Keys(spec)
             given.allowed = _allowed(keys)

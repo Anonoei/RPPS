@@ -1,7 +1,7 @@
 """Argument types for the project scripts: values as pysdrlib.units reads them, in Hz and seconds ("409M", "12.5k",
 "500ms", "5min"), given to a script in the unit its code works in
 
-    ap.add_argument("--cf", type=mhz)     # --cf 407.6125M -> 407.6125
+    ap.add_argument("--cf", type=mhz)     # --cf 420.6125M -> 420.6125
 
 Centre frequencies and sample rates (`mhz`) below 1 kHz are refused: "--fs 4" is a mistake, not 4 Hz."""
 from pysdrlib import units

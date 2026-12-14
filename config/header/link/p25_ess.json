@@ -6,7 +6,7 @@
     "A frame whose Reed-Solomon code did not check is published failed: its algorithm is not to be believed"
   ],
   "ref": "TIA-102.BAAA-A 5.4, Figure 5-5",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "order": "msb",
   "fields": [
     {"name": "mi", "type": "bytes", "bytes": 9},

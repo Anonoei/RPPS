@@ -1,0 +1,13 @@
+{
+  "type": "block",
+  "comment": [
+    "DAB packet mode FEC frame, the packets into the Application Data Table (EN 300 401 5.3.5.1):",
+    "the 2256 bytes fill the table of 12 rows by 188 columns column by column;",
+    "read row by row, the rows the Reed-Solomon codewords' messages"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 5.3.5.1, figure 15",
+  "tags": ["dab"],
+  "map": "from",
+  "symbol": 8,
+  "perm": {"n": 2256, "each": "(i % 188)*12 + i//188"}
+}

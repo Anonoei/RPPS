@@ -22,6 +22,7 @@ import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
 from ...math.fft import fft, ifft
+from ...math.spectral import periodogram
 
 class Cancelled:
     """Result of `cancel`. residual: x less the regenerated signal; model: the regenerated signal; excess_db: residual
@@ -107,9 +108,7 @@ def _fit(x, A, block_n, widely):
     return model, coefs
 
 def _psd(x, nfft):
-    seg = len(x)//nfft
-    w = np.hanning(nfft)
-    return np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*w, axis=1))**2, axis=0))/np.sum(w**2)
+    return periodogram(x, nfft)/np.sum(np.hanning(nfft)**2)
 
 def cancel(x, Fs, symbols, sps, tau=0.0, span=6, block=256, widely=False, cfo=None, nfft=1024):
     """Regenerate the signal from its symbols and take it off x (see the module). symbols: complex symbol values, symbol k

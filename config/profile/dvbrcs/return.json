@@ -1,0 +1,130 @@
+{
+  "comment": [
+    "DVB-RCS return link traffic bursts (ETSI EN 301 790 V1.5.1 6.2-6.5), the MF-TDMA terminals' side:",
+    "QPSK, root raised cosine 0.35, each burst a preamble (its content and length are the network's, sent in the",
+    "terminal burst time plan: `preamble` and `preamble_bits` say them), then the payload randomized (1 + x^14 + x^15",
+    "from 100101010000000, started at the first bit after the preamble) and turbo coded:",
+    "the duo-binary circular code of clause 6.4.4 at `rate`, `bytes` bytes (53-byte ATM cells, or MPEG2-TS packets of",
+    "188; N = 4 bytes couples; no check of the burst's own) in the natural or reverse `order`, the first bit of a",
+    "couple on the I channel, a 0 positive (Figure 22). The common signalling channel burst is dvbrcs/csc.",
+    "Received burst by burst: the burst is cut, the preamble found by its waveform (the carrier phase and offset and",
+    "the symbol places), the symbols turned into bits, decoded and derandomized. Out come the payload bytes.",
+    "NOT VALIDATED against a real DVB-RCS return link: written from the standard alone. Not made:",
+    "the concatenated Reed-Solomon and convolutional coding option, SYNC and ACQ bursts, spread spectrum bursts, ramps",
+    "and burst time plan timing, the preamble's definition by the terminal burst time plan table (a placeholder is the",
+    "default)"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.2, 6.3, 6.4.1, 6.4.4, 6.5",
+  "tags": ["dvb-rcs"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "baud": {
+      "default": 256000.0,
+      "comment": "symbol rate [baud], the carrier's (the terminal burst time plan gives it)"
+    },
+    "rate": {
+      "default": "1/2",
+      "choices": {
+        "1/3": {"r": 0},
+        "2/5": {"r": 1},
+        "1/2": {"r": 2},
+        "2/3": {"r": 3},
+        "3/4": {"r": 4},
+        "4/5": {"r": 5},
+        "6/7": {"r": 6}
+      },
+      "comment": "the turbo code rate"
+    },
+    "order": {"default": "natural", "choices": ["natural", "reverse"], "comment": "order of transmission"},
+    "preamble": {
+      "default": "0x1acffc1d",
+      "comment": "the preamble's bits (system dependent: a placeholder, the CCSDS sync marker)"
+    },
+    "preamble_bits": {"default": 32, "comment": "the preamble's length in bits"},
+    "bytes": {
+      "default": 53,
+      "choices": [12, 16, 53, 55, 57, 106, 108, 110, 188, 212, 214, 216],
+      "comment": [
+        "payload bytes: a turbo code size of Table 9 (4*bytes couples): 53 an ATM cell, 188 an MPEG2-TS packet"
+      ]
+    }
+  },
+  "derive": {
+    "size": "bytes",
+    "n": "4*size",
+    "m": "(n if rate.r == 0 else n//2 if rate.r == 1 else n if rate.r == 2 else n//2 if rate.r == 3 else (n//3 if n % 3 == 0 else (n - 4)//3 + 2 if n % 3 == 1 else (n - 8)//3 + 3) if rate.r == 4 else n//4 if rate.r == 5 else (n//6 if n % 3 == 0 else (n - 4)//6 + 1 if n % 3 == 1 else (n - 8)//6 + 2))",
+    "couples": "(2*n + m if rate.r < 2 else n + m)",
+    "bits": "2*couples"
+  },
+  "requires": {"baud": "baud", "Fs": "baud*sps", "bw": "baud*1.35", "min_samples": "Fs*0.05"},
+  "defaults": {"timing": {"method": "known"}},
+  "loopback": {"bytes": 53, "frames": 3},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "0.8*baud"}, "transition": {"expr": "0.4*baud"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "factor": 5.0,
+      "win": 8,
+      "min_s": {"expr": "0.5*(preamble_bits//2 + couples)/baud"},
+      "max_s": {"expr": "2.0*(preamble_bits//2 + couples)/baud + 0.002"},
+      "gap_s": {"expr": "8/baud"},
+      "lead": 128,
+      "tail": 8
+    },
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "word": {"param": "preamble"},
+      "bits": {"param": "preamble_bits"},
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rrc/0p35"},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window": 16},
+    {"symbol": "constellation", "name": "psk/qpsk", "mapping": "R090 inverted"},
+    {
+      "sync": "delimit",
+      "id": "sync",
+      "word": {"param": "preamble"},
+      "bits": {"param": "preamble_bits"},
+      "errors": 4,
+      "keep": true,
+      "length": {"param": "bits"}
+    },
+    {
+      "code": "marker",
+      "id": "start",
+      "word": {"param": "preamble"},
+      "bits": {"param": "preamble_bits"},
+      "length": {"param": "bits"}
+    },
+    {
+      "code": "block",
+      "id": "fec",
+      "name": "turbo/dvbrcs",
+      "args": {"couples": {"expr": "n"}, "rate": {"param": "rate"}, "order": {"param": "order"}}
+    },
+    {"code": "scramble", "id": "scramble", "name": "additive/dvbrcs"},
+    {"link": "header", "id": "packet", "name": "dvbrcs_trf", "args": {"bytes": {"param": "bytes"}}}
+  ],
+  "controls": {
+    "sync": {
+      "drive": {
+        "start": {"frame": "frame"},
+        "scramble": {"frame": "frame"},
+        "fec": {"frame": "frame"},
+        "packet": {"frame": "frame"}
+      }
+    }
+  },
+  "variants": {
+    "columns": ["name", "params.bytes", "loopback.bytes", "comment"],
+    "rows": [
+      ["trf", 53, 53, "traffic burst of one ATM cell (53 bytes)"],
+      ["trf_2", 106, 106, "traffic burst of two ATM cells (106 bytes)"],
+      ["ts", 188, 188, "traffic burst of one MPEG2-TS packet (188 bytes)"]
+    ]
+  }
+}

@@ -1,11 +1,12 @@
-"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.spectrum.boxes.join_boxes): a spread
+"""One signal the survey cut into several boxes, profiled as one (rpps.analysis.survey.join_boxes): a spread
 signal's pieces each show its code's period, an OFDM signal's pieces share a subcarrier grid and a symbol clock; carriers
 side by side stay apart"""
 import numpy as np
 
 import rpps as rp
-from rpps.analysis.spectrum import boxes as R
-from rpps.analysis.spectrum.boxes import Signal
+from rpps.analysis.survey import join_boxes
+class R: join_boxes = staticmethod(join_boxes)
+from rpps.analysis.survey import Signal
 
 def _up(v, u):
     n = len(v)
@@ -86,6 +87,31 @@ def test_ofdm_carriers_of_their_own_clocks_stay_apart():
         t = np.arange(len(A))
         z = _noise(rng, A*np.exp(-2j*np.pi*4.75e6/46.08e6*t) + B*np.exp(2j*np.pi*4.75e6/46.08e6*t), 15, 3)
         src = rp.source.Memory(z.astype(np.complex64), Fs=46.08e6)
-        sv = list(rp.analysis.survey(src))
-        assert len(sv) == 2
-        assert not any(getattr(s, "merged", None) for s in R.join_boxes(src, list(sv), sv))
+        sv = list(rp.analysis.survey(src)) # (a survey fine enough to see each carrier's DC null cuts it in two)
+        joined = R.join_boxes(src, list(sv), sv)
+        assert len(joined) == 2
+        assert all(abs(abs(s.mid) - 4.75e6) < 0.1e6 and s.width < 9.5e6 for s in joined) # (each its own: none spans both)
+
+def _holder(lo, hi, kids):
+    """A box with narrower ones standing on it, as the survey reads an OFDM signal whose pilots stand out"""
+    h = _box(lo, hi)
+    on = [_box(a, b) for a, b in kids]
+    for b in on:
+        b.over = h
+    h.holds = len(on)
+    return h, on
+
+def test_an_ofdm_signal_its_pilots_stand_out_of_is_one():
+    """The survey reads LTE's reference signals (every 45 kHz) as narrow boxes on a wider one, and a box others stand on
+    is a raised floor, not profiled: unless it shows a cyclic prefix itself. Then it is the signal and they are its own;
+    noise under them shows none and stays a floor"""
+    rng = np.random.default_rng(0)
+    z = _noise(rng, _up(_ofdm(rng), 2), 15, 2)
+    h, on = _holder(-4.5e6, 4.5e6, [(-2.02e6, -2.0e6), (1.0e6, 1.02e6)])
+    got = R.join_boxes(rp.source.Memory(z.astype(np.complex64), Fs=30.72e6), [h] + on, [h] + on)
+    assert len(got) == 1 and got[0].holds == 0 and got[0].merged and "cyclic prefix" in got[0].merged[2]
+    assert abs(got[0].mid) < 1e3 and abs(got[0].width - 9e6) < 1e3
+    n = (rng.normal(size=len(z)) + 1j*rng.normal(size=len(z))).astype(np.complex64)
+    h, on = _holder(-4.5e6, 4.5e6, [(1.0e6, 1.02e6)])
+    got = R.join_boxes(rp.source.Memory(n, Fs=30.72e6), [h] + on, [h] + on)
+    assert len(got) == 2 and got[0] is h and h.holds == 1 and not h.merged

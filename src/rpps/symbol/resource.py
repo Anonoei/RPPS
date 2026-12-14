@@ -9,6 +9,9 @@ definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>
      "carriers": {"from": -26, "to": 26},      the active carriers, signed (0: DC): a range (both ends included, "step"), a list
      "null": [0],                              carriers left out of it
      "cps": [96, 32, 0],                       the first symbols' own prefixes (of a frame, or of a burst); the rest: "cp"
+     "covers": [{"block": 16, "signs": [1, -1, 1, 1, -1, -1, -1]}],   a sign each `block` samples of a symbol (prefix included),
+                                               for the first symbols like "cps" (null: none): a training field repeated and
+                                               covered (DECT-2020's STF); the symbol's FFT window has it taken off
      "frame": 76,                              symbols a frame: the layout repeats ("frames": after how many frames)
      "head": 3, "period": 127,                 no "frame" (a burst): "head" symbols once, then the layout repeats every "period"
      "gap": {"preamble": "preamble/..", "values": {...}},      before each frame's first symbol, samples that are no symbol:
@@ -16,6 +19,9 @@ definition, config/ofdm/<group>/<name>.json, `rp.symbol.load_map("<group>/<name>
                                                values it is sent with (rpps.sync.RepeatedPreambleSync finds frames by it)
      "turn": "90*(k >= 0)",                    degrees everything on a carrier is sent turned by, cells' values before it
                                                (a channel's upper half): the estimators smooth the channel without it
+     "scale": "(52/56)**0.5",                  amplitude everything the symbols send is sent with (a number or an expression
+                                               of the params): a field normalized by its own carriers (802.11n's HT
+                                               fields, 56, after the legacy ones' 52); receivers have it in the channel
      "differential": "time",                   data cells carry changes: from the same carrier one symbol before ("time"), or from
                                                 the active carrier before in the symbol ("frequency")
      "cells": [group, ...]}                    in order, a later group overriding an earlier; active cells no group names are data
@@ -47,8 +53,10 @@ A group says which cells, their role, and what the known ones hold:
                "keep": "u % 2 == 0"}   (over u, the unit's number among those that remain in its symbol, n how many remain and
                                    counts, how many remain in each symbol of the frame) chooses among the rest; i0, the unit's
                                    first cell's carrier, and q, its `by`, are names for `rank` and `frame_rank`
-     "raw": true}                  the group's "carriers" are left as received by the pilot equalizer: their data is read
+     "raw": true,                  the group's "carriers" are left as received by the pilot equalizer: their data is read
                                    differentially, and no pilots near enough say their channel (`ResourceMap.raw`)
+     "copy": -64}                  reserved cells that send what carrier k + copy of the symbol does, data or known (802.11n's
+                                   legacy fields duplicated on a 40 MHz channel's upper half); receivers leave them
 
 Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
 whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
@@ -83,7 +91,7 @@ from ..math.fft import ifft
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
 _GROUP_KEYS = {"role", "symbols", "carriers", "where", "value", "values", "phases", "order", "sequence", "args", "index",
-               "map", "bits", "times", "boost", "raw", "word", "rank", "units", "frame_rank", "comment"}
+               "map", "bits", "times", "boost", "raw", "word", "rank", "units", "frame_rank", "copy", "comment"}
 _VALUE_KEYS = ("value", "values", "phases", "sequence")
 
 class Cells(NamedTuple):
@@ -121,7 +129,7 @@ class ResourceMap:
     KEPT = 4096 # symbol layouts remembered
 
     def __init__(self, n_fft, cp, carriers, cells=(), null=(), cps=(), frame=None, frames=1, head=None, period=1,
-                 differential=None, name="ofdm", params=None, gap=0, turn=None):
+                 differential=None, name="ofdm", params=None, gap=0, turn=None, scale=1, covers=()):
         self.name = name
         self.n_fft, self.cp = int(n_fft), int(cp)
         if self.n_fft < 2 or self.cp < 0:
@@ -136,6 +144,9 @@ class ResourceMap:
         self.cps = tuple(int(c) for c in cps)
         self.frame = None if frame is None else int(frame)
         self.frames = int(frames)
+        self.covers = tuple(None if c is None else self._cover(c, j) for j, c in enumerate(covers))
+        if len(self.covers) > len(self.cps):
+            raise ConfigError(f"{name}: a cover for a symbol whose prefix is not its own (covers go with cps)")
         self.head = len(self.cps) if head is None else int(head)
         self.period = int(period)
         if (self.frame is not None and self.frame < 1) or self.frames < 1 or self.period < 1 or self.head < 0:
@@ -177,7 +188,8 @@ class ResourceMap:
             names = {**self.params, "k": self.active, "i": np.arange(len(self.active))}
             degrees = np.broadcast_to(self._eval(turn, names, f"{name} turn"), (len(self.active),))
             self.turn = np.exp(1j*np.pi/180*degrees.astype(float))
-        self._kept, self._sequences, self._words, self._frank, self._except = {}, {}, {}, {}, {}
+        self.scale = float(self._eval(scale, dict(self.params), f"{name} scale")) if isinstance(scale, str) else float(scale)
+        self._kept, self._sequences, self._words, self._frank, self._except, self._copies = {}, {}, {}, {}, {}, {}
         self._frame_ranked = False
         for l in range(min(self.cycle_end, 8)): # Mistakes show at load, not mid-stream
             self.symbol(l)
@@ -225,9 +237,26 @@ class ResourceMap:
             raise ConfigError(f"{self.name}: no frames (a burst's layout)")
         return self.offset(self.frame) # (the gap, then the symbols)
 
+    def _cover(self, spec, j):
+        if not isinstance(spec, dict) or set(spec) - {"block", "signs", "comment"} or {"block", "signs"} - set(spec):
+            raise ConfigError(f"{self.name} covers {j}: {{\"block\": samples, \"signs\": [..]}} or null")
+        block, signs = int(spec["block"]), tuple(float(x) for x in spec["signs"])
+        if block < 1 or len(signs)*block != self.n_fft + self.cp_of(j):
+            raise ConfigError(f"{self.name} covers {j}: {len(signs)} signs of {block} samples are not the symbol's "
+                              f"{self.n_fft + self.cp_of(j)}")
+        return block, signs
+
+    def cover_of(self, l):
+        """Symbol l's cover, a sign on each of its samples (prefix included), or None"""
+        j = l % self.frame if self.frame else l
+        c = self.covers[j] if j < len(self.covers) else None
+        return None if c is None else np.repeat(np.array(c[1]), c[0])
+
     def timing(self):
         """The arguments rp.wave.OFDMTx and OFDMRx take"""
         out = {"n_fft": self.n_fft, "n_cp": self.cp, "cps": self.cps, "frame": self.frame}
+        if any(c is not None for c in self.covers):
+            out["covers"] = self.covers
         if self.gap:
             out["gap"] = self.gap if self.preamble is None else self.preamble_waveform()
         return out
@@ -247,6 +276,7 @@ class ResourceMap:
         if c is None:
             if len(self._kept) >= self.KEPT:
                 self._kept.clear()
+                self._copies.clear()
             c = self._kept[key] = self._make(key)
         return c
 
@@ -255,6 +285,7 @@ class ResourceMap:
         n = len(self.active)
         roles = np.zeros(n, np.int8)
         values = np.zeros(n, np.complex128)
+        copies = np.full(n, -1)
         rank, ranked, frank = np.zeros(n), False, np.zeros(n)
         names = {**self.params, "l": l, "m": m, "s": key, "k": self.active, "i": np.arange(n)}
         for j, g in enumerate(self.groups):
@@ -284,6 +315,15 @@ class ResourceMap:
                 self._frame_ranked = True
             roles[at] = role
             values[at] = self._values(g, at, names, where) if has else 0
+            if "copy" in g:
+                if role != RESERVED or has:
+                    raise ConfigError(f"{where}: \"copy\" cells are reserved ones that hold no value of their own")
+                src = np.searchsorted(self.active, self.active[at] + int(g["copy"]))
+                if np.any(src >= n) or np.any(self.active[np.minimum(src, n - 1)] != self.active[at] + int(g["copy"])):
+                    raise ConfigError(f"{where}: copy {g['copy']} names carriers that aren't active")
+                copies[at] = src
+            else:
+                copies[at] = -1
             if g.get("word"):
                 values[at] *= self._word(j, g["word"], l, m, where)
         data = np.flatnonzero(roles == DATA)
@@ -296,7 +336,14 @@ class ResourceMap:
         for a in out:
             a.flags.writeable = False
         self._frank[key] = frank[data]
+        dst = np.flatnonzero(copies >= 0)
+        self._copies[key] = (dst, copies[dst]) if len(dst) else None
         return out
+
+    def copies(self, l):
+        """Symbol l's copied cells: (theirs, the cells they send), indices into the active carriers; None: none"""
+        self.symbol(l)
+        return self._copies.get(self.key(l))
 
     def _candidates(self, g, l, names, where):
         """The carriers (indices into the active ones) a group's `symbols`, `carriers` and `where` pick in symbol l, or None
@@ -510,8 +557,10 @@ class ResourceMap:
 
     def waveform(self, l):
         """Symbol l's samples (prefix included) from its known values alone, as rp.wave.OFDMTx sends them"""
-        t = ifft(self.grid(l))*np.sqrt(self.n_fft)
-        return t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft].astype(np.complex64)
+        t = ifft(self.grid(l))*(np.sqrt(self.n_fft)*self.scale)
+        x = t[(np.arange(self.length(l)) - self.cp_of(l)) % self.n_fft]
+        cover = self.cover_of(l)
+        return (x if cover is None else x*cover).astype(np.complex64)
 
     @property
     def data_per_symbol(self):
@@ -547,13 +596,13 @@ class ResourceMap:
 
 _config.declare_definition("ofdm", {"n_fft": "int! FFT size", "cp": "int! cyclic prefix", "carriers": "dict|list! the carriers used",
     "cells": "list pilots, preambles, reserved cells", "null": "list empty carriers", "cps": "list each symbol's prefix",
-    "frame": "int symbols a frame", "frames": "int|list frames that differ", "head": "int symbols before",
+    "covers": "list a sign each block of a first symbol", "frame": "int symbols a frame", "frames": "int|list frames that differ", "head": "int symbols before",
     "period": "int a pattern's period", "differential": "str differential cells", "gap": "dict a gap before a frame",
-    "turn": "str the cells' turn"})
+    "turn": "str the cells' turn", "scale": "float|str amplitude sent"})
 
 DOMAIN = _config.register_domain("ofdm", {"ofdm": lambda name, obj: _load(name, obj)})
 
-_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "frame", "frames", "head", "period", "differential", "gap", "turn")
+_KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "covers", "frame", "frames", "head", "period", "differential", "gap", "turn", "scale")
 
 def _load(name, obj):
     for k in ("n_fft", "cp", "carriers"):

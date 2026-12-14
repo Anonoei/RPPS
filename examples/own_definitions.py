@@ -32,7 +32,7 @@ DEFINITIONS = {
         "params": {"sps": {"default": 4, "comment": "samples per symbol"},
                    "payload": {"default": 32, "comment": "data bytes a frame"}},
         "steps": [
-            {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+            {"wave": "shape", "pulse": "rrc/0p35"},
             {"sync": "timing"},
             {"sync": "carrier", "order": 2, "constellation": "bpsk"},
             {"symbol": "constellation", "name": "bpsk"},

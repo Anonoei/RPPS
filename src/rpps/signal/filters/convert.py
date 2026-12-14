@@ -115,35 +115,43 @@ def read_table(path, fmt=None, dtype=None, key=None):
     fmt = fmt or EXTENSIONS.get(ext)
     if fmt is None:
         raise ValueError(f"{path.name}: unknown file type, say fmt= one of text, npy, npz, raw, source, coe")
-    if fmt == "text":
-        return _read_text(path.read_text(), path.name)
-    if fmt == "source":
-        return _read_source(path.read_text(), path.name)
-    if fmt == "coe":
-        return _read_coe(path.read_text(), path.name)
-    if fmt == "raw":
-        dtype = dtype or IMPLIED_DTYPE.get(ext)
-        if dtype is None:
-            raise ValueError(f"{path.name}: a raw file has no header, say dtype= (f32, f64, cf32, i16t... or a numpy dtype)")
-        if isinstance(dtype, str) and dtype not in DTYPES and dtype[:1] not in "<>=|":
-            # A bare numpy code reads wrong silently ("i8" is int64 to numpy, int8 to an SDR tool): names or explicit dtypes only
-            raise ValueError(f"dtype {dtype!r}: one of {sorted(DTYPES)}, or a numpy dtype with its byte order (\"<i2\")")
-        dt = np.dtype(DTYPES.get(dtype, dtype))
-        if path.stat().st_size % dt.itemsize:
-            raise ValueError(f"{path.name}: {path.stat().st_size} bytes is not a whole number of {dtype} values")
-        return [np.fromfile(path, dtype=dt)]
-    if fmt in ("npy", "npz"):
-        loaded = np.load(path, allow_pickle=False)
-        if fmt == "npz":
-            names = list(loaded.files)
-            if key is None and len(names) != 1:
-                raise ValueError(f"{path.name} holds {names}: say key=")
-            if key is not None and key not in names:
-                raise ValueError(f"{path.name} has no array {key!r}, only {names}")
-            loaded = loaded[key or names[0]]
-        a = np.asarray(loaded)
-        return [a] if a.ndim <= 1 else [row for row in a]
-    raise ValueError(f"unknown format {fmt!r}")
+    if fmt not in _READERS:
+        raise ValueError(f"unknown format {fmt!r}")
+    return _READERS[fmt](path, dtype, key)
+
+def _read_raw(path, dtype, key):
+    dtype = dtype or IMPLIED_DTYPE.get(path.suffix.lower())
+    if dtype is None:
+        raise ValueError(f"{path.name}: a raw file has no header, say dtype= (f32, f64, cf32, i16t... or a numpy dtype)")
+    if isinstance(dtype, str) and dtype not in DTYPES and dtype[:1] not in "<>=|":
+        # A bare numpy code reads wrong silently ("i8" is int64 to numpy, int8 to an SDR tool): names or explicit dtypes only
+        raise ValueError(f"dtype {dtype!r}: one of {sorted(DTYPES)}, or a numpy dtype with its byte order (\"<i2\")")
+    dt = np.dtype(DTYPES.get(dtype, dtype))
+    if path.stat().st_size % dt.itemsize:
+        raise ValueError(f"{path.name}: {path.stat().st_size} bytes is not a whole number of {dtype} values")
+    return [np.fromfile(path, dtype=dt)]
+
+def _rows(a):
+    a = np.asarray(a)
+    return [a] if a.ndim <= 1 else [row for row in a]
+
+def _read_npy(path, dtype, key):
+    return _rows(np.load(path, allow_pickle=False))
+
+def _read_npz(path, dtype, key):
+    loaded = np.load(path, allow_pickle=False)
+    names = list(loaded.files)
+    if key is None and len(names) != 1:
+        raise ValueError(f"{path.name} holds {names}: say key=")
+    if key is not None and key not in names:
+        raise ValueError(f"{path.name} has no array {key!r}, only {names}")
+    return _rows(loaded[key or names[0]])
+
+# A file format: its arrays from (path, dtype, key)
+_READERS = {"text": lambda path, dtype, key: _read_text(path.read_text(), path.name),
+            "source": lambda path, dtype, key: _read_source(path.read_text(), path.name),
+            "coe": lambda path, dtype, key: _read_coe(path.read_text(), path.name),
+            "raw": _read_raw, "npy": _read_npy, "npz": _read_npz}
 
 # ---- Definitions from arrays
 
@@ -223,32 +231,39 @@ def import_fir(path, fmt=None, dtype=None, key=None, scale=1.0, name=None, dest=
     obj = fir_def(np.asarray(rows[0]) * scale, **{"comment": f"FIR from {Path(path).name}", **fields})
     return obj if name is None else _config.save("filter", "fir", f"taps/{name}", obj, dest, overwrite)
 
+def _sos_rows(rows, path, convention, fields):
+    return sos_def(np.vstack(rows) if len({len(r) for r in rows}) == 1 else rows, **fields)
+
+def _ba_rows(rows, path, convention, fields):
+    if len(rows) != 2:
+        raise ValueError(f"form='ba' needs two rows (b then a), {path.name} has {len(rows)}")
+    return ba_def(rows[0], rows[1], convention, **fields)
+
+def _zpk_rows(rows, path, convention, fields):
+    if len(rows) != 3 or len(rows[2]) != 1:
+        raise ValueError(f"form='zpk' needs three rows (zeros, poles, then one gain), {path.name} has {[len(r) for r in rows]}")
+    return zpk_def(rows[0], rows[1], rows[2][0].real, **fields)
+
+# A form of IIR: (the arrays an .npz names it by, its definition from the rows)
+_FORMS = {"sos": (("sos",), _sos_rows), "ba": (("b", "a"), _ba_rows), "zpk": (("z", "p", "k"), _zpk_rows)}
+
 def import_iir(path, form="sos", fmt=None, dtype=None, key=None, convention="scipy", name=None, dest=None, overwrite=False, **fields):
     """The IIR in a file as a config definition. form says what the numbers are:
         sos   rows of 6 (b0 b1 b2 a0 a1 a2), one per section
         ba    two rows or arrays, b then a (see `ba_def` for convention)
         zpk   three rows, zeros, poles, then the gain; from an .npz, the arrays z, p, k
     A .npz may hold the arrays by name (sos | b, a | z, p, k). name/dest/overwrite as for `import_fir` (written under filter/iir/<form>/)."""
+    if form not in _FORMS:
+        raise ValueError(f"form must be sos, ba or zpk, not {form!r}")
+    names, build = _FORMS[form]
     fields = {"comment": f"IIR from {Path(path).name}", **fields}
     fmt = fmt or EXTENSIONS.get(Path(path).suffix.lower())
     if fmt == "npz":
         arrays = dict(np.load(path, allow_pickle=False))
-        names = {"sos": ("sos",), "ba": ("b", "a"), "zpk": ("z", "p", "k")}.get(form)
-        if names is None or not all(n in arrays for n in names):
+        if not all(n in arrays for n in names):
             raise ValueError(f"{Path(path).name} holds {sorted(arrays)}: form={form!r} needs {names}")
         rows = [np.atleast_1d(arrays[n]) for n in names] if form != "sos" else [r for r in np.atleast_2d(arrays["sos"])]
     else:
         rows = read_table(path, fmt, dtype, key)
-    if form == "sos":
-        obj = sos_def(np.vstack(rows) if len({len(r) for r in rows}) == 1 else rows, **fields)
-    elif form == "ba":
-        if len(rows) != 2:
-            raise ValueError(f"form='ba' needs two rows (b then a), {Path(path).name} has {len(rows)}")
-        obj = ba_def(rows[0], rows[1], convention, **fields)
-    elif form == "zpk":
-        if len(rows) != 3 or len(rows[2]) != 1:
-            raise ValueError(f"form='zpk' needs three rows (zeros, poles, then one gain), {Path(path).name} has {[len(r) for r in rows]}")
-        obj = zpk_def(rows[0], rows[1], rows[2][0].real, **fields)
-    else:
-        raise ValueError(f"form must be sos, ba or zpk, not {form!r}")
+    obj = build(rows, Path(path), convention, fields)
     return obj if name is None else _config.save("filter", "iir", f"{form}/{name}", obj, dest, overwrite)

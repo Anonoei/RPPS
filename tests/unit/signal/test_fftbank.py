@@ -86,3 +86,15 @@ def test_hops_batched_or_one_at_a_time_give_the_same_channels(rng, monkeypatch):
     for batch, cut in ((128, len(x)), (7, 5000), (128, 1 << 14)):
         got = run(batch, cut)
         assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-5) for a, b in zip(ref, got)), (batch, cut)
+
+def test_a_channels_samples_are_the_same_whatever_else_the_bank_holds_at_one_length():
+    """A narrow neighbour makes a bank longer (FFTBank.size): given that length, a bank without it cuts the same samples"""
+    Fs, wide, narrow = 8e6, (1e6, 200e3), (-2e6, 10e3)
+    r = np.random.default_rng(0).standard_normal((2, 2**17))
+    x = (r[0] + 1j*r[1]).astype(np.complex64)
+    both = rp.signal.FFTBank(Fs, [wide, narrow])
+    alone = rp.signal.FFTBank(Fs, [wide], n=rp.signal.FFTBank.size(Fs, [wide[1], narrow[1]]))
+    assert rp.signal.FFTBank(Fs, [wide]).n < both.n == alone.n
+    a = np.concatenate((both.step(x)[0], both.flush()[0]))
+    b = np.concatenate((alone.step(x)[0], alone.flush()[0]))
+    assert np.array_equal(a, b)

@@ -1,9 +1,11 @@
 """Profile the signals of a live stream: capture from a pysdrlib source, find every signal, pick some, and print each one's
 profile (rp.analysis.identify.signals: every step that processes it, and what it might be where that is unknown)
 
-    python examples/live_profile.py --tcpiq HOST:PORT --format ci16 --cf 1.2G --fs 25M     # raw I/Q over TCP
-    python examples/live_profile.py --radio hackrf --cf 851M --fs 10M --gain 0.6               # a radio here
-    python examples/live_profile.py --remote tcp://HOST:5555 --cf 851M --fs 10M                # one a pysdrlib server hosts
+    python examples/live_profile.py --radio tcpiq://HOST:PORT --format ci16 --cf 1.2G --fs 25M   # raw I/Q over TCP
+    python examples/live_profile.py --radio udpiq://:5004 --cf 1.2G --fs 25M                     # ... or UDP
+    python examples/live_profile.py --radio hackrf --cf 851M --fs 10M --gain 0.6                 # a radio here
+    python examples/live_profile.py --radio HOST/ --cf 851M --fs 10M                             # a server picks one
+    python examples/live_profile.py --cf 851M --fs 10M                    # $PYSDRLIB_RADIO, else the first radio here
 
 The stream is captured into memory first (`--seconds`; the analysis runs slower than the radio, which would drop samples
 under it), surveyed, and the signals listed. `--pick 0,3` (or `all`) chooses which to profile; without it you are asked.
@@ -13,26 +15,18 @@ import argparse
 import sys
 
 import numpy as np
-import pysdrlib
-import pysdrlib.tcpiq
-from pysdrlib import units
+from pysdrlib import options, targets, units
 
 import rpps as rp
 
 def source(args):
-    """The rp.source.Device the arguments name"""
-    if args.tcpiq:
-        return rp.source.Device(f"tcpiq://{args.tcpiq}", cf=args.cf, Fs=args.fs, sample_format=args.format)
-    if args.remote: # The server picks a radio that can tune and sample as asked (or the --radio kind)
-        on = pysdrlib.targets.format_target(pysdrlib.targets.endpoint(args.remote), args.radio)
-        sdr = pysdrlib.open(on, reuse=True, program="rpps live_profile", need={"freq": args.cf, "rate": args.fs})
-        return rp.source.Device(sdr, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
-    if args.radio is None:
-        found = pysdrlib.discover() # attached here, then on $PYSDRLIB_SERVERS
-        if not found:
-            sys.exit("no radio found: give --radio, --remote or --tcpiq")
-        args.radio = found[0].target
-    return rp.source.Device(args.radio, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
+    """The rp.source.Device the arguments name: the radio pysdrlib's options choose (a server picks one that can tune and
+    sample as asked); a stream's samples in --format"""
+    req = options.request(args, args.radio)
+    if targets.is_stream(args.radio):
+        req.open_args["sample_format"] = args.format
+    sdr = req.open(program="rpps live_profile", want={"freq": args.cf, "rate": args.fs}) # (a stream has no choice: ignored)
+    return rp.source.Device(sdr, cf=args.cf, Fs=args.fs, rx_gain=args.gain)
 
 def choose(survey, pick):
     """Indices of the signals to profile: `pick` ("all", "0,3"), else asked (all when there is no one to ask)"""
@@ -67,13 +61,10 @@ def show(ev):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    src = ap.add_argument_group("source (one of)")
-    src.add_argument("--tcpiq", metavar="HOST:PORT", help="raw interleaved I/Q from a TCP server")
-    src.add_argument("--remote", metavar="ADDRESS", help="a radio a pysdrlib server hosts (tcp://host:5555)")
-    src.add_argument("--radio", metavar="DRIVER", help="pysdrlib driver or target (default: the first radio found / the server's choice)")
-    ap.add_argument("--format", default="ci16", choices=pysdrlib.tcpiq.FORMATS,
-                    help="--tcpiq sample format, SigMF's name (default ci16: int16 I and Q)")
-    ap.add_argument("--cf", type=units.parse_hz, required=True, help="centre frequency [Hz], as 851M (for --tcpiq: what the stream is)")
+    options.add_device_args(ap.add_argument_group("source"), flag="--radio", dest="radio")
+    ap.add_argument("--format", default="ci16", help="a tcpiq:// or udpiq:// stream's sample format, SigMF's name (default "
+                    "ci16: int16 I and Q)")
+    ap.add_argument("--cf", type=units.parse_hz, required=True, help="centre frequency [Hz], as 851M (for a stream: what it is)")
     ap.add_argument("--fs", type=units.parse_hz, required=True, help="sample rate [samples/s], as 10M")
     ap.add_argument("--gain", type=units.parse_gain, default=None, help="receive gain: a fraction 0-1 of the radio's range, decibels (30dB) or auto")
     ap.add_argument("--seconds", type=units.parse_time, default=None,

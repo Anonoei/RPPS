@@ -7,16 +7,15 @@
 Mode S replies are 8 us of preamble (pulses at 0, 1, 3.5, 4.5 us) and 56 or 112 bits of pulse-position modulation at 1 Mbit/s: a pulse in the first half of a microsecond is a 1, in the second half a 0.
 At 2 MS/s that is two samples per bit. A message counts when its 24-bit CRC (poly 0xFFF409, rpps.link.crc) is zero (DF17 / DF18 extended squitter, DF11 all-call replies carry the interrogator id in the CRC so
 only DF17 / 18 are kept). The ICAO address is the aircraft; type codes 1-4 give the callsign, 9-18 barometric altitude and a CPR position (decoded globally from an even and an odd frame within 10 s),
-19 ground speed and track. ADS-B is a public broadcast meant to be received by anyone. Meant to be upstreamed into RPPS.
+19 ground speed and track. ADS-B is a public broadcast meant to be received by anyone.
 """
 import argparse
 import sys
-import time
 from collections import defaultdict
 
 import numpy as np
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import radio_io
@@ -108,19 +107,19 @@ def main(argv=None):
     if a.file:
         x = capture_file.load(a.file)
     else:
-        sdr = radio_io.open_radio(cf=1090e6, fs=FS); sdr.start_rx(); time.sleep(0.2)
+        sdr = radio_io.open_radio(cf=1090e6, fs=FS); sdr.start_rx()
         try:
             if a.tune:
                 best = None
                 for g in radio_io.GAINS_FINE:
-                    radio_io.set_gain(sdr, g)
+                    sdr.set_rx_gain(g, flush=True)
                     x = radio_io.grab(sdr, int(FS*6)); n, _ = decode(x.astype(np.complex64)); c = radio_io.clipped(x)
                     print(f"gain {radio_io.describe(sdr)}: {n:3d} valid messages in 6 s, clipped {c:.0e}", flush=True)
                     if c < 1e-3 and (best is None or n > best[0]):
                         best = (n, g)
                 print(f"best: gain {best[1]:.2f} ({best[0]} messages)")
                 a.gain = best[1]
-            radio_io.set_gain(sdr, a.gain); time.sleep(0.1)
+            sdr.set_rx_gain(a.gain, flush=True)
             x = radio_io.grab(sdr, int(FS*a.seconds))
         finally:
             sdr.close()

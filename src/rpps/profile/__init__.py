@@ -45,14 +45,15 @@ receive and transmit is in `rpps.wave`.
 | Patterns anywhere in time and frequency; spreading codes | `{"sync": "search"}`: a block per detection of a pattern definition (frequency, drift), the steps after it per detection, as bursts (their fields drive controls; messages carry them as `detection`); transmitting frames each burst with the pattern. `{"sync": "follow"}`: a continuous code found, tracked and despread | `rpps.sync.PatternSearch`, `rpps.sync.PatternTrack`, `rpps.sequence.pattern` |
 | Preambles | `{"sync": "preamble"}` after a burst step: by repetition or a waveform the profile makes from a `sequence` word; `"attach": true` sends it on transmit | `rpps.sync.Preamble` |
 | Chosen branches | `{"branch": ..., "from": "mod", "branches": {...}}`: a param picking the branch whose steps stand there | `rpps._config.chosen_branches` |
-| Branches transmitted | a branch step's `"tx"`: `rp.profile.load("p25/tsdu").tx()` sends frames of {branch: bits}, placed by `take` and `select`, driven by the controls, filled where no branch reads | `rpps.profile.branch_tx` |
+| Branches transmitted | the branch step's frame: `rp.profile.load("p25/tsdu").tx()` sends frames of {branch: bits}, placed by `take` and `select`, driven by the controls, its `known` regions (a sync step's word) where no branch reads; `"tx"` for what a receiver can't say (a plan, a modulator) | `rpps.profile.branch_tx`, `rpps.profile.branch` |
 | Branches | a last `{"branch": ...}` step fans the chain out; a header in one branch drives the branches after it, `frame` makes them read whole frames, `take` only parts of each (a code split around a sync word, or the ranges a header signalled), `select` only the frames a trunk step's or an earlier branch's step's fields accept, and the branch step's own `controls` entry gives each frame's length | `rpps.profile.branch` |
 | Params found at acquisition | `"detect"`: candidate values of params (an FFT size and guard) tried on the first samples, the one that checks out taken, others learned from its signalling. A blind search leaves them to it, one candidate (`rp.profile.variants`); `"identify": false` on a profile another covers keeps it out of the search. Limits: one input sample rate and `sps` for every candidate, one `controls` for all, and a `Decoder` pins a param a `"from"` measures, which is then not searched | `rpps.profile.detect` |
 | Parallel region | `"parallel": "<step id>"`: the per-frame rest of the chain on threads or processes | `rpps.parallel`, `rpps.profile.parallel` |
 | Messages | every frame is also a `Message` (kind, fields, payload, `crc_ok`, where it starts), from `runner.take_messages()` | `rpps.profile.message` |
 | Only some kinds | `profile.kinds()`, `profile.rx(kinds={"pbch"})`: hands out only those and builds only the steps they need (`profile.needed`) | `rpps.profile.profile` |
 | Captures | `"capture"`: each message kind as a packet of a link type, for Wireshark (pcapng) and interfaces, and back to transmit (`Encoder`) | `rpps.link.capture`, `rpps.source.pcap`, `rpps.source.tun`, `rpps.profile.encoder` |
-| Requirements | `"requires"`: `baud`, `Fs`, `bw`, `min_samples`, `input`, `from_cf` as expressions, evaluated when asked | `rpps.profile.catalogue` (`fits`, `candidates`: what a measured signal can be), `rpps.profile.Decoder` |
+| Testing a receiver | frames with fields forced or a wrong check (`fuzz.variants`, `Encoder.single`), and replies by rules to what is received (`Responder`) | `rpps.profile.fuzz`, `rpps.profile.reply` |
+| Requirements | `"requires"`: `baud`, `Fs`, `bw`, `min_samples`, `input`, `from_cf` as expressions, `band` and `channels`, evaluated when asked | `rpps.profile.catalogue` (`fits`, `candidates`: what a measured signal can be), `rpps.profile.Decoder` |
 
 **Sources that start later in the chain:** the runner skips every receive step before what the source gives
 (`Source.REP`, `APPLIED`): timed symbols with the carrier on skip signal, wave and timing; a BBFRAME stream skips
@@ -72,17 +73,19 @@ which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is
 """
 from .profile import Profile, load, ls
 from ._chart import Chart, chart
-from .message import Message
-from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, lineage, unreachable
+from .message import Message, packets
+from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, channels, lineage, unreachable
 from .decoder import Decoder
 from .encoder import Encoder
+from .reply import Responder
+from . import fuzz
 from .receive import Receiver
 from .supervise import Supervisor
 from .runner import Runner
 from .detect import DetectRunner
 from ._check import Check, check
 from ._trace import Trace, trace
-from ._schema import schema, keys_text
+from ._schema import schema, keys_text, title
 from .parallel import Region
 from .steps import Step
 from .control import table, Table

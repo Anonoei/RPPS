@@ -3,6 +3,8 @@
 Rerun owns the checkpoints (`ckpts`) and the span's input kept back (`buf`).
 """
 import copy
+from enum import Enum
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -10,6 +12,35 @@ from ..base import control as _control
 from ..base.rpps import FLUSH, failed_of, join_weights
 from . import blocks
 from . import settings
+
+_AS_IS = frozenset((int, float, complex, str, bytes, bool, type(None)))
+
+def _snapshot(v, memo=None):
+    """`copy.deepcopy(v)` of what a stream's states hold (namespaces, dicts, lists, arrays, numbers), several times faster:
+    a checkpoint is made at each piece of a burst. Anything else is deep-copied"""
+    t = v.__class__
+    if t in _AS_IS or isinstance(v, (np.generic, Enum)):
+        return v
+    memo = {} if memo is None else memo # (as deepcopy's: what is held twice is copied once)
+    got = memo.get(id(v))
+    if got is not None:
+        return got
+    if t is dict:
+        got = memo[id(v)] = {}
+        for k, x in v.items():
+            got[k] = _snapshot(x, memo)
+    elif t is SimpleNamespace:
+        got = memo[id(v)] = SimpleNamespace()
+        for k, x in v.__dict__.items():
+            got.__dict__[k] = _snapshot(x, memo)
+    elif t is list:
+        got = memo[id(v)] = []
+        got.extend(_snapshot(x, memo) for x in v)
+    elif t is np.ndarray and not v.dtype.hasobject:
+        got = memo[id(v)] = v.copy(order="K")
+    else:
+        got = copy.deepcopy(v, memo)
+    return got
 
 class _Ckpt:
     __slots__ = ("pos", "ctx", "slots", "states", "out_pos", "changes", "keys", "call", "outs", "est", "log", "mseq", "last")
@@ -47,14 +78,14 @@ class Rerun:
             self.ckpts.pop()
         c = _Ckpt()
         c.pos, c.call, c.outs = pos, self._calls, outs
-        c.ctx = {k: copy.deepcopy(v) for k, v in ctx.items()}
+        c.ctx = {k: _snapshot(v) for k, v in ctx.items()}
         c.slots = [(s, s.op, s.op.params_snapshot(), s.map.copy(), s.in_end, s.out_next, dict(s.params), s.rate) for s in self._span_slots()]
         st = self._stream
-        c.states = {id(s.op): (s.op, copy.deepcopy(st.states.get(s.op))) for s in self._span_slots() if s.op in st.states}
+        c.states = {id(s.op): (s.op, _snapshot(st.states.get(s.op))) for s in self._span_slots() if s.op in st.states}
         c.out_pos = {id(s.op): (s.op, st.out_pos.get(s.op)) for s in self._span_slots()}
         c.changes = [ch.copy() for ch in self.changes]
         c.keys = self._added
-        c.est = copy.deepcopy(st.est)
+        c.est = _snapshot(st.est)
         log = _control.of(st).log
         c.log = log.dropped + len(log)
         c.mseq = self._mseq
@@ -71,7 +102,7 @@ class Rerun:
             st.states.pop(s.op, None)
             st.out_pos.pop(s.op, None)
         for op, state in c.states.values():
-            st.states[op] = copy.deepcopy(state)
+            st.states[op] = _snapshot(state)
         for op, pos in c.out_pos.values():
             if pos is not None:
                 st.out_pos[op] = pos
@@ -81,7 +112,7 @@ class Rerun:
         self._added = c.keys
         self._last = dict(c.last)
         st.est.clear()
-        st.est.update(copy.deepcopy(c.est))
+        st.est.update(_snapshot(c.est))
         # What the span published after the checkpoint is published again by the re-run (or was wrong)
         ctl = _control.of(st)
         span_ids = {id(e) for o, e in self._logent.values() if o >= self.span}
@@ -133,10 +164,14 @@ class Rerun:
         ctx = dict(D.ctx)
         outs, cur, first, rewinds = [], start, True, 0
         seg, keep = self._segment()
+        whole = flush and len(D) <= settings.runner.WHOLE
         while cur < end or first:
             first = False
             cuts = [x.s0 for x in self.changes if x.s0 is not None and cur < x.s0 < end]
-            nxt = min([end, (cur//seg + 1)*seg] + [int(round(x)) for x in cuts])
+            # (a packet's burst has one header, so one re-run: pieces would only cost. A buffer of many frames re-runs
+            # again and again, each time from its last checkpoint: pieces keep that near)
+            piece = end if whole and rewinds < 2 else (cur//seg + 1)*seg
+            nxt = min([end, piece] + [int(round(x)) for x in cuts])
             nxt = max(nxt, cur + 1) if cur < end else end
             self._checkpoint(cur, ctx, len(outs))
             x = self._piece(cur, nxt, ctx, flush and nxt == end, D)
@@ -150,7 +185,7 @@ class Rerun:
                 rewinds += 1
                 c = self._rewind(late)
                 outs = outs[:c.outs] if c.call == self._calls else []
-                ctx = {k: copy.deepcopy(v) for k, v in c.ctx.items()}
+                ctx = {k: _snapshot(v) for k, v in c.ctx.items()}
                 cur, first = c.pos, c.pos >= end
                 continue
             elif late:

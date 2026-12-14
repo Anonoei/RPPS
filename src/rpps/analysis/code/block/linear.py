@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from ....events import checkpoint
 from .... import _accel
 
 from ....math.gf2 import rank, nullspace, pmod, pgcd, porder, berlekamp_massey, lfsr_taps
@@ -51,11 +52,14 @@ def _map(fn, items):
     """[fn(x)] on settings.linear.THREADS threads: each is a rank, whose elimination (the C++ kernel) releases the GIL.
     In turn without the kernel, or on one core"""
     threads = min(settings.linear.THREADS, os.cpu_count() or 1, len(items))
+    def one(x):
+        checkpoint() # (the pool's threads have the caller's context: once stopped, what is queued ends at once)
+        return fn(x)
     if threads < 2 or _accel.native is None:
-        return [fn(x) for x in items]
+        return [one(x) for x in items]
     with ThreadPoolExecutor(threads) as pool:
         run = contextvars.copy_context()
-        return list(pool.map(lambda x: run.copy().run(fn, x), items))
+        return list(pool.map(lambda x: run.copy().run(one, x), items))
 
 def alignment(bits, n, extra=SENTINEL):
     """(offset, deficiency at each offset): where rows of n bits are shortest of rank"""

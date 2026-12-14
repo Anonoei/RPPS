@@ -7,6 +7,7 @@ from .. import _effort
 from ..base import Stage
 from ..math import interp
 from . import track
+from . import settings
 from ..math.fft import fft
 
 R = interp.REACH
@@ -23,6 +24,9 @@ class CPMSync(Stage):
     - **h a multiple of 1/2** (MSK, GMSK, SOQPSK): the square of the signal has a line each side of twice the carrier,
       half a symbol rate away (R. de Buda, 1972; J. Massey, 1980). Where they are gives the carrier (searched within
       `fmax` symbol rates), their phase difference the timing. About 0.02 symbols rms from 512 symbols at Eb/N0 7 dB.
+      Until the loop starts, a window whose lines are not `settings.cpm.GATE` over the power a quarter symbol rate off
+      them is noise and does not start it; the window before the first that passes comes out too (the signal may start
+      in it, or be too weak there to pass). Once started, every window measures.
     - **any other h** (PCM/FM, multi-h): the mean of z^p, z = x(t) conj(x(t - T)), p = 1, 2, repeats every symbol; its
       phase at 1/T against that at 0 gives the timing, whatever the carrier. **No frequency estimate**: the offset is
       left to the demodulator's search (its `fmax`). About 0.005 symbols rms for PCM/FM, 0.07 for ARTM CPM, from 512
@@ -34,7 +38,7 @@ class CPMSync(Stage):
     (each new one weighing at least `smooth`) and taken off with a continuous phase.
 
     The input: at least 2 samples a symbol (`sps`, or the stream's), the signal near 0 Hz and channel filtered; much more
-    than `ns` samples a symbol aliases noise into the output (decimate first). Nothing comes out before the first window.
+    than `ns` samples a symbol aliases noise into the output (decimate first). Nothing comes out before the window before the first that passes.
     Estimates in stream.est[name]: phase (the timing, samples), ppm (the clock's), frequency (Hz, None when not
     estimated), line (the estimator's strength), windows, latency (s)"""
     CONTROLS = {}
@@ -125,19 +129,24 @@ class CPMSync(Stage):
         shift = nfft/(2*st.sps) # half a symbol rate, in bins
         reach = max(int(2*self.fmax/st.sps*nfft), 1) if self.frequency else 0
         k = np.arange(-reach, reach + 1)
-        S = 0.0
-        for at in (k - shift, k + shift): # the power between bins, linearly
-            i = np.floor(at).astype(np.int64)
-            u = at - i
-            lo, hi = F[i % nfft], F[(i + 1) % nfft]
-            S = S + (1 - u)*(lo.real**2 + lo.imag**2) + u*(hi.real**2 + hi.imag**2)
+        def power(away): # the power `away` bins either side of each candidate, between bins linearly
+            S = 0.0
+            for at in (k - away, k + away):
+                i = np.floor(at).astype(np.int64)
+                u = at - i
+                lo, hi = F[i % nfft], F[(i + 1) % nfft]
+                S = S + (1 - u)*(lo.real**2 + lo.imag**2) + u*(hi.real**2 + hi.imag**2)
+            return S
+        S = power(shift)
+        # The lines against the same a quarter symbol rate off them, where noise reads alike and the signal has none
+        present = S.max() >= settings.cpm.GATE*max(power(shift/2).max(), power(1.5*shift).max(), 1e-30)
         i = int(np.argmax(S))
         d = interp.parabolic_offset(S[i - 1], S[i], S[i + 1]) if 0 < i < len(S) - 1 else 0.0
         f = (k[i] + d)/nfft
         lo, up = self._pair(st, z, a, f)
         tau = -np.angle(up*np.conj(lo)*np.exp(-1j*st.ref))*st.sps/(2*np.pi)
         strength = float((abs(lo) + abs(up))/max(np.sum(np.abs(z)), 1e-30))
-        return tau % st.sps, f, strength
+        return tau % st.sps, f, strength, present
 
     def _cyclic(self, st, a, b):
         """(timing in samples, None, strength) from the delayed products' cyclic mean over [a, b)"""
@@ -147,7 +156,7 @@ class CPMSync(Stage):
             v = c1*np.conj(c0)*np.exp(-1j*r1) + np.conj(cm*np.conj(c0)*np.exp(-1j*rm))
             total += w*v/max(e, 1e-30)**2
             strength = max(strength, float(abs(c1)/max(e, 1e-30)))
-        return (-np.angle(total)*st.sps/(2*np.pi)) % st.sps, None, strength
+        return (-np.angle(total)*st.sps/(2*np.pi)) % st.sps, None, strength, True
 
     # ---- the stream
 
@@ -161,7 +170,7 @@ class CPMSync(Stage):
         """The samples of the symbols that start before sample `end`"""
         tr, ns = st.tr, self.ns
         if st.m is None:
-            first = st.k*st.W
+            first = max(st.k - 1, 0)*st.W # (the window before the first one passed: the signal may start in it)
             st.m = int(np.ceil((first - track.at(tr, first))/st.sps - 0.25))
         hi = max(int(np.ceil((end*(1 - tr.rate) - tr.value + tr.rate*tr.at)/st.sps)), st.m)
         if flush: # the whole symbols there are
@@ -196,10 +205,13 @@ class CPMSync(Stage):
                 break
             b1 = min(b, end)
             if b1 - a >= 32*st.sps or (not st.tr.started and b1 - a >= 8*st.sps):
-                tau, f, st.line = (self._lines if self.lines else self._cyclic)(st, a, b1)
+                tau, f, st.line, present = (self._lines if self.lines else self._cyclic)(st, a, b1)
                 bw = self.bw if st.tr.windows >= self.ACQUIRE else max(self.bw, 0.6)
-                track.update(st.tr, tau, (a + b1)/2, st.sps, bw)
-                if self.frequency:
+                present = present or st.tr.started # (a window of noise before the signal does not start the loop;
+                # once it runs, a weak window still measures: at a low SNR many windows of signal fall under the gate)
+                if present:
+                    track.update(st.tr, tau, (a + b1)/2, st.sps, bw)
+                if self.frequency and present:
                     st.fn += 1
                     st.f += (f/2 - st.f)*max(1/st.fn, self.smooth)
             if st.tr.started:
@@ -209,8 +221,8 @@ class CPMSync(Stage):
             if st.m is not None:
                 keep = int(np.floor(self._time(st, st.m))) - R - st.half - st.D
                 keep = min(keep, st.k*st.W - st.half - st.D)
-            else:
-                keep = st.k*st.W - st.half - st.D
+            else: # (until the loop starts, the last window is kept: its symbols come out with the first that passes)
+                keep = (st.k - 1)*st.W - st.half - st.D
             keep = min(max(keep - st.base, 0), len(st.buf))
             st.buf, st.base = st.buf[keep:], st.base + keep
             if last:

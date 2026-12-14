@@ -12,11 +12,11 @@ rate and level are worth from them.
 | [power.py](power.py) | dBFS to dBm at the antenna port | `set_level_calibration(offset, accuracy=)` | the profile's `level` step |
 
 `reference_io.py` holds what they share: a capture from a file (a `.sigmf` brings its receive context) or the radio
-(`--freq`, `--fs`, `--seconds`, `--gain`; `RPPS_RADIO`, `PYSDRLIB_REMOTE`).
+(`--freq`, `--fs`, `--seconds`, `--gain`; `PYSDRLIB_RADIO`).
 
 ## frequency.py
 
-    python projects/reference/frequency.py --freq 751M --fs 15.36M                      # the radio: RPPS_RADIO, PYSDRLIB_REMOTE
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                      # the radio: PYSDRLIB_RADIO
     python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Finds the LTE cells in the capture (the bands the survey's boxes make up, 1.4 to 20 MHz wide, searched for a PSS and SSS
@@ -30,8 +30,11 @@ Then keep the result where the radio is described:
 
     sdr.set_freq_correction(-13.941, accuracy=0.066)       # the radio's reference (what it already had, plus the residual)
 
+`frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into the radio's entry of such
+a file (JSON; an LNB's LO is added by hand).
+
 or, to keep it across runs, in the server's pysdrlib frontends file (`pysdrlib server --frontends FILE`, JSON or TOML;
-pysdrlib 0.8 and newer; illustrative values):
+illustrative values):
 
     {"radio": [{"serial": "0123ABCD",                       # picked by driver (or family), serial or label
                 "ppm": -13.941, "ppm_accuracy": 0.066,     # the radio's reference, applied when it opens
@@ -41,8 +44,7 @@ pysdrlib 0.8 and newer; illustrative values):
 The module (`FrequencyReference`, `RateReference`, `rate`, `fit`, `lte`, `find`, `calibrate`) takes other references
 too: a beacon at a known frequency, a symbol rate a standard fixes (ATSC's 10.762238 MBd).
 
-On air (2026-11-26): the HackRF at 751 MHz, one LTE cell (PCI 25): -13.941 +- 0.066 ppm in 2 s; the half-frames alone
--14.6 +- 0.5 ppm.
+On air, 2 s of one LTE cell gives the error to under 0.1 ppm; the half-frames alone to about 0.5 ppm.
 
 ## polarization.py
 
@@ -61,7 +63,7 @@ the band, so a delay between feeds doesn't matter and a copy far under the noise
 - **reuse**: on both feeds but not the same signal: two carriers at one frequency, one per polarization.
 
 `--record` sets each channel's chain (`Chain(port, channel=k, polarization=...)`, keeping the radio's own LO) and writes
-`PREFIX.<name>.sigmf` with each channel's receive context, so the recordings name their feeds. Synthetic checks (40 seeds): a −25 dB
+`PREFIX-<name>.sigmf` with each channel's receive context, so the recordings name their feeds. Synthetic checks (40 seeds): a −25 dB
 leak reads 24.9–26.4 dB, a −35 dB one (under the noise) 34.5–36.5 dB.
 
 ## power.py

@@ -2,66 +2,73 @@
 import numpy as np
 
 from .core import DeviceArray, operation
+from .stage import RowStage
 
 MOST_TAPS = 257
 
 
-class FirRows:
+class FirRows(RowStage):
     """Rows (a channel each) of samples filtered by `taps` over a stream, the samples before each block kept on the
     device: push(samples (rows, n); complex64, or a DeviceArray of them) gives the n outputs of each row, a DeviceArray
     (nothing submitted yet: it goes with what takes it)"""
     def __init__(self, core, rows, taps):
-        self.core, self.rows = core, int(rows)
+        super().__init__(core, rows)
         self.h = np.ascontiguousarray(taps, np.complex64)
         if not 1 < len(self.h) <= MOST_TAPS:
             raise ValueError(f"fir_stream: 2 to {MOST_TAPS} taps, not {len(self.h)}")
-        size = 8*self.rows*(len(self.h) - 1)
-        self.past = [core._new(size), core._new(size)]
-        for b in self.past:
-            core.write(b, np.zeros(size//8, np.complex64))
+        self.past = self.state_of(8*(len(self.h) - 1), pair=True)
 
+    @operation
     def push(self, x):
-        return self.core._fir_stream(self, x)
+        before, clear, data, n = self.samples_in(x, "rows_x")
+        if not n:
+            raise ValueError("fir_stream: 1 sample or more a row")
+        rows, taps, core = self.rows, len(self.h), self.core
+        out = core.buffer("rows_fir", 8*rows*n)
+        hb = core.constant(("rows_taps", self.h.tobytes()), lambda: self.h)
+        u = core.uniform(rows, n, taps)
+        past, after = self.past.flip()
+        steps = [self.step("rows", "fir", {0: u, 1: data, 2: hb, 3: past, 4: out}, core.grid(rows*((n + 255)//256))),
+                 self.step("rows", "keep", {0: u, 1: data, 3: past, 4: after}, core.groups(rows*(taps - 1)))]
+        return DeviceArray(core, out, (rows, n), np.complex64, before + steps, clear)
 
-    def kept(self):
-        """[(buffer, bytes a row)] of what a row keeps between pushes"""
-        return [(self.past[0], 8*(len(self.h) - 1))]
 
-    def restart(self, row):
-        """Row `row` as at the start of a stream"""
-        self.core.clear_row(self.past[0], row, 8*(len(self.h) - 1))
+class LagRows(RowStage):
+    """Each sample of rows with the one `lag` before it over a stream, by `how`: "lagged" x conj(before);
+    "discriminate" an FM discriminator's -gain arg of that; "delay_re" / "delay_im" that rail of the sample before beside
+    the other of this one; "magnitude" |x| (no sample before). A result that is real has no imaginary part. Before the
+    stream the samples are `start`. push(samples (rows, n); complex64, or a DeviceArray of them) gives a DeviceArray of
+    their shape"""
+    def __init__(self, core, rows, lag=1, gain=0.0, start=0, how="lagged"):
+        super().__init__(core, rows)
+        self.lag, self.gain, self.how = int(lag), float(gain), how
+        self.past = self.state_of(8*self.lag, np.full(self.lag, start, np.complex64), pair=True)
+
+    @operation
+    def push(self, x):
+        before, clear, data, n = self.samples_in(x, "lag_x")
+        if not n:
+            raise ValueError("lag_stream: 1 sample or more a row")
+        rows, core = self.rows, self.core
+        out = core.buffer("rows_lag", 8*rows*n)
+        u = core.uniform(rows, n, self.lag, self.gain)
+        past, after = self.past.flip()
+        used = {0: u, 1: data, 4: out} if self.how == "magnitude" else {0: u, 1: data, 3: past, 4: out}
+        steps = [self.step("rows", self.how, used, core.groups(rows*n)),
+                 self.step("rows", "keep_lag", {0: u, 1: data, 3: past, 4: after}, core.groups(rows*self.lag))]
+        return DeviceArray(core, out, (rows, n), np.complex64, before + steps, clear)
 
 
 class Rows:
     max_fir_taps = MOST_TAPS
 
-    def _grid(self, groups):
-        """Workgroups as a dispatch of (x, y)"""
-        x = min(groups, self.max_groups)
-        return (x, (groups + x - 1)//x)
-
     def fir_stream(self, rows, taps):
         """A FirRows"""
         return FirRows(self, rows, taps)
 
-    @operation
-    def _fir_stream(self, s, x):
-        x = x if isinstance(x, DeviceArray) else np.ascontiguousarray(x, np.complex64)
-        rows, n = x.shape
-        if rows != s.rows or not n:
-            raise ValueError(f"fir_stream: {s.rows} rows of 1 sample or more, not {(rows, n)}")
-        device = isinstance(x, DeviceArray)
-        xb = x.buffer if device else self.upload("rows_x", x)
-        out = self.buffer("rows_fir", 8*rows*n)
-        taps = len(s.h)
-        hb = self.constant(("rows_taps", s.h.tobytes()), lambda: s.h)
-        u = self.uniform(rows, n, taps)
-        past, after = s.past
-        s.past = [after, past]
-        steps = [self.step("rows", "fir", {0: u, 1: xb, 2: hb, 3: past, 4: out}, self._grid(rows*((n + 255)//256))),
-                 self.step("rows", "keep", {0: u, 1: xb, 3: past, 4: after}, self._groups(rows*(taps - 1)))]
-        before, clear = (x.steps, x.clear) if device else ([], [])
-        return DeviceArray(self, out, (rows, n), np.complex64, before + steps, clear)
+    def lag_stream(self, rows, lag=1, gain=0.0, start=0, how="lagged"):
+        """A LagRows"""
+        return LagRows(self, rows, lag, gain, start, how)
 
     @operation
     def periodic_search(self, bits, counts, allowed, span, unit, periods, need, polarity=True, windows=96):
@@ -86,7 +93,7 @@ class Rows:
         out = self.buffer("rows_found", 20*rows)
         u = self.uniform(cap, span, unit, periods, L, flips, need, windows, rows)
         zero = self.constant(("rows_none", rows), lambda: np.zeros(rows, np.uint32))
-        step = self.step("rows", "search", {0: u, 1: xb, 2: nb, 3: ab, 4: out, 5: zero}, self._grid(rows))
+        step = self.step("rows", "search", {0: u, 1: xb, 2: nb, 3: ab, 4: out, 5: zero}, self.grid(rows))
         got, = self.run([step], reads=[(out, np.uint32, 5*rows)])
         window, missed, flip, off, first = got.reshape(rows, 5).T.astype(np.int64)
         none = window >= windows

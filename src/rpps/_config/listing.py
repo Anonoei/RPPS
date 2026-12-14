@@ -6,7 +6,7 @@ from .paths import _check_paths, path_name, roots
 from .registry import EXAMPLE
 from .disk import _fingerprint, _subdirs
 from .reading import _head
-from .selection import selected_paths, selected_tags, state
+from .selection import expand_tags, selected_paths, selected_tags, state
 from .files import _files, _real, _roots
 from .definitions import STEP_KINDS, _parent, expand
 from .params import examples, resolve
@@ -44,7 +44,7 @@ def ls(domain, path=None, all=False, blind=False):
 def _ls(domain, roots_, all, blind, used=None):
     out: dict = {}
     seen = set() # (a name a higher layer has decides, as `locate` does)
-    sel = set(selected_tags() or ()) if blind else set()
+    sel = expand_tags(selected_tags() or ()) if blind else set()
     for root in roots_:
         for f in _files(root):
             rel = f.parent.relative_to(root).as_posix()

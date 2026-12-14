@@ -1,0 +1,50 @@
+{
+  "comment": [
+    "Link 16 (JTIDS/MIDS) message symbols, ASSUMED structure, NOT VALIDATED against MIL-STD-6016 / STANAG 5516 or any",
+    "real Link 16 signal. Built from public descriptions (5 Mchip/s MSK, 32-chip CCSK symbols from S0, RS(31,15) on",
+    "5-bit symbols, 75-bit words) and nothing else: no real capture or standard text was available. What it receives:",
+    "ONE hop channel's pulses already dehopped and with the 6.6 us dead time removed, as a continuous stream of",
+    "32-chip symbols at `sps` samples per chip (hop pattern and pulse gating are the user's:",
+    "rpps.analysis.spectrum.hopping.dehop, rpps.sync.Bursts). MSK is read as FM (h = 0.5), chips are sliced, the sync",
+    "(a stand-in word) delimits the message, the chips are uncovered with the user's PN (`cover`, default none:",
+    "the real one is keyed and not public), each 32 chips are the nearest of the 32 shifts of S0 (a 5-bit symbol), the",
+    "31 symbols are RS(31,15) decoded (field polynomial and roots assumed) and the 15 symbols out are one 75-bit word.",
+    "Not made: the double-pulse repetition, symbol interleaving, the header's RS(16,7), packing, time slots, jitter,",
+    "Chip 1 is the higher frequency (assumed). time refinement."
+  ],
+  "ref": "MIL-STD-6016, STANAG 5516 (not read); Lekkakos, NPS 2008 and DTIC ADA508987 (public theses)",
+  "tags": ["link16"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per chip (5 Mchip/s: 4 at 20 MS/s)"},
+    "cover": {
+      "default": "link16_cover_demo",
+      "comment": "your PN cover sequence (a 32 chip sequence in your config directory)"
+    }
+  },
+  "requires": {"baud": "5e6", "Fs": "baud*sps", "bw": "3e6", "min_samples": "Fs*400e-6"},
+  "defaults": {"timing": {"method": "known"}},
+  "loopback": {"bits": 75, "frames": 3},
+  "steps": [
+    {"wave": "fm", "h": 0.5},
+    {"wave": "shape", "pulse": "rect/frequency"},
+    {"sync": "timing"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "delimit", "id": "sync", "sequence": "link16_sync", "errors": 4, "keep": true, "length": 992},
+    {"code": "marker", "id": "start", "sequence": "link16_sync", "length": 992},
+    {"code": "scramble", "id": "cover", "name": "additive/link16_cover", "args": {"cover": {"param": "cover"}}},
+    {"code": "block", "name": "codebook/link16_ccsk", "id": "ccsk"},
+    {"code": "block", "name": "rs/link16_31_15", "id": "rs"},
+    {"link": "header", "id": "word", "name": "link16_word"}
+  ],
+  "controls": {
+    "sync": {
+      "drive": {
+        "start": {"frame": "frame"},
+        "cover": {"frame": "frame"},
+        "ccsk": {"frame": "frame"},
+        "rs": {"frame": "frame"},
+        "word": {"frame": "frame"}
+      }
+    }
+  }
+}

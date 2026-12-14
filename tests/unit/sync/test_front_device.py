@@ -2,7 +2,6 @@
 import numpy as np
 import pytest
 
-import rpps as rp
 from rpps.sync import FrameSync
 from rpps.sync import settings
 from support.gpu import GPU, needs_gpu

@@ -71,15 +71,14 @@ def test_a_block_s_fields():
     f = msgs[0].fields
     word = lambda *names: "".join(chr(f[n]) for n in names)
     assert word("mode") == "E" and word(*(f"address{i}" for i in range(7))) == ".N123AB"
-    assert word("label0", "label1", "block_id") == "5V4" and f["ack.name"] == "NAK" and f["t0"] & 0x7F == 2
-    text = bytes(f[f"t{k}"] & 0x7F for k in range(1, 222)).split(b"\x03")[0]
-    assert text == b"S00XX0000"
+    assert word("label0", "label1", "block_id") == "5V4" and f["ack.name"] == "NAK"
+    assert bytes(c & 0x7F for c in msgs[0].payload) == b"\x02S00XX0000\x03" # (as sent: each character's parity bit)
 
 def test_empty_text_etb_and_the_longest_block():
     blocks = [block(None), block("part one of two", suffix=0x17), block("Z"*220)]
     msgs = receive(am(blocks, np.random.default_rng(2), ebn0=30))
     assert good(msgs) == blocks
-    assert msgs[0].fields["t0"] == odd(3) and msgs[1].fields["t16"] == odd(0x17)
+    assert bytes(msgs[0].payload) == bytes([odd(3)]) and msgs[1].payload[-1] == odd(0x17)
 
 def test_a_damaged_block_fails_its_check():
     bad = bytearray(block("HELLO"))
@@ -112,21 +111,52 @@ def test_any_block_cut():
     assert good(receive(x, cuts=cuts)) == whole
 
 def test_own_transmit_round_trip():
-    """demod none: the profile's transmit side makes the block start, the characters, the BCS and DEL as complex MSK"""
+    """demod none: the profile's transmit side makes the block start, the characters with their parity, ETX where the
+    text has no suffix, the BCS and DEL as complex MSK"""
     rng = np.random.default_rng(5)
     p = rp.profile.load("acars/vhf", demod="none")
-    tx, st, parts, sent = p.tx(), None, [], random_blocks(rng, 4, 40)
+    tx, st, parts, sent = p.tx(), None, [], random_blocks(rng, 4, 40) + [block(None), block("PART", suffix=0x17)]
+    names = ["mode"] + [f"address{k}" for k in range(7)] + ["ack", "label0", "label1", "block_id"]
     for i, b in enumerate(sent):
-        chars = {"mode": b[0] & 0x7F, "mode_parity": b[0] >> 7}
-        names = [f"address{k}" for k in range(7)] + ["ack", "label0", "label1", "block_id"]
-        for k, name in enumerate(names, 1):
-            chars.update({name: b[k] & 0x7F, name + "_parity": b[k] >> 7})
-        chars.update({f"t{k}": c for k, c in enumerate(b[12:-2].ljust(222, b"\0"))}) # (every field: they stay)
-        d = rp.Data(b"\x7f", Fs=2400.0, sps=1, stream=st, flush=i == len(sent) - 1)
-        o = tx(d, fields=chars)
+        chars = {name: b[k] & 0x7F for k, name in enumerate(names)} # (the parity bits are the header's own)
+        text = bytes(c & 0x7F for c in b[12:-2])
+        text = text[:-1] if i % 2 and text[-1] == 3 else text # (ETX added where the text has no suffix)
+        o = tx(rp.Data(text, Fs=2400.0, sps=1, stream=st, flush=i == len(sent) - 1), fields=chars)
         st = o.stream
         parts.append(o.data)
     x = np.concatenate([np.zeros(500)] + parts + [np.zeros(2000)])
     x = x*np.exp(1j*(2*np.pi*2.0/FS*np.arange(len(x)) + 1.0))
     x = x + 0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
-    assert good(receive(x.astype(np.complex64), demod="none")) == sent
+    msgs = receive(x.astype(np.complex64), demod="none")
+    assert good(msgs) == sent
+
+def test_text_that_ends_early_or_runs_long_is_refused():
+    tx = rp.profile.load("acars/vhf", demod="none").tx()
+    with pytest.raises(ValueError, match="before"):
+        tx(rp.Data(b"\x02AB\x03CD", Fs=2400.0, sps=1, flush=True))
+    with pytest.raises(ValueError, match="more than"):
+        tx(rp.Data(b"\x02" + b"Z"*221, Fs=2400.0, sps=1, flush=True))
+
+def test_a_text_character_s_parity_is_counted():
+    """A bit of the text flipped: its character's parity fails (counted) and the BCS fails the block"""
+    h = rp.link.load("header/acars")
+    text = np.unpackbits(np.frombuffer(b"\x02HELLO", np.uint8)).astype(bool)
+    sent = np.asarray((rp.Data(text, flush=True)*h).data)
+    for flip, want in ((False, (0, 0)), (True, (1, 1))):
+        y = sent.copy()
+        y[len(h.preamble) + h.header_bits + 8*2 + 3] ^= flip
+        d = rp.Data(y, flush=True)
+        d / rp.link.load("header/acars")
+        est = d.meta.stream.est["acars"]
+        assert (est["parity_failed"], est["fcs_failed"]) == want
+
+@pytest.mark.parametrize("Fs, offset", [(FS, 0.0), (96e3, 20e3), (2.4e6, -300e3)])
+def test_through_a_decoder_at_any_rate(Fs, offset):
+    """As `rpps rx` and `rpps monitor` receive it: the AM channel somewhere in a capture"""
+    x = am([block("HELLO")]*2, np.random.default_rng(1))
+    if Fs != FS:
+        x = rp.signal.sample.fractional.fractional_resample(x, Fs/FS)
+    x = (x*np.exp(2j*np.pi*offset/Fs*np.arange(len(x)))).astype(np.complex64)
+    dec = rp.profile.Decoder("acars/vhf", Fs, offset=offset)
+    got = dec.feed(x) + dec.close()
+    assert [m.crc_ok for m in got] == [True, True]

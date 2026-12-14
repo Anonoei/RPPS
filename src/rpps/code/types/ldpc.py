@@ -1,6 +1,8 @@
+from types import SimpleNamespace
+
 import numpy as np
 
-from ... import _accel, _effort
+from ... import _accel, _batcher, _effort
 from ...errors import ConfigError
 from .code_type import CodeType, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
@@ -19,6 +21,13 @@ def gallager(n, wc=3, wr=6, seed=0):
         base[r, r*wr:(r+1)*wr] = True
     return np.vstack([base] + [base[:, rng.permutation(n)] for _ in range(wc-1)])
 
+
+def _extra_row(row):
+    """A check of a definition's "extra": the codeword positions it sums, each a position or a [first, past the last] range"""
+    out = []
+    for item in row:
+        out += list(range(int(item[0]), int(item[1]))) if isinstance(item, (list, tuple)) else [int(item)]
+    return out
 
 def _circulants(entry, z):
     """The shifts of one block of a quasi-cyclic matrix: none (-1, None, []), one, or a list of them added mod 2 (a shift
@@ -44,13 +53,16 @@ def qc_checks(base, z):
     B = [[_circulants(v, z) for v in row] for row in base]
     nb = len(B[0])
     checks = []
+    r = np.arange(z, dtype=np.int64)[:, None]
     for row in B:
         if len(row) != nb:
             raise ValueError("every row of the base matrix has the same number of blocks")
-        for r in range(z):
-            checks.append(np.array([j*z + (r + s) % z for j, block in enumerate(row) for s in block], dtype=np.int64))
+        at = np.array([(j, s) for j, block in enumerate(row) for s in block], dtype=np.int64).reshape(-1, 2) # (the block, its shift)
+        cols = at[:, 0]*z + (r + at[:, 1]) % z # (a row of the block a check: its ones, block after block)
+        checks.extend(cols)
     return nb*z, checks
 
+_DEVICE_GRAPHS = {} # key -> a code as the GPU's decoder takes it, kept so that its tables there are made once
 _LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
@@ -135,7 +147,9 @@ class ldpc(CodeType):
     def _from_config(cls, log, obj):
         """Parity checks as dense rows ("h"), sparse lists ("checks" + "n"), a DVB-S2 style address "table", a quasi-cyclic
         matrix of "shifts" lifted by "z" (IEEE 802.11n/ac, 802.16e, 5G NR style: each entry a right shift of the z x z identity,
-        -1 or null a zero block), or a "gallager" construction"""
+        -1 or null a zero block; "zeros": codeword positions fixed to 0, "extra": more checks, each a list of positions
+        and [first, past the last] ranges: what a matrix of less rank than rows needs to be a code with a systematic
+        encoder), or a "gallager" construction"""
         from .ira import ira_checks
         forms = ("shifts", "table", "checks", "h", "gallager")
         if not any(f in obj for f in forms):
@@ -146,12 +160,13 @@ class ldpc(CodeType):
             raise ConfigError("ldpc: needs 'k', the message bits of its 'table'")
         if "shifts" in obj:
             n, checks = qc_checks(obj["shifts"], obj["z"])
+            checks = [*checks, *([int(p)] for p in obj.get("zeros", ())), *map(_extra_row, obj.get("extra", ()))]
             k = obj.get("k", n - len(checks))
             return cls(log, n, checks, k, obj.get("systematic", "head"), obj.get("iters", 50), obj.get("alpha", 0.8))
         if "table" in obj:
-            n, checks = obj["n"], ira_checks(obj["n"], obj["k"], obj["table"], obj.get("group", 360))
+            n, checks = obj["n"], ira_checks(obj["n"], obj["k"], obj["table"], obj.get("group", 360), obj.get("m1"))
             code = cls(log, n, checks, obj.get("k"), obj.get("systematic"), obj.get("iters", 50), obj.get("alpha", 0.8))
-            if obj.get("systematic") == "head": # The accumulator encodes it directly; elimination would need a dense G
+            if obj.get("systematic") == "head" and obj.get("m1") is None: # The accumulator encodes it directly; elimination would need a dense G
                 code._ira = (obj["table"], obj.get("group", 360))
             return code
         elif "checks" in obj:
@@ -336,6 +351,9 @@ class ldpc(CodeType):
         layers = self.layers()
         iters = _effort.scale("iters", self.iters)
         sp = _effort.choice("check", self.check) == "sumproduct"
+        if ((batcher := _batcher.current()) is not None and batcher.gpu is not None and not sp and len(llr)
+                and self.N >= settings.gpu.LDPC_MIN_N):
+            return self._together(batcher, llr, layers, iters)
         if _accel.native is not None:
             args = (np.ascontiguousarray(llr, dtype=np.float64), self.var, self.cstart.astype(np.int64), self.deg, np.concatenate(layers), iters)
             return _accel.native.ldpc_sumproduct(*args) if sp else _accel.native.ldpc_minsum(*args, float(self.alpha))
@@ -371,6 +389,21 @@ class ldpc(CodeType):
             total[act], r[act] = t, rr
             done[act] = ~self.syndrome(t < 0).any(axis=1)
         return total < 0, done
+
+    def _together(self, batcher, llr, layers, iters):
+        """`layered` as one of a batcher's tasks with a GPU: the words every task has of this code decoded there as one
+        batch (float32, so not bit for bit the host's where a word fails)"""
+        key = ("ldpc", self.N, self.M, hash(self.var.tobytes()), hash(self.deg.tobytes()), iters, float(self.alpha))
+        graph = _DEVICE_GRAPHS.get(key)
+        if graph is None:
+            if len(_DEVICE_GRAPHS) >= settings.ldpc.LAYERS:
+                _DEVICE_GRAPHS.clear()
+            # (the whole codewords back, not the message's bits alone)
+            graph = _DEVICE_GRAPHS[key] = SimpleNamespace(var=self.var, cstart=self.cstart, deg=self.deg, M=self.M,
+                                                          alpha=self.alpha, info=np.arange(self.N), layers=lambda: layers)
+
+        return batcher.together(key, lambda x: batcher.gpu.ldpc(graph, x, iters), (np.asarray(llr, np.float32),),
+                                patience=settings.gpu.PATIENCE)
 
     def decode_words(self, bits, soft=None):
         """The whole codewords chosen, not only their messages: (LLRs (B, N) as decoded, hard decisions (B, N),

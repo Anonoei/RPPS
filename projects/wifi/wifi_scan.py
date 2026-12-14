@@ -13,14 +13,13 @@ Only access points are listed: client devices' addresses are neither collected n
 """
 import argparse
 import sys
-import time
 from collections import Counter
 
 import numpy as np
 
 import rpps as rp
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import radio_io
@@ -34,7 +33,8 @@ def freq_mhz(ch, band5=False):
 
 def capture(sdr, ch, seconds, band5=False):
     f = freq_mhz(ch, band5)*1e6
-    sdr.set_rx_freq(f, flush=True)
+    if not radio_io.tune(sdr, f):
+        return None
     x, g, clip = radio_io.capture_clean(sdr, 20e6, seconds)
     return x.astype(np.complex64), g, clip
 
@@ -66,11 +66,12 @@ def main(argv=None):
     ap.add_argument("--seconds", type=seconds, default=2.0)
     ap.add_argument("--files", help="saved captures instead of the radio; {} is replaced by the channel number")
     ap.add_argument("--keep", help="save the captures here as wifi_ch<N>.cf32")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     chans = a.channels or list(range(1, 14))
     sdr = None
     if not a.files:
-        sdr = radio_io.open_radio(); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(**radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     aps = {}
     kinds = Counter(); per_chan = {}
     try:
@@ -78,7 +79,10 @@ def main(argv=None):
             if a.files:
                 x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
-                x, g, clip = capture(sdr, ch, a.seconds, a.band5)
+                got = capture(sdr, ch, a.seconds, a.band5)
+                if got is None:
+                    continue
+                x, g, clip = got
                 if a.keep:
                     capture_file.save(Path(a.keep)/f"wifi_ch{ch}.cf32", x)
             frames, nb, floor = analyse(x)

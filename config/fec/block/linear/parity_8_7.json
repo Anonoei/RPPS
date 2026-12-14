@@ -1,0 +1,8 @@
+{
+  "type": "linear",
+  "comment": "Single even parity: seven bits and their sum mod 2 (the columns of DMR's embedded link control BPTC)",
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.1",
+  "n": 8,
+  "k": 7,
+  "p": [[1], [1], [1], [1], [1], [1], [1]]
+}

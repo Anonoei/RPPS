@@ -34,6 +34,7 @@ from multiprocessing import shared_memory
 
 import numpy as np
 
+from .. import _config
 from ..base import control
 from ..base.control import Log
 from ..base.rpps import FLUSH
@@ -212,7 +213,7 @@ class _Worker:
 
 _STOP = (None, pickle.dumps(None), None) # What ends a process: no slot, no arrays
 
-def _serve(spec, group, last, into, out):
+def _serve(spec, group, last, into, out, state):
     """A worker process: until None comes. What goes wrong is passed along to the caller. last: its packets go back to
     the caller, which needs only what was decoded"""
     parent = mp.parent_process()
@@ -221,6 +222,7 @@ def _serve(spec, group, last, into, out):
         if not parent.is_alive():
             raise SystemExit(1)
     try:
+        _config.restore(state)
         worker = _Worker(_load(spec), group)
     except BaseException:
         worker = None
@@ -304,7 +306,7 @@ class PipelineRx:
         ctx = mp.get_context("spawn")
         self._links = [_Link(ctx) for _ in range(len(self.groups) + 1)]
         n = len(self.groups)
-        self._processes = [ctx.Process(target=_serve, args=(spec, g, i == n - 1, self._links[i], self._links[i + 1]), daemon=True)
+        self._processes = [ctx.Process(target=_serve, args=(spec, g, i == n - 1, self._links[i], self._links[i + 1], _config.state()), daemon=True)
                            for i, g in enumerate(self.groups)]
         self._finalizer = weakref.finalize(self, _end, self._processes, self._links)
         for p in self._processes:

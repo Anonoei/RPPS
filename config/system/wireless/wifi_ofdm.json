@@ -13,5 +13,6 @@
     "bandwidth": [16600000.000000002, 35600000.0, 75800000.0],
     "frequency": [[2400000000.0, 2500000000.0], [5150000000.0, 5900000000.0]]
   },
-  "profile": "ieee80211n/ht_mixed"
+  "profile": "ieee80211n/ht_mixed",
+  "also": ["ieee80211a/ofdm", "ieee80211ac/vht_sig"]
 }

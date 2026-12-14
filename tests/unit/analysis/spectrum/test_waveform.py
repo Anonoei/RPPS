@@ -120,3 +120,41 @@ def test_filtered_psk_in_bursts_is_not_constant_envelope():
         fm = np.exp(1j*np.cumsum(rng.standard_normal(50000)*0.3))*((np.arange(50000) % 10000) < 3500)
         r = W.classify(fm + n, fs)
         assert r.bursts is not None and r.kind == "constant envelope"
+
+# ---- chirps
+
+def css(rng, sf=8, os_=2, n_sym=40, snr=None):
+    """Up-chirps as chirp spread spectrum sends them: each symbol a cyclic shift of the base sweep, at os_ samples a chip"""
+    n = (1 << sf)*os_
+    t = np.arange(n)/os_
+    base = np.exp(1j*np.pi*t*t/(1 << sf)) # frequency t/2^sf cycles per chip: the sweep over the bandwidth
+    out = []
+    for _ in range(n_sym):
+        k = int(rng.integers(0, 1 << sf))*os_
+        out.append(np.roll(base, -k))
+    x = np.concatenate(out)
+    if snr is not None:
+        x = x + np.sqrt(10**(-snr/10)/2)*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    return x.astype(np.complex64)
+
+def test_chirp_spread_spectrum_is_read_as_chirps():
+    rng = np.random.default_rng(0)
+    for sf, os_, snr in [(8, 2, None), (7, 4, 20), (9, 2, 12)]:
+        x = css(rng, sf, os_, snr=snr)
+        c = W.chirps(x, 1.0)
+        assert c is not None and c.rate > 0, (sf, os_, snr)
+        assert abs(c.span - 1/os_*0.9) < 0.2/os_ and abs(c.sweep - (1 << sf)*os_*0.9) < 0.25*(1 << sf)*os_
+        assert W.classify(x, 1.0).kind == "chirps"
+    assert W.chirps(np.conj(css(rng)), 1.0).rate < 0 # a down-chirp
+
+def test_other_signals_are_not_chirps():
+    rng = np.random.default_rng(1)
+    n = 40000
+    sym = 2*rng.integers(0, 2, n//8) - 1
+    bpsk = np.repeat(sym, 8).astype(np.complex64)
+    fsk = np.exp(1j*np.cumsum(np.repeat(0.3*sym, 8)))
+    noise = rng.standard_normal(n) + 1j*rng.standard_normal(n)
+    tone = np.exp(1j*0.2*np.arange(n))
+    ofdm = np.fft.ifft(rng.standard_normal((200, 64)) + 1j*rng.standard_normal((200, 64)), axis=1).reshape(-1)
+    for x in (bpsk, fsk, noise, tone, ofdm):
+        assert W.chirps(x, 1.0) is None

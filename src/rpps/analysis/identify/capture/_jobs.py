@@ -3,7 +3,7 @@ from .... import _memory
 from .... import events
 from ....code import sharing
 from ... import settings
-from ._reading import _prepare, _profile
+from ._reading import _prepare, _profile, bank_length
 from ._events import SignalEvent
 
 def processes(wanted, samples):
@@ -20,7 +20,6 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     from .... import _config, _effort
     method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
     start = getattr(source, "cur_samp", None)
-    events.emit("trying", "fitting the survey's boxes to their signals")
     picked = _prepare(source, picked, sv, index) # (all together, as one process does: a merged box is one signal)
     for s in picked:
         s.index_hint = index.get(id(s))
@@ -31,7 +30,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     if (held := processes(jobs, n)) < jobs:
         events.emit("read", f"{held} processes of {jobs}: the memory free holds no more")
         jobs = held
-    own = {**kw, "prepared": True}
+    own = {**kw, "prepared": True, "bank_n": bank_length(source.Fs, picked)} # (one length for every batch: _Reading)
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None
     job = (source, start, sv, own) # (forked: inherited; spawned: pickled)

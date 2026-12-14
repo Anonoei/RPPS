@@ -100,7 +100,7 @@ footer { color: var(--dim); font-size: 12px; max-width: 80ch; }
       <tbody id="em"><tr><td colspan="5" class="empty">Waiting for the first complete sweep.</td></tr></tbody></table></div>
   </section>
 
-  <footer>Levels are relative to the antenna input at 0 dB gain, corrected for the gain used on each tile; they are not calibrated. Each tile has the shape all tiles share removed, the level error of each gain setting is learned where neighbouring tiles used different ones, and a sweep counts toward the average, the peak hold and the spectrogram only where the neighbouring sweep (another sample rate, tile grid and no RF amp) agrees: spurs, combs and images move with those, real signals do not. What only one sweep showed is the red trace; a burst can be there. The HackRF's multiples of 20 MHz are not removed from the display.</footer>
+  <footer>Levels are relative to the antenna input at 0 dB gain, corrected for the gain used on each tile; they are not calibrated. Each tile has the shape all tiles share removed, the level error of each gain setting is learned where neighbouring tiles used different ones, and a sweep counts toward the average, the peak hold and the spectrogram only where the neighbouring sweep (another sample rate, tile grid and 6 dB less gain) agrees: spurs, combs and images move with those, real signals do not. What only one sweep showed is the red trace; a burst can be there. The HackRF's multiples of 20 MHz are not removed from the display.</footer>
 </main>
 
 <script>
@@ -174,7 +174,7 @@ function facts(st) {
   const add = (k, v, bad) => { const s = el("span"); s.append(k + " "); s.append(el("b", bad ? "warn" : "", v)); f.append(s); };
   add("source", st.source); add("range", st.lo + "-" + st.hi + " MHz");
   if (st.tile && st.tile.cf != null) add("radio at", st.tile.cf.toFixed(1) + " MHz, tile " + st.tile.i + " of " + st.tile.n);
-  add("tile shape", st.flat ? "subtracted" : "learning"); if (st.geometry && st.params.alt_fs) add("sweeps alternate", st.geometry[0][0] + " / " + st.geometry[1][0] + " MS/s"); if (st.params.alt_gain) add("odd sweeps", "no RF amp");
+  add("tile shape", st.flat ? "subtracted" : "learning"); if (st.geometry && st.params.alt_fs) add("sweeps alternate", st.geometry[0][0] + " / " + st.geometry[1][0] + " MS/s"); if (st.params.alt_gain) add("odd sweeps", "6 dB less gain");
   if (st.tile && st.tile.gain !== null) add("gain", st.tile.gain.toFixed(2));
   add("sweeps", String(st.sweeps)); if (st.t_sweep) add("sweep time", st.t_sweep + " s");
   if (st.paused) add("state", "paused", true); if (st.error) add("radio", st.error, true);

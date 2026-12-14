@@ -1,5 +1,4 @@
 """`rpps docs`: the guides and examples the package carries"""
-from pathlib import Path
 
 from rpps.cli import main
 

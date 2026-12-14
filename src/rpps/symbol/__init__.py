@@ -4,7 +4,7 @@ A signal is built from explicit pieces, and a new kind of signal is a new config
 
 | Layer | Pieces | Operator | What flows |
 |---|---|---|---|
-| **Symbol** (`rp.symbol`; codes and waveform sets from `rp.sequence`) | `Constellation`, `Differential`, `Spread`, `Keying`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
+| **Symbol** (`rp.symbol`; codes and waveform sets from `rp.sequence`) | `Constellation`, `Differential`, `Turn`, `Spread`, `Keying`, `Carriers` | `*` encodes, `/` decodes | bits, symbols, chips (a `Pipe` each; decoding ends in LLRs) |
 | **Waveform** (`rp.wave`; pulses from `rp.signal.filters.load("pulse/...")`) | `Shape` / `Matched`, `Stagger`, `FM`, `FMDemod` | `+` | symbols and samples (a streaming `Stage` each; any block length) |
 
 ## Constellations
@@ -29,6 +29,12 @@ phase *changes*. 802.11b DQPSK is `psk/qpsk_axes` + `Differential()`; pi/4-DQPSK
 `Differential()`. `Differential(lag=n)` takes the change from the symbol `n` before (n interleaved differential streams,
 as the same carrier of consecutive OFDM symbols sent in turn); a profile says `{"symbol": "differential", "lag": n}`.
 Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
+
+## Turned symbols
+
+`Turn([45, 0])` turns symbol k by the k-th angle of a list that repeats: pi/4-QPSK as an absolute mapping (VDES: the points
+on the axes, then those at 45 degrees, alternately) is `psk/pi4_qpsk` then `Turn`; a profile says
+`{"symbol": "turn", "degrees": [45, 0]}`. The count starts at the stream's first symbol (`offset` moves it).
 
 ## Waveform sets
 
@@ -89,6 +95,7 @@ the antennas:
 - `Interleave`: an interleaver definition on symbols (cell and time interleavers): block, shifted block by block, or
   convolutional.
 - `Take`: some cells of every block (a hierarchical layer's segments of each OFDM symbol).
+- `DFTSpread`: transform precoding before `Carriers` (SC-FDMA, DFT-s-OFDM: the cellular uplinks).
 - `QDelay`: the cyclic Q delay of a rotated constellation; decoding gives each dimension its own reliability.
 - `Multilevel` (config/multilevel, `rp.symbol.load_multilevel`): a constellation's bit levels coded by different codes,
   decoded stage by stage with the decisions fed back (`rpps.symbol.multilevel`). Data bits <-> symbols.
@@ -137,11 +144,13 @@ from . import shapes
 from .mapping import Mapping
 from .constellation import Constellation, PSK, QAM, APSK, ASK
 from .differential import Differential
+from .turn import Turn
 from .spread import Spread
 from .despread import Despread, correlate
 from .keying import Keying
 from .resource import ResourceMap, load_map
 from .ofdm import Carriers
+from .precode import DFTSpread
 from .layout import Layout, Run, Frame, load_layout
 from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
 from .cells import FrameOrder, Interleave, QDelay, Take

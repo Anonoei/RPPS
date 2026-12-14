@@ -11,7 +11,10 @@ class _Shipped:
     def __init__(self, source, samples=2**22):
         self.source, self.samples = source, samples
         self._synced = {}
-        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, spectrum.boxes.centre_band)
+        self._x, self._found, self._spectra = None, {}, {} # (the spectra: shared by the signals, boxes.centre_band)
+        self._done = {} # Each profile's run on a band (_framed.shipped): another box on the same band gives the same
+        self._burst_named, self._inventory = {}, {} # What the burst tooling made of each box, and its inventory
+        self.unknown = {} # box -> what was seen of bursts no profile names: their header, their time plan
         self._clean = set() # Signals a linear chain locked onto cleanly
 
     def clean(self, sig):
@@ -20,8 +23,10 @@ class _Shipped:
         self._clean.add((sig.mid, sig.width))
 
     def __call__(self, sig):
-        """[] too where the signal has no band of its own, or the source can't be looked at from its start"""
-        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+        """[] too where the signal has no band of its own, or the source can't be looked at from its start. A signal
+        that holds others (a pedestal: a transponder's floor, or a signal the survey took apart: OFDM's carriers) is
+        tried too: a profile's own checks name it or none does"""
+        if sig is None or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
             return []
         key = (sig.mid, sig.width)
         if key not in self._found:
@@ -36,12 +41,74 @@ class _Shipped:
             self._found[key] = shipped(self._x, float(self.source.Fs), sig.mid, sig.width, budget=self.samples,
                                        spectra=self._spectra, cf=getattr(self.source, "cf", None) or None,
                                        widest=settings.framed.WIDER*sig.width if key in self._clean else None,
-                                       synced=self._synced[key])
+                                       synced=self._synced[key], done=self._done)
         return self._found[key]
+
+    def bursts(self, sig):
+        """Where nothing else names `sig`: the burst tooling (rpps.analysis.burst) on the capture, the group of bursts that
+        sit in the box tried (`trial`), its shipped profile named when a check of it passes or a frame is found in most
+        bursts: [(name, params, evidence)] as `__call__` gives, [] if none"""
+        if sig is None or getattr(sig, "holds", 0) or not getattr(sig, "width", None) or not hasattr(self.source, "peek"):
+            return []
+        key = (sig.mid, sig.width)
+        if key in self._burst_named:
+            return self._burst_named[key]
+        self._burst_named[key] = []
+        from ... import burst
+        try:
+            if self._x is None:
+                self._x = np.asarray(self.source.peek(self.samples))
+            cf = float(getattr(self.source, "cf", 0.0) or 0.0)
+            # (frames as long as 1/width where the box is narrower than the default frame's bins)
+            Fs = float(self.source.Fs)
+            nfft = burst.inventory.frame_for(Fs, sig.width)
+            if nfft not in self._inventory:
+                events.emit("trying", "bursts of the capture")
+                inv = burst.find(self._x, Fs, cf, **({} if nfft is None else {"nfft": nfft}))
+                self._inventory[nfft] = (inv, inv.groups())
+            inv, groups = self._inventory[nfft]
+            where = cf + sig.mid
+            mine = [g for g in groups if min(abs(np.asarray(g.channels) - where)) <= max(sig.width, g.width)]
+            if not mine:
+                return []
+            g = max(mine, key=len)
+            t = burst.trial(g, self._x, profiles="named")
+        except Exception:
+            return []
+        if not t.named:
+            if seen := _unknown(g, t):
+                self.unknown[key] = seen
+            return []
+        name, params, a, b, n = next(q for q in t.profiles if q[0] == t.named)
+        ev = {"at": float(g.channels[int(np.argmin(np.abs(np.asarray(g.channels) - where)))] - cf), "width": float(g.width),
+              "inverted": False, "checks": {"bursts": (a, b)} if a or b else {}}
+        if not ev["checks"]:
+            ev["syncs"] = (name, n)
+        self._burst_named[key] = [(name, params, ev)]
+        return self._burst_named[key]
 
     def synced(self, sig):
         """Where nothing verifies on `sig` (asked first): the profiles whose sync word is found on it again and again"""
         return [] if self(sig) else self._synced.get((sig.mid, sig.width), [])
+
+def _unknown(group, t):
+    """What bursts no shipped profile names say of themselves: the sync word they repeat (linear: trial's header;
+    else the bits they share) and the time plan their starts hold (rpps.analysis.burst.learn_plan); "" where neither"""
+    from ... import burst
+    said = []
+    for h in t.header:
+        every = f", every {h['period']} symbols" if h["period"] else ""
+        word = "".join(map(str, h["steps"][:48])) + ("..." if len(h["steps"]) > 48 else "")
+        said.append(f"sync word of {len(h['steps']) + 1} symbols{every} (turns in 1/{h['order']}: {word})")
+    if t.sync_word is not None:
+        word = "".join(map(str, t.sync_word[:48])) + ("..." if len(t.sync_word) > 48 else "")
+        said.append(f"sync word of {len(t.sync_word)} bits: {word}")
+    try:
+        plan = burst.learn_plan(group.records()).plan
+        said.append(f"time plan: {plan}")
+    except Exception: # (no frame period holds)
+        pass
+    return "; ".join(said)
 
 def _named(look, profs):
     """Each profile no definition named, tried against the shipped profiles of a fixed rate its box may be (`look`, a
@@ -51,11 +118,13 @@ def _named(look, profs):
     for k in todo:
         p = profs[k]
         try:
-            got = look(p.signal) or look.synced(p.signal)
+            got = look(p.signal) or look.synced(p.signal) or look.bursts(p.signal)
         except Exception as e:
             p.add("profile", "the shipped profiles of a fixed rate", UNSOLVED, note=f"{type(e).__name__}: {e}")
             continue
         if not got:
+            if seen := look.unknown.get((p.signal.mid, p.signal.width)):
+                p.add("profile", "bursts no shipped profile names", GUESS, note=seen)
             continue
         name, params, ev = got[0]
         import copy

@@ -1,6 +1,6 @@
 """rp.analysis.identify.signals: every step it takes to process it, as far as analysis can tell, and what it might be where it can't
 
-    profiles = rp.analysis.identify.signals(rp.source.File("ci16t", "capture.cs16", Fs=100e6))   # every signal the survey finds
+    profiles = rp.analysis.identify.signals(rp.source.File("ci16", "capture.cs16", Fs=100e6))   # every signal the survey finds
     profiles = rp.analysis.identify.signals(src, signals=[0, 3])                                   # or some of them
     for p in profiles:
         print(p)                       # numbered steps; an unsolved one ends the list with its top candidates
@@ -29,7 +29,7 @@ Where it is:
     _framed     shipped profiles run on a signal and judged by their own checks; _verify: those of a fixed rate
     _result, _events, _measures, _receive    what comes out, what is reported, the thresholds, the receiver
 
-Boxes are found and changed in rpps.analysis.spectrum.boxes.
+Boxes are found and changed in rpps.analysis.survey.
 """
 from ._result import FOUND, GUESS, UNSOLVED, Step, SignalID, weights, _guess_steps
 from ._framed import framed, preamble_offset, _header_ids

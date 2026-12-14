@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-RCS common signalling channel (CSC) burst, the 112 bits of Table 1 and their CRC-16 (x^16 + x^15 + x^2 + 1, a",
+    "zero start, sent most significant bit first): the RCST capability fields A, B and C, the MAC address, the route",
+    "ID, the protocol version and the burst type identifier (1).",
+    "The capability fields are numbered from the least significant bit (Tables 2, 3 and 5), not split here"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.2.3, 6.4.1, Tables 1-6",
+  "tags": ["dvb-rcs"],
+  "order": "msb",
+  "fields": [
+    {"name": "capability_a", "bits": 24},
+    {"name": "mac", "bits": 48},
+    {"name": "route_id", "bits": 16},
+    {"name": "capability_b", "bits": 5},
+    {"name": "version", "bits": 2},
+    {"name": "capability_c", "bits": 8},
+    {"name": "reserved", "bits": 8},
+    {"name": "burst_type", "bits": 1}
+  ],
+  "fcs": "crc16_umts",
+  "payload": 0
+}

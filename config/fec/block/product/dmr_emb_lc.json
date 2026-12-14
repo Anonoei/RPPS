@@ -1,0 +1,13 @@
+{
+  "type": "product",
+  "comment": [
+    "DMR embedded link control BPTC (ETSI TS 102 361-1 V2.6.1 B.2.1): the 72 LC bits and the 5-bit checksum in a 7 x",
+    "11 matrix (rows 0 and 1 eleven LC bits; rows 2 to 6 ten, then a checksum bit), rows Hamming (16,11,4), and an",
+    "eighth row of even parity down each column. Interleaving is interleave/block/dmr_emb_lc, the bits put in order by",
+    "interleave/block/dmr_emb_lc_order"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.1",
+  "tags": ["dmr"],
+  "rows": "hamming/dmr_16_11",
+  "cols": "linear/parity_8_7"
+}

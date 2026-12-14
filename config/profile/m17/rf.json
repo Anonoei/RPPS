@@ -9,17 +9,22 @@
     "a stream frame's LICH (four Golay (24,12)) gives a 40-bit chunk of the link setup frame, six of them joined and",
     "checked (`lich`, read as `lsd`), its other 272 bits the frame number and 128 stream bits (`stream`:",
     "no check of their own); packet frames' 25-byte chunks are joined to the packet and its CRC checked (`packet`).",
-    "BERT frames are not read. The capture is the channel at `sps` samples a symbol, its carrier taken off"
+    "BERT frames are not read. The capture is the channel at `sps` samples a symbol, its carrier taken off. Transmit:",
+    "a frame a call's {branch: bits} with its fields (`fs` `word` its kind):",
+    "the preamble, then a link setup frame (`lsf` fields), stream frames (`stream` fields, `lsd`:",
+    "the link setup a LICH sends, a sixth a frame) or a packet's frames (the packet given to the first, as many frames",
+    "as its 25-byte chunks), then the EOT"
   ],
   "ref": "M17 Protocol Specification (github.com/M17-Project/M17_spec), Physical and Data Link Layers",
   "tags": ["m17"],
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "9e3", "min_samples": "Fs*0.2"},
+  "loopback": {"branches": {"packet": 184}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "packet"}}},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "deviation": 1788.854382},
-    {"wave": "shape", "pulse": "rrc/0p50", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p50_span8", "held": true},
     {"sync": "timing"},
     {
       "sync": "frame",
@@ -31,6 +36,11 @@
       "threshold": 0.93
     },
     {"symbol": "constellation", "id": "map", "name": "ask/4level"},
+    {
+      "code": "surround",
+      "lead": {"word": "0x77", "bits": 8, "repeat": 48},
+      "tail": {"word": "0x555D", "bits": 16, "repeat": 24}
+    },
     {"code": "scramble", "id": "derandomize", "name": "additive/m17"},
     {"code": "interleave", "id": "deinterleave", "name": "block/m17"},
     {
@@ -43,6 +53,7 @@
         "stream": {"step": "fs", "when": "word == 'stream'"},
         "packet": {"step": "fs", "when": "word == 'packet'"}
       },
+      "known": [{"range": [0, 16], "sequence": {"step": "fs"}}],
       "branches": {
         "lsf": [
           {"code": "block", "id": "lsf_code", "name": "uep/m17_lsf"},
@@ -54,11 +65,12 @@
             "link": "reassemble",
             "id": "lich",
             "unit": 48,
-            "fields": [{"name": "chunk", "type": "bytes", "bytes": 5}, {"name": "cnt", "bits": 3}],
+            "fields": [{"name": "chunk", "type": "bytes", "bytes": 5}, {"name": "cnt", "bits": 3, "tx": "i"}],
             "data": {"from": "0", "bits": "40"},
             "index": "cnt",
             "segments": "6",
             "order": "any",
+            "tx": {"cycle": true},
             "check": "crc16_m17",
             "decoder": "golay/24_12"
           },
@@ -76,10 +88,11 @@
             "unit": 206,
             "fields": [
               {"name": "chunk", "type": "bytes", "bytes": 25},
-              {"name": "eof", "bits": 1},
-              {"name": "cnt", "bits": 5}
+              {"name": "eof", "bits": 1, "tx": "1 if i == n - 1 else 0"},
+              {"name": "cnt", "bits": 5, "tx": "i if i < n - 1 else bits//8"}
             ],
             "data": {"from": "0", "bits": "200 if eof == 0 else 8*cnt"},
+            "tx": {"split": 200},
             "first": "eof == 0 and cnt == 0 or eof == 1 and held == 0",
             "last": "eof == 1",
             "check": "crc16_m17"
@@ -90,6 +103,6 @@
   ],
   "controls": {
     "fs": {"drive": {"lich": {"frame": "frame"}, "packet": {"frame": "frame"}}},
-    "lich": {"drive": {"lsd": {"frame": "frame"}}}
+    "lich": {"on": "rx", "drive": {"lsd": {"frame": "frame"}}}
   }
 }

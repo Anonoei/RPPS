@@ -14,16 +14,18 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | symbol timing | `time.OerderMeyr`: square-law, cubic interpolation; follows a clock 200 ppm off | `timing: oerder_meyr` (default) |
 | symbol timing, the matched filter fused in | `time.MatTrack`: the matched filter's energy maximum (MatRRC), read only at the instants; on a GPU too | `timing: mat` |
 | symbol timing and segment alignment from a word every segment | `time.WordTiming` (a small roll-off, many levels, a vestigial sideband) | `timing: word` |
+| symbol timing and framing of frames sent whenever there is one, each with a preamble (Mode S) | `time.PreambleTiming`: the grid placed anew where the preamble correlates, the frame's start published | `timing: preamble` |
 | frames of a layout found and equalized to real levels | `equalize.FrameLS`: widely linear least squares on the known symbols and decisions (vestigial sideband) | `equalize: frame` |
 | carrier frequency and phase | `phase.MPower`: M-th power of the phase, FFT acquisition | `carrier: mpower` (default) |
 | channel | `equalize.BlockLS`: least squares per window against decisions; `blind=True`: constant modulus by least squares until the eye opens; `layout`: known symbols as targets, `feedback`: decision feedback | `equalize: ls` (default), `"blind": true`, `"layout"`, `"feedback"` |
 | fading channel from known probes (a `rp.symbol.Layout`) | `equalize.ProbeDFE` (soft symbols), `equalize.ProbeDemap` (LLRs: maximum-likelihood sequence estimation, or the DFE): the channel solved on each probe and interpolated between them (`rpps.sync.equalize`) | `equalize: dfe`, `mlse` |
 | OFDM timing and frequency | `CPSync`: from the cyclic prefix (`cp_modes`: which size and prefix) | `ofdm` |
-| OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame; `OFDMWordSync`: words sent differentially on some carriers | `ofdm: pilots`, `frame`, `word` |
+| OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame (`find_symbol`: in a capture, which identities, where: a cell search); `OFDMWordSync`: words sent differentially on some carriers | `ofdm: pilots`, `frame`, `word` |
 | Frames behind a preamble of shifted repetitions | `RepeatedPreambleSync`: found by the repetitions, its signalling read | `ofdm: preamble` |
 | OFDM channel, with each cell's reliability | `PilotEqualizer`: a map's preamble (training) and pilots, or scattered pilots interpolated in time and frequency; gives `Data.weights` | `pilots` |
 | multi-antenna channels, port by port | `PortEstimator` (a resource map per port, orthogonal in time, frequency or by a cover over training symbols), `PortTraining` (a layout per port): `Data.csi`; `SpatialEqualizer` (MRC, ZF, MMSE) takes it off, giving the layers with weights | `ports`, `port_training`, `spatial` |
 | CPM symbol timing and coarse frequency | `CPMSync`: the squared signal's lines (h a multiple of 1/2), else the cyclic mean of delayed products (timing only); its carrier phase is estimated in `wave.CPMDemod`, block by block over its decisions | `sync: cpm` |
+| carrier of half-sine offset QPSK, before its rails are realigned | `phase.StaggeredCarrier`: the squares' chip-rate lines, the preamble tells the rails apart | `carrier: staggered` |
 | carrier phase per frame | `PilotPhase` (a layout's known symbols), `phase.FFCarrier` (Viterbi & Viterbi) | `carrier: pilots`, `carrier: ff` |
 | spectral inversion | `Inversion`, `inversion.sense` (known symbols turning backwards) | `inversion` |
 | frame starts | `FrameSync` (a preamble and the best word of a header code; or named alternatives, Zadoff-Chu sets, a word mid-burst, real levels, what the match says: word, scale, cfo, esn0, modulation; `period`: a grid of frames running on from each match, for a word that comes only every so many frames; a profile's `cpm`: the word modulated, found among oversampled samples), `Delimiter` (a word among bits) | `frame`, `delimit` |
@@ -33,9 +35,11 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | channel code, bit map, alignment | `AcquireFEC` | |
 | known patterns anywhere in time and frequency (tone arrays, chirps, spreading codes, preambles) | `PatternSearch` (`search`: the detections alone): FFT correlation of a pattern definition's segments over delay, frequency and drift at a false-alarm-controlled threshold, one block per detection, moved to 0 Hz (rpps.sync.pattern_search) | `search` |
 | where a spreading code's symbols start, among chips | `SpreadSync`: the offset despreading is strongest at, block by block | `spread` |
-| a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows | `follow` |
+| a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows; transmitting, `FollowTx` spreads, a `Pilot` adding a code with no data (in quadrature, or in alternate chips; `PilotTx` beside a frame step's channel: cdma2000's PN) | `follow` (`pilot`), `frame` (`pilot`) |
 | bursts | `Burst` splits a stream into bursts, `BurstTx` places them; `Bursts` on many carriers, placed in a burst time plan (rpps.plan) whose origin it acquires and tracks, `PlanTx` places them by one; `Preamble` finds each one's preamble (`attach_tx()`: its `PreambleTx`) | `burst`, `preamble` |
+| whether an FM signal is there | `NoiseSquelch`: the discriminator's power above the signal's band, over a span centred on each sample; zeros while it is noise (a timing estimator then sees the signal's windows, not the noise around it). `Squelch`: the input's power over a threshold | `squelch: noise`, `squelch: power` |
 | a pilot tone | `ToneLock` (FM stereo's 19 kHz, a vestigial sideband's carrier; `search`: found within a span first) | `tone` |
+| tones on a signal (a jammer, carrier leakage, spurs) | `CancelTones`: each window's strongest lines estimated and subtracted (rpps.sync.cancel) | `cancel_tones` |
 | a decoded signal's place, to take it out | `cancel`: delay, frequency and complex amplitude of a reference by least squares, subtracted; `successive`: decode and subtract until nothing is left | |
 
 Rules for feedforward estimators:
@@ -102,23 +106,24 @@ from . import time
 from . import agc
 from .agc import AGC, PeakAGC
 from . import equalize
-from .squelch import Squelch
+from .squelch import NoiseSquelch, Squelch
 from . import loops
 from .pilots import PilotEqualizer, PilotPhase
 from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
 from .frame import FrameSync, Delimiter, word_errors
 from . import inversion
 from .inversion import Inversion
-from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync
+from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, find_symbol, SymbolHit
 from .repeated import RepeatedPreambleSync
 from .burst import Burst, BurstTx
 from .tone import ToneLock
+from .cancel import CancelTones
 from .preamble import Preamble, PreambleTx
 from .plan import Bursts, PlanTx
 from .cpm import CPMSync
 from .subtract import cancel, successive, Cancelled
 from .pattern_search import PatternSearch, PatternHit, SearchTx, search
-from .follow import PatternTrack
+from .follow import PatternTrack, FollowTx, Pilot, PilotTx
 from .beacon import Beacon, beacons, load_beacon
 from . import checks
 from .startstop import StartStop, StartStopTx

@@ -1,16 +1,16 @@
 """Narrowband FM audio from one channel of a capture, with a check for whether it is voice, a sub-audible tone (CTCSS) or just a carrier
 
-    python projects/spectrum/fm_audio.py data/lmr/lmr_462.5.cf32 --fs 8M --cf 462.5M --freq 464.8062M --wav data/lmr/464.8062.wav
+    python projects/spectrum/fm_audio.py data/lmr/lmr_453.cf32 --fs 8M --cf 453M --freq 455.3125M --wav data/lmr/455.3125.wav
 
 The channel is mixed to zero, low-passed (--bw kHz), FM demodulated, de-emphasised (75 us) and decimated to 16 kS/s. Reported: the frequency deviation (rms and p99), the share of audio energy in
 sub-audible (<300 Hz), voice (300-3000 Hz) and high (>3 kHz) bands, the strongest tone below 260 Hz (CTCSS: 67-254 Hz), and the syllabic rate: speech has its envelope in the 300-3000 Hz band modulated at
-2-8 Hz, a carrier with a tone or hiss does not. `--wav` writes the audio, silent where the carrier is absent. Nothing is decoded and nothing is uploaded. Meant to be upstreamed into RPPS.
+2-8 Hz, a carrier with a tone or hiss does not. `--wav` writes the audio, silent where the carrier is absent. Nothing is decoded and nothing is uploaded.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import khz, mhz  # noqa: E402
-from pysdrlib import units
+from pysdrlib import fft, units
 import rpps as rp
 
 import numpy as np
@@ -26,8 +26,8 @@ CTCSS = [67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4,
 def baseband(x, fs, cf, freq, bw=12e3):
     """(complex baseband of the channel, its rate [Hz]): mixed to the strongest line near freq, low-passed to bw"""
     z, fs1 = burst_tones.channel(x, fs, cf, freq)
-    n = 2**14; k = len(z)//n
-    S = (np.abs(np.fft.fftshift(np.fft.fft(z[:k*n].reshape(k, n)*np.hanning(n), axis=1), axes=1))**2).mean(0); ff = np.fft.fftshift(np.fft.fftfreq(n, 1/fs1))
+    n = 2**14
+    S = fft.framed_psd(z, n, window=np.hanning(n)).mean(0); ff = np.fft.fftshift(np.fft.fftfreq(n, 1/fs1))
     c = ff[np.argmax(np.convolve(S, np.ones(8), "same"))]
     z = z*np.exp(-2j*np.pi*c*np.arange(len(z))/fs1)
     return low_pass(201, bw, fs=fs1).run(z), fs1

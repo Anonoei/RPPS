@@ -12,14 +12,15 @@ NULL = bytes([0x47, 0x1F, 0xFF, 0x10]) + b"\xff"*184
 def ts_stream(rng, n, pid=0x100):
     return [bytes([0x47, pid >> 8, pid & 255, 0x10 | (k & 15)]) + rng.bytes(184) for k in range(n)]
 
-def ts_packets(units, pid, rng):
+def ts_packets(units, pid, rng, cc=0):
     """Units (sections, SNDUs) in the payloads of transport packets of one PID (ISO/IEC 13818-1 2.4.4.2): a pointer
-    field where one starts, some packets with an adaptation field, 0xFF to fill the last"""
+    field where one starts, some packets with an adaptation field (rng None: none), 0xFF to fill the last; the
+    continuity counter from cc"""
     stream = b"".join(units)
     starts = set(np.cumsum([0] + [len(u) for u in units[:-1]]).tolist())
-    out, pos, cc = [], 0, 0
+    out, pos = [], 0
     while pos < len(stream):
-        af = b"" if rng.random() < 0.7 else bytes([7, 0]) + b"\xff"*6
+        af = b"" if rng is None or rng.random() < 0.7 else bytes([7, 0]) + b"\xff"*6
         room = 184 - len(af)
         first = min((s for s in starts if pos <= s < pos + room), default=None)
         if first is not None:

@@ -5,6 +5,7 @@ from ._measures import _waveform_detail, carrier_share
 from ._result import FOUND, GUESS, SignalID, Step, UNSOLVED
 from .... import events
 from ... import settings
+from ...spectrum.waveform import numerologies
 
 def telemetry_steps(chain, p):
     """A residual carrier under the signal: PM telemetry (rpps.analysis.framing.telemetry), its subcarriers demodulated; or
@@ -97,6 +98,8 @@ def waveform_steps(chain, p):
         q.add("demodulate", "nothing: unmodulated carrier" + ("s" if len(w.tones.lines) > 1 else ""))
     elif kind == "ofdm":
         sy = w.ofdm.systems[0][0] if w.ofdm.systems else None
+        if not w.ofdm.comb: # (a system's own symbol length where one fits: the lag measured is a whole sample)
+            q.ofdm = next(((tu*1e-6, cp*1e-6) for name, tu, cp in numerologies() if name == sy), (w.ofdm.tu, w.ofdm.tcp))
         if w.ofdm.comb:
             note = (f"a pilot comb, every {w.ofdm.comb} subcarriers: FFT {w.ofdm.comb*w.ofdm.tu*chain.ch.Fs:.0f} at this "
                     "rate; the cell search tools name the cell" + (f"; {sy}" if sy else ""))
@@ -105,7 +108,7 @@ def waveform_steps(chain, p):
                     f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
         prof = _ofdm_profile(sy)
         if prof:
-            note += f"; the catalogue's profile for it: {prof} (run it on the {chain.ch.Fs/1e6:g} MS/s capture, or one 20 MHz channel of it)"
+            note += f"; the catalogue's profile for it: {prof} (at that profile's own sample rate)"
             q.add("demodulate", f"OFDM: {sy}", GUESS, detail={"profile": prof}, note=note)
         else:
             q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
@@ -117,6 +120,7 @@ def burst_steps(chain, q, x):
     """TDMA bursts (rpps.analysis.burst.demodulate: each acquired on its kind's preamble) into q, and for each
     kind the code laid out from where its payload starts (linear.frame_units on every bit map: one rotation is
     common to all bursts and unknown), else what the payload bits are like"""
+    q.bursts = True
     events.emit("trying", "bursts, each on its preamble")
     from ... import burst
     from ...code.block.linear import frame_units, solve_block
@@ -205,6 +209,7 @@ def frame_checks(q, label, maps, min_frames=6):
         except Exception:
             fit = None
         if fit is None or fit.hits < max(min_frames, fit.frames//2) or fit.log10_chance > -6:
+            _checksum(q, label, rows, min_frames)
             continue
         named = _profiles_with_crc(fit.names)
         q.add("check", f"{fit.width}-bit CRC in {label}" + (f": {fit.name}" if fit.name else ""), GUESS,
@@ -224,6 +229,21 @@ def frame_checks(q, label, maps, min_frames=6):
                 q.add("replica", f"a burst of {label} is another's bits through a filter: {rep}", GUESS,
                       note="rpps.analysis.framing.replica.search")
         return
+
+def _checksum(q, label, rows, min_frames):
+    """A checksum the bursts' bits carry where no CRC does (framing.checksum.search), noted once"""
+    from ...framing import checksum
+    if any(s.kind == "check" for s in q.steps):
+        return
+    try:
+        fit = checksum.search(rows, digests=False)
+    except Exception:
+        return
+    if fit is None or fit.hits < max(min_frames, fit.frames//2) or fit.log10_chance > -6:
+        return
+    q.add("check", f"{fit.algorithm} checksum in {label}", GUESS,
+          detail={"algorithm": fit.algorithm, "width": fit.width, "start": fit.start, "hits": fit.hits,
+                  "frames": fit.frames}, note=f"rpps.analysis.framing.checksum.search: {fit}")
 
 def _profiles_with_crc(names):
     """The profiles whose headers check one of these crc definitions"""
@@ -282,6 +302,7 @@ def header_fields(chain, q, label, maps, bits=256, min_frames=8):
 def fsk_steps(chain, q, x):
     """A constant envelope: FSK / MSK / GMSK by the instantaneous frequency (rpps.analysis.modulation.fsk), else unsolved"""
     events.emit("trying", "FSK")
+    q.fsk = True
     from ...modulation import fsk
     try:
         r = fsk.analyze(x, chain.ch.Fs)

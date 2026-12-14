@@ -221,3 +221,20 @@ def test_the_hypotheses_and_steps_are_needed():
         spec = {"code": "try", "id": "mib", "frame": 40, "each": {"mask": [0]}, "steps": STEPS, **bad}
         with pytest.raises(ConfigError):
             Profile("test/try", {"steps": [{"code": "uncoded", "id": "u"}, {k: v for k, v in spec.items() if v is not None}]})
+
+def test_a_copy_shares_the_chains_and_reads_alike():
+    """A burst profile's receiver is copied each burst (rpps.profile.burst): the copy shares the chains made for the
+    hypotheses (they hold no stream's state; copied, they were made again) and has live values of its own"""
+    import copy
+    from rpps.profile.search import Try
+    rng = np.random.default_rng(3)
+    bits, payloads = frames(rng, [MASKS[1], MASKS[2], MASKS[0]])
+    p = profile()
+    rx = p.rx()
+    op = next(o for _, o in rx.ops if isinstance(o, Try))
+    twin = copy.deepcopy(op)
+    assert twin._made is op._made and twin._chains is op._chains and twin.hypotheses is op.hypotheses
+    assert twin.live is not op.live
+    assert [h for h, _ in twin.chains] == [h for h, _ in op.chains]
+    got, _ = receive(p, bits)
+    assert np.array_equal(got, np.concatenate(payloads))

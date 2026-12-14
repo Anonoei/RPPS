@@ -2,6 +2,8 @@
 (`units`), the plan learned (`learn_plan`), and whether a plan explains the bursts (`check_plan`). See rpps.analysis.burst"""
 import numpy as np
 
+from .. import settings
+
 class Units:
     """`units`: unit (symbols), err (its standard error: the lengths are known to a few symbols, so a unit is often
     only known to one either way), overhead (symbols besides the units: preamble, header, tail), counts ({units a burst:
@@ -90,7 +92,9 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
          BTUs, over a span doubling from the first burst: the slope of a line through them), and taken only where 90% of
          the starts sit on its grid (a mean of differences passes near a q they only nearly fit).
       2. The frame: the shortest period of M BTUs at which every (carrier, BTU in the frame) holds one kind of burst
-         (`purity` of them; length clusters stand for kinds not given), with bursts at two or more places of it.
+         (`purity` of them; length clusters stand for kinds not given), with bursts at two or more places of it; or a
+         longer such one whose slots are filled when their turn comes where the shortest's mostly are not (a hop
+         sequence, or slots of one kind, hold together at a divisor of the period).
       3. A frame type per carrier: its slots where bursts were seen (as many BTUs as the longest burst of the kind needs),
          single-BTU slots between; a tx type per kind (`kind` in its fields, and `word` when the kind is a word's name), its offset the bursts' median offset from
          the slot's start. The superframe starts at the first burst's frame start.
@@ -120,8 +124,9 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
     need = {}
     for r in rec: # BTUs each kind's longest burst takes
         need[str(r["kind"])] = max(need.get(str(r["kind"]), 1), int(np.ceil(r["length"]/q - 1e-9)))
-    best, tried = None, [] # tried: (M, purity, why not: "" taken, "purity", "repeats", "short", "overlap")
-    for M in range(2, max_btus + 1):
+    tried = [] # (M, purity, why not: "" taken, "purity", "repeats", "short", "overlap", "sparse")
+    def at(M):
+        """The cells of a frame of M BTUs, and why it is not one ("": it may be)"""
         cells = {}
         for r, kk in zip(rec, k):
             cells.setdefault((r["freq"], int(kk % M)), []).append(r["kind"])
@@ -130,10 +135,15 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
         why = ("purity" if major < purity*len(rec) else "repeats" if repeated < 2 else
                "short" if M*q < max(r["length"] for r in rec) else "overlap" if _overlap(cells, need, M) else "")
         tried.append((M, major/len(rec), why)) # (the overlap check only where the rest pass: it costs most)
-        if why:
-            continue
-        best = (M, cells)
-        break
+        return cells, why
+    best = None
+    for M in range(2, max_btus + 1):
+        cells, why = at(M)
+        if not why:
+            best = (M, cells)
+            break
+    if best is not None:
+        best = _filled(best, at, tried, np.unique([r["freq"] for r in rec], return_inverse=True)[1], k, max_btus)
     if best is None:
         e = NoPlan("learn_plan: no frame period found (too few bursts, or no plan): rp.viz.plan_evidence(None, error) "
                    "shows why each was passed over")
@@ -188,6 +198,29 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
     g.scores = {"quantum": curve, "btu": q, "tol": tol, "purity": purity,
                 "frames": [(M_*q, pur, why) for M_, pur, why in tried], "frame": M*q}
     return g
+
+def _filled(first, at, tried, carrier, k, max_btus):
+    """The frame to take: `first` (the shortest that holds together), or a longer one whose slots are filled when their
+    turn comes where the first's mostly are not: a pattern with several bursts of one kind (a hop sequence, slots of one
+    length) holds together at any divisor of its period. carrier, k: each burst's carrier (0..) and BTU"""
+    s = settings.burst
+    k = k - k.min()
+    longest = min(max_btus, (int(k.max()) + 1)//s.FRAMES) # (a period is seen to repeat)
+    if longest <= first[0]:
+        return first
+    def fill(M):
+        cells = len(np.unique(carrier*M + k % M))
+        return len(k)/(cells*(int(k.max()) + 1)/M)
+    M = np.arange(first[0], longest + 1)
+    f = np.array([fill(m) for m in M])
+    if f.max() < max(s.FILL, s.FILL_GAIN*f[0]):
+        return first
+    for m in M[f >= s.FILL_NEAR*f.max()].tolist():
+        cells, why = at(m)
+        if not why:
+            tried[:] = [(a, p, "sparse" if not w and a < m else w) for a, p, w in tried]
+            return m, cells
+    return first
 
 def _records(bursts):
     """Detected bursts as dicts {freq, start, length [s], kind, rate}: from rp.sync.Bursts' output (its ctx["burst"]) or

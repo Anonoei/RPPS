@@ -27,6 +27,7 @@ import sys
 import time as _time
 from pathlib import Path
 from pysdrlib import units
+from . import settings
 
 # pcapng blocks
 SHB, IDB, EPB = 0x0A0D0D0A, 0x00000001, 0x00000006
@@ -205,7 +206,9 @@ class Record:
 
 class Pcap:
     """Packets of a pcapng or pcap capture, in order: `for rec in rp.source.Pcap(path)` (Records). source: a path, bytes,
-    or a file object. A FIFO is read as it is written. interfaces: [(dlt, name)] of a pcapng's interfaces seen so far"""
+    or a file object. A FIFO is read as it is written. interfaces: [(dlt, name)] of a pcapng's interfaces seen so far.
+    A capture cut short (its writer stopped) ends at its last whole packet, with a warning; a damaged one raises
+    ValueError"""
     def __init__(self, source):
         self.source = source
         self.interfaces = []
@@ -224,13 +227,16 @@ class Pcap:
             head = _read(f, 4)
             if head is None:
                 return
-            magic = struct.unpack("<I", head)[0]
+            magic = struct.unpack("<I", head)[0] if len(head) == 4 else None
             if magic == SHB:
                 yield from self._pcapng(f, head)
             elif magic in (0xA1B2C3D4, 0xD4C3B2A1, 0xA1B23C4D, 0x4D3CB2A1):
                 yield from self._pcap(f, head)
             else:
                 raise ValueError(f"Pcap: not a pcap or pcapng capture (starts {head.hex()})")
+        except _Cut:
+            from ..logger import Logger
+            Logger().Child("Pcap").warn("the capture is cut short: what follows its last whole packet is dropped")
         finally:
             if own:
                 f.close()
@@ -238,16 +244,17 @@ class Pcap:
     def _pcap(self, f, head):
         e = "<" if head in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
         ns = head in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d")
-        rest = _read(f, 20) # version (2, 2), zone, sigfigs, snaplen, link type
+        rest = _whole(f, 20) # version (2, 2), zone, sigfigs, snaplen, link type
         dlt = struct.unpack(e + "I", rest[16:20])[0] & 0xFFFF
         self.interfaces = [(dlt, None)]
         while True:
             h = _read(f, 16)
             if h is None:
                 return
+            if len(h) < 16:
+                raise _Cut
             sec, frac, n, _ = struct.unpack(e + "IIII", h)
-            data = _read(f, n) or b""
-            yield Record(dlt, data, sec + frac*(1e-9 if ns else 1e-6))
+            yield Record(dlt, _whole(f, n), sec + frac*(1e-9 if ns else 1e-6))
 
     def _pcapng(self, f, head):
         e, res = "<", []
@@ -255,33 +262,40 @@ class Pcap:
         while True:
             if block is None:
                 return
+            if len(block) < 4:
+                raise _Cut
             kind = struct.unpack(e + "I", block)[0]
-            raw = _read(f, 4)
-            if raw is None:
-                return
+            raw = _whole(f, 4)
             if kind == SHB:
-                bom = _read(f, 4)
+                bom = _whole(f, 4)
                 e = "<" if struct.unpack("<I", bom)[0] == BOM else ">"
                 n = struct.unpack(e + "I", raw)[0]
-                body = bom + _read(f, n - 16)
+                _need(n >= 16, f"a section header of {n} bytes")
+                body = bom + _whole(f, n - 16)
                 self.interfaces, res = [], []
             else:
                 n = struct.unpack(e + "I", raw)[0]
-                body = _read(f, n - 12)
-            _read(f, 4)
+                _need(n >= 12, f"a block of {n} bytes")
+                body = _whole(f, n - 12)
+            _whole(f, 4)
             if kind == IDB:
+                _need(len(body) >= 8, "an interface block too short")
                 dlt = struct.unpack(e + "H", body[:2])[0]
                 opts = _options(body[8:], e)
-                tsres = opts.get(IF_TSRESOL, [b"\x06"])[0][0]
+                tsres = (opts.get(IF_TSRESOL, [b""])[0] or b"\x06")[0]
                 res.append(10.0**-tsres if not tsres & 0x80 else 2.0**-(tsres & 0x7F))
                 name = opts.get(IF_NAME, [b""])[0].decode(errors="replace") or None
                 self.interfaces.append((dlt, name))
             elif kind == EPB:
+                _need(len(body) >= 20, "a packet block too short")
                 i, hi, lo, cap, _ = struct.unpack(e + "IIIII", body[:20])
+                _need(i < len(res), f"a packet of interface {i}, which the capture has not described")
+                _need(cap <= len(body) - 20, f"a packet of {cap} bytes in a block that holds {len(body) - 20}")
                 data = body[20:20 + cap]
                 opts = _options(body[20 + cap + (-cap % 4):], e)
                 comment = opts.get(OPT_COMMENT, [None])[0]
-                flags = struct.unpack(e + "I", opts[EPB_FLAGS][0])[0] if EPB_FLAGS in opts else 0
+                flags = opts.get(EPB_FLAGS, [b""])[0]
+                flags = struct.unpack(e + "I", flags)[0] if len(flags) == 4 else 0
                 yield Record(self.interfaces[i][0], data, ((hi << 32) | lo)*res[i],
                              comment.decode(errors="replace") if comment is not None else None, flags, i)
             block = _read(f, 4)
@@ -296,8 +310,23 @@ def _options(b, e):
         i += 4 + n + (-n % 4)
     return out
 
+class _Cut(Exception):
+    """The capture ends inside a packet or block"""
+
+def _need(ok, what):
+    if not ok:
+        raise ValueError(f"Pcap: damaged capture: {what}")
+
+def _whole(f, n):
+    """n bytes of a packet or block already begun"""
+    _need(n <= settings.pcap.BLOCK_BYTES, f"a length of {n} bytes")
+    b = _read(f, n) if n else b""
+    if b is None or len(b) < n:
+        raise _Cut
+    return b
+
 def _read(f, n):
-    """n bytes (waiting on a FIFO), or None at the end"""
+    """n bytes (waiting on a FIFO), fewer at the end, or None where there are none"""
     out = b""
     while len(out) < n:
         b = f.read(n - len(out))

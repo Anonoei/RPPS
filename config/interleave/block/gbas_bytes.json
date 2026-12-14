@@ -1,0 +1,14 @@
+{
+  "type": "block",
+  "comment": [
+    "GBAS VDB: the message block's bytes turned between the order sent (least significant bit first) and the",
+    "Reed-Solomon symbols' (most significant first): the bits of each byte after the first `skip` bits reversed, the",
+    "other bits left. A turn is its own inverse. Verified against Table D-7 of Annex 10 Vol I (a Type 1 message",
+    "block)."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.3.5.3",
+  "tags": ["gbas"],
+  "params": {"skip": {"default": 20, "comment": "bits before the bytes"}, "bytes": {"default": 61}},
+  "map": "from",
+  "perm": {"n": {"expr": "skip + 8*bytes"}, "each": "i if i < skip else skip + 8*((i - skip)//8) + 7 - (i - skip) % 8"}
+}

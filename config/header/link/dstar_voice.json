@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "A D-STAR voice frame's 72 vocoder (AMBE) bits, as sent: its payload",
+  "ref": "JARL D-STAR standard STD 7.0",
+  "tags": ["dstar"],
+  "order": "msb",
+  "fields": [],
+  "payload": "72",
+  "framed": true,
+  "length": 72
+}

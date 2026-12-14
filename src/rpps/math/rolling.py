@@ -31,3 +31,21 @@ def percentile_filter(x, percentile, size, mode="nearest"):
     for a in range(0, len(x), step):
         out[a:a + step] = np.partition(win[a:a + step], rank, axis=1)[:, rank]
     return out
+
+def box_mean(x, k, axis=-1, dtype=np.float64, zeros=False):
+    """The mean of the `k` points centred on each of x's along `axis`, by a running sum (the same length). Past the ends the
+    mean is of the points there are (`zeros` False), or of k with zeros there (True: np.convolve with a box of k, "same",
+    for odd k). dtype: what the running sums are held in (float32 for a large array: they then carry its rounding; the means come out in float64)"""
+    x = np.asarray(x, dtype)
+    k = int(k)
+    if k <= 1:
+        return x
+    x = np.moveaxis(x, axis, -1)
+    n = x.shape[-1]
+    c = np.zeros(x.shape[:-1] + (n + 1,), dtype)
+    np.cumsum(x, axis=-1, out=c[..., 1:])
+    i = np.arange(n)
+    lo = np.clip(i - k//2, 0, n)
+    hi = np.clip(i - k//2 + k, 0, n)
+    out = (c[..., hi] - c[..., lo])/(k if zeros else hi - lo)
+    return np.moveaxis(out, -1, axis)

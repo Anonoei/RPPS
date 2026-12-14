@@ -1,4 +1,6 @@
-name: Build and upload PyPI package
+# A GitHub release: the wheels and sdist to PyPI, then the image (docker-publish.yml). PyPI's trusted publisher names
+# this file: renaming it means changing that setting too
+name: Release
 
 on:
   # Allows you to run this workflow manually from the Actions tab
@@ -32,16 +34,16 @@ jobs:
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@v3.3.1
+        uses: pypa/cibuildwheel@298ed2fb2c105540f5ed055e8a6ad78d82dd3a7e # v3.3.1
         env:
           CIBW_BUILD: ${{ matrix.python }}-*
         with:
           output-dir: wheelhouse
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cibw-wheels-${{ matrix.os }}-${{ matrix.python }}
           path: ./wheelhouse/*.whl
@@ -53,19 +55,51 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Build sdist
         run: pipx run build --sdist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cibw-sdist
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # Nothing is uploaded unless the Tests run of the released commit passed. It is waited for: a release made right
+  # after a merge finds that run still going
+  tests-passed:
+    name: Tests passed
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      checks: read # (gh run watch reads a run's annotations)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for the Tests run of this commit
+        run: |
+          for _ in $(seq 20); do
+            id=$(gh run list --workflow tests.yml --commit "$GITHUB_SHA" --event push --json databaseId -q '.[0].databaseId // empty')
+            [ -n "$id" ] && break
+            sleep 30
+          done
+          if [ -z "$id" ]; then
+            echo "::error::no Tests run of $GITHUB_SHA: tag a commit pushed to main"
+            exit 1
+          fi
+          gh run watch "$id" --interval 60 > /dev/null || true
+          conclusion=$(gh run view "$id" --json conclusion -q .conclusion)
+          if [ "$conclusion" != success ]; then
+            echo "::error::the Tests run of $GITHUB_SHA ended '$conclusion' (run $id)"
+            exit 1
+          fi
+
   pypi-publish:
-    needs: [build_wheels, build_sdist]
+    needs: [tests-passed, build_wheels, build_sdist]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -77,7 +111,7 @@ jobs:
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Check the release tag matches the package version
         env:
@@ -90,7 +124,7 @@ jobs:
           fi
 
       - name: Retrieve release distributions
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           pattern: cibw-*
@@ -100,6 +134,18 @@ jobs:
         run: pipx run twine check dist/*
 
       - name: Publish release distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
+
+  image:
+    name: Docker image
+    needs: [pypi-publish]
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+      latest: ${{ !github.event.release.prerelease }}
+    secrets: inherit

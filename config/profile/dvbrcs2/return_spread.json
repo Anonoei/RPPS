@@ -80,6 +80,7 @@
     "min_samples": "Fs*0.02",
     "comment": "bursts of 500 kBd"
   },
+  "loopback": {"bytes": 92, "frames": 3, "rate": 250000, "comment": "waveform 1: 96 bytes less the CRC, sf 2"},
   "define": {
     "burst_args": {
       "modulation": "pi2bpsk",
@@ -105,11 +106,12 @@
       "Fs": {"param": "Fs"},
       "carriers": {"param": "carriers"},
       "pad": 0.0006,
+      "gap_s": 0.001,
       "gate": {"param": "gate"}
     },
-    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 96, "gate": 0, "clock": false},
-    {"signal": "shift", "id": "derotate", "cycles": -0.25},
+    {"signal": "shift", "id": "derotate", "cycles": -0.25, "phase": -0.125},
     {
       "sync": "frame",
       "id": "fs",

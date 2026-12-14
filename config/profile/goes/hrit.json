@@ -6,7 +6,7 @@
     "undone after it, 1024-byte CADUs (the 32-bit marker, a randomized block of four interleaved RS(255,223) codewords",
     "in the dual basis) holding 892-byte AOS frames, M_PDU space packets, virtual channel 63 idle.",
     "NRZ-M, the code and the layout are as the open receivers goestools and SatDump decode the broadcast;",
-    "NOAA's public page gives the rate, the codes and the roll-off. Receive only (its packet step)"
+    "NOAA's public page gives the rate, the codes and the roll-off. Transmits as ccsds/aos_packets"
   ],
   "ref": "NOAASIS HRIT/EMWIN reception; CCSDS 131.0-B-5, 732.0-B-4; goestools, SatDump",
   "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},

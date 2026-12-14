@@ -7,6 +7,7 @@ from ..base import BitStage
 from ..base.device import bits_of, BITS
 from ..base.control import publish, anchor
 from .checks import build as build_check
+from ..base.device import gpu_only
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -50,7 +51,8 @@ class Align(BitStage):
     input; changes carried forward do not use it (when it becomes known depends on the blocks).
 
     period: units per period. unit: bits per unit (8: bytes, most significant bit first). acquire: periods to score, at
-    least one whole pattern. start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
+    least one whole pattern (it waits for one period more, so every offset is scored on whole periods; at the stream's
+    end, with a check, the offsets it holds whole periods at: a capture of one frame locks). start: "any" period, or "pattern": the output starts on the pattern's first position (a frame
     of periods: DVB-S energy dispersal restarts every 8 packets). publish: each period out is a frame start, {"frame": k}
     published from it (rpps.base.control; "bits": the period's), so a header after it reads one period at a time (DVB-S's transport packets).
     Its estimates are in `stream.est[name]`.
@@ -180,12 +182,19 @@ class Align(BitStage):
         while True:
             if not st.locked:
                 need = (self.acquire + 1)*P + look # One period more, so every offset sees `acquire` whole periods
-                if len(st.pending) < need:
+                last = final and self.check is not None and len(st.pending) >= self.acquire*P + look
+                if len(st.pending) < need and not last: # (the end: the offsets it holds whole periods at, by the check)
                     break
                 if self.check is None:
                     frac, off, flip, first = self._estimate(self._hard(st.pending[:need]))
                 else:
-                    frac, off, flip, first = self._estimate_check(self._hard(st.pending[:need]), st.prev)
+                    bits = self._hard(st.pending[:need])
+                    if len(bits) < need: # (random bits after the end: an offset whose periods reach them fails its
+                        pad = np.random.default_rng(0).integers(0, 2, need - len(bits)).astype(bool) # check; zeros
+                        bits = np.concatenate((bits, pad))                                           # are a codeword)
+                    frac, off, flip, first = self._estimate_check(bits, st.prev)
+                if len(st.pending) < need and frac < self.threshold:
+                    break
                 if frac >= self.threshold:
                     st.locked, st.flip, st.miss, st.fraction, st.index = True, flip, 0, frac, first
                     st.locks += 1
@@ -268,8 +277,9 @@ class Align(BitStage):
             events.report("slip", "alignment lost: items dropped", step=type(self).__name__)
         st.gap = st.gap or (n > 0 and st.periods > 0)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a pattern or markers, no check or stride"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a pattern or markers, no check or stride"""
         if i.kind != BITS or self.check is not None or self.publish or self.stride != 1:
             return None
         if not (self.acquire <= 64 and self.length <= 16 and self.unit <= 16 and self.misses <= self.acquire):

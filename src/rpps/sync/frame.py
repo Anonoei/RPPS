@@ -14,13 +14,15 @@ import numpy as np
 
 from .. import _accel
 from ..base import Stage, BitStage
-from ..base.device import bits_of, BITS
+from ..base.device import after_hard, bits_of, BITS, SOFT
 from ..math import bits as bitops
-from ..signal.filters.convolve import convolve, correlate
+from ..signal.filters.convolve import convolve, correlate, fft_pays, CorrelationBank
 from ..base.control import publish, anchor
 from . import track
 from . import settings
 from ..math.fft import fft
+from ..base.device import gpu_only
+from ..math.interp import parabolic_offset
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -245,6 +247,16 @@ class FrameSync(Stage):
                     kinds.append(v)
                     take.append((len(kinds) - 1, 1.0))
             self._parts.append((kinds, take))
+        # Every segment's distinct patterns as one bank (each at the segment's start), for streams long enough that FFT
+        # blocks pay; per alternative, the bank's rows it adds with their signs
+        temps, offs, rows = [], [], np.zeros((len(self.pres), sum(len(k) for k, _ in self._parts)))
+        for (s0, _), (kinds, take) in zip(self._segs, self._parts):
+            for k, (u, sign) in enumerate(take):
+                rows[k, len(temps) + u] += sign
+            temps += kinds
+            offs += [max(s0, 0)]*len(kinds)
+        self._bank = CorrelationBank(temps, offs)
+        self._rows = rows.astype(np.float32)
         self._search_threshold()
 
     def _search_threshold(self):
@@ -262,11 +274,29 @@ class FrameSync(Stage):
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex128), base=None, searched=None, start=None, phase=0.0, k=0,
                                metric=0.0, p=None, info=None, queue=[], floor=None, last=None, real=None, modulation=None,
-                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0, top=[])
+                               est={}, found=0, R=0j, w=None, n=0, sig=None, since=0, top=[], loudest=0.0)
 
     @property
     def _plain(self):
         return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None
+
+    def _audible(self, st, peaks, lo, hi):
+        """The peaks whose preamble holds more than `settings.frame.DUST` of the energy of the loudest preamble-long stretch
+        the stream has had (as far as searched): the match is scale-free, so a squelch's zeros, with a filter's rounding
+        in them, would otherwise match as well as a signal"""
+        L, y = self.L, st.buf
+        a, b = max(lo, 0), min(max(hi, lo) + L - 1, len(y))
+        energy = None
+        if b - a >= L:
+            cs = np.concatenate(([0.0], np.cumsum(y[a:b].real**2 + y[a:b].imag**2)))
+            energy = cs[L:] - cs[:-L] # (of the stretch from each index a + j: the peaks' too)
+            st.loudest = max(st.loudest, float(np.max(energy)))
+        floor = settings.frame.DUST*st.loudest
+        def held(i):
+            if energy is not None and 0 <= i - a < len(energy):
+                return float(energy[i - a])
+            return float(np.sum(np.abs(y[i:i + L])**2))
+        return [pk for pk in peaks if held(pk[0]) > floor]
 
     def _peaks(self, y, lo, hi):
         """Preamble starts in y[lo:hi) (indices into y): above threshold and the largest within L, as (index, phase,
@@ -317,13 +347,10 @@ class FrameSync(Stage):
         e = np.maximum(cs[L:L + npos] - cs[:npos], 1e-30)
         mags = np.zeros((len(self.pres), npos))
         tots = np.zeros((len(self.pres), npos), np.complex128)
-        for (s0, s1), (kinds, take) in zip(self._segs, self._parts):
-            part = seg[s0:s0 + npos + (s1 - s0) - 1]
-            cseg = [correlate(part, v)[:npos] for v in kinds]
-            for k, (u, sign) in enumerate(take):
-                c = cseg[u] if sign > 0 else -cseg[u]
-                mags[k] += np.abs(c) if self.polarity else np.maximum(c.real, 0.0) # (the phase known: in phase only)
-                tots[k] += c
+        if fft_pays(npos, self._bank.l):
+            self._bank_sums(seg, npos, mags, tots)
+        else:
+            self._direct_sums(seg, npos, mags, tots)
         mags /= np.sqrt(e*self._eps[:len(self.pres), None])
         best_a = np.argmax(mags, axis=0)
         best_m = mags[best_a, np.arange(npos)]
@@ -342,6 +369,29 @@ class FrameSync(Stage):
                         out.append((i, *found))
         return out
 
+    def _bank_sums(self, seg, npos, mags, tots):
+        """`_peaks_alt`'s sums from the segments' CorrelationBank: one transform of the stream for all of them"""
+        W = self._rows
+        for at, C in self._bank.correlate(seg, npos):
+            m = C.shape[1]
+            if self.polarity:
+                mags[:, at:at + m] = np.abs(W) @ np.abs(C)
+            else: # (in phase only: a row taken inverted adds its negative real part)
+                re = C.real
+                mags[:, at:at + m] = np.maximum(W, 0) @ np.maximum(re, 0) + np.maximum(-W, 0) @ np.maximum(-re, 0)
+            if self.search is None: # (the phase of the frame; `search` measures it again, whole)
+                tots[:, at:at + m] = W @ C
+
+    def _direct_sums(self, seg, npos, mags, tots):
+        """`_peaks_alt`'s sums segment by segment (short streams: `correlate` directly)"""
+        for (s0, s1), (kinds, take) in zip(self._segs, self._parts):
+            part = seg[s0:s0 + npos + (s1 - s0) - 1]
+            cseg = [correlate(part, v)[:npos] for v in kinds]
+            for k, (u, sign) in enumerate(take):
+                c = cseg[u] if sign > 0 else -cseg[u]
+                mags[k] += np.abs(c) if self.polarity else np.maximum(c.real, 0.0) # (the phase known: in phase only)
+                tots[k] += c
+
     def _whole(self, y):
         """`search`: (phase, metric, alternative, frequency in radians a symbol) of the preamble that starts y: the
         alternative and offset whose coherent correlation is largest; None under `confirm`"""
@@ -354,8 +404,7 @@ class FrameSync(Stage):
         k, j = np.unravel_index(int(np.argmax(Z[:, bins])), (len(self.pres), len(bins)))
         at = j - m
         l, c, r = (Z[k, (at + d) % n] for d in (-1, 0, 1))
-        den = l - 2*c + r
-        f = (at + (0.5*(l - r)/den if den < 0 else 0.0))/n
+        f = (at + parabolic_offset(l, c, r, peak_only=True))/n
         g = np.sum(z[k]*np.exp(-2j*np.pi*f*(np.arange(L) - (L - 1)/2)))
         metric = float(abs(g)/np.sqrt(max(float(np.sum(np.abs(y)**2)), 1e-30)*self._eps[k]))
         if metric <= (5/np.sqrt(L) if self.confirm is None else self.confirm):
@@ -408,6 +457,7 @@ class FrameSync(Stage):
         lo = st.searched - st.base
         hi = len(st.buf) - (L if flush else 2*L) - self.n + 1
         peaks, _ = self._peaks(st.buf, lo, hi)
+        peaks = self._audible(st, peaks, lo, hi)
         st.searched = max(st.searched, st.base + max(hi, lo))
         out, n_out = [], 0
         for i, ph, m, alt, *w in peaks:
@@ -670,6 +720,8 @@ class Delimiter(BitStage):
         self.word = word.bits if isinstance(word, Word) else word_bits(word, bits, order)
         self.n, self.errors, self.name = len(self.word), int(errors), name
         self.length = None if length is None else int(length)
+        if self.length is not None and self.length < 0 or self.errors < 0:
+            raise ValueError(f"{name}: `length` and `errors` are 0 or more, not {self.length} and {self.errors}")
         self.keep, self.polarity = bool(keep), bool(polarity)
 
     def __str__(self):
@@ -757,8 +809,12 @@ class Delimiter(BitStage):
                 found.setdefault(int(j), True)
         return [(base + j, flip) for j, flip in sorted(found.items())]
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: frames of a given length after a word of up to 64 bits"""
-        if i.kind != BITS or self.length is None or not (len(self.word) <= 64 and self._total() >= len(self.word)):
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
+        if i.kind not in (BITS, SOFT) or self.length is None or not (len(self.word) <= 64
+                                                                      and self._total() >= len(self.word)):
             return None
-        return bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep, incap=i.cap), i)
+        form = bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep,
+                                        incap=i.cap), i)
+        return form if i.kind == BITS else after_hard(form, gpu)

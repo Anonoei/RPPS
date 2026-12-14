@@ -16,7 +16,8 @@
      "decoder": "bch/pocsag",                     a decoder before it that reports failures: a message none of whose
                                                   fragments failed is good (crc_ok True)
      "failed": "keep",                            a fragment that decoder failed: "skip" (default) or "keep"
-     "max": 524288}                               bits a message may grow to
+     "max": 524288,                               bits a message may grow to
+     "tx": {...}}                                 how it transmits, below
 
 Expressions see the params, `slot`, and the fragment's fields (a group's own are not seen); `first`, `last` and `end`
 also see `held`, the fragments the open message holds (0: none is open), for a numbering that its last fragment leaves
@@ -61,8 +62,25 @@ A frame starts at each control (`frame`; `length`: its bits), so a step before i
 that gives the `params`. With a `unit`, fragments are taken as they arrive; without, the frame once it is whole (its
 `length`), else at the next frame start. Bits before the first frame are passed over.
 
-Receive only: splitting messages to transmit is not built. Shipped: `pocsag/paging` (address and message codewords of
-POCSAG batches). Packets a pointer finds in a stream of frames are another step: rpps.link.packets.
+**Transmit** (`*`) cuts each message to fragments: its check appended, `split` bits each, every fragment its fields
+(their `"tx"` expressions see `i`, the fragment from 0, `n`, how many, `bits`, the data it carries, and the params: M17
+packets' `"eof": "1 if i == n - 1 else 0"`) with its data placed at `data` `from` (over the fields, which then only hold
+its place), padded to the data's bits and to the unit. What the fields' tx make of `index`, `segments`, `first` and
+`last` is checked against the fragment's place. A message ends where the next frame starts (a control: a call with
+params), at the end, or once it fills a fixed number of fixed segments. The step's `"tx"`:
+
+    "tx": {"split": 20,               data bits a fragment carries, the last fewer (default: data bits)
+           "head": true,              the first fragment carries fields alone (POCSAG's address codeword): a message of
+                                      no bits is that alone
+           "cycle": true,             a message a frame, of which one fragment goes: the k-th message's segment
+                                      k mod segments (M17's LICH: the link setup round and round)
+           "fill": {"fields": {"flag": 0, "code": 1003832}},  a fragment where no message's is, its fields (or
+                                      {"word", "bits"}: all of it); an `end` goes after each message only something
+                                      else ends
+           "place": "slot//2 == address % 8",     where a message's first fragment may go (`slot`, of the frame):
+                                      filler until it holds
+           "frame": 336}              bits a frame: filled at each frame start (a control's `frame`) from where the
+                                      last began, and at the end (to a whole number of frames without frame starts) Shipped: `pocsag/paging` (address and message codewords of POCSAG batches). Packets a pointer finds in a stream of frames are another step: rpps.link.packets.
 """
 import numpy as np
 
@@ -75,11 +93,14 @@ from .fields import Schema, Short
 from .packets import Framed
 
 KEYS = {"link", "id", "comment", "params", "defaults", "unit", "fields", "data", "active", "channel", "count", "modulo",
-        "first", "last", "end", "index", "segments", "order", "message", "length", "set", "check", "decoder", "failed", "max"}
+        "first", "last", "end", "index", "segments", "order", "message", "length", "set", "check", "decoder", "failed", "max",
+        "tx"}
+TX_KEYS = {"split", "cycle", "head", "fill", "place", "frame", "comment"}
 
 class Reassemble(Framed):
     """Messages joined from fragments (see module): `bits / Reassemble(spec)`, frames started by `control(frame=...)`"""
     KIND = "reassemble"
+    STREAM_FLAGS = ("_start", "_new_frame")
 
     def __init__(self, spec, name="reassemble"):
         spec = dict(spec)
@@ -120,15 +141,175 @@ class Reassemble(Framed):
             self.check = load(f"crc/{spec['check']}").encoder
         self.decoder = spec.get("decoder")
         self.check_name = spec.get("check") or self.decoder
+        tx = dict(spec.get("tx") or {})
+        if set(tx) - TX_KEYS:
+            raise ConfigError(f"{where}: \"tx\" takes {sorted(TX_KEYS)}, not {sorted(set(tx) - TX_KEYS)}")
+        self.split, self.cycle, self.head = tx.get("split", self.data_bits), bool(tx.get("cycle")), bool(tx.get("head"))
+        self.fill, self.place, self.tx_frame = tx.get("fill"), tx.get("place"), tx.get("frame")
+        if self.cycle and self.index is None:
+            raise ConfigError(f"{where}: \"tx\" \"cycle\" sends segments round and round: it needs index and segments")
+        if self.fill is not None and not (set(self.fill) == {"fields"} or set(self.fill) == {"word", "bits"}):
+            raise ConfigError(f"{where}: \"tx\" \"fill\" is {{\"fields\": {{...}}}} or {{\"word\", \"bits\"}}, not {self.fill}")
+        self._new_frame = False
+        if self.tx_frame is not None and self.unit is None:
+            raise ConfigError(f"{where}: \"tx\" \"frame\" counts units: give the unit")
 
     def __str__(self):
         return f"Reassemble({self.name})"
 
+    def control(self, frame=None, length=None, **params):
+        super().control(frame, length, **params)
+        if frame is not None:
+            self._new_frame = True # (transmitting: the frame before is filled to its units)
+
     def pos_rate(self, decode):
         return None # Messages of varying length: measured
 
+    # ---- transmit
+
     def encode(self, data):
-        raise ConfigError(f"link reassemble {self.name}: splitting messages to transmit is not built")
+        ctx = dict(data.ctx)
+        key = (self, "tx")
+        st = ctx.get(key)
+        st = dict(st) if st is not None else {"buf": np.zeros(0, bool), "open": False, "messages": 0, "slot": 0,
+                                               "values": None}
+        ctx[key] = st
+        x = np.asarray(data.bits()).astype(bool).reshape(-1)
+        out = []
+        if self._start: # A frame starts: the message before it is over, another begins
+            self._start = False
+            out += self._ended(st)
+            if self._new_frame: # (and a frame: the one before filled to its units)
+                self._new_frame = False
+                out += self._frame_filled(st)
+                st["frame_at"] = st["slot"]
+            st["open"], st["values"] = True, dict(self.values)
+        if len(x) and not st["open"]:
+            st["open"], st["values"] = True, dict(self.values)
+        st["buf"] = np.concatenate((st["buf"], x))
+        whole = self._whole(st["values"] or self.values)
+        if whole is not None and len(st["buf"]) >= whole:
+            if len(st["buf"]) > whole:
+                raise ValueError(f"link reassemble {self.name}: a message of {len(st['buf'])} bits, more than the "
+                                 f"{whole} its segments hold")
+            out += self._ended(st)
+        if data.flush:
+            out += self._ended(st)
+            out += self._frame_filled(st)
+        y = np.concatenate(out) if out else np.zeros(0, bool)
+        return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
+
+    def _frame_filled(self, st):
+        """Filler to the end of the frame: from where the last frame began, or on to a whole number of them"""
+        per, out = self._per(self.values), []
+        if not per:
+            return out
+        at = st.get("frame_at")
+        end = st["slot"] + (-st["slot"] % per) if at is None else at + per
+        if st["slot"] > end:
+            raise ValueError(f"link reassemble {self.name}: a frame of {per} units given {st['slot'] - at}")
+        while st["slot"] < end:
+            out.append(self._filler(st, self.values))
+        return out
+
+    def _per(self, values):
+        return None if self.tx_frame is None else int(self._ev(self.tx_frame, values))//self.unit
+
+    def _whole(self, values):
+        """A message's bits where its segments are a fixed number of fixed size (none: it ends at a frame or the end)"""
+        if self.index is None or self.head:
+            return None
+        try:
+            n, size = int(self._ev(self.segments, values)), int(self._ev(self.split, values))
+        except ConfigError:
+            return None
+        return n*size - (0 if self.check is None else self.check.width)
+
+    def _ended(self, st):
+        bits, k, opened, vals = st["buf"], st["messages"], st["open"], st["values"]
+        st["buf"], st["open"] = bits[:0], False
+        if not len(bits) and not (opened and self.head):
+            return []
+        st["messages"] += 1
+        out = []
+        frags = self._fragments(bits, vals)
+        if self.cycle:
+            frags = [frags[k % len(frags)]]
+        if self.place is not None: # Filler until the first fragment's place
+            while not self._ev(self.place, self._scope(frags[0][1], st, vals)):
+                out.append(self._filler(st, vals))
+                if len(out) > (self._per(vals) or 1 << 16):
+                    raise ConfigError(f"link reassemble {self.name}: no slot holds \"place\" {self.place}")
+        out += [f for f, _ in frags]
+        st["slot"] += len(frags)
+        if self.fill is not None and self.end is not None and self.last is None and self.length is None:
+            out.append(self._filler(st, vals)) # (a message that only something else ends: an end after it)
+        return out
+
+    def _scope(self, values, st, vals):
+        per = self._per(vals)
+        return {**values, "slot": st["slot"] % per if per else st["slot"]}
+
+    def _filler(self, st, vals):
+        """A fragment of the "fill" fields, no data, where no message's is"""
+        where = f"link reassemble {self.name}"
+        if self.fill is None:
+            raise ConfigError(f"{where}: transmitting needs \"tx\" \"fill\": the fields of a fragment where none is")
+        scope = {k: v for k, v in vals.items() if not isinstance(v, (list, dict))}
+        if "word" in self.fill:
+            from ..sequence.word import word_bits
+            frag = np.asarray(word_bits(self.fill["word"], self.fill["bits"], "msb")).astype(bool)
+        else:
+            frag = self.fields.build(dict(self.fill["fields"]), scope)
+        if self.end is not None:
+            values, _ = self.fields.parse(frag, scope)
+            if not self._ev(self.end, {**scope, **values, "held": 0}):
+                raise ConfigError(f"{where}: \"tx\" \"fill\" {self.fill} is not an end ({self.end})")
+        st["slot"] += 1
+        return self._padded(frag)
+
+    def _padded(self, frag):
+        if self.unit is None:
+            return frag
+        if len(frag) > self.unit:
+            raise ConfigError(f"link reassemble {self.name}: a fragment of {len(frag)} bits, more than the unit's {self.unit}")
+        return np.concatenate((frag, np.zeros(self.unit - len(frag), bool)))
+
+    def _fragments(self, message, vals):
+        """[(fragment, its values)]: the message cut to fragments, the check appended, its data placed, the fields their
+        "tx" (over `i`, `n`: the fragment and how many, `bits`: its data), padded to the unit"""
+        where = f"link reassemble {self.name}"
+        if self.split is None:
+            raise ConfigError(f"{where}: \"tx\" \"split\" (data bits a fragment carries) is needed to transmit")
+        if self.check is not None:
+            message = np.concatenate((message, self.check.field(message)))
+        size = int(self._ev(self.split, vals))
+        cuts = [message[a:a + size] for a in range(0, len(message), size)]
+        if self.head: # (the first fragment holds fields alone)
+            cuts = [message[:0]] + cuts
+        out, n = [], len(cuts)
+        for i, part in enumerate(cuts):
+            scope = {**{k: v for k, v in vals.items() if not isinstance(v, (list, dict))}, "i": i, "n": n,
+                     "bits": len(part)}
+            head = self.fields.build({}, scope)
+            values, _ = self.fields.parse(head, scope)
+            values = {**scope, **{k: v for k, v in values.items() if not isinstance(v, (list, dict))}}
+            start = len(head) if self.data_from is None else int(self._ev(self.data_from, values))
+            want = len(part) if self.data_bits is None else int(self._ev(self.data_bits, values))
+            if want < len(part) or (self.head and i == 0 and want):
+                raise ConfigError(f"{where}: fragment {i} of {n} carries {want} bits by its fields, given {len(part)}")
+            if self.index is not None and (int(self._ev(self.index, values)), int(self._ev(self.segments, values))) != (i, n):
+                raise ConfigError(f"{where}: fragment {i} of {n}: its fields' \"tx\" say index {self.index} and segments "
+                                  f"{self.segments} otherwise")
+            for flag, when in (("first", i == 0), ("last", i == n - 1)):
+                expr = getattr(self, flag)
+                if expr is not None and bool(self._ev(expr, {**values, "held": i})) != when:
+                    raise ConfigError(f"{where}: fragment {i} of {n}: its fields' \"tx\" make {flag} ({expr}) {not when}")
+            part = np.concatenate((part, np.zeros(want - len(part), bool)))
+            frag = np.concatenate((head, np.zeros(max(0, start + want - len(head)), bool)))
+            frag[start:start + want] = part
+            out.append((self._padded(frag), values))
+        return out
 
     # ---- frames
 

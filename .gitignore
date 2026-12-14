@@ -1,5 +1,6 @@
 data/
 logs/
+rpps_work/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -31,6 +32,7 @@ logs/
 site/
 docs/api/
 docs/profiles/
+docs/reference/
 docs/llms.txt
 docs/llms-full.txt
 
@@ -39,3 +41,7 @@ docs/llms-full.txt
 
 # Local notes on work in progress (not committed)
 WORKING.md
+
+# What the containers write (docker/compose.yaml)
+docker/data/
+practice/

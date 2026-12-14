@@ -7,8 +7,8 @@
     for pkt in tun.packets(timeout=1.0): ...                             # transmit: what the system sends on it
 
 Wireshark (or tcpdump) on the interface sees the packets as the system does, of the interface's link type. A TUN is raw
-IP; on Linux it can take another link type (Linux's ARPHRD: 802.11, 802.11 with radiotap, 802.15.4 without FCS, AX.25
-with its KISS byte), set while the interface is down, and then each packet carries packet information (its protocol,
+IP; on Linux it can take another link type (Linux's ARPHRD: AX.25 with its KISS byte, or 802.15.4 without FCS, which
+kernels patched for CVE-2026-143197 refuse), set while the interface is down, and then each packet carries packet information (its protocol,
 the link type's `proto`) since the kernel takes a TUN's packets without it for IP only. A TAP is Ethernet. A packet of
 a link type that is the interface's with transforms (config/linktype "from": 802.15.4 with its FCS on an 802.15.4
 interface, which has none; AX.25 on Linux's AX.25 with its KISS byte) is converted; other packets are not written
@@ -66,6 +66,9 @@ class Tun:
                 except OSError as e:
                     if e.errno == errno.EBUSY:
                         raise OSError(f"Tun {name}: its link type is set while it is down: ip link set {name} down") from e
+                    if e.errno == errno.EINVAL:
+                        raise OSError(f"Tun {name}: this kernel does not let a TUN take {lt.name} (patched kernels refuse "
+                                      "802.15.4, CVE-2026-143197); write a pcapng stream instead (rp.source.PcapSink)") from e
                     raise
         except BaseException:
             os.close(self.fd)

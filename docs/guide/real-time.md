@@ -53,12 +53,26 @@ print(out.stream.realtime(window=2)) # one number, over the last 2 s of signal: 
 The pipelined threads and their load are shown end to end in
 [streaming_io.py](receiving.md#sources-sinks-and-carried-state).
 
+## What the radio says
+
+A source counts what the radio lost (`stream.dropped`, and positions move on past it). Where the radio runs a software
+down-converter (an LO offset, a rate its hardware doesn't make), a strong signal outside the band can overload the
+converter without showing in the samples: `stream.overload` is the worst share of it at full scale, and a progress
+callback gets an `overload` event. `rp.source.Device(notch=[freq])` (`--notch`) takes a strong signal at a known
+frequency out of the stream. `lo_offset="auto"` moves the radio's DC leakage out of the band.
+
+The rest of what a radio reports (pysdrlib's `on_event`) is kept too, as events (`rpps.events`; a
+source's `progress=` callback gets them, and `rpps monitor` logs them): `stalled` (the radio stopped sending), `unlocked`
+and `relocked` (its reference lost and regained lock: the stream keeps the ranges in `stream.unlocked`, and a recording's
+annotations mark them), `reconnected` (it dropped out and came back), and `dropped` says where the lost samples began. A
+radio you transmit on says when it ran short of samples (`underrun`) or stopped taking them (`stalled`).
+
 ## More than one signal
 
 When one process is not enough (`stream.realtime()` over 1.0), there are three ways to split the work:
 
 1. **A process per signal, each reading the radio.** On a pysdrlib server's machine every RPPS process opens
-   `Device("remote")`. The server shares its samples in memory, so each process reads at its own pace, and each does
+   the same radio (`rp.source.Device("localhost/hackrf-0")`): one controls it and the others receive from it. The server shares its samples in memory, so each process reads at its own pace, and each does
    its own wideband downconversion.
 2. **One channelizer, a process per channel.** The wideband work is done once: one process publishes each channel as a
    pysdrlib shared-memory stream (`rp.source.ShmSink`), and each demodulator receives its channel like a radio,

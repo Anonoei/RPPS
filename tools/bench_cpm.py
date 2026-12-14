@@ -17,10 +17,10 @@ BER receivers, all on one signal in white noise:
               a point (aligned: its `mlse` on given timing)
 
 Throughput: symbols a second of one stream through the stream receiver (sync and demodulator apart), in blocks of
-65536 symbols, best of 3 after a first block (the search, the tables). IRIG rates are bit rates: SOQPSK-TG and PCM/FM
+65536 symbols, best of 2 after a first block (the search, the tables). IRIG rates are bit rates: SOQPSK-TG and PCM/FM
 send a bit a symbol, ARTM CPM two.
 
-Findings (2026-11-28, native kernels, a machine loaded by other work; about 1e6 symbols or 100 errors a point), the
+Findings (native kernels, a machine loaded by other work; about 1e6 symbols or 100 errors a point), the
 Eb/N0 (dB) at BER 1e-4, read between the measured points:
 
     modulation            ideal   full   stream   linear   offline (aligned)
@@ -42,8 +42,14 @@ Eb/N0 (dB) at BER 1e-4, read between the measured points:
   rates of 1-20 Mbit/s are 1 to 40 times faster than that.
 """
 import argparse
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 import time
+
+
+for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"): # (a point is one thread's work: BLAS threads in nine processes only fight)
+    os.environ.setdefault(_v, "1")
 
 import numpy as np
 
@@ -134,51 +140,67 @@ class Linear:
         prev = np.concatenate((np.zeros(lag, bool), y[:-lag]))
         return y ^ prev ^ inv[np.arange(n) % len(inv)].astype(bool)
 
+def _setup(name):
+    """(the modulation, its linear receiver or None, the columns measured)"""
+    mod = rp.wave.cpm.load(name)
+    Lr = mod.reduce or mod.L
+    linear = Linear(mod, LINEAR[name]) if name in LINEAR else None
+    columns = ["ideal"] + (["full"] if Lr < mod.L else []) + ["stream"] + (["linear"] if linear else []) \
+        + (["offline_aligned", "offline"] if name in OFFLINE else [])
+    return mod, linear, columns
+
+def _point(task):
+    """{column: [errors, bits]} of one modulation at one Eb/N0 (a point is its own process: they do not depend on each other)"""
+    name, ebn0, bits_max, errors_max = task
+    mod, linear, columns = _setup(name)
+    k = mod.bits_per_symbol
+    total = {c: [0, 0] for c in columns}
+    block = 200000
+    for b in range(0, bits_max, block):
+        rng = np.random.default_rng([b, int(ebn0*10)])
+        bits = rng.integers(0, 2, block*k).astype(bool)
+        x = noise(rng, mod.modulate(bits, NS), NS, ebn0, k)
+        got = {"ideal": demod(mod, x, NS*1e6, NS, rp.wave.CPMDemod(mod, phase=False, offset=0))}
+        if "full" in columns:
+            got["full"] = demod(mod, x, NS*1e6, NS, rp.wave.CPMDemod(mod, phase=False, offset=0, reduce=mod.L))
+        y = received(mod, bits, ebn0, rng)
+        got["stream"] = demod(mod, y, 5.3e6, 5.3, rp.sync.CPMSync(mod), rp.wave.CPMDemod(mod))
+        if linear:
+            got["linear"] = linear.decide(x, block)
+        if "offline" in columns:
+            got["offline_aligned"] = offline.mlse(x[:block*NS].astype(complex), name, NS)[0].astype(bool)
+            got["offline"] = offline.demodulate(y[:int(OFFLINE_SYMBOLS*5.3)], 5.3e6, name, baud=1e6).bits.astype(bool)
+        for c in columns:
+            if total[c][0] >= errors_max:
+                continue
+            e, n = errors(got[c], bits, shifts=range(-8, 9) if c in ("stream", "offline") else range(-3, 4),
+                          skip=2000*k)
+            total[c][0] += e
+            total[c][1] += n
+        if all(total[c][0] >= errors_max for c in columns):
+            break
+    return total
+
 def ber(args, rec):
-    for name in args.mods:
-        mod = rp.wave.cpm.load(name)
-        k = mod.bits_per_symbol
-        Lr = mod.reduce or mod.L
-        linear = Linear(mod, LINEAR[name]) if name in LINEAR else None
-        columns = ["ideal"] + (["full"] if Lr < mod.L else []) + ["stream"] + (["linear"] if linear else []) \
-            + (["offline_aligned", "offline"] if name in OFFLINE else [])
-        print(f"\n{name}: trellis {mod.receiver(NS).trellis.S} states ({Lr} of {mod.L} symbols)" +
-              (f", linear fit error {10*np.log10(linear.residual):.1f} dB" if linear else ""))
-        print("  Eb/N0  " + "".join(f"{c:>17}" for c in columns))
-        for ebn0 in args.ebn0:
-            total = {c: [0, 0] for c in columns}
-            block = 200000
-            for b in range(0, args.bits, block):
-                rng = np.random.default_rng([b, int(ebn0*10)])
-                bits = rng.integers(0, 2, block*k).astype(bool)
-                x = noise(rng, mod.modulate(bits, NS), NS, ebn0, k)
-                got = {"ideal": demod(mod, x, NS*1e6, NS, rp.wave.CPMDemod(mod, phase=False, offset=0))}
-                if "full" in columns:
-                    got["full"] = demod(mod, x, NS*1e6, NS, rp.wave.CPMDemod(mod, phase=False, offset=0, reduce=mod.L))
-                y = received(mod, bits, ebn0, rng)
-                got["stream"] = demod(mod, y, 5.3e6, 5.3, rp.sync.CPMSync(mod), rp.wave.CPMDemod(mod))
-                if linear:
-                    got["linear"] = linear.decide(x, block)
-                if "offline" in columns:
-                    got["offline_aligned"] = offline.mlse(x[:block*NS].astype(complex), name, NS)[0].astype(bool)
-                    got["offline"] = offline.demodulate(y[:int(OFFLINE_SYMBOLS*5.3)], 5.3e6, name, baud=1e6).bits.astype(bool)
+    tasks = [(name, ebn0, args.bits, args.errors) for name in args.mods for ebn0 in args.ebn0]
+    with ProcessPoolExecutor(args.jobs) as pool:
+        done = iter(pool.map(_point, tasks, chunksize=1))
+        for name in args.mods:
+            mod, linear, columns = _setup(name)
+            Lr = mod.reduce or mod.L
+            print(f"\n{name}: trellis {mod.receiver(NS).trellis.S} states ({Lr} of {mod.L} symbols)" +
+                  (f", linear fit error {10*np.log10(linear.residual):.1f} dB" if linear else ""))
+            print("  Eb/N0  " + "".join(f"{c:>17}" for c in columns))
+            for ebn0 in args.ebn0:
+                total = next(done)
+                row = ""
                 for c in columns:
-                    if total[c][0] >= args.errors:
-                        continue
-                    e, n = errors(got[c], bits, shifts=range(-8, 9) if c in ("stream", "offline") else range(-3, 4),
-                                  skip=2000*k)
-                    total[c][0] += e
-                    total[c][1] += n
-                if all(total[c][0] >= args.errors for c in columns):
-                    break
-            row = ""
-            for c in columns:
-                e, n = total[c]
-                p = e/max(n, 1)
-                row += f"{p:12.2e} ({e:3d})" if e < 1000 else f"{p:12.2e} (...)"
-                if e >= 20:
-                    rec.add(f"{name} {c} ber {ebn0:g} dB", p, "", better="lower")
-            print(f"  {ebn0:5.1f}  {row}", flush=True)
+                    e, n = total[c]
+                    p = e/max(n, 1)
+                    row += f"{p:12.2e} ({e:3d})" if e < 1000 else f"{p:12.2e} (...)"
+                    if e >= 20:
+                        rec.add(f"{name} {c} ber {ebn0:g} dB", p, "", better="lower")
+                print(f"  {ebn0:5.1f}  {row}", flush=True)
 
 def speed(args, rec):
     print("\nthroughput, one stream at 8 samples a symbol in, Msym/s (Mbit/s)\n  modulation                  sync     demod      both    Mbit/s")
@@ -190,7 +212,7 @@ def speed(args, rec):
         bits = rng.integers(0, 2, 5*n*k).astype(bool)
         x = noise(rng, mod.modulate(bits, NS), NS, 12, k)
         best = [np.inf, np.inf]
-        for rep in range(3):
+        for rep in range(2):
             sync, dem = rp.sync.CPMSync(mod), rp.wave.CPMDemod(mod)
             stream = rp.Stream(8e6)
             spent = [0.0, 0.0]
@@ -215,9 +237,10 @@ def speed(args, rec):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--mods", nargs="+", default=list(MODS))
-    ap.add_argument("--ebn0", nargs="+", type=float, default=[4, 6, 8, 10, 11])
-    ap.add_argument("--bits", type=int, default=1000000, help="symbols a point at most")
-    ap.add_argument("--errors", type=int, default=200, help="errors that end a point")
+    ap.add_argument("--ebn0", nargs="+", type=float, default=[6, 8, 10])
+    ap.add_argument("--bits", type=int, default=200000, help="symbols a point at most")
+    ap.add_argument("--errors", type=int, default=100, help="errors that end a point")
+    ap.add_argument("--jobs", type=int, default=_bench.default_jobs(), help="points at once")
     ap.add_argument("--only", choices=("ber", "speed"))
     _bench.add_args(ap)
     args = ap.parse_args(argv)

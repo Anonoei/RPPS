@@ -5,7 +5,7 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from support.lmr import dmr_bursts, field_bits, fm4, lead_levels
+from support.lmr import field_bits, fm4, lead_levels
 
 def _bytes(bits):
     return np.packbits(np.asarray(bits).astype(np.uint8)).tobytes()
@@ -166,7 +166,7 @@ def test_dvbsh_tdm(rng):
     x = np.concatenate((np.zeros(777), x, np.zeros(2000)))
     x += 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     _, got = _receive("dvbsh/tdm", x.astype(np.complex64), len(x), 2.0, sps, sps=sps, frame_cus=24)
-    assert packets_in(got["data"], packets)[1] >= 40
+    assert packets_in(got["data"], packets)[1] == len(packets) # (all: it ends once its interleaver drains)
     assert np.array_equal(got["signalling"], np.tile(signalling[112:], len(got["signalling"])//1034))
 
 # ---- DVB-SH OFDM: carriers and pilots from the resource map, a time interleaver after the branch
@@ -203,8 +203,9 @@ def test_dvbsh_hierarchical(rng):
     params = {"mode": "1k", "common_multiplier": 1, "hierarchy": "2"}
     x = _send("dvbsh/ofdm", [{"hp": bits["hp"][k], "lp": bits["lp"][k]} for k in range(2)], [{}, {}], 1.0, **params)
     assert len(x) == len(reference)
-    # The scattered pilots as the reference's, and the signal's power as its
-    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.01
+    # The scattered pilots as the reference's, and the signal's power as its (within what the interleaver's start-up
+    # differs: the reference's delay lines hold zeros, which are corner points, ours pseudo-random units)
+    assert abs(np.mean(np.abs(x)**2)/np.mean(np.abs(reference)**2) - 1) < 0.03
     y = np.concatenate((x, np.zeros(3000, np.complex64)))
     _, got = _receive("dvbsh/ofdm", y, len(y), 64e6/7/8, 1, **params)
     # (the streams come out as their interleavers give them: past the first frame's words)
@@ -218,9 +219,9 @@ def test_encoder(rng):
     out = [enc.bits(rng.integers(0, 2, 32208 - 80).astype(bool)) for _ in range(2)] + [enc.flush()]
     assert enc.Fs == 4e6 and sum(len(o) for o in out) > 2*4*32400//2
 
-@pytest.mark.parametrize("name", ["ieee80211a/ofdm", "drm/am", "lte/downlink"])
+@pytest.mark.parametrize("name", ["isdbt/native", "drm/am", "lte/downlink"])
 def test_receive_only(name):
-    with pytest.raises(ConfigError, match="no transmit side"):
+    with pytest.raises(ConfigError, match="receives only: its .* not built to transmit"):
         rp.profile.load(name).tx()
 
 # ---- a periodic plan
@@ -258,3 +259,43 @@ def test_a_plan_s_data_and_branches_are_checked():
         tx({"other": b""}, frames=1, rate=4800)
     with pytest.raises(ConfigError, match="branches"):
         rp.profile.load("dmr/burst").tx(plan={"rules": [{"branch": "nope"}]})
+
+def test_a_branch_draws_on_a_list_kept_from_call_to_call():
+    """A plan that leaves a branch to its `select`: the branch's list is drawn on when its frames want more (GSM's CCCH:
+    a block every fourth frame of it), what is left kept for the next call"""
+    tx = rp.profile.load("gsm/downlink").tx()
+    with pytest.raises(ValueError, match="a branch's data is a list"):
+        tx({"ccch": bytes(23)}, frames=1, rate=1625e3/6)
+    tx({"ccch": [bytes(23)]*3}, frames=7, rate=1625e3/6) # (FCCH, SCH, then CCCH: blocks drawn at frames 2 and 6)
+    assert len(tx.chains["ccch"].queue) == 1 and tx.chains["ccch"].claimed == 5*148
+    tx(frames=5) # (frames 7 to 11: the second block's last bursts, FCCH, SCH)
+    assert len(tx.chains["ccch"].queue) == 1
+    tx(frames=1)
+    assert len(tx.chains["ccch"].queue) == 0 # (frame 12 starts the third)
+
+def test_overlapping_takes_keep_the_first_branch_s_items():
+    """"combine": "overlay" where takes overlap: each item from the first branch to place it (802.11n's L-SIG, then
+    HT-SIG's two symbols after it, both read with the training fields)"""
+    p = rp.profile.Profile("t", {"steps": [{"branch": "b", "frame": 8, "tx": {"combine": "overlay"},
+        "take": {"a": [[0, 6]], "b": [[0, 8]]},
+        "branches": {"a": [{"code": "uncoded", "id": "ua"}], "b": [{"code": "uncoded", "id": "ub"}]}}]})
+    y = p.tx()({"a": np.ones(6, bool), "b": np.array([0, 0, 0, 0, 0, 0, 1, 0], bool)}, rate=1)
+    assert np.asarray(y.data).astype(int).tolist() == [1, 1, 1, 1, 1, 1, 1, 0]
+
+def test_an_end_sends_no_padding_alone(caplog):
+    """Held items no later frame takes (a branch of whole frames, given none): the frames tried for them go, warned"""
+    p = rp.profile.Profile("t", {"steps": [{"branch": "b", "frame": 8, "tx": {"combine": "overlay"}, "take": {"a": [[0, 4]]},
+        "branches": {"a": [{"code": "uncoded", "id": "ua"}], "b": [{"code": "uncoded", "id": "ub"}]}}]})
+    tx = p.tx(plan={"rules": [{"branch": "a", "data": "x"}, {"branch": "b", "only": "k == 0", "data": "y"}]})
+    y = tx({"x": np.ones(4, bool), "y": np.r_[np.zeros(8, bool), np.ones(4, bool)]}, frames=1, rate=1)
+    assert len(y.data) == 8 and len(tx.chains["b"].held) == 4
+    assert len(tx.flush().data) == 0 and tx.frames == 1 and "no frame" in caplog.text
+
+def test_the_idle_drain_counts_the_delay_line_in_the_branch_s_items():
+    """A Forney interleaver's delay is in its bits; the branch gives items after it: GSM's bursts, a training sequence and
+    tail bits more"""
+    from rpps.profile.branch_tx import BranchTxRunner
+    c = rp.profile.load("gsm/tch_fs", timeslot=2, slots="integer").tx().chains["tch"]
+    bits = sum(getattr(op, "held_bits", 0) for _, op in c.runner.ops)
+    burst = c.runner.ops[-1][1].pos_rate(False)
+    assert bits == 464 and burst > 1 and BranchTxRunner._held_items(c) == int(np.ceil(bits*burst))

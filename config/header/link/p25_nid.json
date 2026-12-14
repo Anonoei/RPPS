@@ -5,7 +5,7 @@
     "the Network Access Code and the Data Unit ID, 16 bits a frame"
   ],
   "ref": "TIA-102.BAAA-A 8.5, Tables 8-3, 8-4",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "order": "msb",
   "fields": [
     {"name": "nac", "bits": 12},

@@ -22,10 +22,13 @@ from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
 from ..base.device import DeviceIn, streamed, bits_of, SOFT, BITS
 from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
-from ..base.control import of, anchor
+from ..base.control import cut_short
 
 from . import types as types
+from ..base.device import gpu_only
 
+
+_KEEP = object() # control(): the definition left as it is
 
 class Decision(Enum):
     """Coding decision type: does the decoder get hard bits or LLRs"""
@@ -85,22 +88,28 @@ class Coding(base.rpps.Pipe):
 
     # ---- header-driven control (rpps.profile.control): which definition this is, changed at a frame boundary
 
-    CONTROLS = {"name": "live"} # Block codes and block interleavers; a code with memory restarts (Convolutional, Forney)
+    CONTROLS = {"name": "live", "frame": "live"} # Block codes and block interleavers; a code with memory restarts
     folder = None # The definition kind it was loaded from ("block", "interleave"): what `control(name=...)` loads
 
-    def control(self, name):
+    def control(self, name=_KEEP, frame=None):
         """Become another definition of the same kind (`name`: "ldpc/dvbs2_64800_3_5"), or nothing at all (None: the
         bits pass as they are, an interleaver a modulation does not use). Applied between codewords, it keeps nothing
-        of the old code; a profile applies it where a header says the new code starts"""
-        if name is None:
-            self.encoder = self.decoder = None
-        else:
-            new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
-            self.encoder, self.decoder = new.encoder, new.decoder
-        self.name = name or "none"
+        of the old code; a profile applies it where a header says the new code starts.
+        frame (transmit): a frame of this many bits starts here; where it ends, its last codeword is completed with the
+        definition's `fill` (zeros without one) and sent, not held for the next frame"""
+        if name is not _KEEP:
+            if name is None:
+                self.encoder = self.decoder = None
+            else:
+                new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
+                self.encoder, self.decoder = new.encoder, new.decoder
+            self.name = name or "none"
+        if frame is not None:
+            self._frame_bits = int(frame)
         self._restart = True # A frame starts here: a codeword never spans two
 
     _restart = False
+    _frame_bits = None # (a frame's length a control gave, until the frame starts: then the stream's)
     load_args = {} # The arguments its definitions are loaded with (a profile step's "args")
 
     def batch_key(self, n):
@@ -133,11 +142,24 @@ class Coding(base.rpps.Pipe):
         if not self._restart:
             return
         self._restart = False
-        held = ctx.pop((self, enc), None)
-        if held is not None and len(held):
-            of(data.meta.stream).reports.append({"what": "cut short", "step": str(self.name), "items": int(len(held)),
-                                                 "at": int(data.meta.pos)})
-        anchor(data.meta, self, data.meta.pos, 0) # The frame's first item is where the output goes on from
+        cut_short(data, self, ctx, enc) # (the frame's first item is where the output goes on from)
+        if enc and self._frame_bits is not None: # (its length, so its end is filled)
+            ctx[(self, "left")], self._frame_bits = self._frame_bits, None
+
+    def _frame_end(self, ctx, x, block):
+        """Encoding a frame of known length: whole codewords of x, the frame's last completed with the fill where it ends"""
+        left = ctx.get((self, "left"))
+        if left is None or len(x) < left:
+            if left is not None:
+                ctx[(self, "left")] = left - len(x)
+            return align(ctx, (self, True), x, block, pad=True, log=self.log)
+        del ctx[(self, "left")]
+        held = ctx.pop((self, True), None)
+        head = x[:left] if held is None else np.concatenate((held, x[:left]))
+        n = -len(head) % block
+        fill = getattr(self.encoder, "fill", None)
+        head = np.concatenate((head, np.resize(np.asarray(fill, x.dtype), n) if fill and n else np.zeros(n, x.dtype)))
+        return np.concatenate((head, align(ctx, (self, True), x[left:], block, pad=True, log=self.log)))
 
     def pos_rate(self, decode):
         """Output bits per input bit (rpps.profile positions)"""
@@ -151,7 +173,9 @@ class Coding(base.rpps.Pipe):
         decoder's errors per codeword, or None)"""
         if not len(x):
             return np.zeros(0, dtype=bool), None
-        return (coder.encode(x), None) if enc else coder.decode(x, status=True)
+        if enc:
+            return coder.encode(x), None
+        return remembered(coder, x)
 
     def _run(self, data, enc):
         self.log.debug("%s %s", "Coding" if enc else "Decoding", data) # (the block's text only when something logs it)
@@ -164,7 +188,10 @@ class Coding(base.rpps.Pipe):
             x = data.bits()
         ctx = dict(data.ctx)
         self._frame_start(data, ctx, enc)
-        x = align(ctx, (self, enc), x, self._block(enc), pad=enc, log=self.log)
+        if enc:
+            x = self._frame_end(ctx, np.asarray(x), self._block(enc))
+        else:
+            x = align(ctx, (self, enc), x, self._block(enc), pad=enc, log=self.log)
         y, errs = self._process(self.encoder if enc else self.decoder, x, ctx, enc)
         rep = self.ENCODE_GIVES if enc else self.DECODE_GIVES
         if np.asarray(y).dtype.kind == "f": # Soft values that went through (an interleaver): still LLRs
@@ -227,10 +254,11 @@ class Coding(base.rpps.Pipe):
         """Return decoding bits/parity rate"""
         return self.d_num/self.d_den
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: its decoder's, when it declares one"""
-        make = getattr(self.decoder, "device_form", None)
-        return None if make is None else make(i, gpu, rows)
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: its decoder's, when it declares one"""
+        make = getattr(self.decoder, "rows_form", None)
+        return None if make is None else make(i, rows, gpu)
 
 
 
@@ -249,13 +277,11 @@ def mismatch(code, hard):
     return int(np.count_nonzero(e[:n] != hard[:n].astype(bool))), n
 
 def mismatch_batch(code, hard):
-    """mismatch() of each row of hard (W, L), decoded together (decode_batch where the decoder has it): (differing
-    bits (W,), bits compared)"""
+    """mismatch() of each row of hard (W, L), decoded together (`CodeType.decode_batch`): (differing bits (W,), bits
+    compared)"""
     hard = np.asarray(hard).astype(np.uint8)
     dec = code.decoder
-    u = dec.decode_batch(hard) if hasattr(dec, "decode_batch") else np.array([dec.decode(h) for h in hard])
-    enc = code.encoder
-    e = enc.encode_batch(u) if hasattr(enc, "encode_batch") else np.array([enc.encode(np.asarray(x).astype(bool)) for x in u])
+    e = code.encoder.encode_batch(dec.decode_batch(hard))
     n = min(e.shape[1], hard.shape[1])
     return np.count_nonzero(e[:, :n] != hard[:, :n].astype(bool), axis=1).astype(np.int64), n
 
@@ -323,6 +349,25 @@ def sharing():
 def search_memo():
     """The memo of the `sharing` this runs within, or None"""
     return _SHARING.get()
+
+def remembered(coder, x):
+    """coder.decode(x, status=True), given again within a search (`sharing`) for the same coder and input: the profiles a
+    search tries that share their first steps (DVB-S2's variants share the PL frame and the LDPC) decode each word once.
+    Only for decoders that make use of soft input (`soft`, not an interleaver's pass-through: `remember` False) and
+    inputs of settings.coding.REMEMBER items or more, where hashing them is nothing beside decoding; a decode keeps
+    nothing on the code (CodeType), so its output depends on these alone"""
+    memo = _SHARING.get()
+    x = np.asarray(x)
+    if memo is None or not getattr(coder, "remember", getattr(coder, "soft", False)) or x.size < settings.coding.REMEMBER:
+        return coder.decode(x, status=True)
+    import hashlib
+    key = ("decoded", id(coder), x.dtype.str, x.shape, hashlib.blake2b(np.ascontiguousarray(x).data, digest_size=16).digest())
+    hit = memo.get(key)
+    if hit is None:
+        y, errs = coder.decode(x, status=True)
+        hit = memo[key] = (coder, np.array(y, copy=True), None if errs is None else np.array(errs, copy=True)) # (the coder
+    _, y, errs = hit                                                                        # kept: its id stays its own)
+    return y.copy(), None if errs is None else errs.copy()
 
 def shared(ref, **args):
     """`cached`, but built again when a file of its definition or the config directories change (`rpps._config.stamp`)"""
@@ -431,6 +476,8 @@ class Block(Coding):
             keys["extend"] = True
         if keys:
             enc, dec = arranged(log, enc, **keys), arranged(log, enc, dec=dec, **keys)
+        if obj.get("fill") is not None: # (the bits completing a frame's last codeword, from its first fill bit on)
+            enc.fill = [int(b) for b in obj["fill"]]
         out = _impl(Block, name)(enc, dec)
         out.folder = "block"
         return out
@@ -631,8 +678,9 @@ class Convolutional(Coding):
         puncture = np.ones((dec.den, 1), bool) if dec.puncture is None else dec.puncture
         return prev, masks, dec.prev_in, puncture, None if dec.invert is None else np.asarray(dec.invert)
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: Viterbi"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: Viterbi"""
         t = self.trellis() if i.kind == SOFT else None
         if t is None:
             return None
@@ -657,6 +705,13 @@ class Interleaver(Coding):
             out.CONTROLS = {"name": "restart"} # What it carries (delay lines, a block count) is the old one's
             out.SCOPE = STREAM
         return out
+
+    @property
+    def held_bits(self):
+        """Bits a transmitter sends after its data for the last of it to come out of the deinterleaver: a Forney
+        interleaver's delay (a block one's blocks are whole)"""
+        delay = getattr(self.encoder, "delay", None)
+        return 0 if delay is None else int(delay)*int(self.encoder.symbol)
 
     def pos_rate(self, decode):
         sent = getattr(self.encoder, "coded_bits", None) # (a padded block: longer sent than interleaved)
@@ -685,10 +740,11 @@ class Interleaver(Coding):
         ctx[key] = state = dict(ctx.get(key, {})) # The delay lines go on from the previous call
         return (coder.encode(x, state=state) if enc else coder.decode(x, state=state)), None
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a decoder's own (Forney), else a block's permutation"""
-        if hasattr(self.decoder, "device_form"):
-            return super().device_form(i, gpu, rows)
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a decoder's own (Forney), else a block's permutation"""
+        if hasattr(self.decoder, "rows_form"):
+            return super().rows_form(i, rows, gpu)
         if i.kind != BITS or self.decoder is None:
             return None
         from .kernels import permutation_of

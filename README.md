@@ -1,5 +1,23 @@
 # RPPS
-RF Parameter Processor Suite: a generic signal processor/generator library.
+<img src="https://raw.githubusercontent.com/Anonoei/RPPS/main/docs/assets/wordmark.svg" alt="RPPS" width="330">
+
+[![PyPI](https://img.shields.io/pypi/v/rpps)](https://pypi.org/project/rpps/)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://pypi.org/project/rpps/)
+[![Tests](https://github.com/Anonoei/RPPS/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Anonoei/RPPS/actions/workflows/tests.yml)
+[![Docs](https://img.shields.io/badge/docs-anonoei.github.io%2FRPPS-blue)](https://anonoei.github.io/RPPS/)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](https://github.com/Anonoei/RPPS/blob/main/LICENSE)
+
+**Receive, transmit and reverse-engineer radio signals in Python, from samples to packets.**
+RPPS, the RF Parameter Processor Suite, is a signal processing and generating library: it stays signal agnostic, so a
+new signal is new definitions on the same operators.
+
+- **Standards that ship:** BLE, ADS-B, DVB-S2, Wi-Fi, LTE, 5G NR, DMR and many more, each a JSON profile that says how
+  to receive it and, for many, how to transmit it.
+- **Signals you do not know:** `rpps monitor` finds, identifies and receives every signal in a recording or off a radio.
+- **Every layer on its own:** filters, sync, modulation, FEC and framing as operators you can put together yourself.
+- **Recordings or live radios:** HackRF, USRP and others through [pysdrlib](https://github.com/anonoei/pysdrlib).
+- **Fast where it has to be:** C++ kernels with a Python fallback, and the GPU if you have one.
+- **Without writing code:** a command line, a browser view (experimental) and Wireshark.
 
 - [Documentation](https://anonoei.github.io/RPPS/): guides, examples and the API reference
 - [PyPI](https://pypi.org/project/rpps/)
@@ -13,6 +31,17 @@ python3 -m pip install rpps          # rpps[viz] adds matplotlib for rp.viz
 Definitions (codes, scramblers, modulations, whole signals) ship with the package. The per-sample loops and decoders run
 in C++ with a Python fallback; from a checkout, `python -m rpps build` builds them (pybind11 and a C++17 compiler). The guides and examples ship
 too: `rpps docs`. To add a definition of your own: `rpps new`, then `rpps check`.
+In a container: [Docker](https://anonoei.github.io/RPPS/guide/docker/).
+
+## Where to start
+| I want to... | Go to |
+|---|---|
+| receive or transmit a standard that ships (BLE, ADS-B, DVB-S2, LTE, ...) | [Profiles](https://anonoei.github.io/RPPS/guide/profiles/), [the list](https://anonoei.github.io/RPPS/profiles/) |
+| find what is in a capture I know nothing about | [Unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) |
+| watch a band or a radio in a browser | [In a browser](https://anonoei.github.io/RPPS/guide/ui/) |
+| receive stage by stage, or build on the library | [Receiving](https://anonoei.github.io/RPPS/guide/receiving/), [the data model](https://anonoei.github.io/RPPS/guide/data-model/) |
+| describe a signal of my own, with completion in my editor | [Definitions](https://anonoei.github.io/RPPS/guide/definitions/), [Editor setup](https://anonoei.github.io/RPPS/guide/editor/) |
+| see a working script | [Examples](https://anonoei.github.io/RPPS/examples/) |
 
 ## Usage
 Everything is driven by operators: `*` encodes / modulates / scrambles, `/` undoes it, `+` runs a DSP stage. The data
@@ -34,7 +63,7 @@ assert out.as_bytes().hex == msg.as_bytes().hex
 Receiving: stages added together make a pipeline, and blocks flow through it with their state carried along.
 ```python
 # docs: skip
-src = rp.source.File("ci16t", "capture.cs16", Fs=100e6, cf=1.0e9)       # or rp.source.Device("hackrf", cf=..., Fs=...)
+src = rp.source.File("ci16", "capture.cs16", Fs=100e6, cf=1.0e9)       # or rp.source.Device("hackrf", cf=..., Fs=...)
 rx = (rp.signal.filters.ShiftFreq(22.3e6) + rp.signal.filters.low_pass(401, 3e6, 100e6) + rp.signal.sample.down.Decimate(8)
       + rp.sync.Acquire() + rp.sync.time.Mat() + rp.sync.phase.FFCarrier())
 for out in src(16384) + rx:
@@ -68,6 +97,15 @@ python -m rpps extcap --install                                          # RPPS 
 Guides: [unknown signals](https://anonoei.github.io/RPPS/guide/unknown-signals/) and
 [Wireshark and interfaces](https://anonoei.github.io/RPPS/guide/wireshark/) (the extcap interfaces, a live spectrum
 window with the signals found).
+
+## In a browser
+Without writing code: `rpps serve` shows what a monitor finds, and takes an unknown signal apart into a profile, step by
+step or with one search (experimental; `pip install "rpps[ui]"`). [Guide](https://anonoei.github.io/RPPS/guide/ui/),
+[gallery](https://anonoei.github.io/RPPS/gallery/).
+
+![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
+
+![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 ## Learn more
 | | |

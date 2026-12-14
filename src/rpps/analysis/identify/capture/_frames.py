@@ -99,7 +99,33 @@ def frame_steps(chain, p, det):
     for h, g in found:
         p.add("fec", h.name, GUESS, detail={"z": h.z, **{k: str(v) for k, v in h.params.items()}},
               note=f"blind, on {where}: {g!r}" if g is not None else f"blind, on {where}")
-    return any(h.params.get("kind") not in ("frame", "recurrence", "fill") for h, _ in found)
+    coded = any(h.params.get("kind") not in ("frame", "recurrence", "fill") for h, _ in found)
+    if not coded: # No code on the channel bits: the frames' payloads may be the data itself, a CRC over them and a header
+        payload_checks(chain, p, cut, fr, det) #   at their start (as bursts' are: _waveforms)
+    return coded
+
+def payload_checks(chain, p, cut, fr, det, frames=64):
+    """A CRC each frame's payload carries, and the fields at its start (rpps.analysis.framing.crc, .fields, as
+    `_waveforms` looks at bursts'), on the first `frames` frames' payloads under each of the constellation's distinct bit
+    maps (one rotation and sense for all frames, which is unknown). The payloads from up to 3 symbols into the unique word
+    too, as `configured_on_frames` reads them: a header's first symbols that seldom change (a counter's high bits) read as
+    part of the word, and a CRC over bits that vary out of sight fits nothing"""
+    from .. import bit_streams, _distinct
+    from .... import symbol
+    from ._waveforms import frame_checks, header_fields
+    c = symbol.load_or_generate(det.mod)
+    def maps(back):
+        pay = cut[:frames, fr.uw_length - back:]
+        return [np.asarray(b, np.uint8).reshape(len(pay), -1)
+                for b in _distinct(bit_streams(pay.ravel(), c, differential=False), c).values()]
+    deepest = min(3, fr.uw_length)
+    for back in range(deepest + 1):
+        before = len(p.steps)
+        frame_checks(p, "the frames' payloads" + (f" (from {back} symbols into the unique word)" if back else ""), maps(back))
+        if len(p.steps) > before:
+            break
+    header_fields(chain, p, "the frames" + (f" (from {deepest} symbols into the unique word)" if deepest else ""),
+                  maps(deepest))
 
 def configured_on_frames(chain, fr, cut, det):
     """[(Hypothesis, where)] of the best configured block code whose words start where the frames' payloads do

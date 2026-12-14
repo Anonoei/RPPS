@@ -4,8 +4,10 @@ import os
 import re
 import sys
 from pathlib import Path
+from rpps._sentinel import SENTINEL
 from rpps._terminal import EventView, ProfileTable, outcome
-from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud)
+from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud,
+                     _bits_format_arg)
 
 def cmd_survey(args):
     """Survey a capture or a radio and print each signal found; --watch follows them as it reads"""
@@ -23,7 +25,7 @@ def cmd_survey(args):
         return _watch(rp, args, src, said)
     try:
         with configured:
-            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud,
+            sv = rp.analysis.survey(src, samples=args.samples, more=args.more, baud=not args.no_baud, bin_hz=args.bin_hz, band=args.band,
                                     **({} if args.pfa is None else {"pfa": args.pfa}))
     except ValueError as e: # (too few samples: a short file, a device lost before it gave any)
         print(f"{args.file or args.device}: {getattr(src, 'lost', None) or e}", file=sys.stderr)
@@ -44,6 +46,10 @@ def cmd_survey(args):
         print(f"  {i:>2}  {sig.describe()}")
         _json_line(args.json, {"file": args.file or args.device, "index": i, "mid": sig.mid, "freq": sv.cf + sig.mid,
                                "width": sig.width, "snr": sig.snr, "baud": sig.baud_est})
+    if getattr(sv, "lines", None):
+        print(f"  lines (not signals): {len(sv.lines)}")
+        for g in sv.lines:
+            print(f"   -  {g.describe()}")
     if args.plot:
         try:
             import matplotlib.pyplot as plt
@@ -52,6 +58,74 @@ def cmd_survey(args):
             return 1
         sv.plot()
         plt.show()
+    return 0
+
+def _messages(t):
+    """The messages of a trial's bursts: their types, fields and check (rpps.analysis.framing.messages)"""
+    from rpps.analysis.framing import messages
+    rows = t.payloads or t.bits
+    if not rows:
+        print("      messages: no bits were demodulated")
+        return
+    print("\n".join("      " + line for line in str(messages.read(rows)).splitlines()))
+
+def cmd_bursts(args):
+    """Every burst of a capture or a radio, grouped into systems and tried: the width, channels, rate, modulation"""
+    import rpps as rp
+    try:
+        configured = _configured(rp, args)
+        src, said = _source(rp, args)
+    except (ValueError, FileNotFoundError, KeyError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    from rpps.analysis import burst
+    name = args.file or args.device
+    kw = {} if args.nfft is None else {"nfft": args.nfft}
+    with configured:
+        if args.device is not None: # (a radio can't be read again for the trial: --seconds of it are kept in memory)
+            if args.seconds is None:
+                print("bursts --device needs --seconds (kept in memory for the trials)", file=sys.stderr)
+                return 1
+            import numpy as np
+            fs, cf = float(src.Fs), float(getattr(src, "cf", 0.0) or 0.0)
+            blocks, want = [], int(args.seconds*fs)
+            for b in src(1 << 20):
+                blocks.append(np.asarray(getattr(b, "data", b)))
+                if sum(len(q) for q in blocks) >= want:
+                    break
+            if hasattr(src, "close"):
+                src.close()
+            held = np.concatenate(blocks)[:want] if blocks else np.zeros(0, np.complex64)
+            src, kw = held, {**kw, "Fs": fs, "cf": cf}
+        try:
+            inv = burst.find(src, seconds=args.seconds, **kw)
+        except ValueError as e:
+            print(f"{name}: {getattr(src, 'lost', None) or e}", file=sys.stderr)
+            return 1
+        print(f"{name}: {inv}")
+        if args.list:
+            for i, r in enumerate(inv.rows()):
+                print(f"  {i:>5}  {r['t0']*1e3:12.3f} ms  {r['t1'] - r['t0']:.6f} s  {r['freq']/1e6:11.5f} MHz  "
+                      f"{r['width']/1e3:8.1f} kHz  {r['snr']:5.1f} dB  {r['level']:6.1f} dBFS" +
+                      ("" if not r["artifact"] else f"  artifact {r['artifact']}"))
+                _json_line(args.json, {"file": name, "burst": i, **r})
+        extra = {} if args.min_bursts is None else {"min_bursts": args.min_bursts}
+        groups = inv.groups(**extra)
+        if not groups:
+            print("  no group of bursts")
+        for i, g in enumerate(groups):
+            print(f"  {i:>2}  {g}")
+            t = None
+            if not args.no_trial:
+                try:
+                    t = burst.trial(g, src, **({} if args.max_bursts is None else {"max_bursts": args.max_bursts}))
+                except (ValueError, OSError) as e:
+                    print(f"      trial: {e}")
+                else:
+                    print(f"      {t}")
+                    if args.messages:
+                        _messages(t)
+            _json_line(args.json, {"file": name, "group": i, **g.describe(), **({} if t is None else {"trial": t.describe()})})
     return 0
 
 def _signal_file(rp, args, src, sv):
@@ -74,18 +148,21 @@ def _signal_file(rp, args, src, sv):
     return f.update(sv)
 
 def _watch(rp, args, src, said):
-    """`survey --watch`: the signals a rpps.analysis.spectrum.boxes.Finder holds over about half a second, as the source is read"""
+    """`survey --watch`: the signals a survey `Finder` holds over about half a second, as the source is read"""
     from rpps._terminal import SignalList
-    from rpps.analysis.spectrum.boxes import Finder
+    from rpps.analysis.survey import Finder
     from rpps.analysis.monitor.monitor import survey_nfft
     nfft = survey_nfft(src.Fs)
     finder = Finder(src.Fs, nfft=nfft, frames=max(32, min(256, int(src.Fs/nfft/2))), hold=args.hold,
                                 **({} if args.pfa is None else {"pfa": args.pfa}))
     view = SignalList(cf=float(getattr(src, "cf", 0.0) or 0.0))
     print(said)
-    n, sv = 0, None
+    n, sv, regained = 0, None, None
     try:
         for block in src(65536):
+            if block.meta.stream.gain_at != regained: # (the radio's gain moved: the floor with it)
+                finder.refloor()
+                regained = block.meta.stream.gain_at
             x = block.data
             n += len(x)
             sv = finder.step(x)
@@ -173,8 +250,10 @@ def _signals(args):
         kept = Path(args.out)
         kept.mkdir(parents=True, exist_ok=True)
         # (what makes a signal's profile: a rerun with the same of these skips those written)
-        stat = Path(args.file).stat()
-        run = [str(Path(args.file).resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
+        from pysdrlib.file import sigmf
+        read = sigmf.paths(args.file)[0] if sigmf.is_sigmf(args.file) else Path(args.file) # (a recording: its data)
+        stat = read.stat()
+        run = [str(read.resolve()), stat.st_size, stat.st_mtime_ns, args.fs, args.fmt, args.cf, args.seconds,
                args.no_blind, args.config, args.only, args.budget, args.max_seconds, args.symbols, args.tags, args.effort,
                rp.__version__]
         idx = list(range(len(sv))) if idx is None else idx
@@ -442,7 +521,7 @@ def _symbols(args):
         print(f"{len(x.ravel())} symbols: no code found" + ("" if args.blind else " (--blind looks past the definitions)"))
     else:
         print(f"{len(x.ravel())} symbols: {d.kind} {d.name}" + (f", profile {d.profile_name}" if d.profile_name else "")
-              + (f", spectrum inverted" if d.inverted else ""))
+              + (", spectrum inverted" if d.inverted else ""))
     layers = [(h.kind, h.name, h.z) for h in d.inner]
     if layers:
         print(_layers(layers))
@@ -525,9 +604,12 @@ def _bits(args):
 def add_survey(sub):
     p_sv = sub.add_parser("survey", help="find and list the signals in a capture, or watch them")
     _capture_args(p_sv, radio=True)
-    p_sv.add_argument("--samples", type=_count, default=2**17, help="samples to read (default: 131072)")
-    p_sv.add_argument("--more", type=_count, default=2**20, help="samples read where a narrow signal needs them (default: 1048576)")
+    p_sv.add_argument("--samples", type=_count, default=SENTINEL, help="samples to read (default: settings.capture.FRAMES frames of settings.capture.BIN_HZ bins or settings.capture.SAMPLES, the more: 2**20 at 100 MS/s)")
+    p_sv.add_argument("--bin-hz", type=float, default=SENTINEL, help="the spectrum's bin width [Hz] (default: settings.capture.BIN_HZ, 3.05 kHz, whatever the rate)")
+    p_sv.add_argument("--more", type=_count, default=0, help="samples read at most (up to twice the first read) where a narrow signal needs finer bins (default 0: never)")
     p_sv.add_argument("--no-baud", action="store_true", help="no symbol rate estimates")
+    p_sv.add_argument("--band", type=_hz, nargs=2, metavar=("LOW", "HIGH"), help="look only from LOW to HIGH [Hz from the "
+                      "centre]: for a capture a filter has been through (not with --watch)")
     p_sv.add_argument("--pfa", type=float, help="the detector's false-alarm rate (default: 1e-3)")
     p_sv.add_argument("--watch", action="store_true", help="keep reading, the signals redrawn as they are (Ctrl-C stops)")
     p_sv.add_argument("--seconds", type=_time, help="--watch: stop after this much of the source")
@@ -539,6 +621,21 @@ def add_survey(sub):
     _options(p_sv, search=True)
     p_sv.set_defaults(fn=cmd_survey)
 
+def add_bursts(sub):
+    p = sub.add_parser("bursts", help="every burst of a capture, grouped into systems (width, channels, hopping) and tried "
+                       "(modulation, rate, LoRa SF, a shipped profile)")
+    _capture_args(p, radio=True)
+    p.add_argument("--seconds", type=_time, help="read this much of the source (default: all of a file)")
+    p.add_argument("--nfft", type=_count, help="frame length [samples] (default: about 25 us; a narrower signal wants a longer one: 1/width)")
+    p.add_argument("--list", action="store_true", help="list every burst too")
+    p.add_argument("--min-bursts", type=_count, help="bursts a group has at least (default: settings.burst.MIN_BURSTS)")
+    p.add_argument("--max-bursts", type=_count, help="bursts of a group each trial reads (default: settings.burst.TRIAL_BURSTS)")
+    p.add_argument("--no-trial", action="store_true", help="the groups only: no modulation tried")
+    p.add_argument("--messages", action="store_true", help="after each trial, its bursts as messages: types, fields, check")
+    p.add_argument("--json", help="also append each burst (--list) and group as a JSON line here")
+    _options(p)
+    p.set_defaults(fn=cmd_bursts)
+
 def add_identify(sub):
     p = sub.add_parser("identify", help="how to receive a capture's signals, and what is unknown; what a symbol or bit "
                        "stream carries")
@@ -549,7 +646,7 @@ def add_identify(sub):
         if action.dest == "file":
             action.help = "a capture, symbols or bits: raw, .npy, or a SigMF recording (or --device)"
         if action.dest == "fmt":
-            action.help = "sample format of a capture, symbols or a tcpiq:// stream, see rp.source.formats.ls() (default: cf32)"
+            action.help = "sample format of a capture, symbols or a tcpiq:// or udpiq:// stream, see rp.source.formats.ls() (default: cf32)"
     p.set_defaults(cf=0.0)
     p.epilog = ("A .json (or -) is a signals file (`rpps survey -o`), filled in; --out keeps each signal's report. "
                 "A radio, --fs or a SigMF recording is a capture (signals); --format is bits; --fmt without --fs is "
@@ -564,7 +661,7 @@ def add_identify(sub):
     p.add_argument("--redo", action="store_true", help="a signals file: also the signals that already have \"demod\"")
     g = p.add_argument_group("signals (a capture)")
     g.add_argument("--capture", type=_time, default=1.0, help="--device: seconds captured, then identified (default: 1)")
-    g.add_argument("--samples", type=_count, default=2**17, help="samples the survey reads (default: 131072)")
+    g.add_argument("--samples", type=_count, default=SENTINEL, help="samples the survey reads (default: settings.capture.FRAMES frames of settings.capture.BIN_HZ bins or settings.capture.SAMPLES, the more: 2**20 at 100 MS/s)")
     g.add_argument("--signals", help="only these, by survey index (a signals file: by id): 0,3")
     g.add_argument("--freq", type=_hz, help="instead, only the one nearest this frequency (Hz from the centre)")
     g.add_argument("--seconds", type=_time, help="how much of the capture each chain runs over (default: 7372800 samples)")
@@ -585,7 +682,7 @@ def add_identify(sub):
     g.add_argument("--baud", type=_baud, help="the symbol rate, when known")
     g.add_argument("--blind", action="store_true", help="also look for what no definition covers (tens of seconds)")
     g = p.add_argument_group("bits (one a byte, packed, or a .npy)")
-    g.add_argument("--format", choices=["bits", "bytes", "npy"], help="how the file holds them (default: bits, one a byte)")
+    _bits_format_arg(g, "bits")
     g.add_argument("--rs-lengths", help="Reed-Solomon codeword lengths to try: 204,255 (default: the common ones)")
     g.add_argument("--exhaustive", action="store_true", help="every Reed-Solomon length")
     g.add_argument("--max-taps", type=int, help="feedthrough scrambler taps searched (default: 2)")

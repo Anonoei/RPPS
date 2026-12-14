@@ -57,6 +57,10 @@ class FakeRadio:
         self.freq, self.rate = 0.0, 1e6
     def open(self, **kw):
         self.state["open"] = True
+    def on_event(self, callback, kinds=None):
+        self.listeners = [*getattr(self, "listeners", []), callback]
+    def off_event(self, callback):
+        self.listeners.remove(callback)
     def close(self):
         self.state["open"] = False
         self.calls.append("close")
@@ -70,13 +74,20 @@ class FakeRadio:
         return self.freq
     def get_tx_sample_rate(self, channel=0):
         return self.rate
-    def start_tx(self, channels=None):
-        self.calls.append(("start", channels))
-    def stop_tx(self):
-        self.calls.append("stop")
+    def start_tx(self, channels=None, at=None):
+        self.state["tx"] = True
+        self.calls.append(("start", channels) if at is None else ("start", channels, at))
+    def stop_tx(self, drain=False):
+        self.state["tx"] = False
+        self.calls.append(("stop", drain))
     def write(self, x, timeout=None, channel=None):
         self.written.append(np.array(x))
         return len(x)
+    def write_burst(self, x, at=None, channel=None):
+        self.start_tx([channel], at=at)
+        n = self.write(x, channel=channel)
+        self.stop_tx(drain=True)
+        return n
 
 def test_device_sink():
     radio = FakeRadio()
@@ -87,7 +98,7 @@ def test_device_sink():
         with pytest.raises(ValueError, match="resample"):
             sink.write(rp.Data(np.ones(10, np.complex64), Fs=48e3))
     assert sink.count == 120 and np.allclose(np.concatenate(radio.written), 0.5)
-    assert radio.calls == [("gain", 0.2), ("start", [0]), "stop", "close"] # Opened here, so closed here
+    assert radio.calls == [("gain", 0.2), ("start", [0]), ("stop", True), "close"] # Opened here, so closed here
 
 def test_a_receiver_cannot_be_a_sink():
     class Receiver(FakeRadio):
@@ -104,7 +115,7 @@ def test_80215_4_frames_without_their_fcs():
     y = np.concatenate((np.zeros(256, np.complex64), enc.packet(mac).data, np.zeros(256, np.complex64)))
     (m,) = received(p, y, enc.Fs, 4)
     fcs = struct.pack("<H", rp.link.load("crc/crc16_kermit").encoder.compute(mac))
-    assert m.payload == mac + fcs and p.capture.packet(m).data == mac + fcs
+    assert m.payload == mac and m.crc_ok and p.capture.packet(m).data == mac + fcs # (the FCS is checked, and handed on with the frame)
 
 def test_device_sink_with_pysdrlib_sim():
     """pysdrlib's simulated device, made to transmit, keeps what it was given"""
@@ -148,3 +159,49 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             break
     sender.join()
     assert [k.data for k in p.capture.packets(rx.take_messages())] == frames
+
+
+def test_a_burst_leaves_at_the_time_it_is_given(tmp_path):
+    """DeviceSink(bursts=True).write(x, at=T) between two simulated radios in an air: pysdrlib's timed transmit puts the
+    burst's first sample at T (plus the air's own delay) of the receiver's clock, whatever block the receiver reads"""
+    pytest.importorskip("pysdrlib.air")
+    import threading, time
+    from pysdrlib.sim import Sim
+    from pysdrlib.air import Air
+    Fs, lag = 100e3, 0.1
+    air = Air("timed", directory=str(tmp_path), latency=lag)
+    burst = np.full(2000, 0.5, np.complex64)
+    start = time.time() + 0.6
+    tx = rp.source.DeviceSink(Sim(transmit=True, air=air), cf=433e6, Fs=Fs, bursts=True)
+    sender = threading.Thread(target=lambda: tx.write(burst, at=start))
+    src = rp.source.Device(Sim(air=air, block_samples=1000), cf=433e6, Fs=Fs)
+    seen = None
+    for block in src(1000):
+        if block.meta.pos == 0:
+            sender.start()
+        power = np.abs(block.data)**2
+        if seen is None and power.max() > 0.1:
+            k = int(np.argmax(power > 0.1))
+            seen = block.meta.time_of(k)
+        if block.meta.pos > 1.5*Fs:
+            break
+    sender.join()
+    tx.close()
+    # (a simulated radio does not stamp its samples: the receiver's time is when a block was read: a block (10 ms) late, more on a busy machine)
+    assert seen is not None and -5e-3 < seen - (start + lag) < 0.1, (seen, start + lag)
+
+
+def test_device_sink_bursts_start_and_stop_each_write():
+    radio = FakeRadio()
+    sink = rp.source.DeviceSink(radio, cf=433.92e6, Fs=12e3, bursts=True)
+    assert not radio.calls or all(c[0] != "start" for c in radio.calls if isinstance(c, tuple))
+    sink.write(np.ones(10, np.complex64), at=123.5)
+    sink.write(np.ones(5, np.complex64))
+    starts = [c for c in radio.calls if isinstance(c, tuple) and c[0] == "start"]
+    assert starts == [("start", [0], 123.5), ("start", [0])]
+    assert [c for c in radio.calls if isinstance(c, tuple) and c[0] == "stop"] == [("stop", True)]*2
+    assert [len(w) for w in radio.written] == [10, 5]
+    sink.close()
+    with rp.source.DeviceSink(FakeRadio(), cf=1e6, Fs=12e3) as plain:
+        with pytest.raises(ValueError, match="bursts"):
+            plain.write(np.ones(3, np.complex64), at=1.0)

@@ -1,6 +1,8 @@
 """Multi-antenna steps: the ports' channel estimators and detectors (rpps.sync), space-time codes, layer mapping and joint
 demapping (rpps.symbol). A step of single-channel operators says "per_channel": true to run on each channel
 (rpps.base.rpps.PerChannel)"""
+import numpy as np
+
 from ... import _config
 from ...errors import ConfigError
 from ...base.rpps import PerChannel
@@ -30,6 +32,12 @@ class _Ports(PerChannel):
         if self._ops is None:
             self._ops = tuple(self._make())
         return self._ops
+
+    def encode(self, data):
+        """One port's layer, as rp.symbol.Layers gives one: a block of items, not of (n, 1)"""
+        if np.ndim(data.data) == 1 and len(self.ops) == 1:
+            return data * self.ops[0]
+        return super().encode(data)
 
 def _map_source(spec):
     ref = spec.get("map")

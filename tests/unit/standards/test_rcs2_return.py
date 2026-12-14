@@ -375,3 +375,33 @@ def test_spread_bursts_far_under_the_noise_on_a_plan(rng, w, esn0):
     rx.burst.control(plan=plan, origin=-400/FS*27e6)
     rp.Data(x, Fs=FS, flush=True) + rx
     assert [(m.crc_ok, m.payload) for m in rx.take_messages()] == [(True, p) for p in payloads]
+
+
+def _sent(p, bits):
+    """The profile's transmitted burst of `bits`, given at the rate that makes it FS (none resampled)"""
+    tx = p.tx()
+    one = tx.make_post()(rp.Data(bits.astype(bool), Fs=1.0, sps=1, flush=True))
+    rate = FS/one.Fs
+    parts = [o for o in (tx(rp.Data(bits.astype(bool), Fs=rate, sps=1)), tx.flush()) if o is not None and len(o)]
+    return np.concatenate([np.asarray(o.data) for o in parts])
+
+def _alike(y, ref):
+    """y holds ref, at one level and one phase (the standard leaves the first symbol's n of the pi/2 rotation open)"""
+    if len(y) < len(ref):
+        return False
+    n = 1 << int(np.ceil(np.log2(len(y) + len(ref))))
+    at = int(np.argmax(np.abs(np.fft.ifft(np.fft.fft(y, n)*np.conj(np.fft.fft(ref, n)))[:len(y) - len(ref) + 1])))
+    seg = y[at:at + len(ref)]
+    g = np.vdot(ref, seg)/np.vdot(ref, ref)
+    return np.max(np.abs(seg/g - ref)) < 0.01*np.max(np.abs(ref))
+
+@pytest.mark.parametrize("w", sorted(W))
+def test_the_profile_transmits_the_texts_burst(rng, w):
+    payload = rng.integers(0, 2, W[w][0]*8 - 32)
+    assert _alike(_sent(rp.profile.load("dvbrcs2/return", waveform=w), payload), shaped(burst(w, payload)))
+
+@pytest.mark.parametrize("w", sorted(SS))
+def test_the_profile_transmits_the_texts_spread_burst(rng, w):
+    payload = rng.integers(0, 2, SS[w][1]*8 - 32)
+    p = rp.profile.load("dvbrcs2/return_spread", waveform=w)
+    assert _alike(_sent(p, payload), shaped(spread_burst(w, payload)))

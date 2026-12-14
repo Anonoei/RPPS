@@ -58,12 +58,13 @@ def test_the_capture_rule_takes_header_and_payload(hdlc_header):
 def test_80215_4_frames():
     p = rp.profile.load("ieee802154/frames", sync={"timing": {"method": "known"}})
     crc = rp.link.load("crc/crc16_kermit").encoder
-    macs = []
+    psdus, macs = [], []
     for i in range(3):
         m = bytes.fromhex("41c8") + bytes([i]) + bytes.fromhex("3412ffff0100") + f"frame {i}".encode()
+        psdus.append(m)
         macs.append(m + struct.pack("<H", crc.compute(m)))
     tx, s, waves = p.tx(), None, []
-    for i, m in enumerate(macs):
+    for i, m in enumerate(psdus): # (a call's data is the PSDU without its FCS, which is put in)
         d = rp.Data(m, Fs=250e3, sps=1, stream=s, flush=i == len(macs) - 1)
         s = d.stream
         o = tx(d)
@@ -71,6 +72,26 @@ def test_80215_4_frames():
     x = np.concatenate([np.zeros(256, np.complex64)] + waves + [np.zeros(256, np.complex64)]) # (on a symbol: see the profile)
     for cuts in (None, [3000, 7, 20000, len(x) - 23007]):
         msgs = run(p, x, o.Fs, o.sps, o.delay, cuts)
-        assert [m.payload for m in msgs] == macs and [m.fields["frame_length"] for m in msgs] == [len(m) for m in macs]
+        assert [m.payload for m in msgs] == psdus and [m.fields["frame_length"] for m in msgs] == [len(m) for m in macs]
+        assert all(m.crc_ok for m in msgs)
     packets = p.capture.packets(msgs)
     assert [k.linktype.name for k in packets] == ["ieee802_15_4"]*3 and [k.data for k in packets] == macs
+
+def test_80215_4_frames_at_any_carrier_phase_and_offset():
+    """A staggered signal mixes its rails under a carrier phase: the phase comes off before they are realigned, whichever it
+    is, with a frequency offset, and wherever the frames start among the samples"""
+    p = rp.profile.load("ieee802154/frames")
+    psdus = [bytes([0x41, 0xc8, i]) + bytes(range(i, i + 20)) for i in range(4)]
+    tx, s, waves = p.tx(), None, []
+    for i, m in enumerate(psdus):
+        d = rp.Data(m, Fs=250e3, sps=1, stream=s, flush=i == len(psdus) - 1)
+        s = d.stream
+        o = tx(d)
+        waves.append(np.concatenate([o.data, np.zeros(256, np.complex64)]))
+    x = np.concatenate(waves)
+    for shift, phase, cfo in ((0, 0.0, 0.0), (1, 1.57, 0.0), (2, 4.7, 400.0), (3, 2.0, -3000.0), (0, 1.3, 8000.0)):
+        y = np.concatenate([np.zeros(shift + 256, np.complex64), x])
+        y = (y*np.exp(1j*(phase + 2*np.pi*cfo/o.Fs*np.arange(len(y))))).astype(np.complex64)
+        msgs = run(p, y, o.Fs, o.sps, o.delay, None)
+        assert [m.payload for m in msgs] == psdus and all(m.crc_ok for m in msgs), (shift, phase, cfo)
+

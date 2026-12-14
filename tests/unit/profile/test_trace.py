@@ -110,7 +110,6 @@ def test_a_branch_cut_leaves_out_what_names_a_step_cut_away():
 
 
 def test_trace_sets_a_step_key_for_one_run_and_shows_messages():
-    import json
     from pathlib import Path
     path = Path(rp.__file__).parents[2] / "config/profile/btbr/acl.json"
     before = path.read_text()
@@ -137,3 +136,17 @@ def test_the_capture_and_spec_table_tools(tmp_path):
         z.writestr("word/document.xml", xml)
     assert spec_table.tables(d)[0][1:] == ("Table 1-1", [["a", "b"]])
     assert spec_table.main([str(d), "--table", "0", "--json"]) == 0
+
+def test_the_ook_template_reads_pulse_width_and_pulse_distance():
+    for words in (["100", "110"], ["10", "1000"]):
+        r = rp.profile.check("template/ook_burst", loopback=True, words=words)
+        assert r.loopback["messages"] == {"pdu": (3, 3)}, words
+
+def test_trace_of_a_capture_takes_the_profiles_samples_a_symbol():
+    """As `rpps rx` does: without it a profile at 4 samples a chip is traced as at 1, and the wrong step is blamed"""
+    p = rp.profile.load("ieee80211b/long")
+    o = p.tx()([rp.Data(np.zeros(800, bool), Fs=1e6, sps=1)], flush=True)
+    quiet = np.zeros(20000, np.complex64)
+    x = np.concatenate((quiet, np.asarray(o.data), quiet))
+    t = rp.profile.trace("ieee80211b/long", x, Fs=o.Fs)
+    assert t.first_empty is None and t.messages["plcp"] == (1, 1)

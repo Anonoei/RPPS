@@ -1,0 +1,24 @@
+{
+  "abstract": true,
+  "type": "rrc",
+  "comment": "Root-raised-cosine pulses: one a row",
+  "kind": "symbol",
+  "variants": {
+    "columns": ["name", "beta", "span", "inverse_sinc", "tags", "ref", "comment"],
+    "rows": [
+      ["0p05", 0.05, null, null, ["dvb-s2x"], "EN 302 307-2 5.6", "Root-raised-cosine, roll-off 0.05 (DVB-S2X)"],
+      ["0p10", 0.1, null, null, ["dvb-s2x"], "EN 302 307-2 5.6", "Root-raised-cosine, roll-off 0.10 (DVB-S2X)"],
+      ["0p15", 0.15, null, null, ["dvb-s2x"], "EN 302 307-2 5.6", "Root-raised-cosine, roll-off 0.15 (DVB-S2X)"],
+      ["0p20", 0.2, null, null, ["dvb-s2"], "EN 302 307", "Root-raised-cosine, roll-off 0.20 (DVB-S2)"],
+      ["0p20_inverse_sinc", 0.2, 16, 0.7, ["nxdn"], "NXDN TS 1-A; g4klx MMDVM NXDNTX.cpp", "Root-raised-cosine, roll-off 0.2, 16 symbols, times x / sin x below 0.7 of the symbol rate: NXDN's transmit filter, which makes up for the receiver's integration over a symbol"],
+      ["0p22", 0.22, null, null, ["umts"], "3GPP TS 25.104 6.8.1", "Root-raised-cosine, roll-off 0.22 (UMTS chip pulse, 3GPP TS 25.104 6.8.1)"],
+      ["0p25", 0.25, null, null, ["dvb-s2"], "EN 302 307", "Root-raised-cosine, roll-off 0.25 (DVB-S2)"],
+      ["0p30", 0.3, null, null, ["ccsds"], "NOAASIS HRIT/EMWIN reception", "Root-raised-cosine, roll-off 0.3 (GOES-R HRIT/EMWIN)"],
+      ["0p35", 0.35, null, null, ["dvb-s", "dvb-s2"], "EN 300 421, EN 302 307", "Root-raised-cosine, roll-off 0.35 (DVB-S and DVB-S2)"],
+      ["0p40", 0.4, null, null, ["bluetooth-classic"], "Bluetooth Core Vol 2 Part A 3.2.1.3", "Root-raised-cosine, roll-off 0.4 (Bluetooth EDR)"],
+      ["0p50", 0.5, null, null, ["ccsds"], "GOES LRIT transmitter specification 9.5", "Root-raised-cosine, roll-off 0.5 (GOES LRIT, and Meteor-M LRPT as receivers set it)"],
+      ["0p50_span8", 0.5, 8, null, ["m17"], "M17 Protocol Specification, Physical Layer", "Root-raised-cosine, roll-off 0.5, 8 symbols long (M17: 81 taps at 10 samples a symbol)"],
+      ["0p60", 0.6, null, null, ["vdl3"], "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4", "Root-raised-cosine, roll-off 0.6: VDL Modes 2 and 3 (D8PSK, a raised cosine alpha = 0.6 over transmitter and receiver, split as root-raised-cosine each) ASSUMED split"]
+    ]
+  }
+}

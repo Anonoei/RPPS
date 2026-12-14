@@ -1,7 +1,6 @@
 """The test transmitters in tests/support/radio_tx.py do what their names say (they stand in for a standard's text in a test)"""
 import numpy as np
 
-import rpps as rp
 from support import radio_tx as tx
 
 def test_psk_points_and_linear_modulation_hold_their_levels():

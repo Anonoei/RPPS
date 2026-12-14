@@ -15,8 +15,8 @@ def test_formats_are_reported():
     pytest.importorskip("pysdrlib")
     said = []
     out = _bench.formats(said.append, size=1 << 12)
-    assert list(out) == ["ci8t", "ci16t", "ci32t", "cf16", "cf32", "cf64"] and len(said) == len(out)
-    assert out["ci16t"]["bytes"] == 4 and all(r["read"] > 0 and r["write"] > 0 for r in out.values())
+    assert list(out) == ["ci8", "ci16", "ci32", "cf16", "cf32", "cf64"] and len(said) == len(out)
+    assert out["ci16"]["bytes"] == 4 and all(r["read"] > 0 and r["write"] > 0 for r in out.values())
 
 
 def test_storage_leaves_no_file(tmp_path):

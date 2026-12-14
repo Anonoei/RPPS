@@ -21,7 +21,7 @@ class CodeDetection:
     report: the ranked hypotheses of the tier that decided (none did: of every tier)
     repeat: the period (symbols) the stream repeats with (`repeat_period`), when it does
     profile_ties: (name, params) of the other shipped profiles with the same steps as `profile_name` (siblings the code does not
-        tell apart: what is past it does, `rpps.analysis.identify.capture.deeper`)
+        tell apart: what is past it does, identify.capture's `deeper`)
     short_frames: a sync marker repeats in the symbols, but too few times to hold frames: more symbols may show them
     blind_short: the symbols there were, when blind analysis was asked for and not run for having too few
         (settings.streams.MIN_SYMBOLS)
@@ -75,7 +75,7 @@ class CodeDetection:
 
     def save(self, name, dest=None, overwrite=False):
         """Write <dest>/profile/guess/<name>.json, a profile "guess/<name>" that decodes from the timed symbols, and return
-        the file (rp.save). dest: a config directory laid out like config/; default the first one added with
+        the file. dest: a config directory laid out like config/; default the first one added with
         `rp.add_config_path`, never the shipped one. Refuses to replace a file unless `overwrite`"""
         from ... import _config
         if not self.found:

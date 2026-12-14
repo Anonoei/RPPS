@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rpps</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<div id="offline" role="alert" hidden><strong>Not connected to rpps serve.</strong> What is here can still be looked
+    through, but nothing new can be done; trying again…</div>
+<div class="toolbar">
+    <img src="favicon.svg" width="20" height="20" alt="">
+    <strong>rpps</strong>
+    <span id="tabs" hidden>
+        <button type="button" data-tab="monitor">Monitor</button>
+        <button type="button" data-tab="workbench">Workbench</button>
+        <button type="button" data-tab="generator">Generator</button>
+    </span>
+    <span id="folder"></span>
+    <span id="source" class="muted"></span>
+    <span id="clock" class="muted"></span>
+    <span id="note" class="warning"></span>
+    <span class="right muted" id="counts"></span>
+</div>
+<datalist id="radios"></datalist>
+<div class="body" id="view-monitor" hidden>
+    <div class="left">
+        <div class="toolbar">
+            <button type="button" id="fold" aria-expanded="true" aria-controls="setup" title="show or hide the source and runs">▾ Source</button>
+            <button type="button" id="start-run">Start</button>
+            <button type="button" id="halt" disabled>Stop</button>
+            <span id="folded" class="muted"></span>
+        </div>
+        <div class="groups" id="setup">
+            <div id="run" class="group">
+                <h4>New run</h4>
+                <div id="run-source"></div>
+                <label title="also the blind tools where no definition fits (slower)"><input type="checkbox" id="blind"> blind</label>
+            </div>
+            <div class="group">
+                <h4>Show run</h4>
+                <label class="stack">Run <select id="runs"></select></label>
+                <div id="run-downloads" class="actions" hidden></div>
+            </div>
+        </div>
+        <details id="log" hidden><summary class="muted"></summary><pre></pre></details>
+        <div class="toolbar" id="spectrum-bar" hidden>
+            <label title="the highest each frequency has been"><input type="checkbox" id="hold-max"> max hold</label>
+            <label title="the lowest each frequency has been"><input type="checkbox" id="hold-min"> min hold</label>
+            <label title="signals boxed on the spectrum"><input type="checkbox" id="boxes" checked> boxes</label>
+            <label title="boxes of signals that are gone stay, dashed"><input type="checkbox" id="hold-boxes"> box hold</label>
+            <button type="button" id="hold-clear" title="begin the max and min holds again, and drop the held boxes">Clear holds</button>
+            <label title="the most time the waterfall shows: up to it the rows grow thinner, past it they roll off the foot">Waterfall <select id="span">
+                <option value="10">10 s</option>
+                <option value="20">20 s</option>
+                <option value="30" selected>30 s</option>
+                <option value="60">60 s</option>
+            </select></label>
+        </div>
+        <canvas id="spectrum" title="the spectrum now, its peaks faint; signals are boxed: click one" hidden></canvas>
+        <canvas id="map" title="signals over frequency (across) and time (down, newest at the top): click one"></canvas>
+        <div class="toolbar">
+            <label>Show <select id="show">
+                <option value="all">all</option>
+                <option value="present">there now</option>
+                <option value="received">received</option>
+            </select></label>
+            <span id="shown" class="muted"></span>
+        </div>
+        <div class="table">
+            <table>
+                <thead><tr><th id="table-unit">MHz</th><th>kHz wide</th><th>SNR dB</th><th>what</th><th>messages</th><th>failed</th></tr></thead>
+                <tbody id="signals"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="right-panel">
+        <div id="detail" class="muted">Choose a signal on the map or in the table.</div>
+        <div class="toolbar" id="message-bar" hidden>
+            <input type="search" id="message-filter" placeholder="filter messages" title="only those holding every word typed">
+            <label><input type="checkbox" id="message-failed"> failed only</label>
+            <button type="button" id="message-pause" aria-pressed="false" title="hold the list still; what comes is kept and shown when resumed">❚❚ Pause</button>
+            <span id="message-count" class="muted"></span>
+        </div>
+        <div id="messages"></div>
+    </div>
+</div>
+<div class="body" id="view-workbench" hidden>
+    <div class="side">
+        <div id="history">
+            <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo</button>
+            <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo</button>
+        </div>
+        <div id="restore" hidden>
+            <span id="restore-what"></span>
+            <div class="actions"><button type="button" id="restore-go">Restore</button> <button type="button" id="restore-no">Dismiss</button></div>
+        </div>
+        <div id="chain">
+            <div id="sourcebox" hidden>
+                <div id="kinds" class="segments" role="group" aria-label="where the signal comes from">
+                    <button type="button" data-kind="file">File</button>
+                    <button type="button" data-kind="stream">Stream</button>
+                    <button type="button" data-kind="capture">Recording</button>
+                </div>
+                <div data-source="file" class="rows">
+                    <div data-for="monitor" class="muted">Runs on the file open in the workbench: <strong id="run-file"></strong></div>
+                    <label data-for="workbench"><span>Holds</span>
+                    <select id="format" title="what the file holds">
+                        <option value="">by name and content</option>
+                        <option value="samples::cf32">I/Q samples, cf32</option>
+                        <option value="samples::ci16">I/Q samples, ci16</option>
+                        <option value="samples::ci8">I/Q samples, ci8</option>
+                        <option value="samples::cu8">I/Q samples, cu8</option>
+                        <option value="symbols::cf32">symbols, cf32</option>
+                        <option value="bits:bits:">bits, one a byte</option>
+                        <option value="bits:bytes:">bits, packed bytes</option>
+                        <option value="bits:npy:">bits, .npy</option>
+                    </select>
+                    </label>
+                    <div class="actions" data-for="workbench"><button type="button" id="open">Choose a file…</button></div>
+                    <small class="muted" data-for="workbench">or drop it anywhere on the page</small>
+                    <input type="file" id="file" multiple hidden>
+                </div>
+                <form data-source="stream" id="tune" class="rows">
+                    <div id="tune-stream" class="stream"></div>
+                    <div class="part muted" data-for="workbench">Watch or record</div>
+                    <label data-for="workbench" title="live: the newest this long runs through your steps, again and again"><span>Live window</span><input name="window" placeholder="500ms" autocomplete="off"></label>
+                    <label data-for="workbench" title="how much a recording holds"><span>Record length</span><input name="seconds" placeholder="2s" autocomplete="off"></label>
+                    <div class="actions" data-for="workbench">
+                        <button id="live">Watch live</button>
+                        <button type="button" id="record" title="into a recording, kept in the work folder">Record</button>
+                    </div>
+                </form>
+                <form data-source="capture" id="kept" class="rows">
+                    <label><span>Recording</span><select id="captures"></select></label>
+                    <div class="actions"><button type="button" class="download" id="capture-download" title="the recording's two SigMF files, in a zip">⤓ Download recording</button></div>
+                    <div class="actions" data-for="workbench"><button id="open-capture">Open</button></div>
+                    <small class="muted" id="no-captures">none yet: record from a stream first</small>
+                </form>
+                <div id="rate"></div>
+            </div>
+        </div>
+        <div id="nexts">
+            <button type="button" id="next">+ Add next step</button>
+            <button type="button" id="build" title="search layer after layer from the last one, and add what is found">Search all</button>
+        </div>
+        <div id="busy" hidden>
+            <div class="head"><span id="busy-what"></span><button type="button" id="stop">Cancel</button></div>
+            <progress id="busy-bar" max="1"></progress>
+            <div id="busy-text" class="muted"></div>
+        </div>
+        <div id="built" class="muted"></div>
+        <div id="adder" hidden>
+            <div class="head"><strong>Suggestions</strong>
+                <span><select id="mod" title="the symbols' constellation" hidden></select> <button type="button" id="search">Search</button></span>
+            </div>
+            <div id="found"></div>
+            <div class="head"><strong>Or pick one</strong></div>
+            <input type="search" id="filter" placeholder="filter: rs 204, hdlc, invert…">
+            <div id="picker"></div>
+        </div>
+        <section id="profile-group" class="group">
+            <h4>Profile</h4>
+            <form id="from">
+                <input id="profile" list="profiles" placeholder="start from a profile" required
+                       title="a shipped profile's chain, or one of yours, to see how far this file gets">
+                <datalist id="profiles"></datalist>
+                <button>Open</button>
+            </form>
+            <form id="save">
+                <input id="name" placeholder="save as family/mode" required title="what to save these steps as">
+                <button id="save-button">Save</button>
+            </form>
+            <div class="actions"><button type="button" id="profile-download" title="the steps as a profile, with the definitions they guessed, in a zip">⤓ Download profile</button></div>
+            <div id="saved"></div>
+        </section>
+        <details id="bursts-side" open>
+            <summary title="every burst of the file, grouped into systems">Bursts</summary>
+            <div class="actions">
+                <button type="button" id="bursts-find" title="every burst of the file, at every frequency">Find bursts</button>
+            </div>
+            <div id="bursts-said" class="muted"></div>
+            <div id="systems"></div>
+            <section id="system" class="group" hidden>
+                <h4 id="system-name"></h4>
+                <div id="system-text"></div>
+                <div class="actions">
+                    <button type="button" id="bursts-demod" title="its receive steps in place of the chain's: every burst of the system cut out, then the steps you add or a search finds">Demodulate</button>
+                    <button type="button" id="bursts-plan" title="its unit, frame and slots, from when its bursts come">Time plan</button>
+                    <button type="button" id="bursts-try" title="demodulate some of its bursts and try the shipped profiles">What is it?</button>
+                </div>
+                <div id="system-trial"></div>
+                <details><summary>Channels</summary>
+                    <table id="channels"><thead><tr><th>channel</th><th>MHz</th><th>bursts</th></tr></thead><tbody></tbody></table>
+                </details>
+            </section>
+        </details>
+    </div>
+    <div class="main">
+        <details id="bursts-top" open hidden>
+            <summary>Burst map</summary>
+            <div class="toolbar">
+                <span id="bursts-where" class="muted">time across, frequency up: wheel zooms, drag moves, click a burst, double-click cuts it out</span>
+                <button type="button" id="bursts-whole">Whole file</button>
+            </div>
+            <div class="map"><canvas id="burst-map"></canvas></div>
+            <details id="folding">
+                <summary>Folded on the frame</summary>
+                <div class="toolbar">
+                    <label title="the bursts laid over one another every this long">Fold every <input id="fold-ms" type="number" step="any" min="0"> ms</label>
+                    <button type="button" id="fold-half">÷2</button>
+                    <button type="button" id="fold-twice">×2</button>
+                    <span id="plan-text" class="muted"></span>
+                    <form id="plan-save" hidden><input id="plan-name" placeholder="save plan as" required> <button>Save</button></form>
+                </div>
+                <div class="map"><canvas id="burst-fold"></canvas></div>
+                <div id="plan-slots" class="muted"></div>
+            </details>
+        </details>
+        <div class="toolbar">
+            <button type="button" id="add-pane">Add view</button>
+            <button type="button" id="arrange">Side by side</button>
+            <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label>
+            <span class="divider"></span>
+            <button type="button" id="survey" title="find the signals in the spectra and waterfalls shown, and box each one">Survey</button>
+            <label title="again each time what is shown changes"><input type="checkbox" id="surveying"> keep surveying</label>
+            <span id="surveyed" class="muted"></span>
+            <span id="selection" hidden><span></span> <button type="button" title="drop the selection (Esc)">✕</button></span>
+        </div>
+        <div id="panes"></div>
+        <details id="marked" open hidden>
+            <summary><span id="marked-count"></span> <button type="button" id="marked-clear">Clear</button></summary>
+            <ol id="marked-list"></ol>
+        </details>
+    </div>
+</div>
+<div class="body" id="view-generator" hidden>
+    <div class="main">
+        <section class="group">
+            <h4>Message</h4>
+            <form id="gen" class="rows">
+                <label><span>Profile</span><input id="gen-profile" list="gen-profiles" placeholder="family/mode, as zwave/r2" autocomplete="off" required
+                    title="the transmitter whose steps the message goes through, as rpps tx"></label>
+                <datalist id="gen-profiles"></datalist>
+                <label><span>Rate</span><input id="gen-rate" placeholder="40k" autocomplete="off"
+                    title="bits or symbols a second at the profile's first step (what rpps tx --rate says); the profile's own where it says one"></label>
+                <label><span>Data</span><select id="gen-kind"><option value="text">text</option><option value="hex">hex</option><option value="random">random bytes</option></select></label>
+                <textarea id="gen-data" rows="3" placeholder="the payload: the frame's header and checks are made by the profile"></textarea>
+                <details open><summary>Header fields <small class="muted" id="gen-said"></small></summary>
+                    <div id="gen-fields"></div>
+                </details>
+                <details><summary>Several frames</summary>
+                    <label><span>Repeat</span><input id="gen-repeat" type="number" min="1" value="1" title="the frame this many times, one after another"></label>
+                    <label><span>Gap</span><input id="gen-gap" placeholder="10ms" autocomplete="off" title="seconds of quiet after a frame"></label>
+                    <label><span>Sweep a field</span><input id="gen-sweep" placeholder="field=all | edges | 0..15 | 1,2,3" autocomplete="off"
+                        title="a frame for each value of a header field (rpps tx --sweep): all, edges, lo..hi, a,b,c; payload_bytes sweeps its length"></label>
+                    <label><span>Made wrong</span><input id="gen-fuzz" type="number" min="0" value="0" title="this many frames made wrong at random (rpps tx --fuzz)"></label>
+                </details>
+                <div class="actions"><button id="gen-make">Make</button></div>
+            </form>
+            <div id="gen-made" class="muted"></div>
+            <div class="actions" id="gen-after" hidden>
+                <button type="button" id="gen-open" title="look at the samples in the workbench: spectrum, waterfall, constellation, and the steps that read them back">Open in workbench</button>
+            </div>
+        </section>
+        <section class="group" id="gen-tx" hidden>
+            <h4>Send</h4>
+            <div id="gen-radio" class="stream tune"></div>
+            <label class="stack"><span>Transmit gain</span><input id="gen-gain" placeholder="0.1, or 10dB" autocomplete="off"></label>
+            <label class="stack"><span>Times</span><input id="gen-times" type="number" min="1" value="1"></label>
+            <label title="transmit only where, and what, you are allowed to"><input type="checkbox" id="gen-ok"> I may transmit this on that frequency</label>
+            <div class="actions"><button type="button" id="gen-send" disabled>Send</button></div>
+            <div id="gen-sent" class="muted"></div>
+        </section>
+        <section class="group" id="gen-notx" hidden>
+            <h4>Send</h4>
+            <small class="muted">This server only makes recordings. To transmit them from here start it with <code>rpps serve --allow-tx</code>, on its own address.</small>
+        </section>
+    </div>
+</div>
+<footer>
+    <span id="dot" class="status disconnected"></span>
+    <span id="link">connecting…</span>
+    <span class="right muted" id="version"></span>
+</footer>
+<script src="shell.js"></script>
+<script src="plots.js"></script>
+<script src="monitor.js"></script>
+<script src="workbench.js"></script>
+<script src="bursts.js"></script>
+<script src="generator.js"></script>
+</body>
+</html>

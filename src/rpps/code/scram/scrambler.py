@@ -15,6 +15,7 @@ from ...base.rpps import FRAME, FLUSH
 from ...errors import ConfigError
 from ...sequence import lfsr
 from ...math import gf2
+from ...base.device import gpu_only
 
 
 SURE = 50.0 # LLR of a bit that is known (a frame marker): certain, short of overflowing anything
@@ -100,7 +101,6 @@ class Feedthrough(Scram):
         super().__init__()
         self.s_lfsr = scram_lfsr
         self.d_lfsr = descram_lfsr
-        self._delays = None
     def __str__(self):
         return f"{type(self).__name__}:{self.s_lfsr}"
 
@@ -117,45 +117,13 @@ class Feedthrough(Scram):
 
     def delays(self):
         """The delays t whose bits through the register (what went in, scrambling; what came in, descrambling) the
-        keystream XORs: found by sending one 1 into a cleared register (every register form here is linear)"""
-        if self._delays is None:
-            reg = self.s_lfsr.clone()
-            reg.lfsr[:] = 0
-            out = [reg.advance(b, True) for b in [1] + [0]*len(reg.lfsr)]
-            self._delays = [t for t in range(1, len(out)) if out[t]]
-        return self._delays
-
-    @staticmethod
-    def _loop(data, reg, descramble):
-        out = np.empty(len(data), dtype=bool)
-        for i, bit in enumerate(data):
-            out[i] = reg.advance(bit, descramble)
-        return out
+        keystream XORs"""
+        return self.s_lfsr.delays()
 
     def _run_bits(self, data, reg, descramble):
-        """Scramble (or descramble) `data` from register `reg`: (the bits, the register after them). With no loop over the
-        bits: the keystream is the register's start state (gone after L bits: zeros in, read off a copy) XOR the bits
-        through it at `delays`, so descrambling is a FIR and scrambling a recursion over GF(2) (rpps.math.gf2)"""
-        bits = np.asarray(data).astype(np.uint8) & 1
-        L = len(reg.lfsr)
-        if len(bits) < 2*L: # (a short block: the register a bit at a time)
-            reg = reg.clone()
-            return self._loop(bits, reg, descramble), reg
-        probe = reg.clone()
-        start = np.array([probe.advance(0, True) for _ in range(L)], dtype=np.uint8) # the start state's part
-        if descramble:
-            out = gf2.fir(bits, self.delays())
-            out[:L] ^= start
-            through = bits
-        else:
-            u = bits.copy()
-            u[:L] ^= start
-            out = through = gf2.recur(u, self.delays())
-        after = reg.clone() # the register after: what its last L bits leave in it
-        after.lfsr[:] = 0
-        for b in through[-L:]:
-            after.advance(b, True)
-        return out.astype(bool), after
+        """Scramble (or descramble) `data` from register `reg`: (the bits, the register after them)"""
+        reg = reg.clone()
+        return (reg.descramble(data) if descramble else reg.scramble(data)), reg
 
     def encode(self, data):
         """Scramble, continuing from where the last call left this scrambler"""
@@ -205,6 +173,9 @@ class Additive(Scram):
             alone to a scrambler with frames of its own (`length`, `period`, `frame`), it holds from the next frame start;
             else, or with a frame start (`frame`, `length`, `offset`), from here, where the sequence restarts
 
+    clear (transmitting): bits set to 0 after scrambling, `clear_bits` of them from position `clear` of the frame (a
+        control's: 802.11's tail, which returns the convolutional encoder to zero); receiving takes them as they come
+
     recover: the receiver is not told the seed: each frame (the stream, a frame start, every `length` bits) begins with
         this many bits that were zeros before scrambling (802.11's SERVICE field), which give the sequence from there on
         (a recurrence of one component, at least its register's bits; soft input is decided to read them). Those first bits
@@ -214,6 +185,7 @@ class Additive(Scram):
     SOFT = True
     offset = 0
     recover = None
+    clear, clear_bits = None, 0
 
     def __init__(self, sequence, frame=None, period=None, seed_component=None, recover=None, passes=None, offset=None):
         super().__init__()
@@ -293,6 +265,7 @@ class Additive(Scram):
         takes = {"length": "live", "frame": "live"}
         if self.frame is None:
             takes["offset"] = "live"
+            takes["clear"] = "live"
         if parts is not None and (self.seed_component is not None or len(parts) == 1):
             takes["seed"] = "live"
         self.CONTROLS = takes
@@ -301,8 +274,13 @@ class Additive(Scram):
         """Bits in a frame the scrambler keeps by itself, None: frames start only where a control says"""
         return self.length or (len(self.mask()) if self.frame is not None or self.period is not None else None)
 
-    def control(self, length=_KEEP, frame=None, offset=_KEEP, seed=_KEEP):
-        """As Scram.control (`length`, `frame`), and `offset` and `seed` (see the class; None: they stay as they are)"""
+    def control(self, length=_KEEP, frame=None, offset=_KEEP, seed=_KEEP, clear=_KEEP):
+        """As Scram.control (`length`, `frame`), and `offset`, `seed` and `clear` (see the class; None: they stay as they
+        are; clear alone restarts nothing)"""
+        if clear is not _KEEP:
+            self.clear = None if clear is None else int(clear)
+            if length is _KEEP and frame is None and offset is _KEEP and seed is _KEEP:
+                return
         bare = length is _KEEP and frame is None and offset is _KEEP and seed is _KEEP
         offset = None if offset is _KEEP else offset
         seed = None if seed is _KEEP else seed
@@ -437,6 +415,10 @@ class Additive(Scram):
                 known = ((byte >> (7 - pos[first])) & 1).astype(bool)
                 out[first] = (1.0 - 2.0*known)*SURE if out.dtype.kind == "f" else known # (known bits: sure LLRs)
         end = start + len(bits)
+        if enc and self.clear is not None and self.clear_bits and self.frame is None and not self.period:
+            a, b = max(self.clear - start, 0), min(self.clear + self.clear_bits - start, len(bits))
+            if a < b:
+                out[a:b] = False
         ctx[key] = end % len(self.mask()) if (self.frame is not None or self.period) else end
         return out
 
@@ -455,8 +437,9 @@ class Additive(Scram):
         return type(name, (Additive,), dict(name=name))(seq, obj.get("frame"), obj.get("period"), obj.get("seed_component"),
                                                         obj.get("recover"), obj.get("pass"), obj.get("offset"))
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device: a sequence of a known period"""
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's: a sequence of a known period"""
         if i.kind != BITS or self.recover is not None:
             return None
         n = self.length or (8*self.frame["bytes"] if self.frame is not None else self.period)

@@ -1,0 +1,22 @@
+{
+  "type": "link",
+  "comment": [
+    "DAB packet mode packet (EN 300 401 5.3.2): 3 header bytes (packet length type, continuity index, First/Last",
+    "flags, 10-bit address, command flag, useful data length), the data field of 19, 43, 67 or 91 bytes (the useful",
+    "data, then zero padding) and the CRC-16 over header and data field, x^16 + x^12 + x^5 + 1 from all ones,",
+    "complemented. A packet's useful data are the first `useful` bytes of its payload; address 0 is a padding packet"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 5.3.2, 5.3.3 (Table 6, Table 7)",
+  "tags": ["dab"],
+  "fields": [
+    {"name": "packet_length", "bits": 2, "enum": {"0": "24 bytes", "1": "48 bytes", "2": "72 bytes", "3": "96 bytes"}},
+    {"name": "continuity", "bits": 2},
+    {"name": "first", "bits": 1},
+    {"name": "last", "bits": 1},
+    {"name": "address", "bits": 10},
+    {"name": "command", "bits": 1},
+    {"name": "useful", "bits": 7, "tx": "min(bits//8, 91)"}
+  ],
+  "fcs": "crc16_genibus",
+  "payload": "(19 + 24*packet_length)*8"
+}

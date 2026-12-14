@@ -351,3 +351,26 @@ def test_a_channel_maps_remapping_is_an_expression():
     for k in range(80):
         w = (k + 1)*7 % 37
         assert h.index(k, 0) == (w if w in used else used[w % len(used)])
+
+def test_the_second_channel_selection_is_an_expression_of_prn16():
+    """Bluetooth LE channel selection #2 (Core Vol 6 Part B 4.5.8.3) as a hop's carrier, against Part C section 3's sample data:
+    access address 0x8E89BED6 (the identifier is its two halves XORed: 0x305F), prn_e three rounds from the counter XOR the
+    identifier, XOR the identifier again"""
+    ident = (0x8E89BED6 >> 16 ^ 0x8E89BED6) & 0xFFFF
+    assert ident == 0x305F
+    e = "(prn16(k ^ ident, ident, 3) ^ ident)"
+    carrier = f"{e} % 37 if {e} % 37 in used else used[(len(used)*{e}) >> 16]"
+    all37 = list(range(37))
+    h = rp.plan.Hop(range(37), carrier, {"ident": ident, "used": all37})
+    assert [(h.index(k, 0)) for k in range(4)] == [25, 20, 6, 21] # table 3.1, the unmapped channels (all used)
+    nine = [9, 10, 21, 22, 23, 33, 34, 35, 36]
+    h = rp.plan.Hop(range(37), carrier, {"ident": ident, "used": nine})
+    assert [h.index(k, 0) for k in (6, 7, 8)] == [23, 9, 34] # table 3.2: 23 is used; 14 and 17 are not, and remap to 9 and 34
+
+@pytest.mark.parametrize("channel,bits", [(0, "00000010 01001101 00111101 11000011 11111000 11101100 01010010 11111010"),
+                                          (2, "01001011 11101010 10000101 10111100 11100101 01100110 00001101 10101110"),
+                                          (13, "10100111 10111000 01111111 00011101 10001010 01011111 01010100 00101101")])
+def test_ble_whitening_matches_core_part_c(channel, bits):
+    """Core Part C 4.1: the first 64 bits of the whitening sequence of a channel"""
+    got = rp.sequence.load("ble_whiten", channel=channel).bits(64)
+    assert "".join(str(int(b)) for b in got) == bits.replace(" ", "")

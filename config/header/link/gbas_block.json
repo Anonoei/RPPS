@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "GBAS VDB message block (3.6.3.4): the 48-bit message block header (identifier 1010 1010 normal or 1111 1111 test,",
+    "the GBAS ID as four 6-bit IA-5 characters, the message type and the length of the block in bytes), the message",
+    "and the 32-bit CRC (CRC-32Q over all of them). Fields are sent least significant bit first;",
+    "the message's own fields are not split out (3.6.6 not read). Checked against Annex 10 Vol I Table D-7."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.4",
+  "tags": ["gbas"],
+  "order": "lsb",
+  "params": {"bytes": {"default": 61, "comment": "bytes of the message block"}},
+  "fields": [
+    {"name": "block_id", "bits": 8},
+    {"name": "gbas_id", "bits": 24},
+    {"name": "type", "bits": 8},
+    {"name": "length", "bits": 8, "tx": "bits//8 + 10"}
+  ],
+  "payload": {"expr": "8*bytes - 80"},
+  "fcs": "crc32_gbas"
+}

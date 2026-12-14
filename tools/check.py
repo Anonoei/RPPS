@@ -25,6 +25,7 @@ TESTS = "tests/unit"
 
 # src/rpps/analysis/<part>: the folders of tests/unit/analysis to run (docs/contributing.md has the same table)
 ANALYSIS = {
+    "survey": ("spectrum", "identify"),
     "burst": ("burst",),
     "code": ("code", "identify"),
     "framing": ("framing", "identify"),
@@ -40,9 +41,10 @@ RECEIVE = ("code", "link", "profile", "signal", "symbol", "sync", "wave", "grid"
 EVERYTHING = ("pyproject.toml", "setup.py", "tests/unit/conftest.py", "tests/support/", "src/rpps/base/",
               "src/rpps/_config/", "src/rpps/__init__.py", "src/rpps/_accel.py", "csrc/rpps_native/core/")
 
-ACCURACY = {"blind": ("analysis",), "catalogue": ("analysis",), "ident": ("analysis",), "modclass": ("sync", "analysis"),
+ACCURACY = {"blind": ("analysis",), "boxes": ("analysis",), "catalogue": ("analysis",), "ident": ("analysis",), "modclass": ("sync", "analysis"),
             "fec": ("code",)}
-SPEED = {"profile": ("code", "signal", "sync", "wave", "symbol", "profile", "link"), "stages": ("signal", "sync", "wave")}
+SPEED = {"profile": ("code", "signal", "sync", "wave", "symbol", "profile", "link"), "stages": ("signal", "sync", "wave"),
+         "work": ("_config", "code", "profile", "link")}
 
 
 def tests_for(path):

@@ -1,7 +1,6 @@
 """Van Jacobson TCP/IP header compression (RFC 1144), the definitions compression/vj_ppp and vj_slip, against vectors
 made by the RFC's own sample code (appendix A, compiled): its compressor's packets for a short exchange between two
 connections. Decompressing them gives the datagrams back; compressing the datagrams gives them bit for bit"""
-import numpy as np
 import pytest
 
 import rpps as rp

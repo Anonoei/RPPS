@@ -40,11 +40,12 @@ class ChangeControl:
 
     def _start_changes(self):
         self.changes, self._keys, self._logent, self._seq = [], OrderedDict(), OrderedDict(), 0
+        self._outside = set() # `_signature` of the outside changes added: all of them waiting are among these
         self._added = 0 # Keys ever remembered (a checkpoint's place among them)
         self._last = {} # {(header, step, parameter): value} an "on_change" entry drove last
         self._fresh = []
         self._retired = [] # Operators a restart replaced, whose state is still to be dropped
-        self.next_frame, self._sched, self._queue = None, 0, []
+        self._framing = {} # {framer's header: {"next", "sched", "queue", "counted"}}
 
     def _header_slot(self, entry):
         return self.step_slots[entry.header][-1]
@@ -73,6 +74,17 @@ class ChangeControl:
             touched.update(params)
         return out
 
+    def _from_outside(self, key, fields, pos, params, step, lead=False):
+        """A change that comes from outside this runner: `fields` (what it says), `params` {slot: values} from `pos` of
+        its input, `step`: what made it"""
+        ch = Change()
+        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, step
+        self._seq += 1
+        ch.seq = self._seq
+        ch.fwd, ch.hop, ch.pos = set(params), 0, pos
+        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
+        return ch
+
     def inject(self, entry, fields, pos, key, lead=False):
         """Fields a step outside this runner published (another branch's header, a burst cutter's labels), driving this
         runner's steps from `pos` of its input, as its own header's would"""
@@ -82,25 +94,34 @@ class ChangeControl:
         params = {i: dict(ps) for sid, ps in values.items() for i in self.step_slots.get(sid, [])}
         if not params or not self._news(entry, params):
             return
-        ch = Change()
-        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), -1, pos, params, entry.header
-        self._seq += 1
-        ch.seq = self._seq
-        ch.fwd, ch.hop, ch.pos = set(params), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, lead
-        self._add_change(ch)
+        self._add_change(self._from_outside(key, fields, pos, params, entry.header, lead))
+
+    @staticmethod
+    def _signature(ch):
+        """What two changes from outside must share for one to replace the other"""
+        return ch.pos, ch.at, ch.lead, frozenset((i, frozenset(ps)) for i, ps in ch.params.items())
+
+    def _note_outside(self, ch):
+        self._outside.add(self._signature(ch))
+        if len(self._outside) > 2*len(self.changes) + 64: # (those long applied: forgotten)
+            self._outside = {self._signature(c) for c in self.changes if c.origin == -1 and c.hop == 0}
+            self._outside.add(self._signature(ch))
 
     def _add_change(self, ch):
         """A change from outside, waiting for its position. One still untouched at the same place that sets the same
         parameters of the same slots is dropped: this one sets them all over again (a branch that reads nothing, its
-        `select` never holding, would otherwise keep every frame's)"""
-        for k, old in enumerate(self.changes):
-            if (old.pos == ch.pos and old.origin == -1 and old.hop == 0 and old.at == ch.at and old.lead == ch.lead
-                    and not old.back and old.fwd == ch.fwd and old.params.keys() == ch.params.keys()
-                    and all(old.params[i].keys() == ps.keys() for i, ps in ch.params.items())):
-                del self.changes[k]
-                break
+        `select` never holding, would otherwise keep every frame's). Those waiting are only searched when one like it was
+        added before (a trunk may leave thousands for a branch)"""
+        sig = self._signature(ch)
+        if sig in self._outside:
+            for k in range(len(self.changes) - 1, -1, -1):
+                old = self.changes[k]
+                if (old.pos == ch.pos and old.origin == -1 and old.hop == 0 and not old.back and old.fwd == ch.fwd
+                        and self._signature(old) == sig):
+                    del self.changes[k]
+                    break
         self.changes.append(ch)
+        self._note_outside(ch)
 
     def drive(self, sid, params, pos, key):
         """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
@@ -110,13 +131,9 @@ class ChangeControl:
             self.apply_params(self.slots[0], slots.pop(0), pos)
         if not slots or not self._remember(key):
             return
-        ch = Change()
-        ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(params), -1, pos, slots, sid
-        self._seq += 1
-        ch.seq = self._seq
-        ch.fwd, ch.hop, ch.pos = set(slots), 0, pos
-        ch.group, ch.btargets, ch.back, ch.s0, ch.lead = (-1, pos), [], {}, None, False
+        ch = self._from_outside(key, params, pos, slots, sid)
         self.changes.append(ch)
+        self._note_outside(ch)
 
     def to_input(self, pos):
         """A position in this runner's output, in its input (the stream it was given)"""
@@ -169,12 +186,16 @@ class ChangeControl:
         if live:
             op.control(**live)
 
+    def _keep_built(self, slot):
+        """The step's operators as built, for reset, before the first change to them"""
+        for s in self.slots:
+            if s.step is slot.step and s.index not in self._built:
+                self._built[s.index] = (s.op, s.op.params_snapshot())
+
     def apply_params(self, slot, params, pos):
         """Apply controlled parameters to a slot from input position `pos`: in place (live) or by rebuilding (restart)"""
         st = slot.step
-        for s in self.slots: # (as built, for reset)
-            if s.step is st and s.index not in self._built:
-                self._built[s.index] = (s.op, s.op.params_snapshot())
+        self._keep_built(slot)
         params = self._given(st, params)
         build, again, live = self._split(slot, params)
         if again:
@@ -226,7 +247,7 @@ class ChangeControl:
         while len(self._logent) > settings.runner.KEYS:
             self._logent.popitem(last=False)
         _control.of(self._stream).log.append(entry_log)
-        entry = self.entries.get(step) if origin >= 0 else self.framer
+        entry = self.entries.get(step)
         if entry is None:
             return
         group = (origin, at if group is None else group)
@@ -270,8 +291,14 @@ class ChangeControl:
             for i in self.step_slots.get(sid, []):
                 if i == origin or (origin >= 0 and self.slots[i].step is self.slots[origin].step):
                     continue # A step never drives itself
-                if self.direction == "tx" and ((origin < 0 and i > h) or (origin >= 0 and i < origin)):
-                    continue # Transmitting, the runner drives up to the header, the header what follows
+                if self.direction == "tx" and origin >= 0 and i < origin:
+                    continue # Transmitting, the runner drives up to the header, the header what follows (but for the
+                if self.direction == "tx" and origin < 0 and i > h: # framer's own fields the header hasn't: a PID)
+                    own = set(getattr(self.slots[h].op, "values", ()))
+                    ps = {p: v for p, v in ps.items()
+                          if (nm := _ctl.source_names(entry.drive[sid][p])) and nm <= set(fields) and not nm & own}
+                    if not ps:
+                        continue
                 params[i] = dict(ps)
         if not params or not self._news(entry, params):
             return None
@@ -279,8 +306,9 @@ class ChangeControl:
         ch.key, ch.fields, ch.origin, ch.at, ch.params, ch.step = key, dict(fields), origin, at, params, entry.header
         self._seq += 1
         ch.seq = self._seq
-        ch.fwd = {i for i in params if i > origin}
-        ch.hop, ch.pos = origin + 1, (at if origin < 0 else out)
+        first = self.framers[entry.header] if origin < 0 else origin + 1 # (a framer's: where its frames are counted)
+        ch.fwd = {i for i in params if i >= first}
+        ch.hop, ch.pos = first, (at if origin < 0 else out)
         if ch.fwd and ch.pos is None:
             ch.fwd = set() # The publisher said none of its output is affected
         ch.group = group
@@ -362,31 +390,35 @@ class ChangeControl:
         if r is not None and r != slot.map.rate_at(pos):
             slot.map.add(int(round(pos)), slot.map.fwd(pos), r)
 
-    def _frames(self, data, fields):
-        entry = self.framer
+    def _frames(self, entry, data, fields):
+        """A framer's frames over a block its first step reads: each frame's fields published at its start"""
+        st = self._framing.setdefault(entry.header, {"next": None, "sched": 0, "queue": [], "counted": 0})
         if isinstance(fields, (list, tuple)):
-            self._queue += [dict(f) for f in fields]
+            st["queue"] += [dict(f) for f in fields]
             fields = None
         start, end = data.meta.pos, data.meta.pos + len(data)
-        if self.next_frame is None:
-            self.next_frame = start
-        if entry.frame is None: # One frame per call
-            if len(data):
-                self._accept(-1, self._next_fields(entry, fields), start, start, None, entry.header)
-                self.next_frame = end
+        if st["next"] is None:
+            st["next"] = start
+        if entry.frame in (None, "call"): # One frame per call (with no data, given fields: a frame of them alone)
+            if len(data) or fields:
+                self._accept(-1, self._next_fields(entry, st, fields), start, start, None, entry.header)
+                st["next"] = end
             return
-        while self.next_frame < end:
-            f = self._next_fields(entry, fields)
-            self._accept(-1, f, self.next_frame, self.next_frame, None, entry.header)
-            self.next_frame += entry.frame_items(f)
+        while st["next"] < end:
+            f = self._next_fields(entry, st, fields)
+            self._accept(-1, f, st["next"], st["next"], None, entry.header)
+            st["next"] += entry.frame_items(f)
 
-    def _next_fields(self, entry, fields):
+    @staticmethod
+    def _next_fields(entry, st, fields):
         f = {k: v for k, v in entry.defaults.items() if v is not None}
+        f.update({k: st["counted"] % m for k, m in entry.counts.items()})
+        st["counted"] += 1
         if entry.schedule:
-            f.update(entry.schedule[self._sched % len(entry.schedule)])
-            self._sched += 1
-        if self._queue:
-            f.update(self._queue.pop(0))
+            f.update(entry.schedule[st["sched"] % len(entry.schedule)])
+            st["sched"] += 1
+        if st["queue"]:
+            f.update(st["queue"].pop(0))
         elif fields:
             f.update(fields)
         return f

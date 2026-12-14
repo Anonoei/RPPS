@@ -8,6 +8,7 @@
   ],
   "ref": "ETSI EN 300 744 V1.6.2",
   "tags": ["dvb-t"],
+  "receive_only": "it finds the mode, guard, constellation and code rate: dvbt/native, given them, transmits",
   "params": {
     "mode": {
       "default": "2k",
@@ -50,6 +51,7 @@
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
   "requires": {
+    "band": [[47000000.0, 862000000.0]],
     "baud": "64e6/7/mode.n",
     "Fs": "64e6/7",
     "bw": "7.61e6",
@@ -128,20 +130,14 @@
             "id": "bit_deinterleave"
           },
           {"code": "conv", "name": {"param": "rate.conv"}, "id": "inner"},
-          {
-            "sync": "align",
-            "id": "packets",
-            "period": 204,
-            "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
-            "name": "packets"
-          },
+          {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
           {"code": "interleave", "name": "forney/12_17"},
           {"code": "block", "name": "rs/204_188"},
           {
             "sync": "align",
             "id": "frames",
             "period": 188,
-            "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+            "pattern": {"sequence": "dvbs_sync"},
             "name": "frames",
             "start": "pattern"
           },

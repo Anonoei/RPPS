@@ -124,3 +124,20 @@ def test_quiet_stream_has_no_bursts(rng):
 def test_takes_samples_only():
     with pytest.raises(rp.errors.StreamError):
         rp.Data(np.zeros(16, bool)) + rp.sync.Burst()
+
+@pytest.mark.parametrize("quiet", (0, 17, 99, 100, 250))
+@pytest.mark.parametrize("block", (None, 333, 100))
+def test_a_burst_the_stream_ends_in_is_whole(quiet, block):
+    """A stream that stops right after a burst, short of a window: the burst has all of it (its last symbol was lost)"""
+    rng = np.random.default_rng(3)
+    x = 1e-3*(rng.standard_normal(5037 + quiet) + 1j*rng.standard_normal(5037 + quiet))
+    x[4000:5037] += 1.0
+    x = x.astype(np.complex64)
+    stage, out, stream = rp.sync.Burst(win=100, settle=8), [], None
+    step = block or len(x)
+    for a in range(0, len(x) + step, step): # (the last call has no samples: the end alone)
+        d = rp.Data(x[a:a + step], Fs=1e6, stream=stream, flush=a >= len(x))
+        stream = d.stream
+        out += d + stage
+    assert len(out) == 1 and out[0].meta.pos <= 4000 and out[0].meta.pos + len(out[0]) >= 5037
+    np.testing.assert_array_equal(np.asarray(out[0].data), x[out[0].meta.pos:out[0].meta.pos + len(out[0])])

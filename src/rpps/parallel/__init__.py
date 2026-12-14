@@ -28,14 +28,24 @@ The unit is the **batch**, not the thread: N frames through one program pays on 
   rules work either way. A frame dropped in the region before its header was read is its link step's message with
   `crc_ok` False and no fields. A region with no link step gives a `"frame"` message a frame.
 
+## Bursts (`rpps.parallel.bursts`)
+
+A profile with a burst step takes `rx(parallel=Parallel("process", workers=4))` too (it needs no `"parallel"` region): each burst
+runs on a worker, through the steps after the burst step, and the call gives the serial runner's outputs and messages in the
+same order. The runner of the last burst (`last`) stays in the worker. Measured on `ieee80211a/ofdm`, 40 packets of 1000 bytes
+at 54 Mb/s: 4 processes 2.1x, 8 processes 2.8x the serial runner; threads are slower (the GIL). Light bursts (a millisecond:
+`dect/rfp`) do not pay for crossing a process.
+
 ## Many channels (`Channels`)
 
-`rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile. Its first steps run
-on a GPU for all of them at once (those whose operator declares a `device_form`, rpps.base.device: matched filter,
-timing, carrier, demapper, puncture sync, Viterbi, align, frame delimiter, marker, block and Forney
-deinterleavers, Reed-Solomon, additive descrambler); from the first step without a device form, each
-channel goes on alone on the host. `restart(c)` gives a channel to another signal while the others go on. See the
-class, and rpps.profile.group for the signals of one capture received this way.
+`rp.parallel.Channels(profile, channels, Fs)` receives many streams of one rate with one profile, whatever the profile
+(header controls, bursts, branches). The front (`Runner.front`: the steps no header reads or drives, the same ones a
+parallel region's front runs ahead) is one set of rows for all the channels: on a GPU as far as the operators declare a
+`rows_form` there (rpps.base.device: matched filter, timing, carrier, demapper, puncture sync, Viterbi, align, frame
+delimiter, marker, block and Forney deinterleavers, Reed-Solomon, additive descrambler, FM discriminator, differential
+decoding). What follows is each channel's own runner, the channels as tasks of one batcher (rpps._batcher).
+`restart(c)` gives a channel to another signal while the others go on. See the class, and rpps.profile.group for the
+signals of one capture received this way.
 
 ## Devices (GPUs)
 
@@ -60,7 +70,7 @@ fork), on the host without one.
   `settings.om.GPU_MIN`. Carrier estimation and per-sample loops stay on the CPU.
 - Measured on AMD GPUs only (Linux and Windows; Vulkan and DirectX 12), the cutoffs mostly on an integrated one; NVIDIA,
   Intel and Metal are untested.
-  `python tools/bench_device.py` measures a machine.
+  `rpps bench compute` measures a machine.
 """
 from .frame import Frame, Result, OK, DROPPED
 from .executor import Executor, InlineExecutor, ThreadExecutor, ProcessExecutor, make

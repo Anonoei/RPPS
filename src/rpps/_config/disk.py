@@ -7,6 +7,7 @@ import sys
 import time
 from . import current
 from . import paths
+from . import settings
 from .common import PATH_CONFIG
 from .paths import roots
 from .. import _env
@@ -47,7 +48,7 @@ def _snapshot_file(roots):
     return cache_dir() / f"config-{hashlib.sha1(key.encode()).hexdigest()[:16]}.json"
 
 def _read_tree(roots):
-    """{path: (time, text)} of every .json below the directories, read IO_THREADS at a time"""
+    """{path: (time, text)} of every .json below the directories, read settings.disk.THREADS at a time"""
     wanted = {str(r) for r in paths.roots()}
     # (the shipped directory when it is not searched: its tags.json alone, which `tags` reads always)
     entries = [e for r in roots for e in _walk(r) if str(r) in wanted or e.name == "tags.json"] if roots else []
@@ -172,22 +173,20 @@ def _subdirs(p):
     if snap is not None and str(p).startswith(snap.roots):
         return [Path(d) for d in sorted(snap.kids.get(str(p), ()))]
     return sorted(q for q in Path(p).iterdir() if q.is_dir()) if Path(p).is_dir() else []
-IO_THREADS = 32 # Reads and stats of a config tree at once: on slow storage (a disk, the network) each waits on its own round trip
-IO_BATCH = 24 # Done one after another and timed, this many at a time
-IO_SLOW = 2e-4 # Seconds an item: past it the rest are waiting on storage, and go IO_THREADS at a time
 
 def _pmap(fn, items):
     """`fn` over `items`, in order: one after another while that is fast (a local disk, the system's cache: a thread
-    pool costs many times what such a call does), the rest IO_THREADS at a time once a batch shows the storage is slow
+    pool costs many times what such a call does), the rest settings.disk.THREADS at a time once a batch shows the storage is slow
     (a fresh pool: one made before a fork would not survive it). `fn` must not call this"""
     items = list(items)
     out = []
-    while len(items) - len(out) >= IO_BATCH:
+    batch = settings.disk.BATCH
+    while len(items) - len(out) >= batch:
         start = time.perf_counter()
-        out += [fn(x) for x in items[len(out):len(out) + IO_BATCH]]
-        if time.perf_counter() - start > IO_BATCH*IO_SLOW and len(items) - len(out) >= IO_BATCH:
+        out += [fn(x) for x in items[len(out):len(out) + batch]]
+        if time.perf_counter() - start > batch*settings.disk.SLOW and len(items) - len(out) >= batch:
             from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(min(IO_THREADS, len(items) - len(out)), thread_name_prefix="rpps-io") as ex:
+            with ThreadPoolExecutor(min(settings.disk.THREADS, len(items) - len(out)), thread_name_prefix="rpps-io") as ex:
                 return out + list(ex.map(fn, items[len(out):]))
     return out + [fn(x) for x in items[len(out):]]
 
@@ -224,7 +223,7 @@ def _entry_mtime(e):
 
 def _fingerprint(root):
     """Every .json below root with its modification time (a walk, no parsing; on slow storage the listings and the stats
-    go IO_THREADS at a time): what ls's answer depends on"""
+    go settings.disk.THREADS at a time): what ls's answer depends on"""
     snap = _snap()
     if snap is not None and str(root).startswith(snap.roots):
         return tuple(sorted((f, snap.files[f][0]) for f in snap.below(root)))

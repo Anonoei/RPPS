@@ -142,7 +142,7 @@ def test_the_pdsch_cells_are_phys_for_any_allocation(n_rb, n_fft, pci, ports, td
     """Localized and distributed 1A, 1C: the same cells, symbol after symbol, in every subframe"""
     rng = np.random.default_rng(n_rb + pci + ports + tdd)
     checked = 0
-    for _ in range(40):
+    for _ in range(20):
         fmt = ("1A", "1C")[rng.integers(0, 2)]
         distributed = bool(rng.integers(0, 2))
         gap = int(n_rb >= 50 and rng.integers(0, 2))

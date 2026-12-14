@@ -23,8 +23,12 @@ place without losing lock:
    backwards: the frames are dropped and reported. Standards that announce ahead (DVB-S2) never re-run.
 
 **Transmit:** each frame's fields come from the caller (`fields=`, one dict or one per frame), else the entry's
-`schedule`, else its defaults; `frame` gives the items one frame takes. A header step that publishes drives the steps
-after it (the 802.11b PLCP builder switches the rate where its payload starts).
+`schedule`, else its defaults; `frame` gives the items one frame takes ("call": a frame a call), counted at the first
+step's input, or at `frame_step`'s (where a link layer before it frames itself). A header step that publishes drives the steps after it (the 802.11b
+PLCP builder switches the rate where its payload starts); the caller's fields drive only up to their header, but for
+those the header doesn't have (a section's PID, for the transport packets after it). Each layer may have its own
+framer (DVB-S2 SI: a section a call, BBFRAMEs of the transport packets those make): then `fields=` is
+{header: fields} of each.
 
 A header step (a physical header, a link header) and a frame sync publish what they decoded, with the absolute stream
 position it applies from. A profile's `controls` maps those fields, through an optional table, to parameters of other
@@ -42,7 +46,11 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
               "define": {"rate": "rate/1024", "ninfo": "n*rate"},  names worked out from the fields and row, in order (each may
                                                                     use those before it), for a "calc" to use
               "schedule": [{"modcod": 4}, {"modcod": 12}],        transmit: the fields of each frame in turn
-              "frame": {"calc": "kbch - 80"},                     transmit: items at the first step per frame
+              "frame": {"calc": "kbch - 80"},                     transmit: items a frame, at the first step ("call": a
+                                                                  frame a call)
+              "frame_step": "ts",                                 transmit: the step whose input `frame` counts instead
+              "counts": {"vc_count": 16777216},                   transmit: fields that count the frames, 0, 1, ... modulo
+                                                                  each (unless the frame's fields give it)
               "reach": 64,                                        how far back (header input items) a field can apply
               "hold": true,                                       no change at the end of the payload: the values stay until the
                                                                   next header says others (a change there may fall inside a block)
@@ -201,6 +209,8 @@ class Entry:
         self.constants = dict(obj.get("values", {}))
         self.schedule = [dict(f) for f in obj.get("schedule", [])]
         self.frame = obj.get("frame")
+        self.frame_step = obj.get("frame_step") # transmit: the step whose input `frame` counts (None: the first)
+        self.counts = {k: int(m) for k, m in obj.get("counts", {}).items()} # transmit: fields that count the frames
         self.reach = obj.get("reach")
         self.on = obj.get("on", "both")
         self.on_change = bool(obj.get("on_change", False))
@@ -308,7 +318,7 @@ class Entry:
 
     def frame_items(self, fields):
         """Transmit: items of the first step one frame takes, from `frame` (None: one frame per call)"""
-        if self.frame is None:
+        if self.frame is None or self.frame == "call":
             return None
         v = self._value(self.frame, self.names(fields)[0], fields)
         if v is _NA or v is None:
@@ -318,6 +328,14 @@ class Entry:
     def revert(self, fields):
         """The default values of these fields: what holds after a span"""
         return {k: self.defaults.get(k) for k in fields}
+
+def source_names(src):
+    """The names a drive's source reads: a field's, or those of its "calc" (none: a constant)"""
+    if isinstance(src, str):
+        return {src}
+    if isinstance(src, dict) and "calc" in src:
+        return set(re.findall(r"[A-Za-z_]\w*", str(src["calc"])))
+    return set()
 
 def parse(obj, steps, where):
     """The controls section of a profile, checked against its steps: {header step id: Entry}

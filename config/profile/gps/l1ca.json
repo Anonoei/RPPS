@@ -3,8 +3,9 @@
     "GPS L1 C/A navigation messages of one satellite from complex samples:",
     "its code found over delay and Doppler (pattern/gps_l1ca), delay and frequency tracked and each 1 ms period",
     "despread (rpps.sync.PatternTrack), then the 50 bit/s message as profile gps/lnav receives it:",
-    "subframes found by preamble and parity, each a message. The capture is at sps x 1.023 MHz (2.046 MS/s), the",
-    "carrier within `doppler` of 0. One satellite a runner"
+    "subframes found by preamble and parity, each a message. Transmitting, the C/A code spread over every 1 ms",
+    "(rpps.sync.FollowTx): the L1 C/A signal alone (no P(Y), no L1C). The capture is at sps x 1.023 MHz (2.046 MS/s),",
+    "the carrier within `doppler` of 0. One satellite a runner"
   ],
   "ref": "IS-GPS-200N 3.3.2.3, 20.3",
   "tags": ["gps"],
@@ -28,7 +29,14 @@
     },
     "acquire": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "subframes scored to lock"}
   },
-  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "2046000", "min_samples": "Fs*24"},
+  "loopback": {"bits": 570, "rate": 50, "params": {"acquire": 1}, "comment": "three subframes' payload, at 50 bit/s"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "1023000",
+    "Fs": "baud*sps",
+    "bw": "2046000",
+    "min_samples": "Fs*24"
+  },
   "defaults": {
     "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
@@ -59,5 +67,27 @@
     },
     {"code": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}
-  ]
+  ],
+  "controls": {
+    "header": {
+      "on": "tx",
+      "frame": 190,
+      "drive": {
+        "header": {
+          "preamble": "preamble",
+          "tlm_message": "tlm_message",
+          "integrity": "integrity",
+          "reserved": "reserved",
+          "tow": "tow",
+          "alert": "alert",
+          "anti_spoof": "anti_spoof",
+          "subframe": "subframe"
+        }
+      },
+      "comment": [
+        "transmitting, each subframe's telemetry and handover words (the preamble 0x8B unless given), over 190 bits",
+        "(word 10's last two, its parity's, are set by the words code)"
+      ]
+    }
+  }
 }

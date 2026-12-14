@@ -12,7 +12,9 @@ checks itself, so a damaged delimiter costs its record and the next one is found
      "align": 4,                      delimiters start a multiple of this many bytes from where the records start
      "check": "crc32_ieee",           each record's last bits: the check of the rest
      "bits": 8000,                    the records' area in bits (a controlled parameter; else to the frame's end)
-     "delimited": true}               false (controlled): the area is one record, with no delimiter
+     "delimited": true,               false (controlled): the area is one record, with no delimiter
+     "trailer": 6}                    transmitting, zero bits after the records (802.11's tail); a `pad_to` control
+                                      pads them on to a multiple (its symbols)
 
 A frame starts where a control applies (`frame`, `bits` or `delimited`: a profile's `controls`), else at the stream's
 first bit, and ends after `bits` of records, at the next frame start or at the stream's end. In it a delimiter is read
@@ -20,7 +22,11 @@ at each aligned offset: one that checks, matches and whose record fits the area 
 follows it (rounded up to `align`); otherwise the offset `align` further is tried. Every record is a message (the step's
 id) with its delimiter's fields and "index", its payload without the check, and crc_ok (None without a check); the good
 ones come out, one after another, bytes most significant bit first. Counted in stream.est[id]: records, failed, skipped
-(offsets that held no delimiter). Receive only.
+(offsets that held no delimiter).
+
+Transmitting, a frame's bits (a call's, from a frame start) are one record: the skipped bits (zeros), then its delimiter
+(`length` a field's name: the record's bytes with its check; the other fields their "default" or "tx"), the record,
+its check, the trailer and the pad. A delimiter whose `match` the fields built fail is refused.
 """
 from types import SimpleNamespace
 
@@ -34,14 +40,14 @@ from ..base.control import anchor, emit
 from ..errors import ConfigError
 from .fields import Schema
 
-KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited"}
+KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited", "trailer"}
 DELIMITER_KEYS = {"fields", "crc", "after", "match", "comment"}
 
 class Delimited(Pipe):
     """Records behind checked delimiters (see module)"""
     CATEGORY = Category.LINK
     EMITS = True
-    CONTROLS = {"frame": "live", "bits": "live", "delimited": "live"}
+    CONTROLS = {"frame": "live", "bits": "live", "delimited": "live", "pad_to": "live"}
 
     def __init__(self, spec, name="delimited"):
         from .serial import load
@@ -68,6 +74,7 @@ class Delimited(Pipe):
         self.check = load(f"crc/{self.check_name}").encoder if self.check_name else None
         self.bits = None if spec.get("bits") is None else int(spec["bits"])
         self.delimited = bool(spec.get("delimited", True))
+        self.trailer, self.pad_to = int(spec.get("trailer", 0)), None
         self._start = False
 
     def __str__(self):
@@ -79,7 +86,9 @@ class Delimited(Pipe):
     def pos_rate(self, decode):
         return None if decode else 1.0
 
-    def control(self, frame=None, bits=None, delimited=None):
+    def control(self, frame=None, bits=None, delimited=None, pad_to=None):
+        if pad_to is not None:
+            self.pad_to = int(pad_to)
         if bits is not None:
             self.bits = int(bits)
         if delimited is not None:
@@ -87,7 +96,30 @@ class Delimited(Pipe):
         self._start = True
 
     def encode(self, data):
-        raise ConfigError(f"link delimited {self.name}: transmitting is not built")
+        x = np.asarray(data.bits() if hasattr(data, "bits") else data.data).astype(bool).reshape(-1)
+        out = []
+        if len(x) or self._start:
+            self._start = False
+            sent = self._bytes(x) # (the bits as sent: the check is over these)
+            if self.check is not None:
+                sent = np.concatenate((sent, self.check.field(sent)))
+            head = np.zeros(0, bool)
+            if self.delimited:
+                if len(sent) % 8 or not self.length.isidentifier():
+                    raise ValueError(f"link delimited {self.name}: a record of whole bytes, its length a field's "
+                                     f"name to transmit (not {self.length!r}, {len(sent)} bits)")
+                head = self.fields.build({self.length: len(sent)//8})
+                if self.crc is not None:
+                    head = np.concatenate((head, self.crc.field(head)))
+                head = np.concatenate((head, self.after.build({})))
+                if self._delimiter(head) is None:
+                    raise ConfigError(f"link delimited {self.name}: the delimiter built doesn't match {self.match!r}: "
+                                      "give its fields a \"default\"")
+            body = np.concatenate((np.zeros(self.skip, bool), head, sent))
+            n = len(body) + self.trailer
+            out = [body, np.zeros(self.trailer + (-n % self.pad_to if self.pad_to else 0), bool)]
+        y = np.concatenate(out) if out else np.zeros(0, bool)
+        return data.derive(y, self.CATEGORY, dtype.BITS, Digital, dict(data.ctx), rep=Rep.DATA)
 
     def _frame(self, base):
         """The state of a frame starting at position `base`: `held` bits from offset `low`, `at` the next offset to read"""

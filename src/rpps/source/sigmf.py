@@ -23,9 +23,11 @@ class Followed:
     def __init__(self):
         self.Fs = self.cf = self.context = None
         self._next = None # (the stream's generation, the position the next block starts at)
+        self._said = 0     # (the stream's unlocked ranges said so far, counting each start and each end)
 
     def take(self, data):
-        """A block -> (its cf when that is another than the one before's, else None; samples missing before it)"""
+        """A block -> (its cf when that is another than the one before's, else None; samples missing before it; what
+        the radio said of its lock as this block was read, [(sample in the block, label, comment)])"""
         m = data.meta
         if self.Fs is None:
             self.Fs = m.Fs
@@ -47,7 +49,17 @@ class Followed:
         if self._next is not None and self._next[0] == st.gen:
             missing = max(0, int(round(m.pos - self._next[1])))
         self._next = (st.gen, m.pos + len(data))
-        return retuned, missing
+        notes = []
+        said = 0
+        for first, last in st.unlocked:
+            for at, label, comment in ((first, "unlocked", "the reference or an oscillator lost lock from here"),
+                                       (last, "locked", "locked again here")):
+                if at is not None:
+                    said += 1
+                    if said > self._said:
+                        notes.append((max(0, int(at - m.pos)), label, comment))
+        self._said = max(self._said, said)
+        return retuned, missing, notes
 
 class SigMF(File):
     """A SigMF recording (the -meta or -data path, or their stem): a File whose format, Fs, cf and context come from the

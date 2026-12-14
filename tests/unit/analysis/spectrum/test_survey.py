@@ -36,13 +36,13 @@ def test_survey_ids_are_stable_through_a_dropout_and_a_new_signal(rng):
     Fs = 1e6
     both = lambda: two_bands(rng, 1 << 17, Fs, -200e3, 150e3, 60e3)
     one = lambda: two_bands(rng, 1 << 17, Fs, -200e3, 600e3, 60e3) # (the second one out of band: gone)
-    s0 = rp.analysis.survey(both(), Fs, baud=False)
-    ids = {round(s.mid/1e5): s.id for s in s0}
-    s1 = rp.analysis.survey(one(), Fs, baud=False).match(s0)
-    assert len(s1) == 1 and s1[0].id == ids[-2] and [p.id for p, _ in s1.lost] == [ids[2]]
-    s2 = rp.analysis.survey(both() + two_bands(rng, 1 << 17, Fs, -400e3, 600e3, 30e3), Fs, baud=False).match(s1) # back, and a new one
     near = lambda sv, f: min(sv, key=lambda s: abs(s.mid - f))
-    assert near(s2, -200e3).id == ids[-2] and near(s2, 150e3).id == ids[2] # (the one that was missing: its own id)
+    s0 = rp.analysis.survey(both(), Fs, baud=False)
+    ids = {f: near(s0, f).id for f in (-200e3, 150e3)} # (by the nearest: a box's centre is the band's to a few bins)
+    s1 = rp.analysis.survey(one(), Fs, baud=False).match(s0)
+    assert len(s1) == 1 and s1[0].id == ids[-200e3] and [p.id for p, _ in s1.lost] == [ids[150e3]]
+    s2 = rp.analysis.survey(both() + two_bands(rng, 1 << 17, Fs, -400e3, 600e3, 30e3), Fs, baud=False).match(s1) # back, and a new one
+    assert near(s2, -200e3).id == ids[-200e3] and near(s2, 150e3).id == ids[150e3] # (the one that was missing: its own id)
     assert near(s2, -400e3).id == 2 and s2.lost == [] # New: after every id used, never one of theirs
     s3 = rp.analysis.survey(both(), Fs, baud=False).match(s2)
     s4 = rp.analysis.survey(both() + two_bands(rng, 1 << 17, Fs, 400e3, 600e3, 30e3), Fs, baud=False).match(s3)
@@ -50,7 +50,7 @@ def test_survey_ids_are_stable_through_a_dropout_and_a_new_signal(rng):
     s = s4
     for _ in range(9): # Remembered for `hold` surveys, then forgotten
         s = rp.analysis.survey(one(), Fs, baud=False).match(s)
-    assert all(p.id != ids[2] for p, _ in s.lost)
+    assert all(p.id != ids[150e3] for p, _ in s.lost)
 
 def test_signal_channel_isolates_and_decimates(rng):
     Fs = 1e6
@@ -67,7 +67,7 @@ def test_signal_channel_isolates_and_decimates(rng):
 def test_channel_settle_is_the_start_up_transient(Fs, mid, width):
     """Channel.settle: the first output samples of a new stream, before every filter is full, and no more (a carrier at
     the channel's centre is flat from there on); delay is what meta.delay gains"""
-    from rpps.analysis.spectrum.boxes import Signal
+    from rpps.analysis.survey import Signal
     ch = Signal(mid, width, 0, 0, Fs=Fs).channel()
     x = np.exp(2j*np.pi*mid/Fs*np.arange(int(Fs*0.01))).astype(np.complex64)
     out = rp.Data(x, Fs=Fs) + ch.front

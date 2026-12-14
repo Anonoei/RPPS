@@ -3,7 +3,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from .common import (CATEGORIES, _show, _params, _size)
+from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args)
 from .._definitions_doc import rows as _rows
 
 def cmd_ls(args):
@@ -27,9 +27,29 @@ def cmd_ls(args):
     if rp._config.selected_tags():
         print(f"Searches try only tags {', '.join(rp._config.selected_tags())} and untagged definitions ($RPPS_SELECT_TAGS)")
     if args.tags:
-        used = rp.tagged()
-        _show("Tags  (python -m rpps ls --tag <tag>)", {t: [f"{v.get('comment', '')} ({sum(len(r) for r in used.get(t, {}).values())})"]
-                                                      for t, v in rp.tags().items()}, width)
+        known, kids = rp.tags(), rp._config.tag_children()
+        counts = {}
+
+        def count(t):
+            if t not in counts:
+                counts[t] = sum(len(r) for r in rp.tagged(t).values())
+            return counts[t]
+        rows = {}
+
+        def add(t, depth, seen):
+            rows[f"{'  '*depth}{t} ({count(t)})"] = [known[t].get("comment", "")] if isinstance(known[t].get("comment", ""), str) \
+                else [" ".join(known[t]["comment"])]
+            for k in sorted(kids.get(t, [])):
+                if k not in seen:
+                    add(k, depth + 1, {*seen, t})
+        inside = {k for v in kids.values() for k in v}
+        for t in sorted(known):
+            if t not in inside and t in kids:
+                add(t, 0, set())
+        loose = [t for t in sorted(known) if t not in inside and t not in kids]
+        for t in loose:
+            add(t, 0, set())
+        _show("Tags  (python -m rpps ls --tag <tag>; a tag with others under it stands for them all, --tag a,b for either)", rows, width)
         return 0
     if args.tag:
         _show(f"Tagged {args.tag}  (rp.tagged({args.tag!r}))", rp.tagged(args.tag, all=args.all), width)
@@ -86,6 +106,8 @@ def cmd_schema(args):
     resource's ("fec/block": its declared keys). --all DIR writes every one"""
     import rpps as rp
     from rpps import _definitions_doc as D
+    if args.vscode is not None:
+        return _vscode(args)
     if args.all:
         out = Path(args.all)
         out.mkdir(parents=True, exist_ok=True)
@@ -136,6 +158,42 @@ def cmd_show(args):
     print(_config.format_json(obj))
     return 0
 
+def _vscode(args):
+    """Write every schema into a folder (default .vscode/schemas) and say the VS Code setting that applies each to its
+    files: "json.schemas", a block of {"fileMatch", "url"}. A workspace with no settings.json gets one; to an existing one
+    (VS Code's may hold comments) the block is printed, to paste in"""
+    import rpps as rp
+    from rpps import _definitions_doc as D
+    out = Path(args.vscode)
+    out.mkdir(parents=True, exist_ok=True)
+    kinds = D.kinds()
+    bases = {}
+    for domain, base in kinds:
+        bases.setdefault(domain, []).append(base)
+    entries = []
+    for name, schema in [("profile", rp.profile.schema()), *((D._title(d, b), D.schema(D._title(d, b))) for d, b in kinds)]:
+        file = out / f"{name.replace('/', '-')}.schema.json"
+        file.write_text(json.dumps(schema, indent=1) + "\n")
+        domain, _, base = name.partition("/")
+        if not base and bases.get(domain) and domain not in bases[domain] and domain != "profile":
+            continue # (only its folders hold definitions)
+        # (a resource's own files are those not in the folders under it that have a schema of their own: "!" leaves them out)
+        match = [f"{args.root}/{name}/**/*.json"]
+        if not base:
+            match += [f"!{args.root}/{domain}/{b}/**/*.json" for b in bases.get(domain, ()) if b != domain]
+        inside = out.parent.name == ".vscode" and out.name == "schemas"
+        url = f"./.vscode/schemas/{file.name}" if inside else file.resolve().as_uri()
+        entries.append({"fileMatch": match, "url": url})
+    block = json.dumps({"json.schemas": entries}, indent=4)[2:-2]
+    settings = out.parent / "settings.json"
+    print(f"wrote {len(entries)} schemas to {out}")
+    if out.parent.name == ".vscode" and not settings.exists():
+        settings.write_text("{\n" + block + "\n}\n")
+        print(f"wrote {settings}")
+    else:
+        print(f'add to VS Code\'s settings.json (your workspace\'s .vscode/settings.json, or the user\'s):\n\n{block}')
+    return 0
+
 def _check_folder(rp, root):
     """Every definition of a config directory at once: what is wrong, and the profiles a blind search never names"""
     rp.add_config_path(root)
@@ -171,7 +229,12 @@ def cmd_check(args):
     if Path(args.ref).is_dir():
         return _check_folder(rp, Path(args.ref))
     try:
-        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, **_params(args.param))
+        air = None
+        if args.air:
+            air = {"snr": args.snr, "offset": args.offset, "block": args.block, "drift": args.drift,
+                   "delay": args.delay, "clock": args.clock}
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, air=air,
+                             **_params(args.param))
     except (FileNotFoundError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -183,12 +246,14 @@ def cmd_trace(args):
     that gave nothing (rpps.profile.trace)"""
     import numpy as np
     import rpps as rp
-    x = None
+    x, Fs = None, args.fs
     if args.file:
-        f = Path(args.file)
-        x = np.load(f) if f.suffix == ".npy" else np.fromfile(f, np.complex64 if args.fmt == "cf32" else np.float32 if args.fmt == "f32" else np.int16)
-        if args.fmt == "ci16t" and x.dtype == np.int16:
-            x = (x[0::2] + 1j*x[1::2]).astype(np.complex64)/32768
+        try:
+            src, _ = _capture(rp, args)
+            x, Fs = np.concatenate([np.asarray(d.data) for d in src(1 << 20)]), src.Fs
+        except (OSError, ValueError) as e:
+            print(e, file=sys.stderr)
+            return 1
     def jv(text):
         try:
             return json.loads(text)
@@ -204,7 +269,7 @@ def cmd_trace(args):
         for k, v in over.items():
             (steps if "." in k else params)[k] = v
         try:
-            t = rp.profile.trace(args.ref, x, Fs=args.fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
+            t = rp.profile.trace(args.ref, x, Fs=Fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
                                  set=steps, show=args.messages, **params)
         except (FileNotFoundError, rp.errors.ConfigError) as e:
             print(e, file=sys.stderr)
@@ -295,7 +360,7 @@ def cmd_fmt(args):
 def add_ls(sub):
     p_ls = sub.add_parser("ls", help="list the definitions there are, by resource")
     p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help="limit output to these categories (default: all)")
-    p_ls.add_argument("--tag", help="only the definitions with this tag (a standard or system: dvb-s2, ccsds, ...), across every resource")
+    p_ls.add_argument("--tag", help="only the definitions with this tag (a standard, a system or a family of them: dvb-s2, dvb, wifi, aviation; several with commas), across every resource")
     p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
@@ -321,6 +386,10 @@ def add_schema(sub):
     p_sc.add_argument("resource", nargs="?", help="profile (default), or a resource: crc, fec/block...")
     p_sc.add_argument("-o", "--out", help="write it here (default: stdout)")
     p_sc.add_argument("--all", metavar="DIR", help="write every resource's schema into this directory")
+    p_sc.add_argument("--vscode", nargs="?", const=".vscode/schemas", metavar="DIR",
+                      help="every schema into DIR (default .vscode/schemas) and the VS Code setting that applies each to its files")
+    p_sc.add_argument("--root", default="**/config", metavar="GLOB",
+                      help="with --vscode: the folder the resource folders are in (default **/config; yours: my_config)")
     p_sc.set_defaults(fn=cmd_schema)
 
 def add_show(sub):
@@ -333,20 +402,26 @@ def add_show(sub):
 def add_check(sub):
     p_ck = sub.add_parser("check", help="whether a definition or profile is right: every error at once, a loopback")
     p_ck.add_argument("ref", help="a profile's name, <resource>/<name>, a .json file, or a config directory")
-    p_ck.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_ck, "a parameter")
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
     p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
+    p_ck.add_argument("--air", action="store_true", help="the loopback also through a pysdrlib air: after quiet of several "
+                      "lengths and ending with the signal, in blocks (a warning where it finds less)")
+    p_ck.add_argument("--snr", type=float, help="--air: noise this many dB under the signal, over the sample rate")
+    p_ck.add_argument("--offset", type=float, default=0.0, help="--air: the transmitter this many Hz off")
+    p_ck.add_argument("--drift", type=float, default=0.0, help="--air: the carrier moving this many Hz a second")
+    p_ck.add_argument("--delay", type=float, default=0.0, help="--air: the signal this many samples (a fraction) late")
+    p_ck.add_argument("--clock", type=float, default=0.0, help="--air: the sample clocks this many ppm apart")
+    p_ck.add_argument("--block", type=int, help="--air: samples a receiver call (default 4096)")
     p_ck.set_defaults(fn=cmd_check)
 
 def add_trace(sub):
     p_t = sub.add_parser("trace", help="run a profile step by step on a capture or its own transmission: where does the signal get lost")
     p_t.add_argument("ref", help="a profile's name")
-    p_t.add_argument("file", nargs="?", help="a capture: raw cf32 (--fmt), or .npy")
-    p_t.add_argument("--fs", type=float, help="the capture's sample rate [Hz]")
+    _capture_args(p_t, optional=True)
     p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
-    p_t.add_argument("--fmt", default="cf32", choices=["cf32", "ci16t", "f32"], help="the capture's format")
-    p_t.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_t, "a parameter")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
     p_t.add_argument("--expect", metavar="BITS", help="bits from the standard's sample data (0/1 or 0x hex): the last step's output is matched "
@@ -363,7 +438,7 @@ def add_new(sub):
     p_n.add_argument("ref", help="<resource>/[<folder>/]<name> (rpps keys lists the resources and folders)")
     p_n.add_argument("--from", dest="parent", metavar="NAME", help="a child of this definition (\"extends\")")
     p_n.add_argument("--template", metavar="NAME", help="a profile: start from a copy of a working template (rpps ls profile lists "
-                     "template/*: gfsk_burst, psk_burst, ofdm_burst), to change step by step")
+                     "template/*: gfsk_burst, psk_burst, ofdm_burst, ook_burst), to change step by step")
     p_n.add_argument("--type", help="without --from: which kind, where the resource has several")
     p_n.add_argument("--dir", help="your config directory (default: the first of $RPPS_CONFIG, else ./my_config)")
     p_n.set_defaults(fn=cmd_new)
@@ -371,7 +446,7 @@ def add_new(sub):
 def add_graph(sub):
     p_gr = sub.add_parser("graph", help="what a definition does and needs, as a flow chart: gsm/downlink, crc/crc32_ieee")
     p_gr.add_argument("ref", help="a profile's name, or <resource>/<name>")
-    p_gr.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help="a parameter (repeatable)")
+    _param_arg(p_gr, "a parameter")
     out = p_gr.add_mutually_exclusive_group()
     out.add_argument("--mermaid", action="store_true", help="a Mermaid flowchart")
     out.add_argument("--html", metavar="FILE", help="write a self-contained page")

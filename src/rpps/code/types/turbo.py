@@ -143,13 +143,11 @@ class turbo(CodeType):
             return turbo_duo.from_config(log, obj)
         if "outputs" in obj:
             return turbo_mux.from_config(log, obj)
-        from ..serial import load
+        from ..serial import permutation
         K = int(obj["length"])
         f = obj.get("qpp") or (obj.get("qpp_table") or {}).get(str(K))
         if "interleave" in obj:
-            il = obj["interleave"]
-            name, args = (il, {}) if isinstance(il, str) else (il["name"], il.get("args", {}))
-            perm = load(f"interleave/{name}", **args).encoder.src
+            perm = permutation(obj["interleave"])
         elif f is not None:
             perm = qpp(K, *f)
         else:
@@ -251,11 +249,9 @@ class turbo_mux(CodeType):
 
     @classmethod
     def from_config(cls, log, obj):
-        from ..serial import load
+        from ..serial import permutation
         K = int(obj["length"])
-        il = obj["interleave"]
-        name, args = (il, {}) if isinstance(il, str) else (il["name"], il.get("args", {}))
-        perm = load(f"interleave/{name}", **args).encoder.src
+        perm = permutation(obj["interleave"])
         return cls(log, K, obj["g0"], obj["forward"], obj.get("constraint", 5), perm, obj["outputs"],
                    obj.get("iters", 10), obj.get("scale", 0.75), obj.get("maxlog", True), obj.get("tail"))
 

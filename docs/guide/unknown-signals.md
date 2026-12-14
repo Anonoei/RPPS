@@ -20,7 +20,7 @@ python -m rpps identify --device hackrf --cf 433.92e6 --fs 2e6 --capture 2 # a r
 python -m rpps survey capture.cf32 --fs 2e6 --watch                       # the signals as they come and go
 python -m rpps survey --device hackrf --cf 433.92e6 --fs 2e6 --watch      # ... on a radio (Ctrl-C stops)
 python -m rpps identify symbols.npy --mod qpsk                            # which code timed symbols carry
-python -m rpps identify symbols.cs16 --fmt ci16t --as symbols            # ... in any sample format
+python -m rpps identify symbols.cs16 --fmt ci16 --as symbols            # ... in any sample format
 ```
 
 It lists the signals, shows what it is trying with the share done and the time left, prints each profile as it
@@ -57,7 +57,8 @@ python -m rpps rx signals.json --out out/ --pcap all.pcapng
 ```
 
 `out/<id>_<MHz>_<profile>/` holds each signal's `bits.bin` and `messages.jsonl`, `out/status.jsonl` what was added,
-removed, failed and counted; the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
+removed, failed and counted (with `--device`, also the radio's own `status()` whenever it changes: tuning, clock
+lock, temperature, sensors); the pcapng has an interface per signal. Edit the file while it runs: a signal added, or
 given another `demod`, starts there, one removed or skipped stops. The source is the file's (a radio that outruns a
 signal loses its blocks, counted in its status), or give a capture or `--device`. With `--gpu`, signals of one profile
 are received together on a GPU where they can be ([speed](speed.md#signals-of-one-capture)); `--explain` says which.
@@ -76,7 +77,8 @@ background and received from where it appeared. One gone for `--hold` seconds (n
 floor, `settings.monitor.KEEP_DB`) stops, and takes up again when it returns; one that gives nothing good for `--stale`
 seconds is identified again. A signal without a profile gets those already received, as each is first received, and
 takes one that reads it (`settings.monitor.TRIAL_GOOD`) without waiting for identify. One no profile was found for is tried again while it stays (`settings.monitor.TRIES`,
-`RETRY`). `out/signals.json` is the state: set `"skip"` or write a `demod` while it runs, and a later run on the same
+`RETRY`). Bursts that no shipped profile names are described by the sync word they share or repeat and their time
+plan. `out/signals.json` is the state: set `"skip"` or write a `demod` while it runs, and a later run on the same
 folder starts from what it holds. A file is read only as fast as identification allows; a radio is not waited for. Each
 signal's `"received"` counts what came of it; at the end the monitor prints them a channel a line
 (`rp.analysis.SignalFile.load(path).summary()`).
@@ -129,7 +131,7 @@ The blind tools start on at least 65536 symbols (`rpps.analysis.settings.streams
 | `blind=False` | no blind searches or other readings of a signal: only the definitions are tried |
 | `budget=` | seconds of work a signal, then it is left unfinished |
 
-Where the config is on slow storage, see [Reading the config once](definitions.md#reading-the-config-once).
+Where the config is on slow storage, see [Reading the config once](config.md#reading-the-config-once).
 
 ## Your own definitions
 
@@ -153,7 +155,27 @@ milliseconds and its boxes hardly change from one to the next. A signal it no lo
 ```
 
 How it works (the floor, the detector, the levels it reads signals at) is in
-[`rpps.analysis.spectrum.boxes`](../api/analysis.md).
+[`rpps.analysis.survey`](../api/analysis.md).
+
+## Bursts
+
+A capture of short transmissions (a meter network, a hopper, LoRa, a remote control) is many bursts of few systems.
+`rpps bursts capture.sigmf` lists them in three steps: `find` reads every burst at every frequency in one pass, `group`
+puts the bursts of one system together (one width, one channel grid, one burst at a time: a hopper's channels, its
+dwell), and `trial` says what a group is: FSK with its rate and tones, on-off keying, a linear modulation read by
+`burst.demodulate`, LoRa chirps (bandwidth, spreading factor, sync word), the leading bits the bursts share, and the
+shipped profile that reads them. A profile names a group when a check passes on most of its bursts, or (a profile whose
+frames carry none) a frame is found in most of them.
+
+```python
+--8<-- "examples/bursts.py"
+```
+
+A signal narrower than the frame's bins (Sigfox is 100 Hz wide) needs a longer frame: `rpps bursts --nfft 4096`, about
+1 / width. The finder's floor is each bin's level in its quiet frames, so a burst longer than a few segments (a LoRa
+frame of 180 ms) stays one burst, and a carrier that comes on and stays is a burst for `settings.burst.STUCK` seconds,
+then the floor. This stands beside the survey's burst times and `hopping.track`, which read one signal; it is for
+a whole capture. How it works is in [`rpps.analysis.burst`](../api/analysis.md).
 
 ## The blind tools
 

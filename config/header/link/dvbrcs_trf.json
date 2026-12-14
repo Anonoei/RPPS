@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-RCS traffic burst payload: `bytes` (ATM cells of 53 bytes with the optional prefix, or MPEG2-TS packets),",
+    "with no check of its own"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 6.2.1",
+  "tags": ["dvb-rcs"],
+  "order": "msb",
+  "params": {"bytes": {"default": 53, "comment": "payload bytes"}},
+  "fields": [],
+  "payload": {"expr": "8*bytes"}
+}

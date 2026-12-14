@@ -6,15 +6,14 @@
 A channel n spans 470 + 6 x (n - 14) MHz (UHF 14-36) or 174 + 6 x (n - 7) MHz (VHF 7-13), 6 MHz wide, pilot 0.31 MHz above the lower edge. The tune centre is 9 MHz above the lower edge, so the
 HackRF's DC spike falls outside the channel. Per channel: a 0.4 s capture at each of a few gain settings, the equalized MER (atsc_probe.recover) of each, the best one (clipping rejected)
 decides the gain; a channel that does not lock at any is reported as no station. Locked channels are captured for --seconds, decoded with the block-adaptive equalizer of atsc_probe (the channel moves during a capture) and
-summarised with ts_info.py (the PSIP virtual channel names). Meant to be upstreamed into RPPS.
+summarised with ts_info.py (the PSIP virtual channel names).
 """
 import argparse
 import sys
-import time
 
 import numpy as np
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import atsc_decode
@@ -23,7 +22,7 @@ import radio_io
 import ts_info
 
 FS = 20e6
-GAINS = [0.5, 0.42, 0.58, 0.33, 0.67] # gain fractions (radio_io.set_gain), mid-range first: the best MER of these is kept
+GAINS = [0.5, 0.42, 0.58, 0.33, 0.67] # gain fractions (set_rx_gain), mid-range first: the best MER of these is kept
 
 
 def lower_edge(n):
@@ -41,10 +40,11 @@ def main(argv=None):
     try:
         for n in a.channels:
             lo = lower_edge(n); cf = (lo + 9)*1e6
-            sdr.set_rx_freq(cf, flush=True)
+            if not radio_io.tune(sdr, cf):
+                continue
             best = None
             for g in GAINS:
-                radio_io.set_gain(sdr, g)
+                sdr.set_rx_gain(g, flush=True)
                 x = radio_io.grab(sdr, int(FS*0.4)); clip = radio_io.clipped(x)
                 if clip > 1e-4:
                     continue
@@ -60,7 +60,7 @@ def main(argv=None):
             if best is None:
                 print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): no ATSC lock", flush=True); continue
             mer, g = best
-            radio_io.set_gain(sdr, g); time.sleep(0.1)
+            sdr.set_rx_gain(g, flush=True)
             x = radio_io.grab(sdr, int(FS*a.seconds)).astype(np.complex64)
             path = out_dir/f"ch{n}.cf32"; capture_file.save(path, x, FS)
             print(f"channel {n:2d} ({lo:g}-{lo + 6:g} MHz): locked, gain {radio_io.describe(sdr)}, equalized MER {mer:.1f} dB; decoding {a.seconds:g} s ...", flush=True)

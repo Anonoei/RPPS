@@ -15,6 +15,6 @@ from . import rolling
 from . import mask
 from . import optimize
 from .rolling import percentile_filter
-from .mask import runs
+from .mask import runs, runs_2d, held_runs, clusters
 from .optimize import least_squares
 from .gf import GF

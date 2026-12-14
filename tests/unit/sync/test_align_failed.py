@@ -4,7 +4,6 @@ import pytest
 
 import rpps as rp
 from rpps.base.meta import Stream
-from rpps.base.types import Rep, dtype
 
 PERIOD, WORD = 16, 0x47
 
@@ -47,4 +46,5 @@ def test_what_dvbs_could_not_correct_fails_its_check():
     got = rx.take_messages()
     sent = {q.tobytes() for q in packets}
     assert any(m.crc_ok is False for m in got)
-    assert all(m.payload in sent for m in got if m.crc_ok)
+    null = lambda q: q[1] & 0x1F == 0x1F and q[2] == 0xFF # (PID 0x1FFF: what the transmitter idles on)
+    assert all(m.payload in sent for m in got if m.crc_ok and not null(m.payload))

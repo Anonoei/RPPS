@@ -4,7 +4,9 @@
     "GPS L5 civil navigation messages of one satellite from complex samples:",
     "the I5-code found over delay and Doppler (pattern/gps_l5i), delay and frequency tracked and each 1 ms period",
     "despread (rpps.sync.PatternTrack), then the message as profile gps/cnav_l5 receives it.",
-    "The capture is at sps x 10.23 MHz (20.46 MS/s at 2), the carrier within `doppler` of 0. One satellite a runner"
+    "The capture is at sps x 10.23 MHz (20.46 MS/s at 2), the carrier within `doppler` of 0.",
+    "One satellite a runner (no loopback: a message is 6 s of samples).",
+    "Transmitting, the Q5 pilot is sent too (its code times the 20-bit Neuman-Hofman code, from the stream's start)"
   ],
   "params": {
     "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
@@ -25,7 +27,19 @@
       "comment": "code periods the search adds up"
     }
   },
-  "requires": {"baud": "10230000", "Fs": "baud*sps", "bw": "20.46e6", "min_samples": "Fs*30"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "10230000",
+    "Fs": "baud*sps",
+    "bw": "20.46e6",
+    "min_samples": "Fs*30"
+  },
+  "loopback": {
+    "params": {"sps": 1},
+    "bits": 952,
+    "rate": 100,
+    "comment": "four messages' payload, given at the symbol rate"
+  },
   "steps": {
     "+start": [
       {
@@ -34,7 +48,15 @@
         "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
         "freq": {"param": "doppler"},
         "carrier": {"param": "carrier"},
-        "sps": 1
+        "sps": 1,
+        "pilot": {
+          "sequence": "gold/gps_l5q",
+          "args": {"prn": {"param": "prn"}},
+          "overlay": "chips/gps_nh20",
+          "sps": {"param": "sps"},
+          "turn": -90,
+          "comment": "IS-GPS-705 3.3.1.5: Q5's carrier lagging I5's by 90 degrees, at equal power"
+        }
       }
     ]
   }

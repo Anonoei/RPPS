@@ -118,7 +118,7 @@ def build(dst, only=None):
 # ---- the cases
 
 def cases(only, mods=MODS):
-    out = [(f"mine/blk_rs", dict(modulation=m, rolloff=r)) for m in mods for r in ROLL]
+    out = [("mine/blk_rs", dict(modulation=m, rolloff=r)) for m in mods for r in ROLL]
     out += [(f"mine/cv_hdlc_{k}", dict(modulation=m, rolloff=r)) for k in ("x25", "ccitt") for m in mods for r in ROLL]
     out += [("mine/blk_dvbs2", dict(pulse=f"rrc/{r}", modcod=mc)) for mc in (4, 12) for r in ROLL]
     return [c for c in out if not only or c[0].split("/")[1] in only]
@@ -138,7 +138,7 @@ def signal(name, params, seed):
     spec = rp.profile.load(name, **params).obj.get("loopback", {})
     frames = max(3, spec.get("frames", 3))
     while True:  # (more frames until there are the symbols a search starts with)
-        parts, _ = _check._send(name, params, {**spec, "frames": frames}, 1e6)
+        parts = list(_check.send(name, params, {**spec, "frames": frames}, 1e6, []))
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
         if len(x)/parts[0].meta.sps >= getattr(rp.analysis.settings.streams, "MIN_SYMBOLS", 2**16) or frames >= 4096:
             return x, parts[0].Fs, parts[0].meta.sps

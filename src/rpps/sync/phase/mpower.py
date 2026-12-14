@@ -5,9 +5,10 @@ import numpy as np
 from ... import _accel
 from ...base import Stage
 from ...base.device import DeviceIn, streamed, SYMBOLS
-from .. import settings, track
+from .. import track
 from ...math.interp import peak
 from ...math.fft import fft
+from ...base.device import gpu_only
 
 class MPower(Stage):
     """Carrier frequency and phase of M-fold symmetric symbols by the M-th power, block estimation tracked across windows
@@ -37,19 +38,31 @@ class MPower(Stage):
     The phase is known modulo 2 pi / M: a preamble, a differential code or a polarity search takes the rest. order: M (a
     profile may change it with the modulation, live). offset: the angle of the constellation's mean point^M (0 for BPSK,
     8PSK, and DVB-S2's pi/2-BPSK under M = 8; pi for QPSK at 45 degrees under M = 4).
-    Until it acquires, symbols pass unchanged. Estimates in stream.est[name]: frequency (cycles per symbol), phase, SNR,
+    max_frequency: the acquisition searches |f| up to it only (cycles per symbol; None: all it can tell), where the M-th
+    power has other lines (offset QPSK's samples before the rails are realigned: one at the sample rate's half).
+    Until it acquires, symbols pass unchanged, a window late: the window before the one that acquires is corrected by the
+    line it acquires, carried back (a signal that starts late in a window, too few symbols to show the line, has its
+    first symbols there). Estimates in stream.est[name]: frequency (cycles per symbol), phase, SNR,
     latency (seconds)."""
     CONTROLS = {"order": "live"}
 
 
     def __init__(self, order=4, offset=0.0, window=1e-3, min_symbols=1024, bw=0.25, gate=3.0, relock=4, name="carrier",
-                 acquire=16384, group=16):
+                 acquire=16384, group=16, max_frequency=None):
         self.order, self.offset, self.window, self.min_symbols = int(order), float(offset), window, min_symbols
         self.bw, self.gate, self.relock, self.name = bw, gate, relock, name
         self.acquire, self.group = int(acquire), max(1, int(group))
+        self.max_frequency = None if max_frequency is None else float(max_frequency)
 
     def __str__(self):
         return f"MPower({self.order})"
+
+    @property
+    def conjugate_symmetric(self):
+        """Whether conjugated symbols come out as the conjugate (up to the carrier's M-fold ambiguity): points that are
+        their own conjugates as a set, an offset of a whole number of pi/M"""
+        turns = self.offset*self.order/np.pi
+        return abs(turns - round(turns)) < 1e-6
 
     def control(self, order=None):
         if order is not None:
@@ -59,7 +72,8 @@ class MPower(Stage):
         return 1.0
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, tr=track.new(), snr=0.0, snap=None, gidx=None)
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, tr=track.new(), snr=0.0, snap=None, gidx=None,
+                               held=None) # (a window before the carrier was acquired, waiting for the next to say)
 
     ACQUIRE = 4 # Windows the loop runs wide (bandwidth 0.6) and measures one at a time while it pulls in
 
@@ -68,15 +82,45 @@ class MPower(Stage):
         """The bins of the acquisition FFT of n symbols"""
         return 4*(1 << int(np.ceil(np.log2(max(n, 2)))))
 
-    def _found(self, st, a, b):
-        """(frequency in cycles per symbol, sum z, sum |z|) of an acquisition over [a, b) of stream positions"""
-        M = self.order
-        z = _power(_unit(st.buf[a - st.base:b - st.base].astype(np.complex128)), M)
-        N = self._size(len(z))
-        k, d = peak(np.abs(fft(z, N)), circular=True, log=False)
-        f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
-        s = np.sum(z*np.exp(-2j*np.pi*M*f*(np.arange(a, b) - (a + b)/2)))
-        return (f, s, float(np.sum(np.abs(z))))
+    AHEAD = 64 # Windows' acquisition FFTs made together, at most
+
+    def _found(self, st, spans):
+        """[(frequency in cycles per symbol, sum z, sum |z|)] of an acquisition over each [a, b) of stream positions in
+        `spans`, all of one length: their FFTs made in one batch"""
+        M, n = self.order, spans[0][1] - spans[0][0]
+        if _accel.native is not None and _accel.native.fft_fits(self._size(n)):
+            f, s, mag = _accel.native.mth_power_peaks(
+                st.buf, np.array([a - st.base for a, _ in spans], np.int64), n, M, self._size(n),
+                -1.0 if self.max_frequency is None else self.max_frequency)
+            return list(zip(f.tolist(), s.tolist(), mag.tolist()))
+        z = _power(_unit(np.stack([st.buf[a - st.base:b - st.base] for a, b in spans]).astype(np.complex128)), M)
+        N = self._size(n)
+        mag = np.abs(fft(z, N, axis=-1))
+        if self.max_frequency is not None: # (bins past the search: out)
+            mag[:, np.abs(np.fft.fftfreq(N))/M > self.max_frequency] = 0.0
+        total = np.sum(np.abs(z), axis=-1)
+        out = []
+        for i in range(len(spans)):
+            k, d = peak(mag[i], circular=True, log=False)
+            f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
+            rate = 2*np.pi*M*f
+            out.append((f, np.sum(z[i]*track.line_phasor(-rate*n/2, rate, n)), float(total[i]))) # (about the centre)
+        return out
+
+    def _look(self, st, ahead, wins, i, group):
+        """Into `ahead` {(a, b): `_found`'s}, the acquisitions of the windows from wins[i] on, and of the long
+        measurements ending in them: twice as many each time, as a carrier found early wants few"""
+        spans = {} # {length: [(a, b)]}
+        n = ahead["count"] = min(self.AHEAD, max(1, 2*ahead.get("count", 0)))
+        for a, b in wins[i:i + n]:
+            if b - a < 8:
+                continue
+            lo = self._long(st, b, group)
+            for span in [(a, b)] + ([(lo, b)] if lo is not None else []):
+                if span not in ahead:
+                    spans.setdefault(span[1] - span[0], []).append(span)
+        for same in spans.values():
+            ahead.update(zip(same, self._found(st, same)))
 
     def _take(self, st, found, a, b):
         """Take an acquisition over [a, b) when its line stood out (the tracker set)"""
@@ -106,13 +150,17 @@ class MPower(Stage):
             return b - group*st.W
         return None
 
-    def _acquiring(self, st, a, b, group):
-        """Try to acquire on the window [a, b), then on the long measurement ending there"""
-        if self._take(st, self._found(st, a, b), a, b):
+    def _acquiring(self, st, ahead, wins, i, group):
+        """Try to acquire on the window wins[i], then on the long measurement ending there"""
+        a, b = wins[i]
+        if (a, b) not in ahead:
+            self._look(st, ahead, wins, i, group)
+        if self._take(st, ahead[a, b], a, b):
+            ahead["count"] = 0 # (tracking now: the next time it is lost, few again)
             return
         lo = self._long(st, b, group)
-        if lo is not None:
-            self._take(st, self._found(st, lo, b), lo, b)
+        if lo is not None and self._take(st, ahead[lo, b], lo, b):
+            ahead["count"] = 0
 
     def step(self, x, st, meta):
         M = self.order
@@ -121,19 +169,37 @@ class MPower(Stage):
         wins = [(a0, b) for a0, b, _ in track.windows(st, x, meta, W)]
         lines = [] # each window's correction: (a0, b, phase at a0, rate), zeros before it acquires
         tr = st.tr
+        ahead = {} # (the acquisitions made before their window's turn: `_look`)
 
         def done(a0, b):
             lines.append((a0, b, track.at(tr, a0), tr.rate) if tr.started else (a0, b, 0.0, 0.0))
+
+        def release(by_line): # the window held before the carrier was acquired: by the line, else as it came
+            if st.held is not None:
+                a, e = st.held
+                lines.append((a, e, track.at(tr, a), tr.rate) if by_line else (a, e, 0.0, 0.0))
+                st.held = None
 
         i = 0
         while i < len(wins):
             a0, b = wins[i]
             if b - a0 < 8:
+                release(tr.started)
                 done(a0, b)
                 i += 1
                 continue
-            if not tr.started or tr.missed >= self.relock:
-                self._acquiring(st, a0, b, group)
+            if not tr.started: # Held a window until the next says: a signal that starts late in it is corrected by
+                self._acquiring(st, ahead, wins, i, group) # the line the next acquires, carried back (its first symbols: a
+                if tr.started:                    # frame's sync word)
+                    release(True)
+                    done(a0, b)
+                else:
+                    release(False)
+                    st.held = (a0, b)
+                i += 1
+                continue
+            if tr.missed >= self.relock:
+                self._acquiring(st, ahead, wins, i, group)
                 done(a0, b)
                 i += 1
                 continue
@@ -171,8 +237,11 @@ class MPower(Stage):
                 i += 1
                 if tr.missed >= self.relock: # (the rest are acquired again)
                     break
+        if meta.flush:
+            release(tr.started)
         out = self._turn(st, lines)
-        track.keep(st, (st.k - group + 1)*st.W) # (the windows a long acquisition takes with the next)
+        keep = (st.k - group + 1)*st.W # (the windows a long acquisition takes with the next, and the one held)
+        track.keep(st, keep if st.held is None else min(keep, st.held[0]))
         W, tr = st.W, st.tr
         meta.stream.est[self.name] = dict(frequency=tr.rate/(2*np.pi) if tr.started else None,
                                           phase=float(tr.value % (2*np.pi/M)) if tr.started else None, snr=st.snr,
@@ -192,9 +261,10 @@ class MPower(Stage):
         return np.concatenate([_turn_back(st.buf[a - st.base:b - st.base], p, r) if p or r else
                                st.buf[a - st.base:b - st.base].astype(np.complex64) for a, b, p, r in lines])
 
-    def device_form(self, i, gpu, rows):
-        """rpps.base.device"""
-        if i.kind != SYMBOLS or self.group != 16:
+    @gpu_only
+    def rows_form(self, i, rows, gpu):
+        """rpps.base.rows, a GPU's"""
+        if i.kind != SYMBOLS or i.real or self.group != 16 or self.max_frequency is not None:
             return None
         W = max(int(round(self.window*i.Fs)), int(self.min_symbols))
         stage = gpu.carrier_rows(rows, self.order, self.offset, W, self.gate, self.bw, self.relock, self.acquire,

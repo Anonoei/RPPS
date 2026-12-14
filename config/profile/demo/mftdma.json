@@ -27,6 +27,11 @@
     "min_samples": "Fs*0.05",
     "comment": "the slower carriers' symbol rate; the capture spans the plan's carriers at 8 MS/s"
   },
+  "loopback": {
+    "bits": 292,
+    "fields": {"superframe": 0, "frame": 0, "slot": 0, "terminal": 7, "seq": 1},
+    "comment": "one burst in its window: slot 0 is tx type 128 (324 bits, less the CRC)"
+  },
   "steps": [
     {
       "sync": "burst",
@@ -40,7 +45,7 @@
       "Fs": 8000000.0,
       "carriers": {"param": "carriers"}
     },
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0.5, "clock": false},
     {
       "sync": "frame",

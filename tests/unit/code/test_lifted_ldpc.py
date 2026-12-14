@@ -108,3 +108,24 @@ def test_ldpc_matches_py3gpp(v):
     assert code.K == v["k"]
     e = np.unpackbits(np.frombuffer(bytes.fromhex(v["e"]), np.uint8))[:v["E"]]
     assert np.array_equal(code.encode(c).astype(np.uint8), e)
+
+def test_limited_buffer_and_harq_combining(rng):
+    """5.4.2.1: N_cb = min(N, floor(TBS_LBRM / (C 2/3))); every redundancy version reads the buffer from its own start, and
+    versions added together decode what one of them, too weak alone, could not"""
+    kp = 3000
+    full = rp.code.load("block/ldpc/nr_bg1", kp=kp, e=4000).encoder
+    assert full.ncb == full.Nd == 66*full.Z
+    lim = rp.code.load("block/ldpc/nr_bg1", kp=kp, e=4000, lbrm=12000, blocks=2).encoder
+    assert lim.ncb == 12000*3//4 == 9000 and lim.index.max() < 2*lim.Z + 9000
+    assert not np.array_equal(lim.index_of(0), lim.index_of(2))
+    m = rng.integers(0, 2, kp).astype(bool)
+    parts = []
+    for rv in (0, 2, 3, 1):
+        code = rp.code.load("block/ldpc/nr_bg1", kp=kp, e=2800, rv=rv).encoder
+        tx = code.encode(m)
+        parts.append(((1 - 2.0*tx)*1.0 + rng.normal(0, 0.95, len(tx)), rv))
+    ref = rp.code.load("block/ldpc/nr_bg1", kp=kp, e=2800).encoder
+    one, ok1 = ref.harq(parts[:1])
+    allv, ok = ref.harq(parts)
+    assert ok and np.array_equal(allv.astype(bool), m)
+    assert not (ok1 and np.array_equal(one.astype(bool), m))

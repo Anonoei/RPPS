@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": [
+    "A Link 16 message word as the RS(31,15) decoder gives it: 75 bits, 70 of data and 5 of parity, not checked here",
+    "NOT VALIDATED against MIL-STD-6016 / STANAG 5516 or any real Link 16 signal."
+  ],
+  "ref": "public descriptions: 70 data bits + 5 parity bits",
+  "tags": ["link16"],
+  "order": "msb",
+  "fields": [],
+  "payload": 75
+}

@@ -1,0 +1,17 @@
+{
+  "comment": [
+    "GBAS VHF data broadcast: what the identifier matches a measured signal against (D8PSK, 10.5 kBd, 25 kHz channels,",
+    "108-117.975 MHz, one burst a time slot of eight); received with the gbas/vdb profile"
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6",
+  "tags": ["gbas"],
+  "title": "GBAS VDB",
+  "profile": "gbas/vdb",
+  "features": {
+    "modulation": ["8psk", "d8psk"],
+    "baud": 10500.0,
+    "burst": true,
+    "bandwidth": 25000.0,
+    "frequency": [[108000000.0, 117975000.0]]
+  }
+}

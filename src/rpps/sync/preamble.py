@@ -13,7 +13,12 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base.control import anchor
+from ..base.data import Data
+from ..base.device import DeviceForm
+from ..base.rows import Rows
 from ..base.rpps import Stage
+from ..math.fft import fft, ifft, padded_length
+from ..signal.filters.convolve import correlate, fft_pays
 
 
 class Preamble(Stage):
@@ -40,7 +45,7 @@ class Preamble(Stage):
     times the samples a symbol; None: all of it); pending: the template comes later (`set_template`: a profile makes it
     from its own transmit side). `attach_tx()`: the transmit side, which sends this template (PreambleTx).
     Estimates in stream.est[name]: found, pos (absolute), start (where the output begins), metric, cfo [Hz] (with repeat), and where the symbols are:
-    first (the absolute sample of the first symbol's peak), delay and Fs (the group delay and rate there; known timing
+    phase [rad] (a complex template, with `correct`: the carrier's phase at the match, taken off too), first (the absolute sample of the first symbol's peak), delay and Fs (the group delay and rate there; known timing
     with an `anchor` places its grid by them)."""
     CONTROLS = {}
 
@@ -77,7 +82,7 @@ class Preamble(Stage):
         return f"Preamble({'template' if self.template is not None else f'repeat {self.repeat}'})"
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=None, base=None, found=None, start=None, w=0.0, est={"found": False})
+        return SimpleNamespace(buf=None, base=None, found=None, start=None, w=0.0, est={"found": False}, ahead=None)
 
     def _need(self):
         """Samples after the last candidate start a decision needs"""
@@ -86,34 +91,31 @@ class Preamble(Stage):
             n = max(n, self.window + self.repeat)
         return n
 
+    def _lead(self, x):
+        """Samples of the template that may lie before the stream's first: the tail a complex template's pulses leave
+        ahead of its first symbol (`first`, the symbol's peak), which holds next to no energy. A burst cut where the
+        power rises starts inside it"""
+        if self.template is None or self.template.dtype.kind != "c" or x.dtype.kind != "c":
+            return 0
+        return self.first
+
     def _locate(self, x):
         """(index, metric) of the preamble in x, or None"""
         if self.template is None and self.repeat is None:
             raise ValueError(f"{self}: no template yet (a profile makes it: set_template)")
-        real = x.dtype.kind != "c" and (self.template is None or self.template.dtype.kind != "c")
-        x = x.astype(np.float64 if real else np.complex128)
+        real, x, before = self._prepared(x)
         if self.template is not None:
             t = self.template
-            L = len(t)
-            if len(x) < L:
+            if len(x) < len(t):
                 return None
-            power = np.abs(x)**2 if x.ndim == 1 else np.sum(np.abs(x)**2, axis=1)
-            e = np.cumsum(np.r_[0.0, power])
-            ex = e[L:] - e[:-L]
             if real: # Correlation coefficient: the means off (a carrier offset in a discriminator's output is one)
                 t = t - t.mean()
-                c = np.correlate(x, t, mode="valid")
-                s1 = np.cumsum(np.r_[0.0, x])
-                ex = ex - (s1[L:] - s1[:-L])**2/L
+                c = correlate(x, t)
             elif x.ndim == 2:
-                c = np.sqrt(sum(np.abs(np.correlate(col, t, mode="valid"))**2 for col in x.T))
+                c = np.sqrt(sum(np.abs(correlate(col, t))**2 for col in x.T))
             else:
-                c = np.abs(np.correlate(x, t, mode="valid")) # sum x[n+i] t*[i]
-            m = c/np.sqrt(np.maximum(ex, 1e-30)*np.sum(np.abs(t)**2))
-            if self.search is not None:
-                m = m[:self.search]
-            i = int(np.argmax(m))
-            return (i, float(m[i])) if m[i] >= self.gate else None
+                c = np.abs(correlate(x, t)) # sum x[n+i] t*[i]
+            return self._best(x, c, real, before)
         lag, W = self.repeat, self.window
         if len(x) < W + lag:
             return None
@@ -134,6 +136,67 @@ class Preamble(Stage):
         hit = np.nonzero(ok & (a >= 0.97*a[ok].max()))[0]
         return int(hit[0]), float(m[hit[0]])
 
+    def _prepared(self, x):
+        """(whether it is matched as real, the samples as searched, how many zeros were put before them)"""
+        real = x.dtype.kind != "c" and (self.template is None or self.template.dtype.kind != "c")
+        x = x.astype(np.float64 if real else np.complex128)
+        before = self._lead(x) if self.template is not None else 0
+        if before:
+            x = np.concatenate((np.zeros((before, *x.shape[1:]), x.dtype), x))
+        return real, x, before
+
+    def _best(self, x, c, real, before):
+        """(index, metric) of the best start given the template's correlation `c` with x, or None under the gate"""
+        t = self.template
+        L = len(t)
+        power = np.abs(x)**2 if x.ndim == 1 else np.sum(np.abs(x)**2, axis=1)
+        e = np.cumsum(np.r_[0.0, power])
+        ex = e[L:] - e[:-L]
+        if real:
+            t = t - t.mean()
+            s1 = np.cumsum(np.r_[0.0, x])
+            ex = ex - (s1[L:] - s1[:-L])**2/L
+        m = c/np.sqrt(np.maximum(ex, 1e-30)*np.sum(np.abs(t)**2))
+        if self.search is not None:
+            m = m[:self.search + before]
+        i = int(np.argmax(m))
+        return (i - before, float(m[i])) if m[i] >= self.gate else None
+
+    def _locate_rows(self, xs):
+        """`_locate` of each of `xs`: the template's correlations of all of them by one FFT where that pays"""
+        t = self.template
+        if t is None or len(xs) < 2 or any(x.ndim != 1 for x in xs):
+            return [self._locate(x) for x in xs]
+        hits = [None]*len(xs)
+        ready = [self._prepared(x) for x in xs]
+        for kind in (False, True):
+            at = [k for k, (real, x, _) in enumerate(ready) if real == kind and len(x) >= len(t)]
+            n = max((len(ready[k][1]) for k in at), default=0)
+            if len(at) < 2 or not fft_pays(n, len(t)):
+                for k in at:
+                    hits[k] = self._locate(xs[k])
+                continue
+            a = np.zeros((len(at), n), np.complex128)
+            for row, k in zip(a, at):
+                row[:len(ready[k][1])] = ready[k][1]
+            u = t - t.mean() if kind else t
+            size = padded_length(n) # (the starts 0 .. n - L of a circular correlation this long wrap nothing)
+            c = ifft(fft(a, size, axis=-1)*np.conj(fft(u.astype(np.complex128), size)), axis=-1)
+            for row, k in zip(c, at):
+                _, x, before = ready[k]
+                c_ = row[:len(x) - len(t) + 1]
+                hits[k] = self._best(x, c_.real if kind else np.abs(c_), kind, before)
+        return hits
+
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the rows' searches made together, what follows each one's find as `step` does it. gpu: none yet"""
+        if gpu is not None:
+            return None
+        if type(self).step is not Preamble.step:
+            return super().rows_form(i, rows)
+        stage = _PreambleRows(self, i, rows)
+        return DeviceForm(stage.push, i, stage=stage)
+
     def _cfo(self, x, i, Fs):
         lag, W = self.repeat, self.window
         seg = x[i:i + W + lag].astype(np.complex128)
@@ -141,6 +204,10 @@ class Preamble(Stage):
             return 0.0
         acc = np.sum(seg[:-lag]*np.conj(seg[lag:]))
         return float(-np.angle(acc)*Fs/(2*np.pi*lag))
+
+    def _due(self, held, flush):
+        """Whether the search is made now, with `held` samples"""
+        return flush or (self.search is not None and held >= self.search + self._need())
 
     def step(self, x, st, meta):
         x = np.asarray(x)
@@ -151,16 +218,22 @@ class Preamble(Stage):
         if st.buf is None:
             st.buf, st.base = x[:0], meta.pos
         st.buf = np.concatenate((st.buf, x))
-        enough = self.search is not None and len(st.buf) >= self.search + self._need()
-        if not (enough or meta.flush):
+        if not self._due(len(st.buf), meta.flush):
             return x[:0]
-        hit = self._locate(st.buf)
+        hit = self._locate(st.buf) if st.ahead is None else st.ahead[0]
+        st.ahead = None
         if hit is None:
             st.found, st.buf = False, None
             st.est = {"found": False}
             meta.stream.est[self.name] = dict(st.est)
             return x[:0]
         i, metric = hit
+        if i < 0: # The template's leading tail is before the stream: as zeros there
+            st.buf = np.concatenate((np.zeros((-i, *st.buf.shape[1:]), st.buf.dtype), st.buf))
+            st.base, i = st.base + i, 0
+            first_held = -hit[0]
+        else:
+            first_held = 0
         st.found = True
         st.est = {"found": True, "pos": st.base + i, "metric": metric, "first": st.base + i + self.first, "delay": meta.delay,
                   "Fs": meta.Fs}
@@ -173,7 +246,19 @@ class Preamble(Stage):
             a = np.dot(w - w.mean(), t - t.mean())/max(np.sum((t - t.mean())**2), 1e-30)
             st.est["level"] = float(w.mean() - a*t.mean())
             st.level = st.est["level"] if self.correct else 0.0
-        st.start = st.base + max(i + self.offset, 0) # (a start before the stream's first sample is clamped)
+        st.phase = 0.0
+        if self.correct and self.template is not None and self.template.dtype.kind == "c" and st.buf.ndim == 1:
+            t = self.template
+            seg = st.buf[i:i + len(t)].astype(np.complex128)
+            if "cfo" not in st.est and len(seg) == len(t) and len(t) >= 8: # Data-aided: the turn between the template's halves
+                z, lag = seg*np.conj(t), max(len(t)//8, 1) # (the lagged product weighs by power: the template's weak stretches count little)
+                st.est["cfo"] = float(np.angle(np.sum(z[lag:]*np.conj(z[:-lag])))*meta.Fs/(2*np.pi*lag))
+                st.w = 2*np.pi*st.est["cfo"]/meta.Fs
+            if "cfo" in st.est:
+                seg = seg*np.exp(-2j*np.pi*st.est["cfo"]/meta.Fs*np.arange(len(seg)))
+            st.phase = float(np.angle(np.sum(seg[:len(t)]*np.conj(t[:len(seg)]))))
+            st.est["phase"] = st.phase
+        st.start = st.base + max(i + self.offset, first_held) # (a start before the stream's first sample is clamped)
         st.w = 2*np.pi*st.est.get("cfo", 0.0)/meta.Fs if self.correct else 0.0
         st.est["start"] = st.start # (where the output begins: before the template's match with a negative `offset`)
         meta.stream.est[self.name] = dict(st.est)
@@ -185,12 +270,41 @@ class Preamble(Stage):
     def _out(self, x, pos, st, meta):
         if getattr(st, "level", 0.0) and len(x):
             return (x - st.level).astype(x.dtype)
-        if not st.w or not len(x):
+        if not (st.w or st.phase) or not len(x):
             return x
         n = pos - st.start + np.arange(len(x)) # Samples since the output's start: the correction's phase is continuous
-        turn = np.exp(-1j*st.w*n)
+        turn = np.exp(-1j*(st.w*n + st.phase))
         return x*(turn if x.ndim == 1 else turn[:, None])
 
+
+class _PreambleRows:
+    """Preamble over rows, each a stream: those that have enough in the same push are searched together"""
+    def __init__(self, op, i, rows):
+        self.op, self.i = op, i
+        self.streams = [None]*rows
+
+    def restart(self, r):
+        self.streams[r] = None
+
+    def est(self, r):
+        """What was found in row r's stream (the operator's est), None before it was looked for"""
+        return None if self.streams[r] is None else self.streams[r].est.get(self.op.name)
+
+    def push(self, x, flush):
+        op, data, due = self.op, [], []
+        for r in range(len(self.streams)):
+            y = np.zeros(0, np.complex64) if x is None else x.row(r)
+            d = Data(y, Fs=self.i.Fs, sps=self.i.sps or None, stream=self.streams[r], flush=flush)
+            self.streams[r] = d.stream
+            data.append(d)
+            st = d.meta.fork().state_of(op)
+            if st.found is None:
+                held = y if st.buf is None else np.concatenate((st.buf, y))
+                if op._due(len(held), flush):
+                    due.append((st, held))
+        for (st, _), hit in zip(due, op._locate_rows([held for _, held in due])):
+            st.ahead = (hit,)
+        return Rows.of([np.asarray(d + op) for d in data])
 
 class PreambleTx(Stage):
     """The transmit side of a Preamble (`Preamble.attach_tx()`): its template put before a stream

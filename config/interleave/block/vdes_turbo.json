@@ -1,0 +1,21 @@
+{
+  "type": "block",
+  "comment": [
+    "VDES turbo code permutation (ITU-R M.2092 A2-1.2.4.3, CCSDS 131.0-B-2's):",
+    "bit s of the second encoder's input is bit pi(s) of the block, k = k1 k2, t = (19 i + 1) mod k1/2, the prime p[t",
+    "mod 8] picks the column (0-based here: i = s - 1, the expression is pi(s) - 1)"
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.4.3",
+  "tags": ["vdes"],
+  "params": {
+    "k": {"default": 432, "comment": "information block length"},
+    "k1": {"default": 2},
+    "k2": {"default": 216},
+    "p": {"default": [127, 191, 241, 5, 83, 109, 107, 179], "comment": "the eight primes of Table 4"}
+  },
+  "map": "from",
+  "perm": {
+    "n": {"param": "k"},
+    "each": "2*(((19*(i//(2*k2)) + 1) % (k1//2)) + (((p[(((19*(i//(2*k2)) + 1) % (k1//2)) % 8)])*(i//2 - (i//(2*k2))*k2) + 21*(i % 2)) % k2)*(k1//2) + 1) - (i % 2) - 1"
+  }
+}

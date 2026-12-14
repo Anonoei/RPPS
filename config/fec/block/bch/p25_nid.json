@@ -7,7 +7,7 @@
     "parity)"
   ],
   "ref": "TIA-102.BAAA-A 8.5, Tables 8-3, 8-4",
-  "tags": ["p25"],
+  "tags": ["p25-phase1"],
   "n": 63,
   "k": 16,
   "m": 6,

@@ -1,0 +1,15 @@
+{
+  "type": "concat",
+  "comment": [
+    "DAB packet mode FEC frame's 12 rows (EN 300 401 5.3.5.1), each a Reed-Solomon (204, 188) codeword, the message",
+    "the table row by row; what is sent: the Application Data Table column by column, then the RS Data Table (12 rows",
+    "by 16 columns) column by column"
+  ],
+  "ref": "ETSI EN 300 401 V2.1.1 5.3.5.1, 5.3.5.2",
+  "tags": ["dab"],
+  "parts": [{"code": "block/rs/204_188", "times": 12}],
+  "layout": {
+    "each": "(((i//8) % 204)*12 + (i//8)//204)*8 + i % 8 if (i//8) % 204 < 188 else (2256 + (((i//8) % 204) - 188)*12 + (i//8)//204)*8 + i % 8",
+    "n": 19584
+  }
+}

@@ -123,7 +123,7 @@ def _rule_search(blocks, N, off, max_code, best):
 # (I, M, symbol bits) of standard convolutional interleavers
 def forney():
     """{name: (I, M, symbol)} of the Forney interleavers tried by default (config/table/analysis/forney)"""
-    return {name: (i, m, s) for name, i, m, s in _config.read(_config.find("table", "analysis/forney"))["rows"]}
+    return {name: (i, m, s) for name, i, m, s in _config.table_rows("analysis/forney")}
 
 def forney_undo(bits, I, M, symbol=8):
     """A Forney deinterleaver: symbols of `symbol` bits, branch j (of I, the first symbol on branch 0) delayed by

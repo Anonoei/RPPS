@@ -18,10 +18,10 @@ import sys
 import time
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import fft, units
 from rpps.math import percentile_filter
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
 import radio_io
 
@@ -46,11 +46,14 @@ def sweep(sdr, lo, hi, gain=None):
     while cf - STEP/2 < hi:
         cfs.append(cf); cf += STEP
 
-    # "auto": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
+    cfs = radio_io.reachable(sdr, cfs)
+    if not cfs:
+        return np.zeros(0), np.zeros(0)
+
+    # "auto-clip": the highest gain that doesn't clip, per tile. A fixed, lower gain is for where, at high gains, the HackRF makes broad
     # plateaus around its tuned frequency that follow the tuning
-    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto" if gain is None else gain):
-        seg = x[:len(x)//NFFT*NFFT].reshape(-1, NFFT)*np.hanning(NFFT)
-        P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
+    for cf, x in sdr.sweep(cfs, count=2**21, gain="auto-clip" if gain is None else gain):
+        P = fft.framed_psd(x, NFFT, window=np.hanning(NFFT)).mean(0)
         fr = np.fft.fftshift(np.fft.fftfreq(NFFT, 1/FS)) + cf
         keep = (np.abs(fr - cf) < STEP/2) & (np.abs(fr - cf) > 150e3)
         frs.append(fr[keep]); dbs.append(10*np.log10(P[keep] + 1e-20))

@@ -1,0 +1,15 @@
+{
+  "abstract": true,
+  "type": "ldpc",
+  "comment": [
+    "ATSC 3.0 LDPC codes (N = 64800 bits): each rate's address table from A/322 annex A, before the parity, group-wise",
+    "and block interleavers"
+  ],
+  "ref": "ATSC A/322 6.1.3, annex A",
+  "tags": ["atsc3"],
+  "n": 64800,
+  "group": 360,
+  "systematic": "head",
+  "iters": 50,
+  "alpha": 0.8
+}

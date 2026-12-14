@@ -1,0 +1,108 @@
+{
+  "comment": [
+    "VDES terrestrial (VDE-TER) burst, pi/4-QPSK, rate 1/2 turbo code: Link ID 11 (25 kHz, 19.2 ksps), 14 (50 kHz) and",
+    "17 (100 kHz). A burst is 8 ramp symbols, the 27-symbol Double Barker syncword, the 16-symbol Link ID, the data",
+    "(the FEC input less its 32-bit CRC, turbo coded at rate 1/2 with the link's interleaver and puncturing, scrambled",
+    "with 1 + x^-14 + x^-15, mapped two bits a symbol) and 8 ramp symbols, root raised cosine at 0.3.",
+    "pi/4-QPSK is the points on the axes, then the points 45 degrees on, symbol by symbol (`symbol turn`), the first",
+    "symbol of the syncword on the second set. Received burst by burst:",
+    "the burst is cut, the syncword (with the Link ID of the link this profile is for) found by its waveform, which",
+    "gives the carrier phase and offset and places the symbols; the Link ID is not read from the burst.",
+    "The 4th power takes off what is left, searched within 0.005 cycles a symbol:",
+    "over 64 symbols a wider search now and then took noise for the line and lost the burst.",
+    "Out come the data bytes of each burst whose CRC-32 is right. NOT VALIDATED against a real VDES signal:",
+    "written from Rec. ITU-R M.2092-2 alone. Not made: ramp shaping, slot timing, the other Link IDs (8-PSK and",
+    "16-QAM)"
+  ],
+  "ref": "Rec. ITU-R M.2092-2 Annex 2 (A2-1.2), Tables 1-6, 8",
+  "tags": ["vdes"],
+  "params": {
+    "sps": {"default": 4, "comment": "samples per symbol"},
+    "link": {
+      "default": "11",
+      "choices": {
+        "11": {"word": "vdes_ter_11", "bytes": 50, "k": 432, "k1": 2, "k2": 216, "p": [127, 191, 241, 5, 83, 109, 107, 179], "ending": "6a", "rate": 19200.0, "bw": 25000.0, "bits": 874, "pad": 0},
+        "14": {"word": "vdes_ter_14", "bytes": 108, "k": 896, "k1": 2, "k2": 448, "p": [31, 37, 43, 47, 53, 59, 61, 67], "ending": "6", "rate": 38400.0, "bw": 50000.0, "bits": 1834, "pad": 30},
+        "17": {"word": "vdes_ter_17", "bytes": 230, "k": 1872, "k1": 6, "k2": 312, "p": [211, 61, 227, 239, 181, 79, 73, 193], "ending": "6a", "rate": 76800.0, "bw": 100000.0, "bits": 3754, "pad": 0}
+      },
+      "comment": "the Link ID: its syncword and Link ID word, rate, block size, interleaver and termination"
+    }
+  },
+  "requires": {"baud": "link.rate", "Fs": "baud*sps", "bw": "link.bw", "min_samples": "Fs*0.06"},
+  "defaults": {"timing": {"method": "known"}},
+  "loopback": {"bytes": 50, "frames": 3},
+  "steps": [
+    {
+      "signal": "lowpass",
+      "cutoff": {"expr": "0.65*link.rate"},
+      "transition": {"expr": "0.4*link.rate"},
+      "atten_db": 40
+    },
+    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.008, "max_s": 0.04, "gap_s": 0.01, "lead": 16, "tail": 8},
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": {"param": "link.word"},
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rrc/0p30"},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "turn", "degrees": [45, 0]},
+    {
+      "sync": "carrier",
+      "id": "carrier",
+      "method": "mpower",
+      "order": 4,
+      "constellation": "psk/pi4_qpsk",
+      "window": 0,
+      "min_symbols": 64,
+      "gate": 0,
+      "max_frequency": 0.005
+    },
+    {"symbol": "constellation", "name": "psk/pi4_qpsk"},
+    {
+      "sync": "delimit",
+      "id": "sync",
+      "sequence": {"param": "link.word"},
+      "errors": 6,
+      "keep": true,
+      "length": {"param": "link.bits"}
+    },
+    {"code": "marker", "id": "start", "sequence": {"param": "link.word"}, "length": {"param": "link.bits"}},
+    {"code": "scramble", "id": "scramble", "name": "additive/vdes"},
+    {
+      "code": "block",
+      "id": "fec",
+      "name": "turbo/vdes",
+      "args": {
+        "k": {"param": "link.k"},
+        "k1": {"param": "link.k1"},
+        "k2": {"param": "link.k2"},
+        "p": {"param": "link.p"},
+        "ending": {"param": "link.ending"},
+        "pad": {"param": "link.pad"}
+      }
+    },
+    {"link": "header", "id": "packet", "name": "vdes_ter", "args": {"bytes": {"param": "link.bytes"}}}
+  ],
+  "controls": {
+    "sync": {
+      "drive": {
+        "start": {"frame": "frame"},
+        "scramble": {"frame": "frame"},
+        "fec": {"frame": "frame"},
+        "packet": {"frame": "frame"}
+      }
+    }
+  },
+  "variants": {
+    "columns": ["name", "params.link", "comment"],
+    "rows": [
+      ["ter_11", "11", "Link ID 11: 25 kHz, 19.2 ksps, 50 data bytes"],
+      ["ter_14", "14", "Link ID 14: 50 kHz, 38.4 ksps, 108 data bytes"],
+      ["ter_17", "17", "Link ID 17: 100 kHz, 76.8 ksps, 230 data bytes"]
+    ]
+  }
+}

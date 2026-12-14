@@ -27,7 +27,7 @@
   },
   "loopback": {"branches": {"a": 32128}, "frames": 3, "rate": 1000000, "fields": {"pls": {"modcod": 4, "pilots": 1}}},
   "steps": [
-    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing"},
     {"sync": "inversion", "header": "dvbs2_pl", "window": 33282},
     {"sync": "carrier", "id": "carrier", "order": 8},

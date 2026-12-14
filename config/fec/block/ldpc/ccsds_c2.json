@@ -1,0 +1,70 @@
+{
+  "type": "ldpc",
+  "comment": [
+    "CCSDS (8160,7136) LDPC code of rate 223/255 (131.0-B 7.3): a 2 x 16 array of 511 x 511 circulants with two ones a",
+    "row (table 7-1), of rank 1020. The systematic subcode of 7.3.4 (generator of circulants, annex C) is the code",
+    "with two more checks: the sum of each block of 511 parity bits is that of the message blocks whose circulant row",
+    "has odd weight. 18 zero message bits not sent and 2 zero bits after the parity"
+  ],
+  "ref": "CCSDS 131.0-B-5 7.3, table 7-1, annex C",
+  "tags": ["ccsds"],
+  "z": 511,
+  "k": 7154,
+  "systematic": "head",
+  "shorten": 18,
+  "pad": 2,
+  "iters": 100,
+  "alpha": 0.8,
+  "shifts": [
+    [
+      [0, 176],
+      [12, 239],
+      [0, 352],
+      [24, 431],
+      [0, 392],
+      [151, 409],
+      [0, 351],
+      [9, 359],
+      [0, 307],
+      [53, 329],
+      [0, 207],
+      [18, 281],
+      [0, 399],
+      [202, 457],
+      [0, 247],
+      [36, 261]
+    ],
+    [
+      [99, 471],
+      [130, 473],
+      [198, 435],
+      [260, 478],
+      [215, 420],
+      [282, 481],
+      [48, 396],
+      [193, 445],
+      [273, 430],
+      [302, 451],
+      [96, 379],
+      [191, 386],
+      [244, 467],
+      [364, 470],
+      [51, 382],
+      [192, 414]
+    ]
+  ],
+  "extra": [
+    [[7154, 7665], [2555, 3066], [3066, 3577], [4088, 4599], [4599, 5110], [5110, 5621], [6643, 7154]],
+    [
+      [7665, 8176],
+      [2044, 2555],
+      [2555, 3066],
+      [3577, 4088],
+      [4599, 5110],
+      [5110, 5621],
+      [5621, 6132],
+      [6132, 6643],
+      [6643, 7154]
+    ]
+  ]
+}

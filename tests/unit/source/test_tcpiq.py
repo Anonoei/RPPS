@@ -28,7 +28,7 @@ def _serve(payload):
     return server.getsockname()[1]
 
 
-@pytest.mark.parametrize("fmt", ["cf32", "ci16t"])
+@pytest.mark.parametrize("fmt", ["cf32", "ci16"])
 def test_a_sender_is_connected_to(fmt):
     x = (np.arange(4000) % 100/200 + 0.25j).astype(np.complex64)
     raw = x if fmt == "cf32" else np.stack((x.real, x.imag), axis=1)
@@ -56,5 +56,5 @@ def test_what_cannot_be_opened_is_one_line(capsys):
         port = s.getsockname()[1]
     assert cli.main(["survey", "--device", f"tcpiq://127.0.0.1:{port}", "--fs", "1e6"]) == 1
     assert str(port) in capsys.readouterr().err
-    assert cli.main(["survey", "--device", "hackrf", "--fs", "1e6", "--fmt", "ci8t"]) == 1
+    assert cli.main(["survey", "--device", "hackrf", "--fs", "1e6", "--fmt", "ci8"]) == 1
     assert "--fmt is not for hackrf" in capsys.readouterr().err

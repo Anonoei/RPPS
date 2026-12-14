@@ -185,7 +185,7 @@ def test_downlink_sch_and_control_blocks(rng, slots, snr, cfo):
     sch = [m for m in msgs if m.kind == "sch" and m.crc_ok]
     assert [sch_fn(m.fields) for m in sch] == [26*51*7 + 51*3 + k for k in (1, 11, 21, 31, 41, 52)]
     assert {(m.fields["ncc"], m.fields["bcc"]) for m in sch} == {(2, 5)}
-    got = [bytes(m.fields["l2"]) for m in msgs if m.kind == "block" and m.crc_ok]
+    got = [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok]
     assert got == blocks and len(blocks) >= 9
 
 def _speech(m):
@@ -217,8 +217,123 @@ def test_output_does_not_depend_on_the_blocks(rng):
         stream = d.stream
         d + rx
         msgs += rx.take_messages()
-    key = lambda ms: [(m.kind, m.sample, m.crc_ok, m.payload, m.fields.get("l2")) for m in ms]
-    assert key(msgs) == key(whole) and [bytes(m.fields["l2"]) for m in msgs if m.kind == "block" and m.crc_ok] == blocks
+    key = lambda ms: [(m.kind, m.sample, m.crc_ok, m.payload) for m in ms]
+    assert key(msgs) == key(whole) and [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok] == blocks
+
+# ---- the base station
+
+# TS 45.002 5.2.6: the dummy burst's mixed bits, BN3 to BN144
+MIXED = ("1111101101110110000010100100111000001001000100000001111100011100010111000101110001010111010010100011001100111001"
+         "111010011111000100101111101010")
+
+def c0_bursts(frames, fn0, bcc, ncc, blocks):
+    """The broadcast carrier written from 45.002 6.5.1 and 7 (table 5, non-combined): timeslot 0's FCCH, SCH and
+    BCCH/CCCH blocks in the 51-multiframe, a dummy burst in its idle frame and in every other timeslot"""
+    dummy, tsc, train, q, cur, out = [0]*3 + bits(MIXED) + [0]*3, bits(TSC[bcc]), bits(TRAIN), list(blocks), None, []
+    for F in range(frames):
+        fn = fn0 + F
+        t3 = fn % 51
+        s = [dummy]*8
+        if t3 % 10 == 1:
+            s[0] = sb(sch_bits(ncc, bcc, fn), train)
+        elif t3 % 10 == 0:
+            s[0] = [0]*148 if t3 < 50 else dummy
+        else:
+            if (t3 - 2) % 10 in (0, 4):
+                cur = xcch_bursts(list(q.pop(0)))
+            s[0] = nb(cur[(t3 - 2) % 10 % 4], tsc)
+        out.append(s)
+    return out
+
+def test_a_base_station_sends_its_broadcast_carrier(rng):
+    """gsm/downlink's transmitter against the one written here: every timeslot of every frame (the modulators' first
+    two symbols aside), a continuous GMSK 2 symbols behind (its pulse starts at its symbol); received again; and one call
+    gives what several do"""
+    fn0, bcc, ncc, frames = 26*51*7 + 51*3 + 40, 5, 2, 70
+    starts = lambda a, b: sum((fn0 + k) % 51 % 10 in (2, 6) for k in range(a, b)) # (blocks that start in frames a to b)
+    blocks = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(starts(0, frames))]
+    p = rp.profile.load("gsm/downlink", bcc=bcc, ncc=ncc, fn0=fn0)
+    y = np.asarray(p.tx()({"ccch": blocks}, frames=frames, rate=1625e3/6).data)
+    x = modulate(c0_bursts(frames, fn0, bcc, ncc, blocks), slots="integer")
+    assert len(y) == len(x)
+    lag = 2*SPS
+    a, b = y[lag + 2*SPS:], x[2*SPS:len(x) - lag] # (the modulators start differently)
+    a = a*np.exp(-1j*np.angle(np.vdot(b, a)))
+    assert np.abs(a - b).max() < 2e-3 # (the reference's pulse is cut at 4 symbols)
+    msgs = receive(rp.profile.load("gsm/downlink"), np.concatenate((np.zeros(3000, np.complex64), y)), 7001)
+    sch = [m for m in msgs if m.kind == "sch" and m.crc_ok]
+    assert [sch_fn(m.fields) - fn0 for m in sch] == [k for k in range(frames) if (fn0 + k) % 51 % 10 == 1]
+    assert {(m.fields["ncc"], m.fields["bcc"]) for m in sch} == {(ncc, bcc)}
+    got = [bytes(m.payload) for m in msgs if m.kind == "block" and m.crc_ok]
+    assert len(got) >= 9 and got == blocks[:len(got)]
+    tx, parts = p.tx(), []
+    for n, given in [(1, blocks[:3]), (9, []), (0, blocks[3:5]), (30, []), (30, blocks[5:])]: # (drawn on when wanted)
+        parts.append(np.asarray(tx({"ccch": given} if given else None, frames=n, rate=1625e3/6).data))
+    assert np.array_equal(np.concatenate(parts), y)
+
+def with_traffic(bursts, fn0, tn, speech, sacch, tsc):
+    """A TCH/F on timeslot tn over c0_bursts: speech in frames 0-11 and 13-24 of the 26-multiframe from a block's first,
+    the SACCH (45.002 table 1: B(12, 38, 64, 90) turned 13*tn frames) from its block's first, else the dummy left"""
+    tch, sb_ = TchFs().bursts(speech), [x for b in sacch for x in xcch_bursts(list(b))]
+    n = j = 0
+    for F, s in enumerate(bursts):
+        fn = fn0 + F
+        t2 = fn % 26
+        if t2 % 13 != 12 and (n or t2 % 13 % 4 == 0):
+            s[tn] = nb(tch[n], tsc)
+            n += 1
+        elif t2 == 12 + 13*(tn % 2) and (j or fn % 104 == 12 + 13*tn):
+            s[tn] = nb(sb_[j], tsc)
+            j += 1
+    return bursts
+
+def test_a_base_station_sends_a_traffic_channel(rng):
+    """gsm/tch_fs's transmitter: gsm/downlink's carrier with speech and the SACCH on timeslot 3, against the one written
+    here; received again; one call or several"""
+    fn0, bcc, ncc, tn, frames = 26*51*7 + 51*3 + 40, 5, 2, 3, 130
+    starts = lambda a, b: sum((fn0 + k) % 51 % 10 in (2, 6) for k in range(a, b))
+    blocks = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(starts(0, frames))]
+    speech = [rng.integers(0, 2, 260).tolist() for _ in range(frames//4 + 2)]
+    sacch = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(2)]
+    p = rp.profile.load("gsm/tch_fs", bcc=bcc, ncc=ncc, fn0=fn0, timeslot=tn, slots="integer")
+    as_sent = lambda d: {"fields": {"class1a": int("".join(map(str, d[:50])), 2)}, "payload": np.array(d[50:], bool)}
+    data = {"ccch": blocks, "tch": [as_sent(d) for d in speech], "sacch": sacch} # (speech as the receiver gives it)
+    y = np.asarray(p.tx()(data, frames=frames, rate=1625e3/6).data)
+    x = modulate(with_traffic(c0_bursts(frames, fn0, bcc, ncc, blocks), fn0, tn, speech, sacch, bits(TSC[bcc])),
+                 slots="integer")
+    a, b = y[2*SPS + 2*SPS:], x[2*SPS:len(x) - 2*SPS]
+    a = a*np.exp(-1j*np.angle(np.vdot(b, a)))
+    assert len(y) == len(x) and np.abs(a - b).max() < 2e-3
+    msgs = receive(rp.profile.load("gsm/tch_fs", timeslot=tn, slots="integer"),
+                   np.concatenate((np.zeros(3000, np.complex64), y)), 20011)
+    got = [_speech(m) for m in msgs if m.kind == "speech" and m.crc_ok]
+    first = speech.index(got[0])
+    assert len(got) >= 20 and got == speech[first:first + len(got)]
+    assert [bytes(m.payload) for m in msgs if m.kind == "sacch" and m.crc_ok] == sacch[:1]
+    again = [m for m in msgs if m.kind == "speech" and m.crc_ok] # (the receiver's messages, sent as they are)
+    given = {**data, "tch": [as_sent(d) for d in speech[:first]] + again + [as_sent(d) for d in speech[first + len(got):]]}
+    tx, parts = p.tx(), []
+    for n, cut in [(1, slice(0, 3)), (40, slice(3, 3)), (0, slice(3, 20)), (89, slice(20, None))]:
+        parts.append(np.asarray(tx({k: v[cut] for k, v in given.items()}, frames=n, rate=1625e3/6).data))
+    assert np.array_equal(np.concatenate(parts), y)
+
+def test_the_end_sends_every_block_it_began(rng):
+    """Frames asked for that end partway through a block's bursts, then the end: frames go on until every block drawn is
+    out, the last speech block's second half (block diagonal) with the first of a speech frame of zeros (\"idle\")"""
+    tn, frames = 2, 130
+    speech = [{"fields": {"class1a": int(rng.integers(0, 1 << 50))}, "payload": rng.integers(0, 2, 210).astype(bool)}
+              for _ in range(40)]
+    sacch = [bytes(rng.integers(0, 256, 23).astype(np.uint8)) for _ in range(2)]
+    tx = rp.profile.load("gsm/tch_fs", timeslot=tn, slots="integer").tx()
+    y = np.concatenate([np.asarray(tx({"tch": speech, "sacch": sacch}, frames=frames, rate=1625e3/6).data),
+                        np.asarray(tx.flush().data)])
+    drawn = len(speech) - len(tx.chains["tch"].queue)
+    msgs = receive(rp.profile.load("gsm/tch_fs", timeslot=tn, slots="integer"),
+                   np.concatenate((np.zeros(3000, np.complex64), y)), 20011)
+    got = [np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8))[:210].astype(bool) for m in msgs
+           if m.kind == "speech" and m.crc_ok]
+    assert len(got) == drawn - 1 and np.array_equal(got[-1], speech[drawn - 1]["payload"]) # (the first: before the SCH)
+    assert [bytes(m.payload) for m in msgs if m.kind == "sacch" and m.crc_ok] == sacch[:2 - len(tx.chains["sacch"].queue)]
 
 # ---- the pieces
 

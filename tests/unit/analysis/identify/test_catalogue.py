@@ -50,7 +50,7 @@ def test_pm_ttc_in_c_and_ku_is_not_against_its_band():
     assert m[0].name.startswith("PM TT&C") and m[0].score > 0.5
 
 def test_weak_evidence_is_no_match():
-    assert C.match(dict(modulation="bpsk", baud=19.2e3, frequency=11.5e9))[0].score <= 0
+    assert C.match(dict(modulation="bpsk", baud=17.3e3, frequency=11.5e9))[0].score <= 0
     assert all(x.score <= 0 for x in C.match(dict(frequency=3.7e9)))
     m = C.match(dict(modulation="cw", frequency=3.7e9))
     assert m[0].name.startswith("Unmodulated") and m[0].score > 0
@@ -62,3 +62,57 @@ def test_sync_signals_and_ssb_periods_tell_lte_from_nr():
     assert C.match({**base, "sync": "ssb"})[0].name == "5G NR"
     m = C.match(dict(modulation="ofdm", scs=30e3, cp=144/2048/30e3, frame=20e-3, frequency=3.7e9))
     assert m[0].name == "5G NR" and not m[0].contradict
+
+# ---- Links to profiles
+
+def test_every_link_is_a_profile_and_names_its_system():
+    """A system's profiles exist, and a decode by one puts the system among those that agree on it"""
+    from rpps import profile
+    shipped = {f"{f}/{n}" for f, names in profile.ls().items() for n in names}
+    for s in C.systems():
+        for p in [s["profile"], *s["also"]]:
+            if p is None:
+                continue
+            assert p in shipped, (s["name"], p)
+            assert any(m.name == s["name"] and m.score > 0 for m in C.match(dict(profile=p))), (s["name"], p)
+
+def test_another_profile_of_a_system_counts_for_it():
+    f = dict(modulation="ofdm", scs=312.5e3, cp=8e-7, profile="ieee80211a/ofdm")
+    m = C.match(f)[0]
+    assert m.name.startswith("Wi-Fi 802.11a") and not m.contradict
+
+NEW = ("FT8", "WSPR", "JT65", "PSK31", "RTTY", "SITOR-B / NAVTEX", "Z-Wave", "IEEE 802.15.4g MR-FSK (Wi-SUN)")
+
+def test_a_profiles_own_rate_is_among_its_systems():
+    from rpps import profile
+    found = {s["name"]: s for s in C.systems()}
+    for name in NEW:
+        s = found[name]
+        baud = profile.info(s["profile"]).requires["baud"]
+        m = next(x for x in C.match(dict(baud=baud, profile=s["profile"])) if x.name == name)
+        assert not m.contradict, (name, baud, s["baud"])
+
+# ---- identify's "system" step
+
+def _id(*steps, profile_name=None):
+    from rpps.analysis.identify.capture._result import SignalID
+    p = SignalID("s")
+    for kind, what, detail in steps:
+        p.add(kind, what, detail=detail)
+    p.profile_name = profile_name
+    return p
+
+def test_identify_lists_systems_for_an_unnamed_signal():
+    from rpps.analysis.identify.capture._systems import name_systems
+    p = _id(("demodulate", "FSK", {"M": 2, "name": "2fsk", "baud": 100.0, "h": None}))
+    name_systems(p)
+    assert any("NAVTEX" in m.name for m in p.systems) and "NAVTEX" in str(p) and len(p.steps) == 1
+    assert p.to_dict()["systems"][0]["score"] >= 0.5
+
+def test_identify_says_nothing_for_a_named_or_unmeasured_signal():
+    from rpps.analysis.identify.capture._systems import name_systems
+    named = _id(("demodulate", "FSK", {"M": 2, "name": "2fsk", "baud": 100.0, "h": None}), profile_name="sitor/b")
+    name_systems(named)
+    empty = _id(("channel", "x", {}))
+    name_systems(empty, cf=100e6)
+    assert not named.systems and not empty.systems

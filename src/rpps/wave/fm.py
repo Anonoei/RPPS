@@ -1,8 +1,13 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 
 from ..base import Stage
+from ..base import settings
+from ..base.device import DeviceForm, SAMPLES
+from ..base.pieces import in_pieces
+from ..base.rows import Rows
 
 class FM(Stage):
     """Frequency modulator: a shaped level signal becomes a constant-envelope signal whose frequency follows it. The phase is
@@ -70,4 +75,49 @@ class FMDemod(Stage):
         st.last = samples[-1]
         z = np.concatenate(([last], samples))
         gain = self.gain if self.deviation is None else -meta.Fs/(2*np.pi*self.deviation)
-        return -gain*discriminate(z)
+        dtype = np.float32 if z.dtype in (np.float32, np.complex64) else np.float64
+        return in_pieces(lambda v: -gain*discriminate(v), z, len(samples), 1, dtype)
+
+    def _gain(self, Fs):
+        return self.gain if self.deviation is None else -Fs/(2*np.pi*self.deviation)
+
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the streams demodulated together. gpu: the levels as samples of no imaginary part"""
+        if gpu is None:
+            if type(self).step is not FMDemod.step:
+                return super().rows_form(i, rows)
+            stage = _FMRows(self._gain(i.Fs), rows)
+            return DeviceForm(stage.push, i, stage=stage)
+        if i.kind != SAMPLES or i.real or type(self).step is not FMDemod.step:
+            return None
+        stage = gpu.lag_stream(rows, gain=self._gain(i.Fs), how="discriminate")
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), replace(i, real=True), stage=stage)
+
+class _FMRows:
+    """FMDemod over rows: each one's last sample beside it"""
+    def __init__(self, gain, rows):
+        self.gain = gain
+        self.last = np.zeros(rows, np.complex128)
+        self.started = np.zeros(rows, bool)
+
+    def restart(self, r):
+        self.started[r] = False
+
+    def push(self, x, flush):
+        rows = len(self.last)
+        if x is None or not x.x.shape[1]:
+            return Rows(np.zeros((rows, 0), np.float32))
+        kind = x.x.dtype
+        out = np.empty(x.x.shape, np.float32 if kind in (np.float32, np.complex64) else np.float64)
+        given = x.n > 0
+        first = np.where(self.started, self.last, x.x[:, 0]).astype(kind)
+        last = first
+        step = max(settings.memory.CHUNK//rows, 1) # (a piece of each row at a time: the temporaries stay a chunk)
+        for a in range(0, x.x.shape[1], step):
+            v = x.x[:, a:a + step]
+            z = np.concatenate((last[:, None], v), axis=1)
+            out[:, a:a + step] = -self.gain*np.angle(z[:, 1:]*np.conj(z[:, :-1]))
+            last = v[:, -1]
+        self.last = np.where(given, x.x[np.arange(rows), np.maximum(x.n - 1, 0)], self.last)
+        self.started |= given
+        return Rows(out, x.n.copy())

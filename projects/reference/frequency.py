@@ -1,6 +1,6 @@
 """Measure a receiver's own errors from signals of known frequency or rate: its reference (ppm) and an LNB's LO
 
-    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (RPPS_RADIO, PYSDRLIB_REMOTE)
+    python projects/reference/frequency.py --freq 751M --fs 15.36M                 # the radio (PYSDRLIB_RADIO)
     python projects/reference/frequency.py --file cap.cf32 --fmt cf32 --fs 15.36M --freq 751M
 
 Prints what it measured and where pysdrlib keeps it: a radio's `"ppm"` and `"ppm_accuracy"` in its frontends file entry
@@ -29,8 +29,7 @@ References:
                          the sample clock against its 5 ms half-frames. The base stations are GPS-locked (0.05 ppm)
     find, calibrate      the references every LTE-wide signal in a capture gives; a source's Calibration from them
 
-On air (2026-11-26): a HackRF at 751 MHz, one LTE cell (PCI 25), -13.94 +- 0.07 ppm in 2 s; its half-frames alone
--14.6 +- 0.5 ppm.
+On air, 2 s of one LTE cell gives the error to under 0.1 ppm; its half-frames alone to about 0.5 ppm.
 """
 from dataclasses import dataclass, field
 from typing import Optional
@@ -221,9 +220,9 @@ def find(x, Fs, cf=0.0, survey=None, widths=(1.0e6, 21e6)):
     """The references the signals in a capture give
 
     Every band `widths` wide (LTE's 1.4 to 20 MHz, `extents` of the survey's boxes) tried as an LTE cell at its middle. x: samples at Fs, centred on `cf` over the air; survey: the
-    boxes (rpps.analysis.spectrum.boxes) when made already"""
-    from rpps.analysis.spectrum import boxes as _find
-    boxes = survey if survey is not None else _find.find(x, Fs, cf)
+    boxes (rpps.analysis.survey) when made already"""
+    from rpps.analysis.survey import find as _find
+    boxes = survey if survey is not None else _find(x, Fs, cf)
     out = []
     for lo, hi in extents(boxes):
         if widths[0] <= hi - lo <= widths[1]: # (its edges are ragged: searched 3% of its width either side)
@@ -246,6 +245,7 @@ def main():
     import reference_io
     ap = argparse.ArgumentParser(description="Measure the radio's reference error (and an LNB's LO) from LTE cells in a capture")
     reference_io.add_source_args(ap)
+    reference_io.add_save_arg(ap)
     a = ap.parse_args()
     src = reference_io.source(a)
     cal = calibrate(src, seconds=a.seconds)
@@ -264,6 +264,8 @@ def main():
     print(f'frontends file, the radio\'s entry: "ppm": {total:.3f}, "ppm_accuracy": {cal.ppm_sigma:.3f}')
     if ctx is not None and ctx.chain is not None and ctx.chain.lo:
         print(f'frontends file, its chain: "lo": {ctx.chain.lo + cal.lo_error:.0f}, "lo_accuracy": {max(cal.lo_sigma, 1.0):.0f}')
+    if a.save: # (an external LO's is added by hand: the file has to say which chain it is)
+        reference_io.save(src, a.save, ppm=round(total, 3), ppm_accuracy=cal.ppm_sigma)
     return 0
 
 if __name__ == "__main__":

@@ -8,15 +8,14 @@ Spectrogram with `--bin` kHz channels and `--frame` ms frames; a frame is *activ
 active frames) and the strongest excess. Adjacent channels are merged. `spur?` marks lines within 3 kHz of a whole MHz: the HackRF's own spurs sit on multiples of its sample and clock
 rates, while a real transmitter is a clock-error away (about +15 ppm, so +2 kHz at 140 MHz) from its nominal frequency. Combs of evenly spaced 100 %-duty lines (2.35 MHz apart at 20 MS/s, 0.6 MHz at
 8 MS/s) are an artifact whose spacing changes with the sample rate; change the sample rate and see which lines move. Pick the gain first with gain_search.py.
-For the details of one bursty signal use burst_tones.py. Meant to be upstreamed into RPPS.
+For the details of one bursty signal use burst_tones.py.
 """
 import argparse
 import sys
-import time
 
 import numpy as np
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import db, khz, mhz, milliseconds, seconds  # noqa: E402
 import radio_io
@@ -69,7 +68,7 @@ def main(argv=None):
     fs = a.fs*1e6
     if a.tune is not None:
         cf = a.tune*1e6
-        sdr = radio_io.open_radio(cf=cf, fs=fs); radio_io.set_gain(sdr, a.gain); sdr.start_rx(); time.sleep(0.2)
+        sdr = radio_io.open_radio(cf=cf, fs=fs); sdr.set_rx_gain(a.gain, flush=True); sdr.start_rx()
         try:
             x = radio_io.grab(sdr, int(fs*a.seconds))
         finally:

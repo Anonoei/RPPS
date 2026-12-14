@@ -2,7 +2,6 @@
 import numpy as np
 import pytest
 
-import rpps as rp
 from rpps.sync import acquire as A
 from rpps.sync.rate import find_rolloff, standard_rolloff
 

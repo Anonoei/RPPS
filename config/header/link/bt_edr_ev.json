@@ -6,7 +6,7 @@
     "significant bit first. The length is set when the link is, so a receiver tries each and the CRC says which"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.3, 6.6.1, 7.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {"default": 0, "type": "int", "min": 0, "max": 255, "comment": "the master's UAP (the CRC's start)"},
     "bytes": {

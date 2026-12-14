@@ -1,0 +1,8 @@
+{
+  "comment": "Morse (CW keying): what the identifier matches a measured signal against",
+  "ref": "ITU-R M.1677-1",
+  "tags": ["morse"],
+  "title": "Morse (CW keying)",
+  "profile": "morse/ook",
+  "features": {"modulation": ["ook"], "burst": true}
+}

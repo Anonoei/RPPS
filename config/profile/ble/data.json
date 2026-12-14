@@ -24,6 +24,7 @@
     "rate": {"default": 1000000.0, "type": "float", "choices": [1000000.0], "comment": "bit/s"}
   },
   "requires": {
+    "band": [[2400000000.0, 2483500000.0]],
     "baud": "1e6",
     "Fs": "baud*sps",
     "bw": "2e6",
@@ -38,7 +39,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.001},
-    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.5},
     {
       "sync": "preamble",
       "id": "aa_wave",
@@ -49,7 +50,7 @@
       "bits": 40,
       "order": "lsb"
     },
-    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "aa_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {

@@ -2,8 +2,10 @@
 framed code"""
 import numpy as np
 
+from ...math.fft import autocorrelation
 from ...math import bits as bitops
 from ...math.prob import deviance_z, z_critical
+from .. import settings
 from ..result import Hypothesis
 
 def find_sync(bits, markers=(0x47, 0xB8), period=204):
@@ -26,13 +28,12 @@ def frame_length(bits, min_n=16, top=5):
     """Candidate frame/block lengths from autocorrelation peaks (sync markers, repeated headers)
 
     Only sees fixed patterns that repeat every n bits; a code with no marker has none. Needs >= ~8 frames.
-    Returns [(n, z)] strongest first, after removing multiples of a stronger shorter peak.
+    Returns [(n, z)] strongest first, after removing multiples of a shorter peak about as strong.
     """
     x = 1.0 - 2.0*np.asarray(bits, dtype=np.float64)
     N = len(x)
     x -= x.mean()
-    F = np.fft.rfft(x, 2*N)
-    ac = np.fft.irfft(np.abs(F)**2)[:N//4]/N/x.var()
+    ac = autocorrelation(x, N//4)/N/x.var()
     lags = np.arange(len(ac))
     z = np.abs(ac)*np.sqrt(N - lags)
     z[:min_n] = 0
@@ -45,7 +46,7 @@ def frame_length(bits, min_n=16, top=5):
     cand.sort(key=lambda c: c[0])
     out = []
     for n, zz in cand:
-        if not any(n % m == 0 for m, _ in out):
+        if not any(n % m == 0 and zm >= settings.frames.MULTIPLE*zz for m, zm in out):
             out.append((n, zz))
     out.sort(key=lambda c: -c[1])
     return out[:top]

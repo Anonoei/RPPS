@@ -26,7 +26,7 @@ The kinds:
 
     signal   filter (a definition), lowpass / highpass / bandpass / bandstop (designed in Hz: cutoff + taps, or transition +
              atten_db), decimate, resample (up/down), channelize (freq, width), shift (freq), conjugate (spectral inversion),
-             dc_block, deemphasis
+             dc_block, deemphasis, level (a threshold made zero, a gain), erase (spans muted or deleted)
     every    class: your own operator by module path, in the category it does ("class", "args"; wave: "tx_class")
     sync     timing, carrier, equalize, agc (methods), frame (a physical header's preamble, a word or a complex
              sequence, or named alternatives / a Zadoff-Chu set; before, length, segments, scale, polarity, classify), delimit (a word among bits:
@@ -55,7 +55,8 @@ The kinds:
              control), words (config/fec/words: check words with offsets or chained parity), diversity
              (unit, step, copies: copies sent apart combined), commutator (name, ways, period, advance, unit: trellis encoders
              taking the symbols in turn; marker's "restore": the word the channel does not carry, put back), take
-             (every, count, first, fill: some items of every block, padding off), uncoded
+             (every, count, first, fill: some items of every block, padding off), surround (transmit only: lead, tail: a
+             preamble and an end word round the transmission), uncoded
     link     crc, frame (HDLC), header (fields, crc, fcs, payload; select: the frames with those field values; where, values: those an
              expression holds for; publish:
              "failed", "payload": rpps.link.header), packets (rpps.link.packets), delimited (rpps.link.delimited), reassemble (rpps.link.reassemble), gse

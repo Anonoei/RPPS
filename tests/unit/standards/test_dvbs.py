@@ -19,6 +19,12 @@ def dvbs_packets(out):
     b = np.packbits(hard(out))
     return b[:len(b)//188*188].reshape(-1, 188)
 
+def whole(got, pk):
+    """Every packet sent, then the null packets (PID 0x1FFF) the transmitter ends on: it warms up and flushes its
+    interleaver with them, as a running one does (profile "idle")"""
+    assert len(got) >= len(pk) and np.array_equal(got[:len(pk)], pk)
+    assert np.all(got[len(pk):, 1] == 0x1F) and np.all(got[len(pk):, 2] == 0xFF)
+
 def first_match(got, pk, startup=1):
     """(output index, input index) of the first output packet found in the input; the first `startup` outputs may carry
     the decoder's start-up errors (a Viterbi that starts mid-trellis)"""
@@ -38,9 +44,7 @@ def test_dvbs_round_trip(turn):
     got = dvbs_packets(out)
     est = out.stream.est
     assert est["packets"]["polarity"] == turn and est["frames"]["locked"]
-    i, k = first_match(got, pk, startup=0)
-    assert i == 0 and len(got) >= len(pk) - 16 # latency: the deinterleaver's 11 packets, the Viterbi tail
-    assert np.array_equal(got, pk[k:k + len(got)])
+    whole(got, pk)
 
 def test_dvbs_finds_the_puncture_phase():
     """A receiver that starts mid-stream on channel bits: two coded bits missing, so the puncture pattern starts elsewhere"""
@@ -71,10 +75,7 @@ def test_dvbs_decodes_at_any_carrier_phase(deg):
     x = (np.asarray(wave.data)*np.exp(1j*np.radians(deg))).astype(np.complex64)
     x = x + (0.05*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
     out = rp.profile.load("dvbs/qpsk").rx()(rp.Data(x, Fs=wave.Fs, sps=wave.sps, delay=wave.delay, flush=True))
-    got = dvbs_packets(out)
-    i, k = first_match(got, pk, startup=2)
-    assert i is not None and len(got) - i >= len(pk) - 20
-    assert np.array_equal(got[i:], pk[k:k + len(got) - i])
+    whole(dvbs_packets(out), pk)
 
 def test_bit_rotations_of_gray_qpsk():
     """QPSK's four turns are bit swaps and inversions (the identity first); BPSK's two an inversion"""

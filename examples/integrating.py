@@ -37,7 +37,7 @@ def lock(rng):
 
 def decoder(rng):
     # Three ADS-B squitters from the profile's own transmit side, at its 2 MS/s
-    p = rp.profile.load("adsb/mode_s")
+    p = rp.profile.load("adsb/mode_s", sps=1) # (transmit one sample a chip: 2 MS/s)
     tx, stream, parts, payloads = p.tx(), None, [np.zeros(4000, np.complex64)], []
     for i in range(3):
         bits = rng.integers(0, 2, 83).astype(bool)

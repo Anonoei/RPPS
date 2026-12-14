@@ -1,4 +1,31 @@
-"""TDMA bursts demodulated one by one: each acquired on the preamble the bursts share, as a TDMA receiver must
+"""The bursts of a capture: found, grouped into systems, tried; and TDMA bursts demodulated one by one
+
+    inv = rp.analysis.burst.find(src, seconds=60)       # every burst, at every frequency, in one pass: t0, t1, freq, width, snr, level
+    gs = inv.groups()                                   # systems: one width, one channel grid (hopping), one burst at a time
+    t = rp.analysis.burst.trial(gs[0], src)             # what the first is: FSK / OOK / linear / chirp, its rate, a shipped profile
+    print(t)        # "2-GFSK: 100009.9 Bd, tones 58825.7 Hz apart (h 0.59) ...; zwave/r3 {...}: 40 frames, 40 checks passed; named zwave/r3"
+
+`rpps bursts <capture>` prints the same. The modules, in the order they work:
+  inventory  `find`, `BurstFinder`, `Inventory`: a short-time spectrum (frames of about 25 us, a Hann window) at fixed stream
+             positions, each bin's noise level a low percentile of its quiet frames, cells over two thresholds (a false-alarm
+             rate), connected cells (union-find, no loop over frames) one burst; the same under any cut into blocks;
+             the radio's own (LO, band edges) and a strong burst's keying are marked artifacts, not dropped
+  keyed      `keyed`: the FSK and on-off keyed signals of a block, bursts or steady, each with the steps to its bits
+  grouping   `group`, `Group`: bursts of one width, then one channel grid, then bursts that never overlap and move between
+             channels (a hopper), its lengths, period and duty
+  trials     `trial`, `Trial`: each burst of a group cut to baseband (an FFT cut, no filter design) and looked at: envelope
+             (constant, on-off, linear, chirp), then the modulation tried: FSK (rate, tones, the shared leading bits, a CRC),
+             on-off keying (unit and coding), linear (this package's `demodulate`), chirps (LoRa: bandwidth, spreading
+             factor from the chirp's slope, the sync word dechirped off the frames, the profile of the matching row of
+             config/table/analysis/chirp_systems run on them); the shipped profiles that fit the
+             rate and bandwidth are run, and one that reads most of the bursts (a check passes, or a frame in most of
+             them) names the group
+This stands beside the survey's burst times, rp.sync.Burst, spectrum.waveform.on_off and spectrum.hopping.track, which
+read one signal; `find` reads a whole capture, every frequency at once. A narrow signal (Sigfox's 100 Hz) needs frames
+as long as 1/width: `find(..., nfft=4096)`, which identify picks itself (`inventory.frame_for`) and a box's group
+names the box there when no shipped profile verifies on it (rpps.analysis.identify).
+
+TDMA bursts demodulated one by one: each acquired on the preamble the bursts share, as a TDMA receiver must
 
     r = rp.analysis.burst.demodulate(x, Fs)                       # or mod=, baud=, preamble= (symbols) when known
     print(r)       # "12 bursts, qpsk at 100.0 kBd, a 48-symbol preamble; frame 4.615 ms, 8 slots; EVM 6.1% median"
@@ -38,7 +65,7 @@ carrier's slots and the kinds of burst in them), and whether a plan, learned or 
 draws it, folded on the superframe or along the capture).
 
 Modules: `preamble` (what the bursts share), `demod` (each burst acquired and demodulated; the frame and slots),
-`plan` (units, learn_plan, check_plan).
+`plan` (units, learn_plan, check_plan), `inventory`, `grouping`, `trials` (above).
 
 Burst code elsewhere: what a receiver runs is in the data path, which may not import this package.
   - rpps.sync.burst: `Burst` (bursts gated from a stream by energy), `BurstTx` (bursts placed in a stream)
@@ -46,7 +73,11 @@ Burst code elsewhere: what a receiver runs is in the data path, which may not im
   - rpps.profile.burst: the runners for a profile's `burst` step (receive and transmit)
   - rpps.plan: burst time plans as definitions; rpps.viz.plots.bursts draws bursts against them
 """
-from . import preamble, demod, plan
+from . import preamble, demod, plan, inventory, grouping, trials
 from .preamble import shared_preamble, preamble_symbols, Segment, shared_segments, periodic_word, burst_kinds
 from .demod import BurstResult, Bursts, acquire, retime, demodulate
 from .plan import Units, units, NoPlan, learn_plan, PlanCheck, check_plan
+from .inventory import Inventory, BurstFinder, find
+from .grouping import Group, group
+from .trials import Trial, BurstLook, trial
+from .keyed import Keyed, keyed

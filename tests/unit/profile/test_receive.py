@@ -3,8 +3,10 @@ import itertools
 import json
 import os
 import signal
+import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -110,6 +112,7 @@ def test_ctrl_c_is_the_parents(two, tmp_path):
         log = Path(rx.status[1]["folder"])/"messages.jsonl"
         while not (log.exists() and log.stat().st_size): # (running: it has written)
             assert rx._signals[1][0].is_alive()
+            rx.poll()
             time.sleep(0.05)
         os.kill(rx._signals[1][0].pid, signal.SIGINT)
         time.sleep(0.2)
@@ -154,7 +157,8 @@ def test_rx_stops_the_least_when_memory_is_nearly_gone(two, tmp_path, capsys, mo
     told = iter([True]) # (once)
     monkeypatch.setattr(rp.profile.Receiver, "short", lambda self: len(self) > 1 and next(told, False))
     clock = itertools.count(0, 2) # (a second and more between any two looks; never runs out, however often a slow machine's threads look)
-    monkeypatch.setattr(time, "monotonic", lambda: float(next(clock)))
+    monkeypatch.setattr(rp.cli.streams, "time", SimpleNamespace( # (rx's clock only: every wait reads time.monotonic)
+        monotonic=lambda: float(next(clock)), perf_counter=time.perf_counter))
     assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out")]) == 0
     said = capsys.readouterr().err
     assert "- 1 " in said and "1: waiting" in said
@@ -204,13 +208,15 @@ def test_an_array_sent_in_pieces_arrives_as_the_array(n):
 
 @pytest.fixture
 def low(monkeypatch):
-    """The bank for the tests' 8 MS/s (a signal of 1 MBd: decimated by 4 or less)"""
-    monkeypatch.setattr(settings.receive, "BANK_D", 1)
-    monkeypatch.setattr(settings.receive, "BANK_N", 1 << 12)
+    """The bank for the tests' 8 MS/s: short blocks"""
     monkeypatch.setattr(settings.receive, "BLOCK", 0.002)
 
 def tones(n):
     return np.exp(2j*np.pi*(1.01e6/Fs)*np.arange(n)).astype(np.complex64)
+
+def cut_at(offset, width=200e3):
+    b = shared.bank(Fs)
+    return shared.Cut(offset, width, b.M, b.span(offset, width))
 
 def joined(parts):
     """[(index, samples)] -> (first index, samples), each following the last"""
@@ -222,30 +228,47 @@ def joined(parts):
 
 def test_a_channel_added_late_continues_from_its_backlog(low):
     x = tones(200_000)
-    c = shared.Cut(1e6, 200e3, 8, 1 << 12)
-    whole = shared.Shared(Fs)
+    c = cut_at(1e6)
+    whole, own = shared.Shared(Fs), shared.Receiving(Fs, c)
     whole.add(1, c)
     parts = [whole.feed(x[i:i + 7000], i) for i in range(0, len(x), 7000)] + [whole.flush()]
-    first, want = joined([p[1] for p in parts if 1 in p])
-    assert first == 0 and len(want) == -(-len(x)//c.D)
+    first, want = joined([y for p in parts if 1 in p for y in [own(*p[1])] if len(y[1])])
+    assert first == 0 and len(want) >= -(-len(x)//c.D)
 
-    late, join = shared.Shared(Fs), 15*7000
-    late.add(0, shared.Cut(-1e6, 200e3, 8, 1 << 12))
+    late, own, join = shared.Shared(Fs), shared.Receiving(Fs, c), 15*7000
+    late.add(0, cut_at(-1e6))
     for i in range(0, join, 7000):
         late.feed(x[i:i + 7000], i)
-    end = late.add(1, c)
     start = 33_333
-    parts = [shared.backlog(Fs, c, x[start:join], start, late.origin, end)]
-    parts += [p[1] for i in range(join, len(x), 7000) if 1 in (p := late.feed(x[i:i + 7000], i))]
-    parts.append(late.remove(1))
+    parts = [own(*late.add(1, c, x[start:join], start)[1])]
+    parts += [own(*p[1]) for i in range(join, len(x), 7000) if 1 in (p := late.feed(x[i:i + 7000], i))]
+    parts.append(own(*late.remove(1)))
     first, got = joined([p for p in parts if len(p[1])])
     assert start//c.D - 100 <= first <= start//c.D
     skip = 2000 # (the filter's start)
-    np.testing.assert_allclose(got[skip:], want[first + skip:first + len(got)], atol=2e-3)
+    last = len(x)//c.D - 100 # (and its end)
+    np.testing.assert_allclose(got[skip:last - first], want[first + skip:last], atol=2e-3)
+
+def test_a_bank_started_late_is_made_of_the_samples_before_it(low):
+    """A first signal added into a running stream: its backlog and the bank's frames join with nothing missing"""
+    x = tones(120_000)
+    c, join, start = cut_at(1e6), 70_003, 20_001
+    b, own = shared.Shared(Fs), shared.Receiving(Fs, c)
+    b._start(join, x[:join])
+    parts = [own(*b.add(1, c, x[start:join], start)[1])]
+    parts += [own(*p[1]) for i in range(join, len(x), 7000) if 1 in (p := b.feed(x[i:i + 7000], i))]
+    parts.append(own(*b.remove(1)))
+    first, got = joined([p for p in parts if len(p[1])])
+    own = shared.Receiving(Fs, c)
+    whole = shared.Shared(Fs)
+    whole.add(1, c)
+    _, want = joined([p for p in (own(*whole.feed(x, 0)[1]), own(*whole.remove(1))) if len(p[1])])
+    keep = slice(2000, len(x)//c.D - first - 100) # (the filter's start and end)
+    np.testing.assert_allclose(got[keep], want[first:][keep], atol=2e-3)
 
 def test_the_bank_in_its_thread_gives_what_the_bank_gives_a_gap_and_a_removal_included(low):
     x = tones(200_000)
-    cs = {1: shared.Cut(1e6, 200e3, 8, 1 << 12), 2: shared.Cut(-1e6, 200e3, 8, 1 << 12)}
+    cs = {1: cut_at(1e6), 2: cut_at(-1e6)}
     plain, threaded = shared.Shared(Fs), shared.Banked(Fs)
     for b in (plain, threaded):
         for k, c in cs.items():
@@ -274,7 +297,7 @@ def test_the_bank_in_its_thread_gives_what_the_bank_gives_a_gap_and_a_removal_in
             np.testing.assert_array_equal(w, h)
 
 def joined_runs(parts):
-    """[(index, samples)] with the runs that follow each other joined"""
+    """[(frame, Y)] with the runs that follow each other joined"""
     out = []
     for at, y in parts:
         if len(y):
@@ -299,11 +322,12 @@ def test_signals_through_the_bank_as_their_own_decoders_give(two, low, tmp_path)
         got = messages(tmp_path/f"{key}_{f/1e6:+.4f}MHz_ccsds-tm_rs")
         assert [m["payload"] for m in got] == alone(x, f)
 
-def test_narrow_slow_and_unknown_signals_stay_on_their_own():
-    assert shared.cut(demod(0.0), 8e6) is None                      # a slow stream
-    assert shared.cut(demod(0.0) | {"baud": 1e3}, 100e6) is None    # too narrow for the bank
+def test_what_the_bank_serves():
+    assert shared.cut(demod(0.0) | {"baud": 4e6}, 8e6) is None      # too wide for the stream
     assert shared.cut({"profile": "ccsds/tm_rs"}, 100e6) is None    # no rate
-    assert shared.cut(demod(0.0), 100e6).D >= settings.receive.BANK_D
+    assert shared.cut(demod(0.0), 100e6).D >= 8
+    narrow = shared.cut(demod(980e3) | {"baud": 1e3}, 100e6)         # (a channel of the bank, however narrow)
+    assert narrow.span.count == 1 and narrow.M == 2048
 
 def test_a_gap_starts_the_bank_over_and_a_removed_signal_leaves_the_others(two, low, tmp_path): 
     x, _ = two
@@ -322,3 +346,34 @@ def test_a_gap_starts_the_bank_over_and_a_removed_signal_leaves_the_others(two, 
     assert rx.status[1]["state"] == rx.status[2]["state"] == "done"
     assert two_ and max(m["sample"] for m in two_) < half
     assert any(m["sample"] > int(Fs) + half and m["crc_ok"] is not False for m in one)
+
+def test_nothing_is_kept_of_a_process_that_has_ended():
+    before = set(threading.enumerate())
+    with rp.profile.Receiver(Fs) as rx:
+        for key in range(3):
+            rx.add(key, demod(0.0))
+            rx.feed(np.zeros(BLOCK, np.complex64))
+            rx.remove(key)
+        assert not rx._read_by and rx.status[2]["state"] == "done"
+        assert sum(t.name == "rpps-bank" for t in set(threading.enumerate()) - before) == 1 # (not one a signal)
+
+def test_how_far_behind_a_process_may_be_is_a_length_of_stream_not_a_count_of_blocks():
+    rx, s = rp.profile.Receiver(32e6, drop=True), settings.receive
+    for size in (s.SLOT, 638976, 1 << 22):
+        n = rx._blocks(size)
+        assert n*size <= max(s.LIVE_SECONDS*32e6, s.QUEUE*size) and 8*n*size <= max(s.RING_BYTES, 8*s.QUEUE*size)
+    assert rp.profile.Receiver(32e6)._blocks(638976) == s.QUEUE
+    rx.close()
+
+def test_a_search_leaves_out_a_profile_whose_band_the_carrier_is_outside(monkeypatch):
+    assert rp.profile.fits("dme/pair", cf=1000e6) is None and rp.profile.fits("dme/pair") is None
+    assert "960-1215 MHz" in rp.profile.fits("dme/pair", cf=2418e6)
+    names = lambda cf: {n for n, _ in rp.profile.candidates(["dme/pair", "ble/adv"], measured={"cf": cf})}
+    assert names(2402e6) == {"ble/adv"} and names(1000e6) == {"dme/pair"} and names(0.0) == {"dme/pair", "ble/adv"}
+    monkeypatch.setattr(settings.catalogue, "BANDS", False)
+    assert names(2402e6) == {"dme/pair", "ble/adv"}
+
+def test_the_fixed_channels_a_capture_holds():
+    got = rp.profile.channels(2414e6, 32e6, ["ble/adv", "adsb/mode_s", "dme/pair"])
+    assert got == [("ble/adv", -12e6, 2e6), ("ble/adv", 12e6, 2e6)]
+    assert rp.profile.channels(0.0, 32e6) == [] and rp.profile.channels(2402e6, 1e6, ["ble/adv"]) == []

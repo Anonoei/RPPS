@@ -9,6 +9,7 @@
      "bil": false,                 the coded-bit interleaver of 5.4.1.3 (I_BIL: uplink)
      "crc": "crc/crc24_nr_c",      the CRC the last bits of the K carry (the list decoder picks the path it checks)
      "ones": 24,                   the CRC computed over that many ones before the message (a DCI's)
+     "pc": 0, "pcwm": 0,           parity-check bits (5.3.1.2) and how many of them go to the minimum row weight indices
      "list": 8,
      "free": false}                the mask is not known (an RNTI nobody gave): the best path is the word, and the mask its CRC
                                    carries comes out as 16 more bits after the message (encode takes them there)
@@ -16,8 +17,10 @@
 N = 2^n from E and K (5.3.1); the K information positions are the most reliable of the polar sequence (config table
 nr/polar_sequence) below N, past those the rate matching punctures or shortens (5.4.1.1); the N coded bits go through the
 32-part sub-block interleaver into a circular buffer, read by repetition (E >= N), puncturing (K/E <= 7/16: the first
-N - E not sent) or shortening (the last N - E not sent, known zeros). No parity-check bits (n_PC = 0: an uplink control
-message of 12 to 19 bits is not covered).
+N - E not sent) or shortening (the last N - E not sent, known zeros). `pc` parity-check bits (n_PC; an uplink control
+message's 3, `pcwm` 1 when E - K + 3 > 192) take K + n_PC of the most reliable positions: n_PC - n_PC^wm at the least reliable of
+them, the others at the minimum row weight ones of the rest (ties to the most reliable); each is the parity of the information
+bits before it through a 5-bit cyclic register (the numpy list decoder forces it; the native kernel has no such form).
 
 encode(): messages of K - crc bits, the CRC attached (`mask`: XORed onto the last 16 CRC bits, an RNTI), to E bits each.
 decode(): E soft bits (positive = 0) a codeword; the punctured positions erased, the shortened known, repetitions added;
@@ -31,8 +34,7 @@ import numpy as np
 from ... import _effort
 from .code_type import CodeType, register, as_llr, word_errors
 from .polar import encode_u, scl
-
-KNOWN = 1e3 # The LLR of a shortened bit: known to be 0
+from .layout import KNOWN
 
 @functools.lru_cache(maxsize=None)
 def _table(name):
@@ -82,7 +84,7 @@ class polar_rm(CodeType):
     soft = True
     CONTROLS = {"mask": "live"}
 
-    def __init__(self, log, K, E, tables, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0, free=False):
+    def __init__(self, log, K, E, tables, nmax=9, interleave=True, bil=False, crc=None, ones=0, size=8, mask=0, free=False, pc=0, pcwm=0):
         self.K, self.E, self.nmax = int(K), int(E), int(nmax)
         self.crc, self.ones, self.size, self.mask = crc, int(ones), int(size), int(mask)
         self.width = 0 if crc is None else crc.width
@@ -103,10 +105,25 @@ class polar_rm(CodeType):
                 frozen_tmp |= set(range(top))
             else: # Shortening
                 frozen_tmp |= set(self.J[self.E:].tolist())
-        info = [q for q in Q if q not in frozen_tmp][-self.K:]
-        self.info = np.sort(np.array(info, np.int64))
+        self.pc_n, self.pcwm = int(pc), int(pcwm)
+        if not 0 <= self.pcwm <= self.pc_n:
+            raise ValueError(f"polar_rm: {self.pcwm} minimum-weight parity bits of {self.pc_n}")
+        if self.K + self.pc_n > self.E:
+            raise ValueError(f"polar_rm: K {self.K} and {self.pc_n} parity bits do not fit E {self.E}")
+        qi = [q for q in Q if q not in frozen_tmp][-(self.K + self.pc_n):] # (least to most reliable)
+        pcpos = qi[:self.pc_n - self.pcwm]
+        if self.pcwm:
+            rest = qi[self.pc_n:]
+            weight = [bin(q).count("1") for q in rest] # (the row weight is 2^this)
+            low = min(weight)
+            pcpos += [q for q, w in zip(rest, weight) if w == low][-self.pcwm:]
+        self.pcpos = np.sort(np.array(pcpos, np.int64))
+        self.info = np.sort(np.array([q for q in qi if q not in set(pcpos)], np.int64))
         self.frozen = np.ones(N, bool)
         self.frozen[self.info] = False
+        self.frozen[self.pcpos] = False
+        self.pcmask = np.zeros(N, bool)
+        self.pcmask[self.pcpos] = True
         self.pi = input_pattern(self.K, tables["interleaver"]) if interleave else np.arange(self.K)
         self.bil = triangle(self.E) if bil else None
         self.punctured = self.E < N and self.K/self.E <= 7/16
@@ -122,7 +139,7 @@ class polar_rm(CodeType):
         if set(tables) != {"sequence", "interleaver", "subblock"}:
             raise ValueError("polar_rm: \"tables\" names the \"sequence\", \"interleaver\" and \"subblock\" tables")
         return cls(log, obj["K"], obj["E"], tables, obj.get("nmax", 9), obj.get("interleave", True), obj.get("bil", False), crc,
-                   obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0), obj.get("free", False))
+                   obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0), obj.get("free", False), obj.get("pc", 0), obj.get("pcwm", 0))
 
     def control(self, mask=None):
         if mask is not None:
@@ -170,6 +187,8 @@ class polar_rm(CodeType):
             c = self.attach(m, mask)
             u = np.zeros(self.N, np.uint8)
             u[self.info] = c[self.pi]
+            if self.pc_n:
+                self._parity(u)
             y = encode_u(u)[self.J]
             if self.E >= self.N:
                 e = y[np.arange(self.E) % self.N]
@@ -179,6 +198,16 @@ class polar_rm(CodeType):
                 e = y[:self.E]
             out.append(e if self.bil is None else e[self.bil])
         return (np.concatenate(out) if out else np.zeros(0, np.uint8)).astype(bool)
+
+    def _parity(self, u):
+        """The parity-check positions of u filled in (5.3.1.2): a 5-bit cyclic register of the information bits so far"""
+        y = [0]*5
+        for n in range(self.N):
+            y = y[1:] + y[:1]
+            if self.pcmask[n]:
+                u[n] = y[0]
+            elif u[n]:
+                y[0] ^= 1
 
     def coded_llr(self, llr):
         """(W, E) soft bits to (W, N) soft bits of d, the code's output"""
@@ -204,7 +233,7 @@ class polar_rm(CodeType):
         """(K bits of every path (W, P, K), deinterleaved, CRC included; metrics (W, P), best first)"""
         llr = as_llr(np.asarray(x), soft)
         llr = llr[:len(llr)//self.E*self.E].reshape(-1, self.E)
-        u, pm = scl(self.coded_llr(llr), self.frozen, _effort.scale("list", self.size))
+        u, pm = scl(self.coded_llr(llr), self.frozen, _effort.scale("list", self.size), self.pcmask if self.pc_n else None)
         cp = u[:, :, self.info]
         c = np.zeros_like(cp)
         c[:, :, self.pi] = cp

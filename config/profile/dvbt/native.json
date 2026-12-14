@@ -48,12 +48,23 @@
     "shifts": {"default": 16, "comment": "whole subcarriers of carrier offset searched either way"}
   },
   "requires": {
+    "band": [[47000000.0, 862000000.0]],
     "baud": "64e6/7/mode.n",
     "Fs": "64e6/7",
     "bw": "7.61e6",
     "min_bw": "bw/4",
     "min_samples": "Fs*0.1",
     "comment": "baud: the subcarrier spacing (8 MHz channels)"
+  },
+  "idle": {
+    "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
+    "tail": 16,
+    "frame": 8,
+    "comment": [
+      "MPEG null packets after the last data, as dvbs/qpsk: it ends after the outer interleaver has given out the last",
+      "data, on a whole group. No warm-up: it starts as one switched on, on a super-frame (dropping a warm-up's output",
+      "would start it part way through one)"
+    ]
   },
   "loopback": {"data": "ts", "bytes": 37600},
   "steps": [
@@ -79,14 +90,14 @@
     {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
     {"code": "interleave", "name": "block/dvbt_bit", "args": {"v": {"expr": "constellation.v"}}},
     {"code": "conv", "name": {"param": "rate.conv"}},
-    {"sync": "align", "id": "packets", "period": 204, "pattern": [184, 71, 71, 71, 71, 71, 71, 71], "name": "packets"},
+    {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
     {"code": "interleave", "name": "forney/12_17"},
     {"code": "block", "name": "rs/204_188"},
     {
       "sync": "align",
       "id": "frames",
       "period": 188,
-      "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+      "pattern": {"sequence": "dvbs_sync"},
       "name": "frames",
       "start": "pattern"
     },

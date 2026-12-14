@@ -6,7 +6,7 @@
 
 Prints the offset (dBm at the port = dBFS + offset) and the pysdrlib call that keeps it,
 `set_level_calibration(offset, accuracy=)`, or a `level` entry of the radio in the server's frontends file
-(`{"freq": 751e6, "span": 10e6, "gain_db": 40, "offset_db": -52.5, "accuracy": 1}`; pysdrlib 0.8). RPPS reads it back
+(`{"freq": 751e6, "span": 10e6, "gain_db": 40, "offset_db": -52.5, "accuracy": 1}`). RPPS reads it back
 from the receive context (`RxContext.level_offset`, `level_accuracy`, and `antenna_level_offset`, which takes off the
 chain's `gain_db` between the antenna and the radio): the signal profile's `level` step then gives each carrier in dBm. It holds only for the gains and
 frequency it was measured at.
@@ -72,7 +72,7 @@ def y_factor(on_dbfs_hz, off_dbfs_hz, enr_db, enr_sigma=0.2, measured_sigma=0.1)
 def floor_dbfs_hz(x, Fs, nfft=4096, middle=0.5):
     """The noise floor [dBFS/Hz] of samples (|x| = 1 full scale) over the `middle` share of the band (past the
     radio's filter roll-off), from rp.analysis's floor fit, which leaves out what stands over it"""
-    from rpps.analysis.spectrum.boxes import fit_floor, spectrogram
+    from rpps.analysis.survey import fit_floor, spectrogram
     P, hop = spectrogram(np.asarray(x), Fs, nfft, overlap=0.5)
     fl = fit_floor(P, hop).floor
     a, b = int(nfft*(1 - middle)/2), int(nfft*(1 + middle)/2)
@@ -109,6 +109,12 @@ def _report(lv, src):
     print(f"pysdrlib: sdr.set_level_calibration({lv.offset:+.2f}, accuracy={lv.accuracy:.2f})")
 
 
+def point(lv, ctx):
+    """The frontends file's `level` point of a Level measured with the receive context `ctx`"""
+    return {"freq": ctx.freq, "span": ctx.rate, "gain_db": {k: v for k, v in ctx.gains.items() if v is not None},
+            "offset_db": round(lv.offset, 2), "accuracy": round(lv.accuracy, 2)}
+
+
 def main():
     import argparse
     import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E401,E402,F401
@@ -129,6 +135,8 @@ def main():
     p_yf.add_argument("--off", required=True, help="the capture with it off")
     for p in (p_fl, p_tn, p_yf):
         reference_io.add_source_args(p, fs=10.0, seconds=0.2, freq_required=p is not p_yf)
+        if p is not p_yf: # (that one reads captures, which do not say which radio made them)
+            reference_io.add_save_arg(p)
     a = ap.parse_args()
     if a.how == "yfactor":
         on, off = reference_io.source(a, a.on), reference_io.source(a, a.off)
@@ -143,6 +151,8 @@ def main():
     else:
         lv = tone(tone_dbfs(x, src.Fs, a.offset*1e3), a.dbm, a.sigma)
     _report(lv, src)
+    if a.save:
+        reference_io.save(src, a.save, level=[point(lv, src.context)])
     return 0
 
 

@@ -1,7 +1,5 @@
 """GPS L2C (sequence/gold/gps_l2cm, pattern/gps_l2c, profile/gps/cnav, gps/l2c) against codes and messages written here from
 IS-GPS-200N: the CM and CL codes' states, the CNAV message with its CRC-24Q and the rate 1/2 code with G2 inverted"""
-import re
-import pathlib
 
 import numpy as np
 import pytest
@@ -202,3 +200,60 @@ def test_l5_messages_from_prompts(lead):
         rx(d)
         got += [m for m in rx.take_messages() if m.crc_ok]
     assert len(got) >= 2 and all(m.fields["prn"] == 7 and 50 <= m.fields["tow"] < 54 for m in got)
+
+# ---- transmitting: the component with no data (rpps.sync.Pilot)
+
+def _follow_tx(name, **params):
+    """The profile's own follow step's transmitter, and its output for these prompts from the stream's start"""
+    op = rp.profile.load(name, **params).steps[0].tx[0][1]
+    return lambda prompts, Fs: np.asarray((rp.Data(prompts.astype(np.complex64), Fs=Fs, sps=1, flush=True) + op).data)
+
+def test_l5_sends_the_q5_pilot():
+    """IS-GPS-705 3.3.1.5: I5 carries the prompts (the data and NH10), Q5 the Q5-code times NH20 a millisecond, its
+    carrier lagging I5's by 90 degrees (I - jQ), at one sample a chip"""
+    rng = np.random.default_rng(5)
+    prompts = 1.0 - 2*rng.integers(0, 2, 45)
+    y = _follow_tx("gps/l5", prn=17, sps=1)(prompts, 1000.0)
+    i5 = rp.sequence.load("gold/gps_l5i", prn=17).chips[0]
+    q5 = rp.sequence.load("gold/gps_l5q", prn=17).chips[0]
+    nh20 = rp.sequence.load("chips/gps_nh20").chips[0]
+    want = np.concatenate([p*i5 - 1j*nh20[k % 20]*q5 for k, p in enumerate(prompts)])
+    assert np.allclose(y, want)
+
+def test_l2c_sends_the_cl_code_between_the_cm_chips():
+    """IS-GPS-200 3.2.3: CM chips (with the data) and CL chips alternate at 1.023 Mchip/s, CM's first at the epoch;
+    the CL-code runs on across the CM periods (75 of them a period of it), at a sample a slot"""
+    prompts = 1.0 - 2*np.random.default_rng(6).integers(0, 2, 3)
+    y = _follow_tx("gps/l2c", prn=9, sps=2)(prompts, 50.0)
+    cm = rp.sequence.load("gold/gps_l2cm", prn=9).chips[0]
+    cl = rp.sequence.load("gold/gps_l2cl", prn=9).chips[0]
+    slots = np.empty(2*10230*len(prompts))
+    slots[0::2] = np.concatenate([p*cm for p in prompts])
+    slots[1::2] = cl[:10230*len(prompts)]
+    assert np.allclose(y, slots)
+
+@pytest.mark.slow
+def test_gps_l2c_receives_its_transmitter():
+    """The profile's own transmission (CM and CL, five messages' data), with noise and Doppler, read back: a message at a
+    time and a block of it at a time, as a long transmission is (a message is 12 s: 25 M samples)"""
+    rng = np.random.default_rng(2)
+    sent = rng.integers(0, 2, 238*5).astype(bool)
+    tx, rx = rp.profile.load("gps/l2c", prn=9).tx(), rp.profile.load("gps/l2c", prn=9).rx()
+    sigma, block, sent_at, tx_stream, st, got = np.sqrt(2.046e6/10**(44/10)/2), 1 << 20, 0, None, None, []
+    for k in range(5):
+        d = rp.Data(sent[238*k:238*(k + 1)], Fs=50.0, sps=1, flush=k == 4, **({"stream": tx_stream} if k else {}))
+        x = np.asarray(tx(d).data)
+        tx_stream = d.stream
+        for a in range(0, len(x), block):
+            y = x[a:a + block]
+            y = y*np.exp(1j*(2*np.pi*1500.0*(sent_at + a + np.arange(len(y)))/2.046e6 + 0.3))
+            y = (y + sigma*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))).astype(np.complex64)
+            last = k == 4 and a + block >= len(x)
+            r = rp.Data(y, Fs=2.046e6, sps=4, stream=st, flush=last)
+            st = r.stream
+            rx(r)
+            got += [m for m in rx.take_messages() if m.crc_ok]
+        sent_at += len(x)
+        del x
+    payloads = [sent[238*k:238*(k + 1)].tolist() for k in range(5)]
+    assert got and all(np.unpackbits(np.frombuffer(m.payload, np.uint8))[:238].astype(bool).tolist() in payloads for m in got)

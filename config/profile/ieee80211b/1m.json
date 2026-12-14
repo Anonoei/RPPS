@@ -14,7 +14,7 @@
     "comment": "chips at 11 Mchip/s"
   },
   "steps": [
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing"},
     {"sync": "spread", "sequence": "barker11"},
     {"symbol": "spread", "sequence": "barker11"},

@@ -78,6 +78,17 @@ def publish(meta, op, fields, at, out=None, span=None, group=None):
     c.add(c.published, (op, dict(fields), int(at), None if out is None else int(out),
                         None if span is None else int(span), int(at) if group is None else group))
 
+def cut_short(data, op, ctx, enc, also=()):
+    """A frame starts at `data`: drop the item `op` held in `ctx` for the frame before (its partial block or codeword, under
+    (op, enc), and the keys of `also`), say it was cut short if it held any, and anchor the output at the frame's start"""
+    held = ctx.pop((op, enc), None)
+    for key in also:
+        ctx.pop(key, None)
+    if held is not None and len(held):
+        of(data.meta.stream).reports.append({"what": "cut short", "step": str(op.name), "items": int(len(held)),
+                                             "at": int(data.meta.pos)})
+    anchor(data.meta, op, data.meta.pos, 0)
+
 def anchor(meta, op, at, out, rate=None, back=False):
     """Absolute input position `at` became item `out` of this call's output (a step that drops or inserts items)"""
     c = of(meta.stream)

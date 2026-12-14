@@ -11,7 +11,7 @@ categories' contracts, the streaming rules) is [`rpps.base`](api/base.md); read 
 | How to use RPPS for a task (recommended ways, end to end) | a guide in `docs/guide/`, embedding a script from `examples/` with `--8<-- "examples/<name>.py"` |
 | A runnable, self-checking demonstration | `examples/<name>.py`, run by `tests/unit/policy/test_examples.py` |
 | What agents need first | `AGENTS.md`; `llms.txt` / `llms-full.txt` are generated from it and the docstrings |
-| Definition file formats | `docs/guide/definitions.md` |
+| Definition file formats | `docs/guide/definitions.md`, `docs/guide/resources.md` |
 
 Python blocks in README.md and `docs/` run in `tests/unit/policy/test_docs.py` unless they hold `# docs: skip`. `python tools/builder.py
 -d` builds the site with `--strict`, so a broken snippet path or docstring cross-reference fails the build.
@@ -48,12 +48,12 @@ tests/unit/          the test suite, a folder per package
 tests/support/       helpers the tests share; tests/vectors/ reference vectors
 tests/run_wheel_tests.py  the kernel tests and examples against an installed wheel (cibuildwheel)
 examples/            one script per recommended way of doing a thing, each checking itself
-docs/                the guides (markdown; docs/api/, docs/profiles/ and the llms files are generated)
+docs/                the guides (markdown; docs/api/, profiles/, reference/ and the llms files are generated)
 projects/            worked examples on real signals (FM, ADS-B, ATSC, LTE, P25 ...), each with a README
 data/                captures (git-ignored)
-tools/               builder.py (the local build helper), gen_docs.py (API and profile pages, llms files),
+tools/               builder.py (the local build helper), gen_docs.py (API, profile and reference pages, llms files),
                      benchmarks run by hand, bench_<name>.py (stages, profile, ident, blind, fec, cpm, modclass,
-                     finder, effort, lte, parallel, wgpu, resample, catalogue), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
+                     finder, boxes, work, effort, lte, parallel, wgpu, resample, catalogue, monitor), fuzz.py (damaged signals into the tools), check.py (the tests and benchmarks of a change), find_regression.py (which commit made one worse), compare.py (speed against a commit); each benchmark takes --save, --update-baseline and --check
                      (tools/_bench.py), keeping this machine's results in the git-ignored .benchmarks/<name>/
 setup.py             builds the native module and copies config/
 ```
@@ -100,8 +100,9 @@ must answer or raise an error they mean to. A failure prints the seed that repea
 ### A standard, start to finish
 
 ```
-python -m rpps new profile/<family>/<mode> --from <a close profile>   # a child; --template gfsk_burst|psk_burst|ofdm_burst: a working copy to change step by step
+python -m rpps new profile/<family>/<mode> --from <a close profile>   # a child; --template gfsk_burst|psk_burst|ofdm_burst|ook_burst: a working copy to change step by step
 python -m rpps check <family>/<mode> --loopback        # loads, lists every mistake at once, transmits and receives itself
+python -m rpps check <family>/<mode> --air --snr 20     # and over a pysdrlib air: several leads, the end, in blocks
 python -m rpps trace <family>/<mode> --loopback        # how much each step gave: the first that gave nothing is where to look
 python -m rpps trace <family>/<mode> --loopback --until <step> --expect 0x475c58cc...   # the step's bits against the standard's sample: names a shift, an inversion or a bit order
 python -m rpps trace <family>/<mode> capture.cf32 --fs 4e6 --until timing   # the same on a capture, stopping at a step
@@ -131,7 +132,7 @@ python tools/register.py --fix                         # what is missing (tags, 
 | a code type | `src/rpps/code/types/<name>.py` (`CodeType`, `@register`), its import in `code/types/__init__.py`, its keys in `code/serial.py` |
 | a step kind or sync method | the operator in its package; builder and keys in one `rpps/profile/steps/` module |
 | a kernel | `csrc/rpps_native/<package>/<name>.cpp`, a `units/` include, `core/module.cpp`; the Python loop stays beside its caller (Native kernels) |
-| a device form | the operator (`device_form`) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
+| a device form | the operator (`rows_form`, with a GPU) and the backend in `rpps/_gpu/webgpu/` (Device kernels) |
 | something runners ask of operators | a default on `rpps.base.Pipe` or `Stage`, then the overrides |
 
 A stage's block-cut test uses `tests/support/blocks.py` (`run` over `cuts(n)`): the same output for any cut.
@@ -147,6 +148,13 @@ need each other), with a list of what broke it when it was written: the list onl
 3. What a stream leaves behind lives in `new_state` or `ctx`, never on the operator.
 4. A key is declared beside the code that reads it where registration allows it (`keys=`).
 5. A function of several phases sharing mutable locals becomes a class.
+6. Everything is batched, and meant for the GPU: see below.
+
+**Batched first.** Every process (operators, codecs and the analysis: identify, survey, monitor) should be able to take
+many channels, signals, windows or hypotheses in one call, and be optimized for GPUs. Batching speeds the host too (fewer
+calls, vector instructions, threads across rows), so write new work with a batch axis from the start: batched in NumPy or
+C++, then its [device form](#device-kernels-gpu), the host path staying as the reference. Much of the library does not yet
+do this; a loop over items one at a time is something to remove, not a pattern to copy. Measure each step.
 
 ## Native kernels
 
@@ -160,22 +168,17 @@ tools' slow loops (`analysis/`). Without a compiler the build warns and RPPS run
 two (`tests/unit/native/`, `tests/unit/parallel/`): a kernel changes speed, never results beyond rounding.
 Stages look `rpps._accel.native` up when they run, so tests can switch it off.
 
-| Variable | Effect |
-|---|---|
-| `RPPS_NO_NATIVE=1` | never load the kernels |
-| `RPPS_REQUIRE_NATIVE=1` | a failed native build is an error (CI and wheels) |
-| `RPPS_THREADS=n` | threads for kernels and executors that spread work |
-| `RPPS_CONFIG` | extra config directories |
-| `RPPS_SIMD=generic\|avx2\|avx512` | cap the vector paths (never above the CPU's); the shared hot loops take the first value they see |
-| `RPPS_NO_LANES=1` | batch Viterbi, LDPC min-sum and max-log SISO one word at a time |
-| `RPPS_BUILD_JOBS=n` | files the build compiles at once (default: one a CPU) |
+`RPPS_NO_NATIVE=1` leaves the kernels out, `RPPS_REQUIRE_NATIVE=1` makes a failed build an error (CI and wheels) and
+`RPPS_SIMD` caps the vector paths (the shared hot loops take the first value they see): all are in
+[Environment variables](reference/environment.md), made from `rpps._env.VARIABLES`, where a new one is listed.
 
 **Layout.** One folder per package the kernels serve (`signal/`, `sync/`, `wave/`, `symbol/`, `code/`, `math/`,
 `analysis/`), with `core/` (shared helpers, the thread pool, the module) and `simd/`. A kernel file is
 `namespace rpps::<name>` with its functions in an anonymous namespace and a `bind(m)`.
 
 **Compile units.** pybind11's headers cost seconds in every file compiled, so `setup.py` compiles `units/*.cpp`, each
-including several kernel files, plus the two builds of the hot loops.
+including several kernel files, plus the two builds of the hot loops and of pysdrlib's FFT (`simd/fft_*.cpp`, which
+include its header from `pysdrlib.get_include()`: pysdrlib is a build requirement).
 
 **Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
 `simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
@@ -213,7 +216,7 @@ or Metal: no CUDA or ROCm. wgpu is an optional extra; nothing imports it until a
   file beside the Python that runs it. Callers (`rpps.symbol.kernels`, `rpps.code.kernels`, `rpps.sync`) keep
   their host path, the reference.
 - **A step over many channels** (`rpps.parallel.Channels`) runs on the device when its operator declares a
-  `device_form` beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
+  `rows_form` for a GPU beside its host code (`rpps.base.device`); a new one needs nothing outside the operator and the backend.
 - **Single precision** throughout: tests compare decisions where the host converges, frame failures at the waterfall
   within a margin. WGSL has no 64-bit integers or doubles; instants are two words of 32.32 fixed point. Its `sin` and
   `cos` are inexact, so twiddles and phase lines come from the host.
@@ -246,6 +249,8 @@ after the module that reads it, with its comment:
 
 ## Testing
 
+`ruff check` (errors and pyflakes rules, `pyproject.toml`) passes too: CI's Lint job runs it.
+
 Where a test goes (`policy/test_test_layout.py` holds the folder rules):
 
 | Test of | Folder under `tests/unit/` |
@@ -260,7 +265,7 @@ File names are unique across the folders, and say the subject.
 
 ```
 python -m pytest -n auto -m "not slow"                       # the fast tests (every CI job)
-python -m pytest -n auto -m slow                             # the long ones (one CI job)
+python -m pytest -n auto -m slow                             # the long ones (a CI job)
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"   # the Python loops
 python -m pytest -m oracle                                   # the scipy comparisons (needs .[oracle])
 python -m pytest tests/unit/sync                             # one package
@@ -285,7 +290,7 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 | `identify/`, `catalogue.py` | `identify` |
 | `modulation/` | `modulation`, `identify` |
 | `sequence/` | `sequence`, `identify` |
-| `spectrum/` | `spectrum`, `identify` |
+| `survey/`, `spectrum/` | `spectrum`, `identify` |
 
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 
@@ -296,11 +301,16 @@ see the choice) and runs the tests and accuracy benchmarks side by side.
 rest of the machine's work falls on both alike.
 
 `python tools/find_regression.py GOOD --test <node id>` (or `--bench <name>`) finds the commit a test or a benchmark got worse
-at, searching by halves in a temporary worktree.
+at, searching by halves in a temporary worktree, running each commit's own script (so a benchmark renamed since still
+runs). `--bench` takes `--args` for the benchmark and `--metric TEXT`: only a worse result whose name holds TEXT counts
+(`--bench modclass --args "--mods 32QAM --detectors detect" --metric "32QAM detect"`). Use it instead of a hand-made
+`git bisect`: a benchmark script run from this checkout against another tree's `src` tests this checkout's code (they put
+their own `src` first on the path). It warns when a commit is good after one that was bad: a noisy or marginal result
+(a case on the edge of detecting) has no single commit.
 
 | Marker | Meaning |
 |---|---|
-| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI step (Linux, 3.12) |
+| `slow` | over about 30 s with the kernels in a parallel run; left out of the fast tests, run by one CI job (Linux, 3.12) |
 | `kernels` | over a minute without the kernels; left out of the no-kernel run |
 | `native` | everything in `tests/unit/native/` (set by its `conftest.py`); skipped without the kernels |
 | `oracle` | compares against scipy through `pytest.importorskip`; skipped without it |
@@ -311,20 +321,83 @@ at, searching by halves in a temporary worktree.
 - `tests/support/` holds what several files share, imported as `from support.signals import awgn`: signals, block
   cuts, the kernel switch (`support.native`). No test file imports another.
 - `policy/test_contracts.py` runs every definition against its category's contract, so new definitions are covered automatically.
+- Documentation is tested: `policy/test_docs.py` runs its Python blocks, and `policy/test_docs_names.py` checks that what
+  it names is there (`rpps` commands and options, `rp.` names, environment variables, script commands, links and
+  anchors). A name that is gone on purpose goes in its `GONE`.
 - A statistical test asserts with a margin measured over many seeds, not one lucky seed.
 - `projects/tests` hold the worked examples' tests; they need no radio. Run them on their own (`pytest projects/tests`).
 
+
+## Documentation
+
+- **One home per fact.** Write each in one place and link to it from everywhere else: a second copy goes stale.
+- **A list the code holds is generated** (`tools/gen_docs.py`: commands, environment variables, step and definition
+  keys), never typed. One that has to be typed (the table of resources) gets a test against the code.
+- **Guides say how to do a thing**; the Reference and API pages list what there is.
+
+## Changelog
+
+A change a user can see gets an entry in CHANGELOG.md under the "(Unreleased)" heading, in the change that makes it. It
+is written for someone upgrading, not for whoever wrote the code.
+
+A release has these sections, in this order, leaving out those with nothing in them:
+
+```markdown
+## X.Y.Z (Unreleased)
+
+### Highlights
+
+- The few things someone deciding whether to upgrade should know, a line each.
+
+### Breaking
+
+#### Radios, sources and commands
+- `rp.source.Socket` is gone: `rp.source.Device("udpiq://:5004", sample_format=...)`.
+
+### Added
+
+#### Profiles
+- `wmbus/t1`, `wmbus/c1_a`: Wireless M-Bus meters.
+
+### Changed
+
+#### Speed
+- Viterbi about 5x faster.
+
+### Fixed
+
+#### Monitor and long runs
+- Ran out of memory within minutes on a wide live band.
+```
+
+- **One or two lines an entry.** Say what changed for the user. Measurements, causes and internals go in the commit
+  message and the docstrings.
+- **No new heading for a piece of work.** Put the entry under Breaking, Added, Changed or Fixed, in the `####` area that
+  fits (add an area where none does). A section named after a branch or a feature scatters the breaking changes.
+- **Merge into the entry that is there** when a change continues one already listed.
+- **Breaking** takes every rename, removal and changed default or output, with what to use instead. No `Breaking:`
+  or `Fixed:` prefixes: the section says it.
+- **Fixed** is for what was wrong in a release. A fix to something still unreleased changes its entry under Added.
+- **A new profile is named in full** (`` `family/mode` ``, not `family/*`): `tools/register.py` looks for it, and so
+  does a reader.
+- **Say what is not validated** against a real signal.
 
 ## CI and releases
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests | fast tests on Python 3.12-3.14, Ubuntu and Windows, and 3.12 on Linux arm64 (`-n auto`; x86_64 Ubuntu 30 min, the others 45); the oracle tests on 3.12; a no-kernel job; sdist → wheel and the examples in a clean venv; the docs build |
+| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.12-3.14, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (three shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; `ruff check`; the fast tests against the oldest pysdrlib `pyproject.toml` allows; on pull requests to `main`, a release wheel |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
-| `python-publish.yml` | a GitHub release | cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`), checks the tag against the version, publishes by trusted publishing |
+| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
+| `docker-publish.yml` | called by the release; by hand with a tag | builds the release's image from PyPI, tests it, pushes it to ghcr.io and Docker Hub |
 
-To release: move CHANGELOG.md's "Unreleased" under the new version (every rename or removal under **Breaking**, with
-what replaces it); `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
+No commit is tested twice: a pull request from `dev` shows its push's checks, and a push to `main` whose files already
+passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second test, which is how CI splits a pass.
+Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
+(`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
+
+To release: check CHANGELOG.md's section against [Changelog](#changelog) and give its "(Unreleased)" heading its
+date; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
 `src/rpps/__init__.py`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
 
 

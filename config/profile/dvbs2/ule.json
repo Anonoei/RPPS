@@ -4,8 +4,9 @@
     "DVB-S2 unidirectional lightweight encapsulation: the transport packets of dvbs2/ts, each one's header read, the",
     "SNDUs of the `pid` cut out of their payloads by the payload pointer (an SNDU may cross packets;",
     "the continuity counter tells a lost packet; the end indicator 0xFFFF ends a payload), and each SNDU's header read",
-    "and its CRC-32 checked: the PDU a message, captured for Wireshark as raw IP (IPv4 and IPv6 types)..",
-    "Give the `pid`: read as SNDUs, every other PID's payloads fail their CRC"
+    "and its CRC-32 checked: the PDU a message, captured for Wireshark as raw IP (IPv4 and IPv6 types).",
+    "Give the `pid`: read as SNDUs, every other PID's payloads fail their CRC. Transmitting, a call is a PDU:",
+    "`fields={\"ule\": {d, type, dest}, \"pls\": {...}}` on the `pid` given"
   ],
   "ref": "RFC 4326, ISO/IEC 13818-1 2.4.3",
   "params": {
@@ -28,7 +29,10 @@
         "fields": [{"name": "d", "bits": 1}, {"name": "sndu_length", "bits": 15}],
         "length": "8*(sndu_length + 4)",
         "end": "d == 1 and sndu_length == 32767",
-        "defaults": {"wanted": {"param": "pid"}}
+        "defaults": {"wanted": {"param": "pid"}},
+        "frames": "1472",
+        "tx": {"pusi": "start", "pointer_field": "pointer//8", "pid": "pid", "cc": "count % 16", "afc": "1"},
+        "pad": {"fields": {"d": "1", "sndu_length": "32767"}, "fill": 255}
       },
       {"link": "header", "id": "ule", "name": "ule"}
     ]
@@ -36,12 +40,44 @@
   "controls": {
     "ts": {"drive": {"tsh": {"frame": {"calc": "frame", "on": "rx"}, "length": {"calc": "packet_bits", "on": "rx"}}}},
     "tsh": {"on": "rx", "drive": {"sndu": {"length": "bits", "pid": "pid", "pusi": "pusi", "cc": "cc", "afc": "afc"}}},
-    "sndu": {"on": "rx", "drive": {"ule": {"frame": "frame", "length": "packet_bits"}}}
+    "sndu": {
+      "drive": {
+        "ule": {"frame": {"calc": "frame", "on": "rx"}, "length": {"calc": "packet_bits", "on": "rx"}},
+        "tsh": {
+          "frame": {"calc": "1", "on": "tx"},
+          "length": {"calc": "1504", "on": "tx"},
+          "pusi": {"calc": "pusi", "on": "tx"},
+          "pid": {"calc": "pid", "on": "tx"},
+          "cc": {"calc": "cc", "on": "tx"},
+          "afc": {"calc": "afc", "on": "tx"}
+        }
+      }
+    },
+    "ule": {
+      "on": "tx",
+      "frame": "call",
+      "default": {"pid": {"param": "pid"}},
+      "drive": {
+        "ule": {
+          "d": {"calc": "d", "on": "tx"},
+          "type": {"calc": "type", "on": "tx"},
+          "dest": {"calc": "dest", "on": "tx"}
+        },
+        "sndu": {"pid": {"calc": "pid", "on": "tx"}}
+      }
+    },
+    "pls": {"frame_step": "ts"}
   },
   "capture": {
     "ts": false,
     "tsh": false,
     "sndu": false,
     "ule": {"linktype": "raw", "include": ["payload"], "drop": "type not in [2048, 34525]", "fields": ["pid", "type"]}
+  },
+  "loopback": {
+    "bytes": 400,
+    "frames": 4,
+    "params": {"pid": 256},
+    "fields": {"ule": {"type": 2048}, "pls": {"modcod": 4, "pilots": 1}}
   }
 }

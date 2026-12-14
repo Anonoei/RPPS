@@ -9,7 +9,6 @@
     "Other rates differ in D1, D2 or (150 to 1200 bit/s) in 20 unknown and 20 known symbols"
   ],
   "ref": "MIL-STD-188-110B (draft of 9 March 2000) 5.3.2.2.2, 5.3.2.3.7.1.2, 5.3.2.3.8.1",
-  "tags": ["milstd188110"],
   "data": 32,
   "frames": [
     {"runs": [{"at": 32, "order": 8, "phases": [5, 5, 7, 0, 7, 3, 3, 3, 7, 3, 3, 1, 4, 2, 3, 7]}]},

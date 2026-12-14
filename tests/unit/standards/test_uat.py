@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+import rpps as rp
 from support.radio_tx import field, octets, fsk, receive
 
 EXP = [1]
@@ -54,7 +55,7 @@ def signal_adsb(seed, esn0=None):
 def check_adsb(got, msgs):
     ok = [m for m in got if m.crc_ok is not False]
     out = [bytes([m.fields["mdb_type"] << 3 | m.fields["address_qualifier"]]) + m.fields["address"].to_bytes(3, "big")
-           + bytes(m.fields["data"]) for m in ok]
+           + bytes(m.payload) for m in ok]
     assert out == msgs and [m.kind for m in ok] == ["long" if len(m) == 34 else "basic" for m in msgs]
 
 def signal_uplink(seed, esn0=None):
@@ -67,8 +68,18 @@ def signal_uplink(seed, esn0=None):
         frames.append((0x153225B1D, sent))
     return air(frames, seed, esn0), data
 
+UPLINK = (("lat", 23), ("lon", 24), ("position_valid", 1), ("utc_coupled", 1), ("reserved_a", 1), ("app_data_valid", 1),
+          ("slot_id", 5), ("tisb_site_id", 4), ("reserved_b", 4)) # the ground station's 8 bytes (uat_decode.c)
+
+def uplink_bytes(m):
+    """The 432 bytes again: the station's header from the fields, then the application data"""
+    head = 0
+    for name, n in UPLINK:
+        head = head << n | int(m.fields[name])
+    return head.to_bytes(8, "big") + bytes(m.payload)
+
 def check_uplink(got, data):
-    assert [bytes(m.fields["data"]) for m in got if m.crc_ok is not False] == data
+    assert [uplink_bytes(m) for m in got if m.crc_ok is not False] == data
 
 @pytest.mark.parametrize("block", [None, 4096, 1777])
 def test_uat_adsb(block):
@@ -86,3 +97,42 @@ def test_uat_noise(seed):
     check_adsb(receive("uat/adsb", x, 1041667, 4, 3000), msgs)
     x, data = signal_uplink(seed, esn0=16)
     check_uplink(receive("uat/uplink", x, 1041667, 4, 3000), data)
+
+def test_the_uplink_transmitter_sends_dump978s_frame():
+    """The profile's transmitter: the station's header and application data, Reed-Solomon coded and interleaved as
+    dump978 has them, after the synchronization word (bits, before the FSK)"""
+    rng = np.random.default_rng(5)
+    fields = {"lat": 1234567, "lon": 7654321, "position_valid": 1, "utc_coupled": 1, "app_data_valid": 1, "slot_id": 6,
+              "tisb_site_id": 8}
+    app = bytes(rng.integers(0, 256, 424, dtype=np.uint8))
+    head = 0
+    for name, n in UPLINK:
+        head = head << n | fields.get(name, 0)
+    d = head.to_bytes(8, "big") + app
+    blocks = [rs(d[72*b:72*b + 72], 20) for b in range(6)]
+    want = np.concatenate((field(0x153225B1D, 36), octets(bytes(blocks[b][i] for i in range(92) for b in range(6)))))
+    run = rp.profile.load("uat/uplink").tx().make_post()
+    x = np.asarray(run(rp.Data(app, Fs=1041667, sps=1, flush=True), fields=fields).data)
+    turn = np.angle(x[1:]*np.conj(x[:-1])) # the frequency: a bit's sign (dump978's: up a 1), 4 samples a bit
+    got = [turn[k::4] > 0 for k in range(4)]
+    assert any(len(g) >= len(want) and any(np.array_equal(g[a:a + len(want)], want.astype(bool)) for a in range(len(g) - len(want) + 1))
+               for g in got)
+
+def sent_bits(x, want):
+    """Whether the FSK samples x (4 a bit) carry the bits `want` (a 1 the higher frequency, as dump978 has it)"""
+    turn = np.angle(x[1:]*np.conj(x[:-1]))
+    want = np.asarray(want, bool)
+    return any(any(np.array_equal(g[a:a + len(want)], want) for a in range(len(g) - len(want) + 1))
+               for g in (turn[k::4] > 0 for k in range(4)))
+
+@pytest.mark.parametrize("kind,n,roots", [("basic", 14, 12), ("long", 30, 14)])
+def test_the_adsb_transmitter_sends_dump978s_message(kind, n, roots):
+    rng = np.random.default_rng(len(kind))
+    body = bytes(rng.integers(0, 256, n, dtype=np.uint8))
+    fields = {"mdb_type": 0 if kind == "basic" else 3, "address_qualifier": 2, "address": 0x4CA1F3}
+    msg = bytes([fields["mdb_type"] << 3 | 2]) + (0x4CA1F3).to_bytes(3, "big") + body
+    tx = rp.profile.load("uat/adsb").tx()
+    parts = [tx({kind: np.unpackbits(np.frombuffer(body, np.uint8)).astype(bool)}, fields={kind: fields}, rate=1041667),
+             tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in parts if o is not None and len(o.data)])
+    assert sent_bits(x, np.concatenate((field(0xEACDDA4E2, 36), octets(rs(msg, roots)))))

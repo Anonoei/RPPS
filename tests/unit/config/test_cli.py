@@ -21,6 +21,15 @@ def test_ls_and_show(capsys):
     assert capsys.readouterr().out.startswith("# a variant in ") # (a row of bch/dvbs2_normal, not a file)
     assert cli.main(["show", "nope/x"]) == 1
 
+def test_trace_reads_a_capture_as_rx_does(tmp_path, capsys):
+    """A rate with a suffix, a format by the file's name"""
+    f = tmp_path / "noise.cs16"
+    np.random.default_rng(2).integers(-1000, 1000, 2*4096).astype(np.int16).tofile(f)
+    assert cli.main(["trace", "dvbs/qpsk_3_4", str(f), "--fs", "4M"]) == 0
+    assert capsys.readouterr().out
+    assert cli.main(["trace", "dvbs/qpsk_3_4", str(f)]) == 1
+    assert "--fs" in capsys.readouterr().err
+
 @pytest.mark.slow
 def test_rx_decodes_a_capture(tmp_path, capsys):
     p = rp.profile.load("dvbs2/normal")
@@ -34,6 +43,7 @@ def test_rx_decodes_a_capture(tmp_path, capsys):
     got = np.unpackbits(np.fromfile(tmp_path/"out.bin", np.uint8)).astype(bool)
     assert np.array_equal(got[:len(data)], data)
 
+@pytest.mark.kernels
 def test_solve_names_a_prbs_in_a_bit_file(tmp_path, capsys):
     from rpps.cli import main
     rng = np.random.default_rng(0)
@@ -181,6 +191,22 @@ def test_survey_and_profile_a_capture(tmp_path, capsys):
     got = capsys.readouterr()
     assert "signal 0:" in got.out and "read" in got.err and "done" not in got.err
 
+def test_identify_out_takes_a_sigmf_stem_and_skips_what_it_wrote(tmp_path, capsys):
+    """A SigMF recording named by its stem (cap.sigmf: no such file, its -data and -meta beside): --out keys its run on
+    the data file read, and a rerun skips the signals written"""
+    import rpps as rp
+    rng = np.random.default_rng(0)
+    x, _ = shaped(rng, [1, 1j, -1, -1j], 2**15, 4, snr_db=20.0)
+    with rp.source.Sink("cf32", str(tmp_path/"cap.sigmf"), Fs=1e6, cf=915e6) as sink:
+        rp.Data(x.astype(np.complex64), Fs=1e6) >> sink
+    args = ["identify", str(tmp_path/"cap.sigmf"), "--signals", "0", "--seconds", "0.065536", "--no-blind", "--quiet",
+            "--out", str(tmp_path/"out")]
+    assert cli.main(args) == 0
+    assert (tmp_path/"out"/"signal_0.json").exists()
+    capsys.readouterr()
+    assert cli.main(args) == 0
+    assert "already in" in capsys.readouterr().out
+
 @pytest.mark.parametrize("fmt", ["bytes", "bits"])
 def test_solve_reads_packed_and_unpacked_bit_files(fmt, tmp_path, capsys):
     bits = np.random.default_rng(1).integers(0, 2, 8000).astype(np.uint8)
@@ -252,6 +278,7 @@ def test_the_commands_take_their_definitions_options(tmp_path, capsys, config_la
     (tmp_path/"mine"/"fec"/"conv").mkdir(parents=True)
     assert cli.main(["survey", f, "--fs", "1e6", "--config", str(tmp_path/"mine"), "--effort", "balanced"]) == 0
 
+@pytest.mark.kernels
 def test_identify_and_solve_write_tables_and_json(tmp_path, capsys):
     rng = np.random.default_rng(5)
     syms = np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, 8000))).astype(np.complex64)
@@ -276,13 +303,36 @@ def test_tx_status(tmp_path, capsys):
 def test_profile_captures_from_a_radio(monkeypatch, capsys):
     x, _ = shaped(np.random.default_rng(6), [1, 1j, -1, -1j], 2**16, 4, snr_db=20.0)
     asked = []
-    def device(driver, cf, Fs, rx_gain):
+    def device(driver, cf, Fs, rx_gain, lo_offset=None):
         asked.append((driver, cf, Fs, rx_gain))
         return rp.source.Memory(x, Fs=Fs, cf=cf)
     monkeypatch.setattr(rp.source, "Device", device)
+    from rpps.cli import common
+    monkeypatch.setattr(common, "_radio", lambda args, want=None: args.device) # (the radio as pysdrlib's options open it)
     assert cli.main(["identify", "--device", "hackrf", "--fs", "1e6", "--cf", "1e9", "--capture", "0.1", "--no-blind",
                      "--quiet", "--jobs", "1"]) == 0
     assert asked == [("hackrf", 1e9, 1e6, None)] and "0.1 s captured" in capsys.readouterr().out
+
+@pytest.mark.parametrize("argv", [["survey", "--device", "host/hackrf", "--fs", "1M"],
+                                  ["tx", "ax25/afsk1200", "--device", "host/hackrf", "--cf", "100M", "--rate", "1200", "--random", "16",
+                                   "--packet", "8"]])
+def test_a_radio_that_cannot_be_opened_is_said(argv, capsys, monkeypatch):
+    pysdrlib = pytest.importorskip("pysdrlib")
+    def refuse(self, **kw):
+        raise pysdrlib.err.ProtocolError("update the server")
+    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
+    assert cli.main(argv) == 1
+    assert capsys.readouterr().err.strip() == "host/hackrf: update the server"
+
+def test_remote_given_twice_picks_between_the_servers(capsys, monkeypatch):
+    pysdrlib = pytest.importorskip("pysdrlib")
+    asked = []
+    def refuse(self, **kw):
+        asked.append(self.resolved)
+        raise pysdrlib.err.NoDevice("none there")
+    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
+    assert cli.main(["survey", "--fs", "1M", "--device", "hackrf", "--remote", "a", "--remote", "b:5556"]) == 1
+    assert asked == ["tcp://a:5555,tcp://b:5556/hackrf"] and capsys.readouterr().err.strip() == "hackrf: none there"
 
 def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
     np.save(tmp_path/"b.npy", np.zeros(100, np.uint8))
@@ -290,7 +340,7 @@ def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
     assert "--table not for bits" in capsys.readouterr().err
     assert cli.main(["identify", "--as", "symbols"]) == 1
 
-@pytest.mark.parametrize("fmt", ["cf32", "ci16t"])
+@pytest.mark.parametrize("fmt", ["cf32", "ci16"])
 def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
     sym = rp.symbol.load("qpsk").points[np.random.default_rng(2).integers(0, 4, 4000)].astype(np.complex64)
     raw = sym if fmt == "cf32" else np.round(np.stack((sym.real, sym.imag), axis=1)*16384).astype(np.int16)
@@ -303,8 +353,25 @@ def test_identify_reads_symbols_in_any_sample_format(fmt, tmp_path, capsys):
 
 def test_record_is_pysdrlibs_record(tmp_path, capsys):
     pytest.importorskip("pysdrlib")
-    assert cli.main(["record", "sim", "--freq", "100M", "--rate", "2M", "-n", "10k", "--rx-gain", "20dB",
+    assert cli.main(["record", "sim", "--freq", "100M", "--rate", "2M", "-n", "10k", "--gain", "20dB",
                      "--description", "a test", "-o", str(tmp_path/"r.sigmf")]) == 0
     src = rp.source.SigMF(tmp_path/"r.sigmf")
     assert (src.Fs, src.cf, len(src), src.meta.description) == (2e6, 100e6, 10000, "a test")
     src.close()
+
+def test_bursts_lists_the_groups_of_a_capture(tmp_path, capsys):
+    """rpps bursts: the inventory line, then each group and what the trial made of it"""
+    import rpps as rp
+    from support.bursts import scene
+    x, Fs, _ = scene(np.random.default_rng(1), seconds=0.6, snr_db=0.0, lora=False)
+    with rp.source.Sink("cf32", str(tmp_path/"cap.sigmf"), Fs=Fs, cf=915e6) as sink:
+        rp.Data(x, Fs=Fs) >> sink
+    assert cli.main(["bursts", str(tmp_path/"cap.sigmf"), "--json", str(tmp_path/"b.jsonl")]) == 0
+    out = capsys.readouterr().out
+    assert "bursts in" in out and "on-off keying" in out and "qpsk at 49." in out
+    assert (tmp_path/"b.jsonl").read_text().count("\n") >= 2
+    assert cli.main(["bursts", str(tmp_path/"cap.sigmf"), "--no-trial", "--list"]) == 0
+    assert " ms  " in capsys.readouterr().out
+
+def test_bursts_from_a_radio_needs_seconds(capsys):
+    assert cli.main(["bursts", "--device", "tcpiq://:1", "--fs", "1M"]) == 1

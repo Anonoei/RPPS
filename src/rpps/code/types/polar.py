@@ -110,28 +110,39 @@ def _take(a, perm):
     """Rows of each frame's paths in a (W, P, ...) picked by perm (W, P')"""
     return np.take_along_axis(a, perm.reshape(perm.shape + (1,)*(a.ndim - 2)), axis=1)
 
-def scl(llr, frozen, size):
+def scl(llr, frozen, size, pc=None):
     """List decoding of frames (W, N) of LLRs: the `size` best paths of each frame, best first. frozen: (N,) bool.
+    `pc`: (N,) bool, the parity-check positions: not frozen, but forced to the 5-bit cyclic register's output of the
+    information bits before them (the numpy decoder does these; the native kernel has no parity-check form).
     Returns (u (W, P, N) uint8, metric (W, P): each path's penalty, smaller is likelier)"""
     L = np.asarray(llr, dtype=np.float64)
     W, N = L.shape
     _check_n(N)
     frozen = np.asarray(frozen, dtype=bool)
+    if pc is not None and np.any(pc):
+        return _scl(L, frozen, size, np.asarray(pc, dtype=bool))
     if _accel.native is not None: # (the C++ kernel: this function is its reference)
         u, pm = _accel.native.polar_scl(np.ascontiguousarray(L), np.ascontiguousarray(frozen), int(size))
         return u, pm
     return _scl(L, frozen, size)
 
-def _scl(L, frozen, size):
+def _scl(L, frozen, size, pc=None):
     """The reference list decoder (numpy, every frame and path at once)"""
     W, N = L.shape
-    state = {"u": np.zeros((W, 1, N), np.uint8), "pm": np.zeros((W, 1))}
+    state = {"u": np.zeros((W, 1, N), np.uint8), "pm": np.zeros((W, 1)), "y": np.zeros((W, 1, 5), np.uint8)}
 
     def node(Ln, i0):
         """Ln (W, P, m): returns (x bits (W, P', m), perm (W, P'): the paths it ended with, as rows of its input's)"""
         W_, P, m = Ln.shape
         if m == 1:
             Li, pm = Ln[:, :, 0], state["pm"]
+            if pc is not None:
+                state["y"] = np.roll(state["y"], -1, axis=2) # (the register turns at every position)
+            if pc is not None and pc[i0]:
+                bit = state["y"][:, :, 0]
+                state["pm"] = pm + np.logaddexp(0.0, -(1 - 2.0*bit)*Li)
+                state["u"][:, :, i0] = bit
+                return bit[:, :, None], np.broadcast_to(np.arange(P), (W_, P))
             if frozen[i0]:
                 state["pm"] = pm + np.logaddexp(0.0, -Li)
                 state["u"][:, :, i0] = 0
@@ -143,6 +154,10 @@ def _scl(L, frozen, size):
             state["pm"] = np.take_along_axis(cand, idx, axis=1)
             state["u"] = _take(state["u"], perm)
             state["u"][:, :, i0] = bit
+            if pc is not None:
+                y = _take(state["y"], perm)
+                y[:, :, 0] ^= bit
+                state["y"] = y
             return bit[:, :, None], perm
         h = m//2
         a, c = Ln[:, :, :h], Ln[:, :, h:]

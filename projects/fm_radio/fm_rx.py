@@ -24,7 +24,7 @@ import numpy as np
 from pysdrlib import units
 
 import rpps as rp
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz, seconds  # noqa: E402
 import radio_io
 from radio_io import device

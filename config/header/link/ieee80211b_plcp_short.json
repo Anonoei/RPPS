@@ -1,0 +1,9 @@
+{
+  "extends": "ieee80211b_plcp",
+  "comment": [
+    "IEEE 802.11b short PLCP: shortSYNC (56 zeros) and shortSFD 0x05CF at 1 Mb/s DBPSK before the header, which is the",
+    "long PLCP's, sent at 2 Mb/s DQPSK"
+  ],
+  "ref": "IEEE 802.11-2020 16.2.2.3",
+  "preamble": {"ones": 0, "zeros": 56, "sequence": "ieee80211b_short_sfd"}
+}

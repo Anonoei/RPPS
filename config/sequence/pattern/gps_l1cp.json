@@ -1,0 +1,33 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GPS L1C pilot component (weil/gps_l1cp) of one satellite as a search finds it: TMBOC:",
+    "the 10230-chip code a 10 ms period, BOC(1,1) on every chip but those 0, 4, 6 and 29 of each 33, which are",
+    "BOC(6,1) (IS-GPS-800 3.3.2.2), `periods` of them with their powers added (the overlay code turns each period's",
+    "sign), `sps` samples a chip"
+  ],
+  "ref": "IS-GPS-800J 3.2.2.1, 3.3.2.2",
+  "tags": ["gps"],
+  "params": {
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 210, "comment": "satellite PRN signal number"},
+    "sps": {
+      "default": 12,
+      "type": "int",
+      "min": 12,
+      "comment": "samples per chip (12 at 12.276 MS/s: the BOC(6,1) symbol's twelve halves)"
+    },
+    "periods": {"default": 4, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*1023000"},
+  "unit": {"expr": "sps*10230"},
+  "period": 1,
+  "segments": [
+    {
+      "at": {"count": {"param": "periods"}},
+      "sequence": "weil/gps_l1cp",
+      "args": {"prn": {"param": "prn"}},
+      "sps": {"param": "sps"},
+      "subcarrier": {"cycles": 1, "alt": 6, "period": 33, "at": [0, 4, 6, 29]}
+    }
+  ]
+}

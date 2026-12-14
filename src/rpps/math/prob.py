@@ -1,4 +1,6 @@
 """Probability and statistics helpers"""
+import functools
+
 import numpy as np
 
 def logsumexp(x, axis=-1):
@@ -107,3 +109,29 @@ def mixture_fit(y, pts, iters=8, var=None, floor=1e-12):
     m = logp.max(axis=1)
     ll = m + np.log(np.sum(np.exp(logp - m[:, None]), axis=1)) - np.log(len(pts)) - np.log(2*np.pi*var)
     return float(np.mean(ll)), float(var), near
+
+@functools.lru_cache(maxsize=1024)
+def norm_isf(p):
+    """z with P(N(0,1) > z) = p (Acklam's rational approximation, ~1e-9)"""
+    p = float(np.clip(p, 1e-300, 1 - 1e-16))
+    a = (-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02,
+         -3.066479806614716e+01, 2.506628277459239e+00)
+    b = (-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01,
+         -1.328068155288572e+01)
+    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00,
+         4.374664141464968e+00, 2.938163982698783e+00)
+    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00)
+    q = min(p, 1 - p)
+    if q < 0.02425:
+        r = np.sqrt(-2*np.log(q))
+        z = (((((c[0]*r + c[1])*r + c[2])*r + c[3])*r + c[4])*r + c[5])/((((d[0]*r + d[1])*r + d[2])*r + d[3])*r + 1)
+    else:
+        r = q - 0.5
+        s = r*r
+        z = (((((a[0]*s + a[1])*s + a[2])*s + a[3])*s + a[4])*s + a[5])*r/(((((b[0]*s + b[1])*s + b[2])*s + b[3])*s + b[4])*s + 1)
+    return -z if p <= 0.5 else z # z above is the lower quantile of q
+
+def gamma_isf(p, n):
+    """x with P(X > x) = p for X the mean of n unit exponentials (Gamma(n, 1/n)): Wilson-Hilferty"""
+    v = 1/(9*float(n))
+    return max(1 - v + norm_isf(p)*np.sqrt(v), 1e-3)**3

@@ -95,6 +95,21 @@ def test_drift():
         h, = rp.sync.search(x, pattern, freq=0.05, drift=5e-7)
         assert abs(h.drift - r) < 1.2e-7 and abs(h.start - 900) < 3 and abs(h.freq - 0.02) < 5e-4
 
+@pytest.mark.parametrize("drift", [0.0, 5e-7])
+def test_a_grid_searched_a_block_at_a_time_gives_the_same(drift, monkeypatch):
+    """Too big to hold (settings.pattern_search.GRID), the frequencies are searched a block at a time: the same detections"""
+    rng = np.random.default_rng(1)
+    pattern = costas(gap=30)
+    frame = pattern.waveform()
+    x = noise(rng, 30000, 10**(5/20))
+    place(x, frame, 900.0, 0.02, drift=drift*0.6)
+    place(x, frame, 9000.5, -0.03)
+    found = []
+    for grid in (1 << 40, 1): # (whole, then a frequency at a time)
+        monkeypatch.setattr(rp.sync.settings.pattern_search, "GRID", grid)
+        found.append([(h.start, h.freq, h.drift, h.metric) for h in rp.sync.search(x, pattern, freq=0.05, drift=drift)])
+    assert len(found[0]) >= 2 and found[0] == found[1]
+
 def test_several_signals_and_references():
     rng = np.random.default_rng(4)
     a, b = preamble(seed=1), preamble(seed=2)

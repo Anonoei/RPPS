@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": [
+    "VDL Mode 3 M downlink burst system data: 24 bits, not split into fields.",
+    "Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4.2.2",
+  "tags": ["vdl3"],
+  "order": "msb",
+  "fields": [],
+  "payload": 24
+}

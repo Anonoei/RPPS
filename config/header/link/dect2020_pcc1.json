@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "DECT-2020 NR Physical Layer Control Field Type 1 (40 bits, header format 000) and the 16-bit CRC the physical",
+    "layer adds (g(D) = D^16 + D^12 + D^5 + 1, from zero, the PCC's mask 0x5555 for closed loop or 0xAAAA for",
+    "beamforming not applied): the length in subslots or slots less one, the short network ID, the transmitter, the",
+    "power and MCS. Not validated against a real DECT-2020 signal"
+  ],
+  "ref": "ETSI TS 103 636-4 V1.5.1 6.2.1 Table 6.2.1-1; ETSI TS 103 636-3 7.5.2",
+  "tags": ["dect-2020"],
+  "order": "msb",
+  "fields": [
+    {"name": "header_format", "bits": 3},
+    {"name": "length_type", "bits": 1},
+    {"name": "packet_length", "bits": 4},
+    {"name": "short_network_id", "bits": 8},
+    {"name": "transmitter_id", "bits": 16},
+    {"name": "tx_power", "bits": 4},
+    {"name": "reserved", "bits": 1},
+    {"name": "df_mcs", "bits": 3}
+  ],
+  "fcs": "crc16_xmodem",
+  "payload": 0
+}

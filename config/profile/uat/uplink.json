@@ -2,16 +2,30 @@
   "comment": [
     "UAT (978 MHz) ground uplink: binary FSK at 1.041667 Mbit/s.",
     "Each burst is timed on its synchronization word (the ADS-B word's complement), its 552 bytes deinterleaved into",
-    "six RS(92,72) blocks and decoded: 432 bytes (`uplink`). The capture is cut into its bursts"
+    "six RS(92,72) blocks and decoded: 432 bytes (`uplink`: the station's header, then 424 bytes of application data).",
+    "The capture is cut into its bursts"
   ],
   "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
   "tags": ["uat"],
   "params": {"sps": {"default": 4, "type": "int", "min": 2, "comment": "samples per bit (4.166668 MS/s: 4)"}},
+  "loopback": {
+    "bytes": 424,
+    "frames": 3,
+    "fields": {
+      "lat": 1234567,
+      "lon": 7654321,
+      "position_valid": 1,
+      "app_data_valid": 1,
+      "slot_id": 6,
+      "tisb_site_id": 8
+    },
+    "comment": "a burst's application data, under a station's header"
+  },
   "requires": {"baud": "1041667", "Fs": "baud*sps", "bw": "1.3e6", "min_samples": "Fs*5e-3"},
   "steps": [
     {"signal": "lowpass", "cutoff": 700000.0, "transition": 400000.0, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "gap_s": 0.001, "min_s": 0.002, "max_s": 0.006},
-    {"wave": "fm", "h": 0.6, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.6},
     {
       "sync": "preamble",
       "id": "word_wave",
@@ -20,12 +34,32 @@
       "gate": 0.6,
       "correct": true
     },
-    {"wave": "shape", "pulse": "rect/frequency", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing", "method": "known", "anchor": "word_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "found", "sequence": "uat_uplink", "errors": 4, "length": 4416},
+    {"sync": "delimit", "id": "found", "sequence": "uat_uplink", "errors": 4, "length": 4416, "keep": true},
+    {"code": "marker", "id": "sync", "sequence": "uat_uplink", "length": 4416},
     {"code": "interleave", "id": "deinterleave", "name": "block/uat_uplink"},
     {"code": "block", "id": "rs", "name": "rs/uat_uplink"},
     {"link": "header", "id": "uplink", "name": "uat_uplink"}
-  ]
+  ],
+  "controls": {
+    "uplink": {
+      "on": "tx",
+      "drive": {
+        "uplink": {
+          "lat": "lat",
+          "lon": "lon",
+          "position_valid": "position_valid",
+          "utc_coupled": "utc_coupled",
+          "reserved_a": "reserved_a",
+          "app_data_valid": "app_data_valid",
+          "slot_id": "slot_id",
+          "tisb_site_id": "tisb_site_id",
+          "reserved_b": "reserved_b"
+        }
+      },
+      "comment": "transmitting, the station's header fields (0 where not given)"
+    }
+  }
 }

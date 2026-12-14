@@ -5,19 +5,41 @@
     "each synchronization burst's 64-bit training sequence, modulated, times the TDMA frames at the samples (every 10",
     "or 11 frames one), which then run on at 1250 symbols each (`sps` samples a symbol:",
     "a timeslot of 156.25 symbols is a whole number of samples) with `since` counting them from it;",
-    "a shift of a quarter of the symbol rate takes the GMSK rotation off, and each burst's 148 symbols are read at its",
-    "timeslot, equalized by maximum-likelihood sequence estimation on the channel its own training sequence measures.",
-    "Frames of since 0 carry the SCH (the cell's BSIC and the reduced frame number);",
-    "the frames 1 to 4 and 5 to 8 after one carry the 4-burst blocks of the BCCH and CCCH (and, in a combined",
-    "configuration, SDCCH and SACCH), whose training sequence is the BCC the SCH gives. Out come both as messages:",
-    "sch (bsic, t1, t2, t3') and block (the 23 octets of layer 2, the Fire code checked).",
+    "the GMSK step takes its rotation off (a quarter turn a symbol: \"receive\":",
+    "\"laurent\"), and each burst's 148 symbols are read at its timeslot, equalized by maximum-likelihood sequence",
+    "estimation on the channel its own training sequence measures. Frames of since 0 carry the SCH (the cell's BSIC",
+    "and the reduced frame number); the frames 1 to 4 and 5 to 8 after one carry the 4-burst blocks of the BCCH and",
+    "CCCH (and, in a combined configuration, SDCCH and SACCH), whose training sequence is the BCC the SCH gives.",
+    "Out come both as messages: sch (bsic, t1, t2, t3') and block (the 23 octets of layer 2, the Fire code checked).",
     "The capture is the carrier at `sps` samples a symbol, within about 3 kHz of it (the synchronization bursts",
-    "measure what is left)"
+    "measure what is left). Transmit: the base station's whole C0 carrier from TDMA frame `fn0`, in the 51-multiframe",
+    "of the non-combined configuration (45.002 6.5.1, 7): timeslot 0 the FCCH, the SCH (the BSIC from `ncc` and `bcc`,",
+    "the frame number counted on) and the BCCH and CCCH blocks, `tx({\"ccch\":",
+    "[23 octets, ...]}, frames=n, rate=1625e3/6)` one a block, its four bursts on the training sequence `bcc`,",
+    "stealing flags 1; a dummy burst in the idle frame and in every frame of timeslots 1 to 7, guard periods of ones",
+    "(the standard leaves them open), timeslots 0 and 4 157 symbols and the rest 156;",
+    "the GMSK step's modulator (not the receiver's linear approximation)"
   ],
   "ref": "3GPP TS 45.001, 45.002, 45.003, 45.004; TS 44.018 9.1.30a",
   "tags": ["gsm"],
-  "params": {"sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"}},
+  "params": {
+    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
+    "bcc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "transmit: the base station colour code (the SCH's, and the training sequence of the blocks)"
+    },
+    "ncc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "transmit: the network colour code"
+    },
+    "fn0": {"default": 0, "identify": false, "comment": "transmit: the TDMA frame number of the first frame"}
+  },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
+  "loopback": {"plan": {"ccch": 184}, "frames": 102, "comment": "two 51-multiframes from frame 0"},
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
@@ -34,18 +56,66 @@
       "polarity": true,
       "cfo": true
     },
-    {"signal": "shift", "freq": -67708.33333333333},
+    {"wave": "cpm", "name": "gmsk/gsm", "receive": "laurent"},
     {
       "branch": "slots",
       "id": "slots",
-      "take": {"sch": [[0, {"expr": "148*sps"}]], "ccch": [[0, {"expr": "148*sps"}]]},
-      "select": {
-        "sch": {"step": "fs", "when": "since == 0"},
-        "ccch": {"step": "fs", "when": "since >= 1 and since <= 8"}
+      "unit": {"param": "sps"},
+      "take": {"sch": [[0, 148]], "ccch": [[0, 148]]},
+      "select": {"sch": {"step": "fs", "when": "since == 0"}, "ccch": {"step": "slots", "when": "t3 % 10 >= 2"}},
+      "points": [1, -1],
+      "known": [
+        {
+          "range": [0, 148],
+          "word": "0x0",
+          "bits": 148,
+          "if": "t3 % 10 == 0 and t3 < 50",
+          "comment": "the frequency correction burst: zeros"
+        },
+        {
+          "range": [0, 148],
+          "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50",
+          "bits": 148,
+          "if": "t3 == 50",
+          "comment": "the idle frame: a dummy burst (45.002 5.2.6)"
+        },
+        {
+          "range": [148, 157],
+          "word": "0x1ff",
+          "bits": 9,
+          "comment": "guard periods: ones (the standard leaves them open); timeslots 1 to 7: dummy bursts"
+        },
+        {"range": [157, 305], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [305, 313], "word": "0xff", "bits": 8},
+        {"range": [313, 461], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [461, 469], "word": "0xff", "bits": 8},
+        {"range": [469, 617], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [617, 625], "word": "0xff", "bits": 8},
+        {"range": [625, 773], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [773, 782], "word": "0x1ff", "bits": 9},
+        {"range": [782, 930], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [930, 938], "word": "0xff", "bits": 8},
+        {"range": [938, 1086], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [1086, 1094], "word": "0xff", "bits": 8},
+        {"range": [1094, 1242], "word": "0x1f6ec149c12203e38b8b8ae946673d3e25f50", "bits": 148},
+        {"range": [1242, 1250], "word": "0xff", "bits": 8}
+      ],
+      "counters": {
+        "fn": {
+          "step": "sch",
+          "rx": "51*((10*(2*t3h + t3l) + 1 - t2) % 26) + 10*(2*t3h + t3l) + 1 + 1326*(512*t1h + 2*t1m + t1l)",
+          "tx": "fn0 + k",
+          "mod": 2715648,
+          "values": {"fn0": {"param": "fn0"}},
+          "comment": "the TDMA frame number, from the SCH's T1, T2 and T3' (45.002 4.3.3)"
+        },
+        "t1": "fn // 1326",
+        "t2": "fn % 26",
+        "t3": "fn % 51"
       },
       "branches": {
         "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "offset": 0},
           {
             "sync": "equalize",
             "id": "sch_eq",
@@ -60,7 +130,7 @@
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "ccch": [
-          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "sps": {"param": "sps"}, "offset": 0},
+          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "offset": 0},
           {
             "sync": "equalize",
             "id": "ccch_eq",
@@ -76,6 +146,21 @@
           {"code": "block", "id": "xcch", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "block", "name": "gsm_xcch"}
         ]
+      },
+      "tx": {
+        "fields": {
+          "fs": {"since": "(t3 - 1) % 10 if t3 > 0 else 10"},
+          "sch": {
+            "t1h": "t1 // 512",
+            "bcc": {"param": "bcc"},
+            "ncc": {"param": "ncc"},
+            "t1m": "(t1 // 2) % 256",
+            "t3h": "(t3 - 1) // 10 // 2",
+            "t2": "t2",
+            "t1l": "t1 % 2",
+            "t3l": "(t3 - 1) // 10 % 2"
+          }
+        }
       }
     }
   ],

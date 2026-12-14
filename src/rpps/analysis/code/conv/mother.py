@@ -10,6 +10,7 @@ import numpy as np
 from ....math.prob import deviance_z
 from ....math import gf2
 from ....math.gf2 import pgcd
+from ....math.fft import fast_length, rfft
 from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
 from ...result import Hypothesis, Guess
 from ... import settings
@@ -83,9 +84,11 @@ def _period(s, z_min=7.0):
     """Strongest periodic structure in a 0/1 relation sequence: (period, z) or None.
 
     A convolutional relation holds uniformly over time. A block code's holds with a pattern that repeats with the block.
+    Over the longest `fast_length` stretch (len - K + 1 has a large prime factor as often as not)
     """
+    s = s[:fast_length(len(s))]
     x = s.astype(np.float64) - s.mean()
-    spec = np.abs(np.fft.rfft(x))
+    spec = np.abs(rfft(x))
     spec[:3] = 0
     k = int(np.argmax(spec))
     z = float(spec[k]/np.sqrt(np.mean(spec[3:]**2) + 1e-30))/1.5
@@ -175,8 +178,7 @@ def soft_mismatch_batch(code, llr):
     the effective number of bits ((sum |L|)^2 / sum L^2) that share is over. Returns (shares (W,), n_eff (W,), bits)"""
     llr = np.asarray(llr, dtype=np.float64)
     dec, enc = code.decoder, code.encoder
-    u = dec.decode_batch(llr, soft=True) if hasattr(dec, "decode_batch") else np.array([dec.decode(r, True) for r in llr])
-    e = enc.encode_batch(u) if hasattr(enc, "encode_batch") else np.array([enc.encode(np.asarray(x).astype(bool)) for x in u])
+    e = enc.encode_batch(dec.decode_batch(llr, soft=True))
     n = min(e.shape[1], llr.shape[1])
     w = np.abs(llr[:, :n])
     off = e[:, :n].astype(bool) != (llr[:, :n] < 0)

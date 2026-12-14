@@ -257,7 +257,9 @@ def _worker(args, conn):
     except OSError:
         pass
     try:
-        conn.send(case(*args))
+        with _bench.Peak() as mem:
+            r = case(*args)
+        conn.send({**r, "memory": mem.peak})
     except Exception as e:
         conn.send({"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc(limit=6)})
     conn.close()
@@ -380,6 +382,8 @@ def main(argv=None):
         rec.add(f"{key} stages", depth, "stages", "higher", tol=0.5)
         if secs is not None:
             rec.add(f"{key} seconds", secs, "s", "lower")
+        if peaks := [r["memory"] for r in ok if r.get("memory")]:
+            rec.add(f"{key} memory", max(peaks)/2**20, "MB", "lower")
         if es:
             rec.add(f"{key} |Es/N0 error|", float(np.median(np.abs(es))), "dB", "lower", tol=0.5)
     print()

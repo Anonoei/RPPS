@@ -1,0 +1,12 @@
+{
+  "comment": [
+    "DME and TACAN: what the identifier matches a measured signal against (pulse pairs 12 / 30 / 36 us apart in",
+    "962-1213 MHz and 1025-1150 MHz); received with the dme/x profile (dme/y_reply and dme/y_interrogation are its Y",
+    "channels)"
+  ],
+  "ref": "ICAO Annex 10 Vol I 3.5",
+  "tags": ["dme", "tacan"],
+  "title": "DME / TACAN",
+  "profile": "dme/x",
+  "features": {"modulation": ["ppm"], "burst": true, "frequency": [[962000000.0, 1213000000.0]]}
+}

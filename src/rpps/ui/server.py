@@ -1,0 +1,185 @@
+"""The page and its websocket (rpps.ui, **The socket**): `rpps serve`"""
+import asyncio
+import ipaddress
+import json
+import socket
+from http import HTTPStatus
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from . import settings
+from ._log import log, refused
+from .views import App
+
+STATIC = Path(__file__).parent/"static"
+FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
+         "/workbench.js": ("workbench.js", "text/javascript"), "/bursts.js": ("bursts.js", "text/javascript"), "/generator.js": ("generator.js", "text/javascript"),
+         "/plots.js": ("plots.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+         "/favicon.svg": ("favicon.svg", "image/svg+xml")}
+# What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
+HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
+           "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}
+
+def _websockets():
+    try:
+        from websockets.asyncio import server
+        from websockets.datastructures import Headers
+        from websockets.exceptions import ConnectionClosed
+        from websockets.http11 import Response
+    except ImportError as e:
+        raise ImportError('the UI needs websockets: pip install "rpps[ui]"') from e
+    return server, Headers, ConnectionClosed, Response
+
+class Server:
+    """Serve a monitor's folder, a file for the workbench, or the page to open one in
+
+        async with Server("run") as s:   # s.url: the address to open
+            await s.forever()
+
+    There is no password. What keeps other web pages in the same browser out: the socket is only for the page this
+    server gave (the request's Origin), and the server answers only to addresses that are its own (the Host: an IP
+    address, "localhost" or this machine's name, so a name pointed here by someone else is refused)
+    """
+    def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, work="rpps_work", **source):
+        self.app = App(path, format, dest, work, **source) # (source: what the file holds, as rpps.ui.source.read takes)
+        self.path, self.allow_tx = path, bool(source.get("allow_tx"))
+        self.host = host
+        self.port = settings.server.PORT if port is None else port
+        self.poll = settings.server.POLL if poll is None else poll
+        self._sending = set() # (tasks of `push`)
+
+    @property
+    def url(self):
+        host = "127.0.0.1" if self.host in ("0.0.0.0", "::", "") else self.host
+        return f"http://{f'[{host}]' if ':' in host else host}:{self.port}/"
+
+    async def __aenter__(self):
+        server, self._headers, self._closed, self._response = _websockets()
+        self._names = {"localhost", socket.gethostname().lower(), socket.getfqdn().lower(), self.host.lower()}
+        await self.app.start()
+        # (no compression: it took most of a plot's time, up to 40 ms, to save a tenth of its samples)
+        self._server = await server.serve(self._browser, self.host, self.port, process_request=self._page,
+                                          max_size=settings.server.UPLOAD, compression=None)
+        self.port = self._server.sockets[0].getsockname()[1] # (port 0: the one given)
+        self._follower = asyncio.create_task(self._follow())
+        return self
+
+    async def __aexit__(self, *a):
+        self._follower.cancel()
+        self._server.close()
+        await self._server.wait_closed()
+        self.app.close()
+
+    def describe(self):
+        """What is being served, in lines (printed when it starts)"""
+        from .. import __version__
+        from ..source import formats
+        path = None if self.path is None else Path(self.path)
+        shows = ("the workbench, with no file open" if path is None else
+                 f"the monitor folder {path.resolve()}" if path.is_dir() else f"{path.resolve()} in the workbench")
+        return [f"showing {shows}",
+                f"recordings and runs in {self.app.work.path.resolve()}",
+                f"rpps {__version__}, pysdrlib {formats.pysdrlib().__version__}",
+                "transmit is " + ("ON (--allow-tx)" if self.allow_tx else "off"),
+                "Ctrl-C stops it; what happens is logged here (--log LEVEL, --log-file FILE)"]
+
+    async def forever(self):
+        await self._follower
+
+    def _ours(self, headers):
+        """Whether a request is for this server by an address of its own, and (a socket's) from its own page"""
+        host = headers.get("Host", "")
+        try:
+            name = (urlsplit(f"//{host}").hostname or "").lower()
+        except ValueError:
+            return False
+        if name not in self._names:
+            try:
+                ipaddress.ip_address(name)
+            except ValueError:
+                return False
+        origin = headers.get("Origin")
+        return origin is None or urlsplit(origin).netloc.lower() == host.lower() # (a program that is no browser sends none)
+
+    def _answer(self, status, kind, body):
+        headers = self._headers({**HEADERS, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(body)),
+                                 "Connection": "close"})
+        return self._response(status.value, status.phrase, headers, body)
+
+    async def _download(self, kind, query):
+        try:
+            name, content, data = await asyncio.to_thread(self.app.download, kind, {k: v[-1] for k, v in parse_qs(query).items()})
+        except Exception as e: # (what is not there, or what the library refuses)
+            refused(f"download {kind}", e)
+            return self._answer(HTTPStatus.NOT_FOUND, "text/plain", f"{e}\n".encode())
+        headers = self._headers({**HEADERS, "Content-Type": content, "Content-Length": str(len(data)),
+                                 "Content-Disposition": f'attachment; filename="{name}"', "Connection": "close"})
+        return self._response(200, "OK", headers, data)
+
+    async def _page(self, connection, request):
+        """A plain request is for a file of the page or one to download; /ws goes on to the websocket"""
+        if not self._ours(request.headers):
+            log.warn("refused a request for %s: Host %r, Origin %r is not this server's own address or page", request.path,
+                     request.headers.get("Host"), request.headers.get("Origin"))
+            return self._answer(HTTPStatus.FORBIDDEN, "text/plain", b"not this server's own address or page\n")
+        path, _, query = request.path.partition("?")
+        if path == "/ws":
+            return None
+        if path.startswith("/download/"):
+            return await self._download(path.removeprefix("/download/"), query)
+        if path in FILES:
+            name, kind = FILES[path]
+            return self._answer(HTTPStatus.OK, kind, (STATIC/name).read_bytes())
+        log.warn("not found: %s", path)
+        return self._answer(HTTPStatus.NOT_FOUND, "text/plain", b"not found\n")
+
+    async def _browser(self, ws):
+        who = ws.remote_address[0] if ws.remote_address else "?"
+        log.info("browser connected from %s", who)
+        try:
+            await self.app.join(ws, self)
+            async for text in ws:
+                try:
+                    if isinstance(text, bytes):
+                        await self.app.binary(ws, text, self)
+                    elif isinstance(msg := json.loads(text), dict):
+                        await self.app.message(ws, msg, self)
+                except (ValueError, TypeError) as e:
+                    log.warn("a message from %s could not be read: %s", who, e)
+                    continue
+        except self._closed:
+            pass
+        finally:
+            log.info("browser from %s left", who)
+            self.app.leave(ws)
+
+    async def send(self, ws, obj):
+        await ws.send(json.dumps(obj, separators=(",", ":"), allow_nan=False))
+
+    def push(self, ws, obj):
+        """`send` without waiting: a browser that is behind holds up no other"""
+        async def go():
+            try:
+                await self.send(ws, obj)
+            except self._closed:
+                pass
+        task = asyncio.create_task(go())
+        self._sending.add(task)
+        task.add_done_callback(self._sending.discard)
+
+    async def _follow(self):
+        while True:
+            await asyncio.sleep(self.poll)
+            await self.app.follow(self)
+
+def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="rpps_work", **source):
+    """Serve until interrupted, printing the address to open"""
+    async def run():
+        async with Server(path, host, port, format=format, dest=dest, work=work, **source) as s:
+            print(f"rpps serve: {s.url}", flush=True)
+            for line in s.describe():
+                print(f"  {line}", flush=True)
+            if host not in ("127.0.0.1", "localhost", "::1"):
+                print("reachable from other machines, with no password and not encrypted: for a network you trust", flush=True)
+            await s.forever()
+    asyncio.run(run())

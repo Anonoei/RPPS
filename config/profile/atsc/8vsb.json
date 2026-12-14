@@ -14,10 +14,29 @@
     "taps": {"default": 64, "comment": "equalizer taps, a symbol apart: 24 reach back, the rest ahead (echoes)"},
     "search": {"default": 0.005, "comment": "carrier search either side, as a fraction of the symbol rate (54 kHz)"}
   },
-  "requires": {"baud": 10762237.762237761, "Fs": "baud*sps", "bw": 6000000.0, "min_samples": "sps*1000000"},
+  "requires": {
+    "band": [[54000000.0, 806000000.0]],
+    "baud": 10762237.762237761,
+    "Fs": "baud*sps",
+    "bw": 6000000.0,
+    "min_samples": "sps*1000000"
+  },
+  "idle": {
+    "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
+    "warm": 624,
+    "tail": 52,
+    "frame": 312,
+    "comment": [
+      "MPEG null packets (PID 0x1FFF) when there is no data. Two fields of them warm the transmitter up:",
+      "the interleaver's 52 segments of delay hold filler, not the zeros no running exciter sends (they come out after",
+      "the randomizer and swamp the pilot), and the transmission starts on the first field of the field sync's cycle.",
+      "It ends after the interleaver has given out the last data, on a whole field"
+    ]
+  },
+  "loopback": {"data": "ts", "bytes": 56400},
   "steps": [
     {"sync": "tone", "freq": -0.25, "unit": "baud", "search": {"param": "search"}},
-    {"wave": "vsb", "rolloff": 0.1152, "pilot": 1.25, "sps": {"param": "sps"}},
+    {"wave": "vsb", "rolloff": 0.1152, "pilot": 1.25},
     {"sync": "timing", "method": "word", "word": [5, -5, -5, 5], "period": 832},
     {
       "sync": "equalize",

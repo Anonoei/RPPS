@@ -64,6 +64,41 @@ def selected_tags():
         select_tags(current._SELECTED)
     return _effective()[0]
 
+def tag_children():
+    """{tag: [the tags that are `in` it]}: a tag declares the umbrellas it belongs to (`"in": ["wifi"]`), several at will.
+    ConfigError: an umbrella that is no tag, or a tag in itself"""
+    known = tags()
+    kids: dict = {}
+    for t, v in known.items():
+        parents = v.get("in", [])
+        if not isinstance(parents, list):
+            raise ConfigError(f"tags.json {t!r}: \"in\" is a list of tags")
+        for parent in parents:
+            if parent not in known:
+                raise ConfigError(f"tags.json {t!r} is in {parent!r}, which is no tag")
+            kids.setdefault(parent, []).append(t)
+    for t in known: # (a tag within itself, through others)
+        stack, seen = list(kids.get(t, [])), set()
+        while stack:
+            k = stack.pop()
+            if k == t:
+                raise ConfigError(f"tags.json: {t!r} is in itself")
+            if k not in seen:
+                seen.add(k)
+                stack.extend(kids.get(k, []))
+    return kids
+
+def expand_tags(sel):
+    """`sel` and every tag in them, as far down as it goes: an umbrella (`wifi`) stands for all its members"""
+    kids = tag_children()
+    out, stack = set(), list(sel)
+    while stack:
+        t = stack.pop()
+        if t not in out:
+            out.add(t)
+            stack.extend(kids.get(t, []))
+    return out
+
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
     if unknown:
@@ -83,7 +118,7 @@ def state():
             tuple((str(p), current._NAMES[str(p)]) for p in current._EXTRA if str(p) in current._NAMES))
 
 def tags():
-    """{tag: {"comment", "ref"}} of every config layer's tags.json (user layers win). The shipped one is read even with
+    """{tag: {"comment", "ref", "in"}} of every config layer's tags.json (user layers win). The shipped one is read even with
     `use_shipped(False)`: it names tags, it holds no definitions"""
     out: dict = {}
     for root in (PATH_CONFIG, *reversed(current._EXTRA)):

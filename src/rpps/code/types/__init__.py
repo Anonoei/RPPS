@@ -78,6 +78,7 @@ from .rs import rs
 from .rs_soft import rs_soft
 from .polar import polar
 from .rm import rm
+from .codebook import codebook
 from .viterbi import viterbi
 from .sequential import sequential
 from .osd import osd

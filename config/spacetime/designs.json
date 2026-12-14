@@ -1,0 +1,15 @@
+{
+  "abstract": true,
+  "comment": "Space-time block codes by their design matrix: one a row",
+  "variants": {
+    "columns": ["name", "matrix", "ref", "comment"],
+    "rows": [
+      ["alamouti", [["s0", "s1"], ["-s1*", "s0*"]], "S. M. Alamouti, IEEE JSAC 16(8), 1998", "Alamouti's code: two symbols over two slots (rows) on two ports (columns), full rate, full transmit diversity"],
+      ["alamouti_columns", [["s0", "-s1*"], ["s1", "s0*"]], "3GPP TS 36.211 6.3.4.3", "Alamouti's code with the second port carrying the conjugated pair: slot 0 sends s0 and -s1*, slot 1 sends s1 and s0* (the space-frequency form of cellular downlinks, over neighbouring carriers)"],
+      ["alamouti_switched", [["s0", "0", "-s1*", "0"], ["s1", "0", "s0*", "0"], ["0", "s2", "0", "-s3*"], ["0", "s3", "0", "s2*"]], "3GPP TS 36.211 6.3.4.3", "Four ports, Alamouti pairs switched between port pairs: s0 and s1 on ports 0 and 2 over slots 0 and 1, s2 and s3 on ports 1 and 3 over slots 2 and 3"],
+      ["orthogonal_3_half", [["s0", "s1", "s2"], ["-s1", "s0", "-s3"], ["-s2", "s3", "s0"], ["-s3", "-s2", "s1"], ["s0*", "s1*", "s2*"], ["-s1*", "s0*", "-s3*"], ["-s2*", "s3*", "s0*"], ["-s3*", "-s2*", "s1*"]], "V. Tarokh, H. Jafarkhani, A. R. Calderbank, IEEE Trans. Inform. Theory 45(5), 1999", "The rate 1/2 orthogonal design G3: four symbols over eight slots on three ports"],
+      ["orthogonal_4_three_quarters", [["s0", "0", "s1", "-s2"], ["0", "s0", "s2*", "s1*"], ["-s1*", "-s2", "s0*", "0"], ["s2*", "-s1", "0", "s0*"]], "G. Ganesan, P. Stoica, IEEE Trans. Inform. Theory 47(4), 2001", "A rate 3/4 orthogonal design: three symbols over four slots on four ports"],
+      ["single", [["s0"]], null, "One port and no diversity: each symbol sent as it is, taken off its channel (a cell with one antenna port)"]
+    ]
+  }
+}

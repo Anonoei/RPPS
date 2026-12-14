@@ -14,7 +14,7 @@
     "The capture is one channel at `sps` samples per symbol (4 MS/s: 4)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part A 3.2, Part B 6.1.2, 6.6",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol (4 MS/s: 4)"},
     "mod": {"default": 2, "type": "int", "choices": [2, 3], "comment": "2: pi/4-DQPSK (2 Mb/s), 3: 8DPSK (3 Mb/s)"},
@@ -58,7 +58,14 @@
     "hi": "clk + 1 if clk >= 0 else 64",
     "full": "8*(2 + 1021) + 16"
   },
-  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "1.4e6", "min_bw": "bw/4", "min_samples": "Fs*100e-6"},
+  "requires": {
+    "band": [[2400000000.0, 2483500000.0]],
+    "baud": "1e6",
+    "Fs": "baud*sps",
+    "bw": "1.4e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*100e-6"
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
     {
@@ -80,7 +87,7 @@
       "word": {"expr": "sync"},
       "bits": {"expr": "syncbits"}
     },
-    {"wave": "shape", "pulse": "rrc/0p40", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p40"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {

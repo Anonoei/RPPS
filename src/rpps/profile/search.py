@@ -18,12 +18,14 @@ With `all`, hypotheses that read one place give one message each only when they 
 checks under several of them, and each is shown."""
 from types import SimpleNamespace
 
+import copy
 import itertools
 import re
 
 import numpy as np
 
 from .. import _config
+from ..code import sharing
 from ..base.rpps import Pipe, FLUSH
 from ..base.types import Category, Rep, dtype
 from ..base.data import Digital
@@ -31,6 +33,7 @@ from ..base.control import publish, emit
 from ..base.meta import timed, Stream
 from ..errors import ConfigError
 from ..logger import Logger
+from .batch import alone
 from .steps._core import STAGE, DECODE
 
 
@@ -100,9 +103,23 @@ class Try(Pipe):
         self.reads = tuple(p for p in sorted(params) if re.search(rf"\b{re.escape(p)}\b", said))
         self._made = {} # (hypothesis, the live values read) -> its chain
         self._screen = {} # (frame length, live values) -> what can be screened
-        if not params: # (chains that nothing live decides are made now, and any mistake shows when the profile loads)
-            for hyp in hypotheses:
-                self._chain(hyp)
+        # Chains that nothing live decides are made now, and any mistake shows when the profile loads. Not within a blind
+        # search (the definitions it tries are not what is being written): most of the profiles it builds never see a frame
+        if not params and _config.search_memo() is None:
+            with sharing(): # (the definitions the hypotheses name are read once, not once a hypothesis)
+                for hyp in hypotheses:
+                    self._chain(hyp)
+
+    def __deepcopy__(self, memo):
+        """Another receiver's copy (a burst's, rpps.profile.burst): live values of its own; the hypotheses (read only) and
+        the chains made for them shared, as `make` shares them (a chain holds no stream's state). Copied, the chains
+        were made again: `_made` is keyed by the hypotheses' ids, and a burst profile's copy took tens of ms"""
+        new = self.__class__.__new__(self.__class__)
+        memo[id(self)] = new
+        shared = ("hypotheses", "prepare", "make", "_made", "_chains", "_screen")
+        for k, v in self.__dict__.items():
+            new.__dict__[k] = v if k in shared else copy.deepcopy(v, memo)
+        return new
 
     @property
     def chains(self):
@@ -217,13 +234,7 @@ class Try(Pipe):
     def _piece(self, data, frame):
         """One frame as a block of its own, on a stream of its own: what a chain reads"""
         x, csi, weights = frame
-        meta = data.meta.fork()
-        stream = Stream(data.meta.stream.src_Fs)
-        meta.state, meta.op = data.meta.state.copy(), data.meta.state.copy()
-        meta.stream, meta.gen, meta.flush, meta.pos = stream, stream.gen, True, 0
-        piece = type(data)(x, data.CAT, data.DT, {FLUSH: True}, meta, data.REP) # (a frame ends where it does)
-        piece.csi, piece.weights = csi, weights
-        return piece
+        return alone(data, x, csi, weights)
 
     def _restart(self, d):
         """What a chain's leading steps gave, on a stream of its own for the rest of another chain"""

@@ -1,7 +1,7 @@
 {
   "comment": [
     "EDGE (8PSK slots of GSM): what the identifier matches a measured signal against (8PSK, 270.833 kBd, 200 kHz",
-    "wide); recognised by its features only: no profile receives it"
+    "wide); received with the gsm/edge_mcs5 profile"
   ],
   "ref": "3GPP TS 45.004",
   "tags": ["gsm"],
@@ -13,5 +13,6 @@
     "slots": 8,
     "bandwidth": 200000.0,
     "frequency": [[824000000.0, 960000000.0], [1710000000.0, 1990000000.0]]
-  }
+  },
+  "profile": "gsm/edge_mcs5"
 }

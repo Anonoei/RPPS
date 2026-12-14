@@ -15,6 +15,8 @@ class Track:
     job: Future = None      # identify, under way
     answers: int = 0        # identify's answers, this appearance
     answered: int = 0       # where the last came
+    unread: bool = False    # the last read nothing of it
+    snr: float = 0.0        # its SNR then [dB]
     trial: Future = None    # a trial of received demods, under way
     tried: int = 0          # how many of those learned have been tried
     trials: int = 0         # trials this appearance
@@ -26,6 +28,7 @@ class Track:
     before: dict = field(default_factory=dict) # the file's `received` when the receiver started
     failed: dict = None     # the demod a receiver failed with (not started with it again)
     told: bool = False      # why it waits has been said
+    twin: int = None        # the signal it was last said to be received as
 
     def gone(self):
         """This appearance is over"""

@@ -1,0 +1,16 @@
+{
+  "type": "link",
+  "comment": [
+    "DECT half-slot B-field, 2-level modulation: 80 bits b0..b79 scrambled by the sequence of the TDMA frame number",
+    "(`frame`, mod 8: counted from the multiframe number the Q-channel carries;",
+    "the X-CRC does not show it) and the 4-bit X-field after them.",
+    "The X-CRC covers the scrambled bits as sent that EN 300 175-3 6.2.5.4 gives for this slot"
+  ],
+  "ref": "ETSI EN 300 175-3 6.2.1.3, 6.2.4, 6.2.5.4",
+  "tags": ["dect-classic"],
+  "params": {"frame": {"default": 0, "comment": "TDMA frame number (mod 8 is used)"}},
+  "fields": [],
+  "payload": 80,
+  "whiten": {"name": "dect_scramble", "args": {"frame": {"param": "frame"}}},
+  "fcs": {"crc": "crc4_dect_x", "over": "payload", "sent": true, "select": {"each": "i", "n": 80}}
+}

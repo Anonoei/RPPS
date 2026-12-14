@@ -1,0 +1,10 @@
+{
+  "type": "concat",
+  "comment": [
+    "VDL Mode 3 H (handoff check) burst: 60 bits as five Golay (24,12) words, 120 bits, 40 symbols.",
+    "Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.4.1.2",
+  "tags": ["vdl3"],
+  "parts": [{"code": "block/linear/vdl3_golay", "times": 5}]
+}

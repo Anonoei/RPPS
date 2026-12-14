@@ -8,13 +8,11 @@
     "Frames found by their preamble over time and frequency as in lora/implicit, the symbols dechirped, deinterleaved,",
     "Hamming decoded; the header step then dewhitens the payload and checks its CRC.",
     "The search reads `max_length` bytes of payload (symbols past a shorter frame are dropped).",
-    "The capture is at one sample per chip (the sample rate the bandwidth) Transmitting, a frame is `max_length` bytes",
-    "at coding rate 4/8 with a CRC (the pattern has a fixed length);",
-    "the header's fields come from `cr` and `crc` Receive only: the transmit side is not worked out (a frame's data",
-    "symbols are a fixed count in the search pattern, and the header changes the code mid-frame)"
+    "The capture is at one sample per chip (the sample rate the bandwidth). Receive only"
   ],
   "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening; Semtech AN1200.22 (LoRa modulation basics)",
   "tags": ["lora"],
+  "receive_only": "not worked out: a frame's data symbols are a fixed count in the search pattern, and the header changes the code mid-frame",
   "params": {
     "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
     "bw": {"default": 125000.0, "type": "float", "min": 1, "comment": "bandwidth, Hz"},

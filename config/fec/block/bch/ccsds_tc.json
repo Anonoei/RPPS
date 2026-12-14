@@ -3,7 +3,8 @@
   "comment": [
     "CCSDS telecommand modified BCH (63,56), g(x) = x^7+x^6+x^2+1, sent as a 64-bit codeword:",
     "the 56 information bits, the 7 parity bits complemented, and a filler 0.",
-    "Corrects one error and detects two (SEC); a 1 in the filler counts as an error"
+    "Corrects one error and detects two (SEC); a 1 in the filler counts as an error.",
+    "A frame that does not fill its last codeword is completed with alternating bits from a 0 (3.4: fill data)"
   ],
   "ref": "CCSDS 231.0-B-4 3",
   "tags": ["ccsds"],
@@ -12,5 +13,6 @@
   "poly": "0xc5",
   "t": 1,
   "append": [[0, 0]],
+  "fill": [0, 1],
   "xor": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0]
 }

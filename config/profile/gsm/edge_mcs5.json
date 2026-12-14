@@ -10,6 +10,7 @@
   ],
   "ref": "3GPP TS 45.002, 45.003 5.1.9.1, 45.004 3",
   "tags": ["gsm"],
+  "receive_only": "one traffic timeslot: the carrier's other timeslots and multiframe are not described to transmit",
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "timeslot": {"default": 2, "type": "int", "min": 1, "max": 7, "comment": "the traffic channel's timeslot"},
@@ -24,7 +25,8 @@
       "choices": ["p1", "p2"],
       "identify": false,
       "comment": "the data's puncturing scheme, which the header's CPS field says (TS 44.060, not read here)"
-    }
+    },
+    "fn0": {"default": 0, "identify": false, "comment": "transmit: the TDMA frame number of the first frame"}
   },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.5"},
   "derive": {
@@ -33,7 +35,7 @@
   "define": {
     "timeslot_burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148*sps"}]],
     "psk_burst": [
-      {"sync": "timing", "id": "{p}_pick", "method": "fixed", "sps": {"param": "sps"}},
+      {"sync": "timing", "id": "{p}_pick", "method": "fixed"},
       {"signal": "shift", "id": "{p}_turn", "cycles": 0.0625},
       {
         "sync": "equalize",
@@ -76,12 +78,25 @@
       },
       "select": {
         "sch": {"step": "fs", "when": "since == 0"},
-        "header": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"},
-        "data": {"step": "sch", "when": "(t2 + age) % 13 != 12", "start": "(t2 + age) % 13 % 4 == 0"}
+        "header": {"step": "slots", "when": "t2 % 13 != 12", "start": "t2 % 13 % 4 == 0"},
+        "data": {"step": "slots", "when": "t2 % 13 != 12", "start": "t2 % 13 % 4 == 0"}
+      },
+      "counters": {
+        "fn": {
+          "step": "sch",
+          "rx": "51*((10*(2*t3h + t3l) + 1 - t2) % 26) + 10*(2*t3h + t3l) + 1 + 1326*(512*t1h + 2*t1m + t1l)",
+          "tx": "fn0 + k",
+          "mod": 2715648,
+          "values": {"fn0": {"param": "fn0"}},
+          "comment": "the TDMA frame number, from the SCH's T1, T2 and T3' (45.002 4.3.3)"
+        },
+        "t1": "fn // 1326",
+        "t2": "fn % 26",
+        "t3": "fn % 51"
       },
       "branches": {
         "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "sps": {"param": "sps"}},
+          {"sync": "timing", "id": "sch_pick", "method": "fixed"},
           {
             "sync": "equalize",
             "id": "sch_eq",

@@ -1,0 +1,6 @@
+{
+  "extends": "ieee80211b",
+  "comment": "IEEE 802.11b scrambler for the short preamble: seeded 0011011, the long preamble's seed reversed",
+  "ref": "IEEE 802.11-2020 16.2.4",
+  "seed": [0, 0, 1, 1, 0, 1, 1]
+}

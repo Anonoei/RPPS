@@ -1,0 +1,26 @@
+{
+  "comment": [
+    "DRM: what the identifier matches a measured signal against. Frequencies:",
+    "the broadcasting bands of ES 201 980 clause 1 (below 30 MHz and VHF)"
+  ],
+  "ref": "ETSI ES 201 980",
+  "tags": ["drm"],
+  "title": "DRM",
+  "profile": "drm/am",
+  "also": ["drm/plus"],
+  "features": {
+    "modulation": ["ofdm"],
+    "scs": [41.6667, 46.875, 68.1818, 107.1429, 444.4444],
+    "cp": [0.0026667, 0.0053333, 0.0073333, 0.00025],
+    "bandwidth": [4500.0, 5000.0, 9000.0, 10000.0, 18000.0, 20000.0, 100000.0],
+    "burst": false,
+    "frequency": [
+      [148500.0, 283500.0],
+      [525000.0, 1705000.0],
+      [2300000.0, 27000000.0],
+      [47000000.0, 74000000.0],
+      [76000000.0, 108000000.0],
+      [174000000.0, 240000000.0]
+    ]
+  }
+}

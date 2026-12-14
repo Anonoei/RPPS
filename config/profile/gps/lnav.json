@@ -13,13 +13,19 @@
     "sps": {"default": 20, "type": "int", "min": 4, "comment": "samples per bit"},
     "acquire": {"default": 2, "type": "int", "min": 1, "identify": false, "comment": "subframes scored to lock"}
   },
-  "requires": {"baud": "50", "Fs": "baud*sps", "bw": "100", "min_samples": "Fs*24"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "50",
+    "Fs": "baud*sps",
+    "bw": "100",
+    "min_samples": "Fs*24"
+  },
   "defaults": {
     "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
     "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
   },
   "steps": [
-    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
@@ -36,5 +42,27 @@
     },
     {"code": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}
-  ]
+  ],
+  "controls": {
+    "header": {
+      "on": "tx",
+      "frame": 190,
+      "drive": {
+        "header": {
+          "preamble": "preamble",
+          "tlm_message": "tlm_message",
+          "integrity": "integrity",
+          "reserved": "reserved",
+          "tow": "tow",
+          "alert": "alert",
+          "anti_spoof": "anti_spoof",
+          "subframe": "subframe"
+        }
+      },
+      "comment": [
+        "transmitting, each subframe's telemetry and handover words (the preamble 0x8B unless given), over 190 bits",
+        "(word 10's last two, its parity's, are set by the words code)"
+      ]
+    }
+  }
 }

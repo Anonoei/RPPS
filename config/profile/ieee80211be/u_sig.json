@@ -10,6 +10,7 @@
   ],
   "ref": "IEEE 802.11be-2024 36.3.12",
   "tags": ["ieee-802.11be", "ieee-802.11a"],
+  "receive_only": "only L-SIG and U-SIG are read: a transmitter would send them without EHT-SIG, the EHT training fields and data after them",
   "params": {
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},
     "antennas": {

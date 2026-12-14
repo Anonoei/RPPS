@@ -25,6 +25,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ..events import checkpoint
 from .. import events
 from ..base import Stage
 from ..errors import ConfigError, NoLock
@@ -122,8 +123,9 @@ def candidates(names=None):
             _CANDIDATES[(where, name)] = pts
         out[name] = pts
     if chosen and not out:
-        raise ConfigError("no constellation to look for: the selected tags or config paths leave the blind tools none (add "
-                          "\"builtin\" to rp.select_paths, or give `names`)")
+        raise ConfigError("no constellation to look for: what is searched has none (the shipped definitions left out by "
+                          "use_shipped(False), or narrowed by rp.select_paths or select_tags): add your own to "
+                          "config/constellation, search \"builtin\", or give `names`")
     return out
 
 def turned_candidates(names):
@@ -227,7 +229,7 @@ def worth_scoring(cands, M):
         keep.append(min((n for n in cands if n not in keep), key=lambda n: abs(len(cands[n]) - size)))
     return {n: p for n, p in cands.items() if n in keep}
 
-def drift(y, M, blocks=32, min_block=64, sigmas=4.0, segments=8, min_segment=256, offset=False):
+def drift(y, M, blocks=32, min_block=64, sigmas=6.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
 
     phase(t) = c (t - centre)^2 after a frequency is taken off: the frequency moves 2c radians a symbol^2 (a Doppler
@@ -280,6 +282,7 @@ def score(y, pts, iters=8, esn0=None):
 
 def _score(y, pts, iters=8, esn0=None):
     """`score` and the variance per real axis it used"""
+    checkpoint()
     if esn0 is None:
         ll, var, _ = mixture_fit(y, pts, iters)
     else:

@@ -15,6 +15,7 @@
   ],
   "ref": "ETSI EN 302 755 V1.4.1",
   "tags": ["dvb-t2"],
+  "receive_only": "its P1 and P2 symbols and the frame's pilots are not built to transmit",
   "identify": false,
   "params": {
     "bandwidth": {
@@ -65,6 +66,7 @@
     }
   },
   "requires": {
+    "band": [[47000000.0, 862000000.0], [1452000000.0, 1492000000.0]],
     "baud": "bandwidth.fs/fft.n",
     "Fs": "bandwidth.fs",
     "bw": "bandwidth.bw",

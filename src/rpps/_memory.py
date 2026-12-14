@@ -85,14 +85,14 @@ def release():
     if trim is not None:
         trim(0)
 
-def fits(wanted, each):
+def fits(wanted, each, spare=0):
     """How many of `wanted` things of `each` bytes (processes) can be had at once, of what is available (or of
-    $RPPS_MAX_MEMORY); at least one"""
+    $RPPS_MAX_MEMORY) with `spare` bytes left; at least one"""
     budget = _budget()
     if budget == 0:
         return wanted
     have = available() if budget is None else budget
-    return wanted if have is None else max(1, min(wanted, int(have//max(each, 1))))
+    return wanted if have is None else max(1, min(wanted, int(max(have - spare, 0)//max(each, 1))))
 
 def holds(more, used=0, coming=0, spare=0):
     """Whether `more` bytes can be had: of what is free, with `coming` bytes promised and not yet taken, and `spare`

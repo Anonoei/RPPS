@@ -6,6 +6,7 @@
     "dab/mode1 to mode4 are the same chain with the mode given"
   ],
   "ref": "ETSI EN 300 401 V1.4.1",
+  "receive_only": "it finds the transmission mode: dab/mode1 to mode4 are given it",
   "detect": {
     "params": ["mode"],
     "window": 600000,

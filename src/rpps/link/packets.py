@@ -57,8 +57,26 @@ published for the header step after it to build that frame with: over the params
 data field's start to the first packet starting in it), `start` (1 when one does, else 0) and `frame` (the frames
 so far). A carried check is made (each packet's first `bits` the check of the one before; the first packet's zeros).
 The packets' lengths come from their own header (`fields`, `length`); a frame start is published once the first
-packet starting at or after it is seen, so the output from a frame start may wait up to a packet. Not transmitted: `frame_fields` (a pointer
-in the data field), a trailer of any bits (ISSY, null-packet deletion), channels of their own; the step refuses them.
+packet starting at or after it is seen, so the output from a frame start may wait up to a packet. `frame_fields` (a
+pointer in the data field: the M_PDU's) are built from those fields and put in at the frame's start, its packets
+after them: `length` is still the whole data field, and the profile's framer gives the first step `length` less the
+frame_fields' bits a frame. A stream sent carries one channel (the frames' `channel` the same throughout) and only
+frames that are `active`. `pad`, at the stream's end, fills the last frame with an idle packet: its header's fields
+by expressions over `bits` (the room left, at least a header and a byte; past the frame's end it is cut), then
+`fill` bytes:
+
+    "pad": {"fields": {"apid": "2047", "seq_flags": "3", "length": "bits//8 - 7"}, "fill": 0}
+
+**Framing itself** (`"frames": "1472"`, transport packets' payloads): where a frame's fields depend on what it
+carries (the pointer field only where a section starts, ISO/IEC 13818-1 2.4.4.2), the framer can't say ahead how much
+data a frame takes, so the step cuts the frames itself, each data field `frames` bits, and publishes each one's `tx`
+fields at its start (`count`: the frames of its channel so far, for a continuity counter) to drive the header after it.
+A frame with a packet starting where its pointer reaches has its frame_fields; one with none is all data; one where a
+packet would start past the pointer's reach (the payload's last byte) ends before it, filled by `pad` (0xFF stuffing),
+as is the last at the stream's end. A control that changes the channel (a section of another PID) ends the frame where
+it comes the same way. The channel must be given (not negative).
+
+Not transmitted: a trailer of any bits (ISSY, null-packet deletion); the step refuses it.
 
 **Cut at offsets.** Where the frame's header lists where its packets start (an audio superframe's access units),
 `cuts` takes the place of `pointer` and `length`: the packets are the pieces between consecutive offsets, within one
@@ -95,9 +113,21 @@ from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
 from .fields import Schema, Short
 
+def filler(bits, head="0x", fill=0):
+    """A packet that carries nothing, as bits: `head` (hexadecimal, "0x471FFF10"), then `fill` bytes to `bits` (an MPEG
+    null packet)"""
+    head = str(head)
+    hb = 4*(len(head) - 2) if head.lower().startswith("0x") else 0
+    if not head.lower().startswith("0x") or hb > bits:
+        raise ConfigError(f"a filler packet's head is hexadecimal (\"0x471FFF10\") within its {bits} bits, not {head!r}")
+    hv = int(head, 16) if hb else 0
+    fill = int(fill)
+    return np.concatenate((((hv >> np.arange(hb - 1, -1, -1)) & 1).astype(bool),
+                           np.tile(((fill >> np.arange(7, -1, -1)) & 1).astype(bool), max(0, bits - hb)//8 + 1)))[:bits]
+
 KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "starts", "pointer", "idle_frame", "channel", "count",
         "modulo", "fields", "length", "idle", "end", "max", "carried_check", "keep", "trailer", "insert", "defaults", "tx",
-        "cuts", "check", "standing", "prefix"}
+        "cuts", "check", "standing", "prefix", "pad", "frames"}
 CUT_KEYS = {"link", "id", "comment", "params", "frame_fields", "active", "channel", "idle", "defaults", "cuts", "check",
             "standing"}
 
@@ -154,6 +184,7 @@ class Framed(Pipe):
 class Packets(Framed):
     """Packets cut from frames' data fields (see module)"""
     KIND = "packets"
+    LEADS_FRAME = True # (transmitting, a frame starts at its frame_fields: rpps.profile.runner)
 
     def __init__(self, spec, name="packets"):
         spec = dict(spec)
@@ -212,14 +243,15 @@ class Packets(Framed):
             bad = set(ins) - {"count", "bits", "head", "fill"}
             if bad or "count" not in ins or "bits" not in ins:
                 raise ConfigError(f"link packets {name}: insert takes count, bits, head and fill (needs count and bits), not {sorted(bad)}")
-            nbits, head = int(ins["bits"]), str(ins.get("head", "0x"))
-            hb = 4*(len(head) - 2) if head.lower().startswith("0x") else 0
-            hv = int(head, 16) if hb else 0
-            fill = int(ins.get("fill", 0))
-            pkt = np.concatenate((((hv >> np.arange(hb - 1, -1, -1)) & 1).astype(bool),
-                                  np.tile(((fill >> np.arange(7, -1, -1)) & 1).astype(bool), max(0, nbits - hb)//8 + 1)))[:nbits]
-            self.insert = (ins["count"], pkt)
+            self.insert = (ins["count"], filler(int(ins["bits"]), ins.get("head", "0x"), ins.get("fill", 0)))
         self.tx = dict(spec.get("tx", {}))
+        self.frames = spec.get("frames") # transmitting, it frames the stream itself: each data field this many bits
+        pad = spec.get("pad")
+        self.pad = None
+        if pad is not None:
+            if not isinstance(pad, dict) or set(pad) - {"fields", "fill"}:
+                raise ConfigError(f"link packets {name}: pad is {{\"fields\": {{name: expression}}, \"fill\": byte}}, not {pad}")
+            self.pad = (dict(pad.get("fields", {})), int(pad.get("fill", 0)))
 
     def __str__(self):
         return f"Packets({self.name})"
@@ -232,14 +264,12 @@ class Packets(Framed):
     def encode(self, data):
         if self.cuts is not None:
             raise ConfigError(f"link packets {self.name}: transmitting packets cut at offsets is not built")
-        if self.frame_fields is not None or self.channel is not None:
-            raise ConfigError(f"link packets {self.name}: transmitting frame_fields or channels is not built")
         ctx = dict(data.ctx)
         key = (self, "tx")
         st = ctx.get(key)
         st = dict(st) if st is not None else {"buf": np.zeros(0, bool), "buf_pos": None, "pk": np.zeros(0, bool),
                                                "pk_start": None, "pk_len": None, "starts": [], "frames": [], "k": 0,
-                                               "check": None, "rep": None}
+                                               "check": None, "rep": None, "channel": None}
         ctx[key] = st
         x = np.asarray(data.bits()).astype(bool).reshape(-1)
         pos = data.meta.pos
@@ -247,32 +277,162 @@ class Packets(Framed):
             st["buf_pos"], st["pk_start"] = pos, pos
             if self.carried is not None:
                 st["check"] = np.zeros(self.carried[1], bool)
+        if self.frames is not None:
+            return self._encode_framing(data, ctx, st, x, pos)
         if self._start:
             self._start = False
-            st["frames"] = st["frames"] + [(pos, self.frame_len)]
+            st["frames"] = st["frames"] + [self._tx_frame(st, pos)]
+        if data.flush and self.pad is not None and st["frames"]: # The last frame filled: an idle packet
+            P, L, ff, _ = st["frames"][-1]
+            room = P + L - ff - (pos + len(x)) if L is not None else 0
+            if room > 0:
+                x = np.concatenate((x, self._idle_packet(room)))
         y = self._tx_walk(st, x, pos)
         st["buf"] = np.concatenate((st["buf"], y))
-        # What can go out: up to the first frame start not yet known (the packet crossing it hasn't said where it ends)
-        out_pos, n_emit, pubs, frames = st["buf_pos"], len(st["buf"]), [], []
-        for P, L in st["frames"]:
-            p = self._tx_pointer(st, P, data.flush)
+        # What can go out: up to the first frame start not yet known (the packet crossing it hasn't said where it ends),
+        # each frame's own fields (frame_fields) put in before its data
+        out_pos, ys, n_out, frames = st["buf_pos"], [], 0, []
+        for P, L, ff, vals in st["frames"]:
+            p = self._tx_pointer(st, P, data.flush) if not frames else False # (in order: one after an unknown one waits)
             if p is False:
-                n_emit = min(n_emit, P - out_pos)
-                frames.append((P, L))
+                frames.append((P, L, ff, vals))
                 continue
-            if frames: # (in order: one after an unknown one waits too)
-                frames.append((P, L))
-                continue
-            start = p is not None and (L is None or p < L)
-            v = {**self.values, "pointer": p if start else 0, "start": int(start), "frame": st["k"]}
-            pubs.append((P, {k: int(self._ev(e, v)) for k, e in self.tx.items()}))
+            ys.append(st["buf"][:P - out_pos])
+            n_out += P - out_pos
+            st["buf"], out_pos = st["buf"][P - out_pos:], P
+            start = p is not None and (L is None or p < L - ff)
+            v = {**vals, "pointer": p if start else 0, "start": int(start), "frame": st["k"]}
+            f = {k: int(self._ev(e, v)) for k, e in self.tx.items()}
+            publish(data.meta, self, f, at=P, out=n_out)
+            if self.frame_fields is not None:
+                bits = self.frame_fields.build(f, {**self._scalars(vals), **v})
+                if len(bits) != ff:
+                    raise ConfigError(f"link packets {self.name}: frame_fields built {len(bits)} bits, not the {ff} of the "
+                                      f"frame's values")
+                ys.append(bits)
+                n_out += ff
+                anchor(data.meta, self, P, n_out, 1.0) # (the frame's data after them)
             st["k"] += 1
         st["frames"] = frames
         st["starts"] = [s_ for s_ in st["starts"] if frames and s_ >= frames[0][0]]
-        y, st["buf"], st["buf_pos"] = st["buf"][:n_emit], st["buf"][n_emit:], out_pos + n_emit
-        for P, f in pubs:
-            publish(data.meta, self, f, at=P, out=P - out_pos)
+        n_emit = frames[0][0] - out_pos if frames else len(st["buf"])
+        ys.append(st["buf"][:n_emit])
+        st["buf"], st["buf_pos"] = st["buf"][n_emit:], out_pos + n_emit
+        y = np.concatenate(ys) if ys else np.zeros(0, bool)
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
+
+    def _encode_framing(self, data, ctx, st, x, pos):
+        """Transmitting with `frames`: the step cuts its own frames, a frame's data field `frames` bits. One with a packet
+        starting where its pointer can say has its frame_fields (start 1); one with none, only data (start 0); one where
+        a packet would start past the pointer's reach ends at that packet, filled to its end (`pad`: stuffing). A control
+        that changes the channel ends the frame there the same way. Each frame's `tx` fields are published at its start
+        for the header after it"""
+        if "vals" not in st:
+            st.update(vals=[(pos, dict(self.values))], fpos=pos)
+        if self._start:
+            self._start = False
+            if st["vals"][-1][1] != self.values:
+                st["vals"] = st["vals"] + [(pos, dict(self.values))]
+        y = self._tx_walk(st, x, pos)
+        st["buf"] = np.concatenate((st["buf"], y))
+        end, flush = st["buf_pos"] + len(st["buf"]), data.flush
+        ys, n_out = [], 0
+        while st["fpos"] < end:
+            P = st["fpos"]
+            vals = next(v for q, v in reversed(st["vals"]) if q <= P)
+            cut = next((q for q, v in st["vals"] if q > P and self._chan(v) != self._chan(vals)), None)
+            L = int(self._ev(self.frames, vals))
+            ff = {s_: self._ff(vals, s_) for s_ in (0, 1)}
+            starts = [s_ for s_ in st["starts"] if P <= s_]
+            if not flush: # (the next packet's start, once the one being read says its length)
+                nxt = (st["pk_start"] + st["pk_len"] if st["pk_len"] is not None else st["pk_start"] if not len(st["pk"]) else None)
+                starts += [nxt] if nxt is not None and nxt not in starts else []
+            first = min(starts, default=None)
+            stop = P + L if cut is None else min(cut, P + L) # (a channel's change ends the frame)
+            if first is not None and first - P < min(L - ff[1], stop - P):
+                start, take = 1, L - ff[1]
+            elif first is not None and first < stop:
+                start, take = 0, first - P # (its pointer can't reach it: the packet waits for the next frame)
+            else:
+                horizon = end if flush else (st["pk_start"] + st["pk_len"] if st["pk_len"] is not None else st["pk_start"])
+                if not flush and horizon < stop:
+                    break # (a packet may yet start in it)
+                start, take = 0, L - ff[0]
+            take = min(take, stop - P) # (input bits: the frame_fields are not)
+            if P + take > end:
+                if not flush:
+                    break
+                take = end - P
+            counts = st.setdefault("counts", {})
+            ch = self._chan(vals)
+            if ch is not None and ch < 0:
+                raise ConfigError(f"link packets {self.name}: transmitting needs a channel ({self.channel} is {ch})")
+            v = {**vals, "pointer": first - P if start else 0, "start": start, "frame": st["k"], "count": counts.get(ch, 0)}
+            counts[ch] = counts.get(ch, 0) + 1
+            f = {k: int(self._ev(e, v)) for k, e in self.tx.items()}
+            publish(data.meta, self, f, at=P, out=n_out)
+            if self.frame_fields is not None:
+                ys.append(self.frame_fields.build(f, {**self._scalars(vals), **v, **f}))
+                n_out += len(ys[-1])
+            anchor(data.meta, self, P, n_out, 1.0)
+            ys.append(st["buf"][P - st["buf_pos"]:P - st["buf_pos"] + take])
+            n_out += take
+            room = L - ff[start] - take
+            if room > 0: # Filled to its end
+                if self.pad is None:
+                    raise ConfigError(f"link packets {self.name}: a frame to fill, and no \"pad\" to fill it with")
+                ys.append(self._idle_packet(room))
+                n_out += room
+            st["fpos"], st["k"] = P + take, st["k"] + 1
+        drop = st["fpos"] - st["buf_pos"]
+        st["buf"], st["buf_pos"] = st["buf"][drop:], st["fpos"]
+        st["starts"] = [s_ for s_ in st["starts"] if s_ >= st["fpos"]]
+        st["vals"] = [st["vals"][max(i for i, (q, _) in enumerate(st["vals"]) if q <= st["fpos"])]] + \
+                     [(q, v) for q, v in st["vals"] if q > st["fpos"]]
+        y = np.concatenate(ys) if ys else np.zeros(0, bool)
+        return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.DATA)
+
+    def _chan(self, values):
+        return None if self.channel is None else self._ev(self.channel, values)
+
+    def _ff(self, values, start):
+        """Bits of the frame_fields of a frame with or without a packet starting in it"""
+        if self.frame_fields is None:
+            return 0
+        v = {**values, "pointer": 0, "start": start, "frame": 0, "count": 0}
+        f = {k: int(self._ev(e, v)) for k, e in self.tx.items()}
+        return len(self.frame_fields.build(f, {**self._scalars(values), **v, **f}))
+
+    @staticmethod
+    def _scalars(values):
+        return {k: v for k, v in values.items() if not isinstance(v, (list, tuple, dict))}
+
+    def _tx_frame(self, st, P):
+        """A frame starting at input position P: (P, its data field's bits, its frame_fields' bits, its values). A stream
+        carries one channel, and only frames that carry packets"""
+        vals = dict(self.values)
+        if self.active is not None and not self._ev(self.active, vals):
+            raise ConfigError(f"link packets {self.name}: transmitting a frame that carries no packets ({self.active} "
+                              f"fails over {self._scalars(vals)})")
+        if self.channel is not None:
+            ch = self._ev(self.channel, vals)
+            if st["channel"] is not None and ch != st["channel"]:
+                raise ConfigError(f"link packets {self.name}: a stream sent carries one channel ({self.channel}: "
+                                  f"{st['channel']}, then {ch})")
+            st["channel"] = ch
+        ff = 0
+        if self.frame_fields is not None: # (their size: what they build to, the pointer aside)
+            v = {**vals, "pointer": 0, "start": 0, "frame": 0}
+            ff = len(self.frame_fields.build({k: int(self._ev(e, v)) for k, e in self.tx.items()}, {**self._scalars(vals), **v}))
+        return (P, self.frame_len, ff, vals)
+
+    def _idle_packet(self, n):
+        """`n` bits of an idle packet (`pad`): its header from the fields given (over `bits`: n, or at least a header and
+        a byte), then `fill` bytes; cut to n where the room is less than a packet"""
+        fields, fill = self.pad
+        m = max(n, self.header_bits + 8)
+        head = self.fields.build({k: int(self._ev(e, {**self.values, "bits": m})) for k, e in fields.items()})
+        return np.concatenate((head, filler(m - len(head), "0x", fill)))[:n]
 
     def _tx_pointer(self, st, P, flush):
         """Bits from P to the first packet starting there or after: None, none does (the stream ended); False: not known

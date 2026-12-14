@@ -5,14 +5,30 @@ from rpps import code
 from rpps.analysis.identify.capture import _framed
 
 
-def test_load_is_once_a_search():
+def test_load_is_once_a_search_and_kept_while_unchanged():
     a = _framed._load("ccsds/tm_rs")
     assert _framed._load("ccsds/tm_rs") is not a # outside a search: built each time
     with code.sharing():
         b = _framed._load("ccsds/tm_rs")
         assert _framed._load("ccsds/tm_rs") is b
     with code.sharing():
-        assert _framed._load("ccsds/tm_rs") is not b # a new search, a new profile
+        assert _framed._load("ccsds/tm_rs") is b # the next search: kept, its definitions unchanged
+
+
+def test_a_kept_profile_is_built_again_when_a_definition_changes(tmp_path, config_layer):
+    import os
+    from rpps import _config
+    src = _config.find("profile", "ccsds/tm_rs")
+    mine = tmp_path/"profile"/"ccsds"/"tm_rs.json"
+    mine.parent.mkdir(parents=True)
+    mine.write_text(src.read_text() if hasattr(src, "read_text") else open(src).read())
+    config_layer(tmp_path)
+    with code.sharing():
+        b = _framed._load("ccsds/tm_rs")
+    st = mine.stat()
+    os.utime(mine, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
+    with code.sharing():
+        assert _framed._load("ccsds/tm_rs") is not b
 
 
 def test_reused_profile_runs_alike():

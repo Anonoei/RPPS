@@ -3,6 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
+from ..base.device import DeviceForm, SAMPLES
+from ..base.rows import Rows
 
 class Stagger(Stage):
     """Offset one rail of a complex signal by a part of a symbol: the stagger of O-QPSK
@@ -50,3 +52,35 @@ class Stagger(Stage):
         else:
             out.real, out.imag = late, keep
         return out
+
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the streams' rails together. gpu: on that backend"""
+        if gpu is None:
+            if type(self).step is not Stagger.step:
+                return super().rows_form(i, rows)
+            stage = _StaggerRows(self.rail, self._samples(i), rows)
+            return DeviceForm(stage.push, i, stage=stage)
+        if i.kind != SAMPLES or i.real or type(self).step is not Stagger.step or not (n := self._samples(i)):
+            return None
+        stage = gpu.lag_stream(rows, n, how="delay_re" if self.rail == "i" else "delay_im")
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), i, stage=stage)
+
+class _StaggerRows:
+    """Stagger over rows: each one's late rail beside it"""
+    def __init__(self, rail, n, rows):
+        self.rail, self.held = rail, np.zeros((rows, n), np.float32)
+
+    def restart(self, r):
+        self.held[r] = 0
+
+    def push(self, x, flush):
+        if x is None or not x.x.shape[1]:
+            return Rows(np.zeros((len(self.held), 0), np.complex64))
+        if x.x.dtype.kind != "c":
+            raise ValueError("Stagger needs a complex signal (I and Q)")
+        joined = np.concatenate((self.held, (x.x.imag if self.rail == "q" else x.x.real).astype(np.float32)), axis=1)
+        late, d = joined[:, :x.x.shape[1]], self.held.shape[1]
+        self.held = np.take_along_axis(joined, x.n[:, None] + np.arange(d), axis=1)
+        out = np.empty(x.x.shape, np.complex64)
+        out.real, out.imag = (x.x.real, late) if self.rail == "q" else (late, x.x.imag)
+        return Rows(out, x.n.copy())

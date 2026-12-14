@@ -19,10 +19,10 @@ runs on a device) are received together, a process a group; the others as before
 signal differs from one of its own: its messages' positions are those of the pass that gave them, and a backlog reaches
 back no further than its group has been receiving (a new group: all of it).
 
-A stream is split once (rpps.profile.shared): a signal whose channel can be cut
-out BANK_D times narrower is sent its channel alone, from a filter bank all of them share; its status says
-"decimated". Its messages' samples are still of the stream fed, on a grid of that many; its filtering differs a little
-from a Decoder's own.
+A stream is split once (rpps.profile.shared): one filter bank (signal.PFBank) cuts it into channels, and each signal's
+process is sent those it lies in and puts them together; its status says "decimated". Only a signal too wide for that is
+sent the stream itself. A banked signal's messages' samples are still of the stream fed, on a grid of that many; its
+filtering differs a little from a Decoder's own.
 
 A block is written to shared memory once for every process (rpps.profile.ring).
 
@@ -44,7 +44,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _memory
+from .. import _config, _memory
 from ..errors import OutOfMemory
 from . import settings
 from .ring import InPieces, Reader, Ring
@@ -97,36 +97,36 @@ class _Output:
             if f is not None:
                 f.close()
 
-def _setup(paths, effort, nice):
+def _setup(state, effort, nice):
     """A worker process before its work -> rpps"""
     signal.signal(signal.SIGINT, signal.SIG_IGN) # (Ctrl-C is the parent's: it ends the signals, their frames out)
     if nice and hasattr(os, "nice"):
         os.nice(nice)
     import rpps as rp
-    for d in paths:
-        rp.add_config_path(d)
+    _config.restore(state)
     rp.set_effort(effort)
     return rp
 
 def _why(e):
     return {"state": "failed", "why": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}
 
-def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, inbox, outbox, done):
+def _work(key, demod, Fs, cf, cut, folder, again, packets, state, effort, nice, inbox, outbox, done, stop):
     """A signal's process: blocks from inbox until None, its files written, packets and status to outbox. done: its
-    counter of the ring's blocks. cut: None where the blocks are the stream's; else its channel's alone
-    (rpps.profile.shared), and ("backlog", samples, start, origin, end) for what came before"""
+    counter of the ring's blocks; stop: once set, the blocks still waiting are left unread. cut: None where the blocks are the stream's; else frames of its channels
+    (rpps.profile.shared), those of what came before first"""
     out, read = None, Reader(done)
     try:
-        rp = _setup(paths, effort, nice)
+        rp = _setup(state, effort, nice)
         out = _Output(key, folder, again, packets, outbox)
-        D = 1
-        if cut is not None: # The channel, at its centre
+        D, own = 1, None
+        if cut is not None: # The bank's channels the signal lies in, put together here
             from . import shared
             D, rate = cut.D, Fs
-            Fs, cf = Fs/D, None if cf is None else cf + cut.offset
-            demod = demod | {"offset": 0.0}
+            own = shared.Receiving(rate, cut)
+            Fs, cf = Fs/D, None if cf is None else cf + own.centre
+            demod = demod | {"offset": own.offset}
         dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits, gather=settings.receive.BLOCK)
-        said, taken = 0, 0
+        said, taken, span = 0, 0, 0 # (span: samples fed since it last said)
 
         def take(msgs):
             for m in msgs: # (placed in the stream fed, not the channel)
@@ -138,19 +138,20 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
             return {k: s[k] for k in ("state", "why", "messages", "good", "failed", "load")}
 
         while (item := inbox.get()) is not None:
-            if item[0] == "backlog":
-                _, x, start, origin, end = item
-                start, x = shared.backlog(rate, cut, x, start, origin, end)
-                if not len(x): # (the bank still holds all of it)
+            if stop.value:
+                continue
+            start, x = item
+            if isinstance(x, tuple):
+                x = read(x)
+            if own is not None: # (frames of its channels)
+                start, x = own(start, x)
+                if not len(x):
                     continue
-            else:
-                start, x = item
-                if isinstance(x, tuple):
-                    x = read(x)
             take(dec.feed(x, start=start)) # (what was lost before it is the decoder's to see)
             taken += 1
-            if taken - said >= settings.receive.STATUS_BLOCKS:
-                said = taken
+            span += len(x)
+            if taken - said >= settings.receive.STATUS_BLOCKS or span >= settings.receive.STATUS_SECONDS*Fs:
+                said, span = taken, 0
                 out.say("status", counts())
         take(dec.close())
         out.say("done", counts())
@@ -160,13 +161,13 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, paths, effort, nice, 
         if out is not None:
             out.close()
 
-def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done):
+def _work_group(plan, Fs, cf, state, effort, nice, inbox, outbox, done, stop):
     """A group's process: from inbox ("add", key, folder, again, packets, offset, start, backlog or None),
     ("remove", key), (start, samples) and None for the end"""
     rows, members = {}, {} # {key: row}, {row: [_Output, counts]}
     read = Reader(done)
     try:
-        _setup(paths, effort, nice)
+        _setup(state, effort, nice)
         from .group import Group
         group = Group(plan, Fs, cf=cf)
         load, sent = None, 0
@@ -203,7 +204,7 @@ def _work_group(plan, Fs, cf, paths, effort, nice, inbox, outbox, done):
                 take(group.add(r, offset, backlog, start))
             elif item[0] == "remove":
                 finish(item[1])
-            else:
+            elif not stop.value:
                 start, x = item
                 if isinstance(x, tuple):
                     x = read(x)
@@ -259,6 +260,7 @@ class Receiver:
         self._closing = {} # key: [process, inbox, whether the end is still to be sent] of one removed without waiting
         self.position = 0
         self._ring = None
+        self._stop = None # (shared with the processes: set, they read no more)
         self._bank = None # rpps.profile.shared.Shared, once a signal's channel is cut out here
         self._read_by = {} # {inbox: (its process's counter of the ring's blocks, the process)}
         self._folders = set() # (written in: a signal added again adds to its files)
@@ -337,36 +339,42 @@ class Receiver:
         self._signals[key] = (p, inbox)
         self.status[key]["from"] = self.position - n
         if cut is not None:
-            if self._bank is None:
-                self._bank = shared.Banked(self.Fs)
-                self._bank._start(self.position)
-            elif not len(self._bank): # (nothing was fed to it while it had no signal)
-                self._bank._start(self.position)
-            end = self._bank.add(key, cut)
+            if self._bank is None or not len(self._bank): # (nothing was fed to it while it had no signal)
+                if self._bank is None: # (one with no signals is as false as none)
+                    self._bank = shared.Banked(self.Fs)
+                self._bank._start(self.position, None if not n else np.asarray(backlog, np.complex64))
+            self._bank.add(key, cut, np.asarray(backlog, np.complex64) if n else None, self.position - n)
             self.status[key]["decimated"] = cut.D
-            if n: # (up to where the bank takes over, which is a little before here: its held samples)
-                self._put(key, p, inbox, ("backlog", held, self.position - n, self._bank.origin, end))
         elif n:
             self._put(key, p, inbox, (self.position - n, held))
 
     @property
     def _depth(self):
-        """Blocks a process's queue holds (a radio's: room for what comes while a receiver works through its backlog)"""
+        """Items a process's queue holds at most (a radio's: room for what comes while a receiver works through its
+        backlog; its blocks of the stream are counted in the ring, `_blocks`)"""
         s = settings.receive
-        return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/65536)) if self.drop else s.QUEUE
+        return max(s.QUEUE, int(s.LIVE_SECONDS*self.Fs/s.SLOT)) if self.drop else s.QUEUE
+
+    def _blocks(self, size):
+        """Blocks of `size` samples a process may be behind by"""
+        s = settings.receive
+        if not self.drop:
+            return s.QUEUE
+        return max(s.QUEUE, min(int(s.LIVE_SECONDS*self.Fs/size), s.RING_BYTES//(8*size)))
 
     def _inbox(self, depth=None):
         return self._mp.Queue(depth or self._depth)
 
     def _start(self, work, inbox, *args):
-        """A worker process: work(*args, paths, effort, nice, inbox, outbox)"""
-        from .._config import current
+        """A worker process: work(*args, state, effort, nice, inbox, outbox)"""
         from .._effort import level
-        paths = [str(d) for d in reversed(current._EXTRA)] # (added in code: the workers add them again, in order)
+        state = _config.state() # (paths, selections and the shipped switch as set in code: the workers take them)
         done = self._mp.RawValue("q", 0)
-        p = self._mp.Process(target=work, daemon=True, args=(*args, paths, level(),
+        if self._stop is None:
+            self._stop = self._mp.RawValue("b", 0)
+        p = self._mp.Process(target=work, daemon=True, args=(*args, state, level(),
                                                              settings.receive.NICE if self.drop else 0, inbox,
-                                                             self._results, done))
+                                                             self._results, done, self._stop))
         had = {v: os.environ.get(v) for v in THREADS}
         try:
             for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)
@@ -423,7 +431,8 @@ class Receiver:
         # (a radio's reader that is behind gets nothing: it holds no slot)
         if self.drop:
             for inbox, (p, keys) in list(to.items()):
-                if inbox.full():
+                if inbox.full() or (self._ring is not None
+                                    and self._ring.held(self._read_by[inbox][0]) >= self._blocks(self._ring.size)):
                     del to[inbox]
                     self._dropped(keys, len(x))
         item = (self.position, self._shared(x, to))
@@ -441,7 +450,7 @@ class Receiver:
         return self.poll()
 
     def _channel(self, key, item):
-        """Samples of its channel (index, samples) to a signal's process"""
+        """Frames of its channels (frame, Y) to a signal's process"""
         if key not in self._signals:
             return
         p, inbox = self._signals[key]
@@ -449,7 +458,7 @@ class Receiver:
             try:
                 inbox.put_nowait(item)
             except queue.Full:
-                self._dropped([key], len(item[1])*self.status[key]["decimated"])
+                self._dropped([key], len(item[1])*self._bank.hop)
         else:
             self._put(key, p, inbox, item)
 
@@ -463,8 +472,9 @@ class Receiver:
         if not to or not len(x):
             return x
         if self._ring is None:
-            # (as many as a process's queue holds, and some for those at work on one)
-            self._ring = Ring(self._depth + settings.receive.SPARE, max(len(x), settings.receive.SLOT))
+            size = max(len(x), settings.receive.SLOT)
+            # (as many as a process may be behind by, and some for those that keep up)
+            self._ring = Ring(self._blocks(size) + settings.receive.SPARE, size)
         if len(x) > self._ring.size:
             return x
         while True:
@@ -489,12 +499,17 @@ class Receiver:
         """A process that ended without saying why"""
         if key in self._signals:
             p, inbox = self._signals.pop(key)
-            inbox.cancel_join_thread()
+            self._forget(inbox)
             self.status[key].update(state="failed", why=f"its process ended ({p.exitcode})")
             if (g := self._grouped(key)) is not None: # (the others of its group with it)
                 self._groups.remove(g)
                 for other in g.keys - {key}:
                     self._gone(other)
+
+    def _forget(self, inbox):
+        """A process that has ended: its queue goes (with its pipe and thread), and what it never took"""
+        inbox.cancel_join_thread()
+        self._read_by.pop(inbox, None)
 
     def _read(self, wait=None):
         """Take what the signals have said"""
@@ -519,11 +534,15 @@ class Receiver:
                         continue
                     self._groups.remove(g)
                 p.join()
+                self._forget(inbox)
             elif kind == "done":
                 self.status[key]["state"] = "done"
 
     def poll(self):
         """[(key, [capture packets])] that have come since the last call"""
+        if self._bank is not None: # (what the bank has finished since the last block goes on now)
+            for key, item in self._bank.ready():
+                self._channel(key, item)
         self._read()
         for key in list(self._closing):
             self._reap(key)
@@ -572,6 +591,7 @@ class Receiver:
         if self.status[key]["state"] in ("done", "failed"):
             if group is None: # (its process was this signal's own, or ends with it)
                 p.join()
+                self._read_by.pop(inbox, None)
             del self._closing[key]
 
     def _wait(self, key):
@@ -580,8 +600,13 @@ class Receiver:
             if key in self._closing:
                 self._read(wait=0.05)
 
-    def close(self):
-        """Stop every signal -> the last packets (grouped ones too give out what they hold)"""
+    def close(self, timeout=None):
+        """Stop every signal -> the last packets (grouped ones too give out what they hold). timeout: seconds to be done
+        in: what a signal has not read yet is left unread (what its decoder holds still comes out), and a process not
+        done by then is killed (its status says why)"""
+        end = None if timeout is None else time.monotonic() + timeout
+        if end is not None and self._stop is not None:
+            self._stop.value = 1
         for g in list(self._groups):
             keys = [k for k in self._signals if k in g.keys]
             for i, key in enumerate(keys):
@@ -589,18 +614,40 @@ class Receiver:
                 self._closing[key] = [p, inbox, [None] if i == 0 else [], None]
             self._groups.remove(g)
         if self._bank is not None:
-            for key, item in self._bank.flush():
-                self._channel(key, item)
+            if end is None:
+                for key, item in self._bank.flush():
+                    self._channel(key, item)
             self._bank.close()
             self._bank = None
         for key in list(self._signals):
             self._end(key)
-        for key in list(self._closing):
-            self._wait(key)
+        killed = False
+        while self._closing:
+            for key in list(self._closing):
+                self._reap(key, timeout=0.01)
+            if self._closing:
+                self._read(wait=0.01)
+                if end is not None and time.monotonic() >= end:
+                    self._kill()
+                    killed = True
         if self._ring is not None:
             self._ring.close()
             self._ring = None
-        return self.poll()
+        if self._stop is not None:
+            self._stop.value = 0 # (one added later reads)
+        if not killed:
+            return self.poll()
+        out, self._found = self._found, [] # (what a killed process was saying may be cut short: not read)
+        return out
+
+    def _kill(self):
+        """End the processes still closing: their files are as far as they got"""
+        for key, (p, inbox, _, _) in self._closing.items():
+            p.kill()
+            p.join()
+            self._forget(inbox)
+            self.status[key].update(state="done", why="stopped before it had finished")
+        self._closing.clear()
 
     def __enter__(self):
         return self

@@ -17,6 +17,25 @@
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
   "identify": false,
+  "idle": {
+    "branch": "data",
+    "unit": {"bits": 1496, "head": "0x1FFF10", "fill": 255},
+    "comment": [
+      "null transport packets (less their sync byte) at the end, until the time interleaver has given out the data"
+    ]
+  },
+  "loopback": {
+    "params": {"frame_cus": 24, "sps": 2},
+    "branches": {"signalling": 1034, "data": 23936},
+    "frames": 12,
+    "rate": 1.0,
+    "fields": {
+      "signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}
+    },
+    "comment": [
+      "short SH frames (24 capacity units), the signalling field saying them; the time interleaver fills first"
+    ]
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "pulse": {"default": "rrc/0p35", "comment": "rrc/0p35, rrc/0p25 or rrc/0p15 (the roll-offs)"},
@@ -62,7 +81,7 @@
     "comment": "any symbol rate: given, or measured"
   },
   "steps": [
-    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing"},
     {"sync": "carrier", "id": "carrier", "order": {"param": "modulation.order"}},
     {
@@ -99,17 +118,6 @@
     {
       "branch": "frame",
       "id": "split",
-      "tx": {
-        "frame": {"expr": "frame_cus*2016"},
-        "fill": [
-          {
-            "range": [0, 288],
-            "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
-            "bits": 288
-          },
-          {"after": "data", "scramble": "additive/dvbs2_bb"}
-        ]
-      },
       "take": {
         "signalling": [[288, 6048]],
         "data": {
@@ -118,6 +126,7 @@
           "ranges": [[6048, {"calc": "6048 + (frame_width_cus - 3)//codeword*codeword*2016"}]]
         }
       },
+      "known": [{"range": [0, 288], "sequence": {"step": "frame"}}, {"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "signalling": [
           {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
@@ -142,7 +151,8 @@
           },
           {"link": "header", "id": "packet", "name": "dvbsh_up"}
         ]
-      }
+      },
+      "tx": {"frame": {"expr": "frame_cus*2016"}}
     }
   ],
   "controls": {

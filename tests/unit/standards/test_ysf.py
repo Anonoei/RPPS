@@ -36,8 +36,9 @@ def channel(data, cols):
     white = bytes(a ^ b for a, b in zip(data, WHITE))
     return interleave(conv(octets(checked(white)), G, 4), cols, 20)
 
-def frame(rng, fi, fn, dt, first=None, second=None, short=None):
-    payload = rng.integers(0, 2, 720).astype(np.uint8)
+def frame(rng, fi, fn, dt, first=None, second=None, short=None, payload=None):
+    """A frame's bits; payload: its 720 before the data channels are written over them (voice)"""
+    payload = rng.integers(0, 2, 720).astype(np.uint8) if payload is None else payload.copy()
     for half, data in ((0, first), (72, second)):
         if data is not None:
             coded = channel(data, 9)
@@ -85,3 +86,43 @@ def test_ysf(block, invert):
 def test_ysf_noise(seed):
     x, *sent = signal(seed, esn0=18)
     check(receive("ysf/dn", x, 4800, 10, 3000), *sent)
+
+# ---- the transmitter
+
+def test_the_transmitter_sends_mmdvms_frames():
+    """Sync, FICH, the data channels and each mode's voice channels: what this file's transmitter sends"""
+    import rpps as rp
+    rng = np.random.default_rng(11)
+    raw = lambda n: bytes(rng.integers(0, 256, n, dtype=np.uint8))
+    calls = (b"ALL       " + b"N0CALL    ", b"GB3XX     " + b"GB3YY     ")
+    csd = {"csd1": {"dest": "ALL", "source": "N0CALL"}, "csd2": {"downlink": "GB3XX", "uplink": "GB3YY"}}
+    plan = [(0, 0, 2, dict(first=calls[0], second=calls[1]), csd), (1, 0, 2, dict(short=raw(10)), None),
+            (1, 1, 0, dict(first=raw(20)), None), (1, 2, 1, dict(first=raw(20), second=raw(20)), None),
+            (1, 3, 3, {}, None), (2, 0, 2, dict(first=calls[0], second=calls[1]), csd)]
+    want, frames, each = [], [], []
+    for fi, fn, dt, chans, heads in plan:
+        payload = rng.integers(0, 2, 720).astype(np.uint8)
+        want.append(frame(rng, fi, fn, dt, payload=payload, **chans))
+        blocks = payload.reshape(5, 144)
+        given, f = {}, {"fich": {"fi": fi, "fn": fn, "ft": 7, "dt": dt}}
+        if heads:
+            f.update(heads)
+        elif dt == 0:
+            given["voice_vd1"], f["data"] = blocks[:, 72:].reshape(-1).astype(bool), {"data": chans["first"]}
+        elif dt == 2:
+            given["voice_vd2"], f["short"] = blocks[:, 40:].reshape(-1).astype(bool), {"data": chans["short"]}
+        elif dt == 1:
+            f["data"], f["data2"] = {"data": chans["first"]}, {"data": chans["second"]}
+        else:
+            given["voice_fr"] = payload.astype(bool)
+        frames.append(given)
+        each.append(f)
+    levels = np.array([LEVEL[tuple(map(int, q))] for q in np.concatenate(want).reshape(-1, 2)], float)
+    ref = fsk(levels, 10, 4800, 900.0, rrc(0.2, 10, span=25)) # (the pulse as long as the profile's)
+    tx = rp.profile.load("ysf/dn").tx()
+    outs = [tx(frames, fields=each, rate=4800), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    a, b = (np.angle(v[1:]*np.conj(v[:-1])) for v in (x, ref))
+    lag = int(np.argmax(np.correlate(a, b, "full"))) - (len(b) - 1) # (the pulse's delay)
+    assert 0 <= lag <= 200 and len(a) - lag - len(b) <= 200
+    assert np.linalg.norm(a[lag:lag + len(b)] - b) < 0.01*np.linalg.norm(b)

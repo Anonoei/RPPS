@@ -12,6 +12,7 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   bit sent, in order (or a permutation of them, part of every block kept);
                   "layout": the sent position of each bit left, or {"message": [...], "parity": [...] | "rest"}; "xor": a
                   pattern on the sent word (inverted parity, a coset); "pad": 0 bits after the word, dropped unread
+                  ({"bits": 8, "value": 1}: ones)
       linear      "n", "k" and "p": parity block rows (one per message bit)    or    "parity": one list per parity bit of the
                   message bits it XORs, as standards write P0 = I0 + I1 + I3    or    "g": generator rows, "h": check
                   rows; "extend" (decoded on its syndrome "trellis" when small)
@@ -56,16 +57,18 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
-                  sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117)
+                  sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117),
+                  "zero_fill": symbols of virtual zero fill after the message (VDL Mode 2, GBAS)
     Every block decoder leaves `errors` per codeword after a decode: bits (RS: symbols) corrected, -1 for a failure.
       bch         "n", "k", "t", "m": 16, "poly": "0x1002D"
-      ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (DVB-S2 address
+      ldpc        "n" and the checks as "checks" (positions per check), "h" (dense rows), "table" + "k" + "group" (+ "m1": ATSC 3.0 type A, two-part parity; DVB-S2 address
                   table), "shifts" + "z" (quasi-cyclic: a matrix of shifts of the z x z identity, -1 a zero block, a list
-                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS)
+                  [s1, s2] the sum mod 2 of several: 802.11n, 802.16e, CCSDS; "zeros": positions fixed to 0 and "extra": more
+                  checks, for a matrix of less rank than rows)
                   or "gallager": {...}; optional "k" + "systematic": "head" | "tail" | [positions], "iters": 50, "alpha": 0.8,
                   "schedule": "layered" | "flooding", "osd" (an order or {...} as above): decode with ordered
                   statistics what belief propagation does not
-    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst"}: a stream of check words whose
+    words       {"k": data bits of a word, "poly" | "parity", "invert", "offsets", "burst", "solve"}: a stream of check words whose
                   parity may depend on the word before, offset words in a cycle (rpps.code.words)
     conv        {"base": "conv", "constraint": K, "generator": den rows of K bits, "puncture": den rows, "decoder": "viterbi"}
                   one set of keys for the encoder and its decoder ("viterbi", or "bcjr": soft output; also "maxlog",
@@ -105,7 +108,8 @@ _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": c
 
 _ANY = {"append": "list check bits after the word", "extend": "bool an overall parity bit", "shorten": "int|dict|list message bits not sent (a count, head/tail, or a list)",
     "puncture": "list|dict|int codeword positions not sent", "layout": "list|dict where each bit is sent", "xor": "int|list a pattern on the word",
-    "pad": "int 0 bits after the word", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent"}
+    "pad": "int|dict 0 bits after the word ({\"bits\", \"value\": 1}: ones)", "decoder": "str which decoder", "repeat": "int|list bits sent again", "send": "dict|list what is sent",
+    "fill": "list transmitting: the bits completing a frame's last codeword, repeated (zeros without it)"}
 def _fec(type_, keys):
     _config.declare_definition("fec", {**_ANY, **keys}, type_, "block")
 _N = {"n": "int! codeword bits", "k": "int! message bits"}
@@ -117,23 +121,25 @@ _fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list ge
     "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
 _fec("repeat", {"count": "int! copies"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
+_fec("codebook", {"words": "list! the code word of each message value (strings of bits)"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
-    "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element"})
+    "basis": "str{conventional,dual} the symbols' basis", "beta": "int the dual basis' element",
+    "zero_fill": "int symbols of virtual zero fill after the message, not sent"})
 _fec("rs_soft", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
     "basis": "str the symbols' basis", "beta": "int", "chase": "int unreliable symbols tried", "factor": "float",
     "margin": "float", "seed": "int", "trials": "int decodes tried"})
-_fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list parity addresses", "group": "int bits a group",
-    "checks": "list each check's bits", "h": "list dense checks", "shifts": "list quasi-cyclic shifts", "z": "int their size",
+_fec("ldpc", {"n": "int codeword bits", "k": "int message bits", "table": "list parity addresses", "group": "int bits a group", "m1": "int bits of the first parity part (two-part parity)",
+    "checks": "list each check's bits", "h": "list dense checks", "shifts": "list quasi-cyclic shifts", "z": "int their size", "zeros": "list codeword positions fixed to 0", "extra": "list more checks: positions and [first, past the last] ranges",
     "gallager": "dict a random construction", "alpha": "float min-sum scaling", "iters": "int iterations",
     "osd": "dict ordered statistics", "check": "str a CRC", "schedule": "str{layered,flooding}",
     "systematic": "str where the message is"})
 _fec("lifted_ldpc", {"sets": "list! the lifting sizes of each set", "columns": "int! the graph's columns",
     "systematic": "int! its systematic columns", "z": "int lifting size", "e": "int! bits sent", "graph": "list! the graph", "k0": "list! each redundancy version's start",
-    "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "qm": "int bits a symbol",
+    "kp": "int! message and CRC bits", "kb": "int! columns Z is picked for", "ncb": "int circular buffer", "lbrm": "int TBS_LBRM (Ncb from it)", "blocks": "int code blocks C of the transport block", "qm": "int bits a symbol",
     "rv": "int redundancy version", "iters": "int", "alpha": "float", "check": "str a CRC", "schedule": "str"})
 _fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc": "str the CRC", "nmax": "int largest N as 2^nmax",
     "list": "int list size", "interleave": "bool", "bil": "bool", "mask": "int CRC mask", "free": "bool the mask is read, not known", "ones": "int ones before",
-    "tables": "dict! the sequence, interleaver and subblock tables"})
+    "pc": "int parity-check bits", "pcwm": "int of them at minimum row weight", "tables": "dict! the sequence, interleaver and subblock tables"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
 _fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
@@ -163,7 +169,8 @@ _config.declare_definition("fec", {"constraint": "int! length", "generator": "li
     "feedback": "int the generator that is the input again (a recursive systematic code)",
     "pad": "dict {to, bits} the frame's input padded to a multiple, after its tail", "decoder": "str", "decode": "str", "encode": "str"}, None, "conv")
 _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list offset words", "parity": "list parity bits", "poly": "str|int",
-    "burst": "int bursts corrected", "invert": "str which bits"}, None, "words")
+    "burst": "int bursts corrected", "invert": "str which bits",
+    "solve": "dict data bits set to zero parity bits, transmitting"}, None, "words")
 
 FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 
@@ -171,7 +178,8 @@ _config.declare_definition("interleave", {"perm": "list|dict the permutation", "
     "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int bits an item", "fill": "str",
     "pad": "int|list", "period": "int", "shift": "dict from block to block"}, "block")
 _config.declare_definition("interleave", {"I": "int branches", "M": "int a branch's delay step", "delays": "list each branch's delay",
-    "symbol": "int bits an item", "trim": "bool|int take off the delay"}, "forney")
+    "symbol": "int bits an item", "trim": "bool|int take off the delay",
+    "fill": "str{random} what the interleaver's delay lines start with (left out: zeros)"}, "forney")
 
 INTERLEAVE = _config.register_domain("interleave", {"interleave": coding.Interleaver.load})
 
@@ -247,6 +255,14 @@ def mother(generator, constraint=None):
 def find(ref: str, path=None) -> Path:
     """File of a definition (see `locate`)"""
     return locate(ref, path)[0]
+
+def permutation(ref):
+    """The permutation an "interleave" key of a code's definition names: a definition's name (config/interleave), or {"name",
+    "args"}; anything else (a list of indices) as it is"""
+    if not isinstance(ref, (str, dict)):
+        return ref
+    name, args = (ref, {}) if isinstance(ref, str) else (ref["name"], ref.get("args", {}))
+    return load(f"interleave/{name}", **args).encoder.src
 
 def load(ref: str, path=None, decoder=None, **params) -> coding.Coding:
     """Load a code: `load("block/rs/204_188")`, `load("conv/k7_171_133/3_4")`, `load("interleave/forney/12_17")`

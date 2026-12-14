@@ -4,11 +4,12 @@
     "randomized transfer frame (and fill) and the tail sequence, which no codeword is.",
     "Each CLTU is found by its start sequence among bits (either sense), decoded codeword by codeword, derandomized",
     "from the start, and its frame header read: the data field as long as the header says (a frame with a codeword the",
-    "code rejects is dropped). Transmitting sends the start sequence and the codewords of each frame given;",
-    "the tail sequence and the fill pattern are the caller's. With `length` 0, a CLTU runs to the next start sequence",
-    "found, so one that appears inside a CLTU by chance (about 1 in 33000 per bit) cuts it.",
-    "The start sequence is written in the steps: as a word definition the blind marker search would take its 16 bits",
-    "for a frame marker"
+    "code rejects is dropped). Transmitting is PLOP-2 (231.0-B-4 7.5):",
+    "the acquisition sequence (`acquisition` octets of alternating bits), then a CLTU a frame given (the start",
+    "sequence, the codewords, the last completed with fill, the tail sequence) and an octet of idle sequence after",
+    "each. With `length` 0, a CLTU runs to the next start sequence found, so one that appears inside a CLTU by chance",
+    "(about 1 in 33000 per bit) cuts it. The start sequence is written in the steps:",
+    "as a word definition the blind marker search would take its 16 bits for a frame marker"
   ],
   "ref": "CCSDS 231.0-B-4 3, 5, 6; CCSDS 232.0-B-4 4.1",
   "tags": ["ccsds"],
@@ -25,6 +26,13 @@
       "type": "int",
       "min": 0,
       "comment": "bits of a CLTU after its start sequence (64 a codeword) when every CLTU is that long; 0: to the next"
+    },
+    "acquisition": {
+      "default": 16,
+      "type": "int",
+      "min": 1,
+      "identify": false,
+      "comment": "transmitting: octets of acquisition sequence (the preferred minimum: 16)"
     }
   },
   "requires": {
@@ -36,7 +44,7 @@
   },
   "loopback": {"bytes": 20},
   "steps": [
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "oerder_meyr", "min_symbols": 128, "gate": 0, "clock": false},
     {"sync": "carrier", "order": 2, "constellation": "bpsk", "min_symbols": 256, "gate": 0},
     {"symbol": "constellation", "name": "bpsk"},
@@ -61,7 +69,18 @@
       "errors": {"param": "errors"},
       "when": "length > 0"
     },
-    {"code": "marker", "id": "marker", "word": "0xEB90", "bits": 16},
+    {"code": "surround", "lead": {"word": "0x55", "bits": 8, "repeat": {"param": "acquisition"}}},
+    {
+      "code": "marker",
+      "id": "marker",
+      "word": "0xEB90",
+      "bits": 16,
+      "tail": {
+        "word": "0xC5C5C5C5C5C5C57955",
+        "bits": 72,
+        "comment": "the tail sequence, then an octet of idle sequence"
+      }
+    },
     {"code": "block", "id": "bch", "name": "bch/ccsds_tc"},
     {"code": "scramble", "id": "random", "name": "additive/ccsds_tc"},
     {"link": "header", "id": "frame", "name": {"param": "header"}}
@@ -76,6 +95,9 @@
         "frame": {"frame": "frame"}
       }
     },
-    "frame": {"on": "tx", "drive": {"random": {"frame": "frame_bits"}, "marker": {"frame": "frame_bits"}}}
+    "frame": {
+      "on": "tx",
+      "drive": {"random": {"frame": "frame_bits"}, "bch": {"frame": "frame_bits"}, "marker": {"frame": "frame_bits"}}
+    }
   }
 }

@@ -9,8 +9,10 @@
   ],
   "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
   "tags": ["gps"],
+  "loopback": null,
+  "receive_only": "the pilot component L1CP (three quarters of the power, TMBOC, its overlay code) is not sent",
   "params": {
-    "prn": {"default": 1, "type": "int", "min": 1, "max": 63, "comment": "satellite PRN signal number"},
+    "prn": {"default": 1, "type": "int", "min": 1, "max": 210, "comment": "satellite PRN signal number"},
     "sps": {
       "default": 4,
       "type": "int",
@@ -27,7 +29,13 @@
     },
     "periods": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "code periods the search adds up"}
   },
-  "requires": {"baud": "1023000", "Fs": "baud*sps", "bw": "4092000", "min_samples": "Fs*40"},
+  "requires": {
+    "band": [[1164000000.0, 1610000000.0]],
+    "baud": "1023000",
+    "Fs": "baud*sps",
+    "bw": "4092000",
+    "min_samples": "Fs*40"
+  },
   "steps": {
     "+start": [
       {

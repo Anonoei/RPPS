@@ -2,7 +2,7 @@
 # `python tools/builder.py -d` writes docs/api/ and the llms files, then builds into site/.
 [project]
 site_name = "RPPS"
-site_description = "RF Parameter Processor Suite: a generic signal processor/generator library"
+site_description = "Receive, transmit and reverse-engineer radio signals in Python, from samples to packets"
 site_url = "https://anonoei.github.io/RPPS/"
 repo_url = "https://github.com/Anonoei/RPPS"
 repo_name = "Anonoei/RPPS"
@@ -11,14 +11,33 @@ site_dir = "site"
 nav = [
   { "Home" = "index.md" },
   { "Guides" = [
-    "guide/data-model.md",
-    "guide/receiving.md",
-    "guide/profiles.md",
-    "guide/definitions.md",
-    "guide/unknown-signals.md",
-    "guide/real-time.md",
-    "guide/speed.md",
-    "guide/wireshark.md",
+    "guide/index.md",
+    { "Concepts" = [
+      "guide/data-model.md",
+      "guide/receiving.md",
+      "guide/transmitting.md",
+    ] },
+    { "Signals you know" = [
+      "guide/profiles.md",
+      "guide/profile-building.md",
+      "guide/definitions.md",
+      "guide/resources.md",
+      "guide/config.md",
+      "guide/editor.md",
+      "guide/gnuradio.md",
+    ] },
+    { "Signals you do not" = [
+      "guide/unknown-signals.md",
+      "guide/ui.md",
+      "gallery.md",
+    ] },
+    { "Running it" = [
+      "guide/receive-transmit.md",
+      "guide/real-time.md",
+      "guide/speed.md",
+      "guide/wireshark.md",
+      "guide/docker.md",
+    ] },
     "guide/integrating.md",
   ] },
   { "Examples" = "examples.md" },
@@ -35,11 +54,14 @@ nav = [
     "profiles/cdma2000.md",
     "profiles/dab.md",
     "profiles/dect.md",
+    "profiles/dect2020.md",
     "profiles/demo.md",
+    "profiles/dme.md",
     "profiles/dmr.md",
     "profiles/dpmr.md",
     "profiles/drm.md",
     "profiles/dstar.md",
+    "profiles/dvbrcs.md",
     "profiles/dvbrcs2.md",
     "profiles/dvbs.md",
     "profiles/dvbs2.md",
@@ -48,6 +70,7 @@ nav = [
     "profiles/dvbt.md",
     "profiles/dvbt2.md",
     "profiles/ft8.md",
+    "profiles/gbas.md",
     "profiles/goes.md",
     "profiles/gps.md",
     "profiles/gsm.md",
@@ -62,6 +85,7 @@ nav = [
     "profiles/irig106.md",
     "profiles/isdbt.md",
     "profiles/jt65.md",
+    "profiles/link16.md",
     "profiles/lora.md",
     "profiles/lte.md",
     "profiles/m17.md",
@@ -81,9 +105,19 @@ nav = [
     "profiles/tetra.md",
     "profiles/uat.md",
     "profiles/umts.md",
+    "profiles/vdes.md",
+    "profiles/vdl3.md",
+    "profiles/vdl4.md",
+    "profiles/wmbus.md",
     "profiles/wspr.md",
     "profiles/ysf.md",
     "profiles/zwave.md",
+  ] },
+  { "Reference" = [
+    "reference/cli.md",
+    "reference/environment.md",
+    "api/keys.md",
+    "api/steps.md",
   ] },
   { "API" = [
     "api/index.md",
@@ -96,8 +130,6 @@ nav = [
     "api/code.md",
     "api/link.md",
     "api/profile.md",
-    "api/steps.md",
-    "api/keys.md",
     "api/parallel.md",
     "api/sequence.md",
     "api/plan.md",
@@ -106,20 +138,25 @@ nav = [
     "api/math.md",
     "api/utils.md",
     "api/viz.md",
+    "api/ui.md",
   ] },
   { "Contributing" = "contributing.md" },
   { "Roadmap" = "roadmap.md" },
+  { "Changelog" = "changelog.md" },
 ]
 
 [project.theme]
 language = "en"
+logo = "assets/logo.svg"
+favicon = "assets/logo.svg"
 features = [
   "content.code.copy",
   "navigation.footer",
   "navigation.indexes",
   "navigation.instant",
   "navigation.path",
-  "navigation.sections",
+  "navigation.tabs",           # Guides, Profiles, API, ... across the top: the sidebar lists one section's pages
+  "navigation.tabs.sticky",
   "navigation.top",
   "navigation.tracking",
   "search.highlight",

@@ -1,5 +1,7 @@
 """Every step kind and sync method declares its keys: checked at load, printed, and written as a JSON Schema"""
+import inspect
 import json
+from operator import attrgetter
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +26,11 @@ def test_every_shipped_kind_and_method_declares_its_keys():
     missing += [(k, m) for k in _core.METHODS for m in steps.methods(k) if (k, m) not in _core.METHOD_KEYS]
     assert missing == []
 
+def test_a_step_that_is_one_class_takes_only_its_arguments():
+    for path, keys, rename, fixed in _core.BUILT_FROM.values():
+        takes = inspect.signature(attrgetter(path)(rp)).parameters
+        assert {*(rename.get(k, k) for k in keys), *fixed} <= set(takes), path
+
 def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     def builder(kind, spec, rep, ctx):
         spec.get("hidden")
@@ -39,7 +46,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     ({"wave": "shape", "pulse": "rrc/0p35", "sps": "four"}, "'sps' takes a number, not 'four'"),
     ({"signal": "decimate", "ratio": 2.5}, "'ratio' takes a whole number"),
     ({"wave": "ssb", "sideband": "both"}, "'sideband' is one of usb, lsb"),
-    ({"wave": "shape", "puls": "rrc/0p35"}, "needs 'pulse'; is 'puls' meant to be 'pulse'"),
+    ({"code": "diversity", "unit": 7, "stepp": 1, "copies": [0]}, "needs 'step'; is 'stepp' meant to be 'step'"),
     ({"sync": "carrier", "method": "dd"}, "sync carrier dd: needs 'constellation'"),
     ({"sync": "timing", "window": "long"}, "sync timing oerder_meyr: 'window' takes a number"),
     ({"sync": "tone"}, "needs 'freq'"),
@@ -105,3 +112,27 @@ def test_every_top_level_key_of_a_profile_is_listed(capsys):
     assert main(["keys", "profile"]) == 0
     said = capsys.readouterr().out
     assert all(f"  {k} " in said for k in KEYS)
+
+def test_a_key_the_methods_of_a_kind_take_as_different_types_takes_them_all():
+    """sync timing: `preamble` takes `word` as a number or text, `word` as a list of levels: a profile with either is valid"""
+    word = _core.step_keys("sync", "timing")["word"]
+    assert "any" in word.type.split("|") or "list" in word.type.split("|")
+
+def test_a_failed_step_names_every_mistake_of_it():
+    """a wrong value says what the key is for, and a key the step does not take what it may have meant: all in one error"""
+    with pytest.raises(ConfigError) as e:
+        rp.profile.steps.build({"sync": "tone", "search": "lots", "frequency": 1}, None, {"params": {}})
+    text = str(e.value)
+    assert "'search' takes a number, not 'lots'" in text and "does not take 'frequency' (did you mean 'freq'?)" in text
+
+def test_a_param_with_a_key_that_is_not_one_is_warned_about():
+    obj = {"params": {"sps": {"deafult": 2, "type": "int"}}}
+    with pytest.warns(ConfigWarning, match=r"param sps: 'deafult'.*did you mean 'default'"):
+        _config.params.typed(obj, {"sps": 2})
+
+def test_the_schema_lists_the_methods_of_a_sync_kind_with_what_each_does():
+    s = rp.profile.schema()
+    rule = next(r for r in s["$defs"]["step"]["allOf"] if r.get("if", {}).get("properties", {}).get("sync", {}).get("const") == "timing")
+    names = rule["then"]["properties"]["method"]["anyOf"][0]
+    assert set(names["enum"]) == set(_core.METHODS["timing"]) and "word" in names["enum"]
+    assert len(names["enumDescriptions"]) == len(names["enum"]) and all(names["enumDescriptions"])

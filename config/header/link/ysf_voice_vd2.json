@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "A YSF frame's voice channel in V/D mode 2: each block's 104 vocoder bits (AMBE 2450 with its FEC), as sent"
+  ],
+  "ref": "g4klx MMDVMHost YSFPayload.cpp",
+  "tags": ["ysf"],
+  "order": "msb",
+  "fields": [],
+  "payload": "104",
+  "framed": true,
+  "length": 104
+}

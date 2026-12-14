@@ -155,8 +155,10 @@ class Header(_Frame):
 
     def words(self):
         """The symbols each message's code word is sent as, after the known part: (2^k, n)"""
-        return np.array([rotating(w, self.constellation, self.phase + self.turn_deg*t, self.rotate, len(self.known_bits),
-                                  self.cycle) for w, t in zip(self.codebook, self.turned)])
+        # (the whole codebook modulated at once: one bit a symbol, and a modulation keeps nothing between calls)
+        sym = self.constellation.modulate(self.codebook.reshape(-1)).astype(np.complex128).reshape(self.codebook.shape)
+        by = [turns(self.n, self.phase + self.turn_deg*t, self.rotate, self.cycle, len(self.known_bits)) for t in (0, 1)]
+        return sym*np.where(self.turned[:, None], by[1], by[0])
 
     def encode_fields(self, values):
         """The header's symbols for these field values"""
@@ -249,6 +251,9 @@ class Header(_Frame):
             if k not in obj:
                 raise ConfigError(f"header {name}: needs '{k}'")
         known = obj.get("known") or {"bits": 0, "n": 0}
+        if "sequence" in known: # (a `sequence` word, the bits as sent)
+            from .. import sequence
+            known = {"bits": int(sequence.load(known["sequence"]).value), "n": len(sequence.load(known["sequence"]).bits)}
         code = obj["code"]
         return Header(name, load_mod(obj["constellation"]), obj.get("phase", 0), obj.get("rotate", 0),
                       _bits(known["bits"], int(known["n"])), code["rows"], code["n"], code.get("scramble"),

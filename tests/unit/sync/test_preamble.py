@@ -94,3 +94,46 @@ def test_a_real_stream_is_matched_by_its_shape_and_its_level_taken_off(rng):
     est = out.stream.est["preamble"]
     assert est["pos"] == 700 and est["metric"] > 0.95 and est["level"] == pytest.approx(0.3, abs=0.01)
     assert np.allclose(np.asarray(out.data)[:len(t)], 0.8*t, atol=0.1) # The level off: the waveform as sent
+
+def test_a_burst_cut_inside_the_templates_leading_tail(rng):
+    """A burst gate starts where the power rises: after the start of a shaped template, whose pulses leave a faint tail
+    ahead of the first symbol. Those samples missing do not lose the preamble, and known timing reads from it"""
+    sps, first = 4, 24
+    symbols = np.exp(1j*np.pi/2*rng.integers(0, 4, 80))
+    wave = np.zeros(first + sps*len(symbols) + first, np.complex128)
+    t = np.arange(-first, first + 1)/sps
+    pulse = np.sinc(t)*np.hamming(len(t))
+    for k, s in enumerate(symbols):
+        wave[k*sps:k*sps + len(pulse)] += s*pulse
+    template = wave[:first + sps*32]
+    for cut in (0, 9, 16):
+        y = rp.Data(wave[cut:].astype(np.complex64), Fs=FS, sps=sps, flush=True)
+        out = y + rp.sync.Preamble(template, first=first, name="p")
+        est = out.stream.est["p"]
+        assert est["found"] and est["first"] == first - cut and est["metric"] > 0.99
+        got = np.asarray((out + rp.sync.time.Known(sps, anchor="p")).data)
+        assert np.allclose(got[:60], symbols[:60], atol=0.05)
+
+@pytest.mark.parametrize("k", [0, 3, 4, 6, 10, 30])
+def test_an_offset_back_keeps_the_symbols_before_the_template_on_the_grid(rng, k):
+    """`offset=-k` starts the output k samples before the template; with known timing anchored on the preamble the grid goes
+    back from the template's first symbol by every whole symbol that start still holds, counted from that symbol's peak"""
+    sps, first, lead = 4, 24, 12
+    symbols = np.exp(1j*np.pi/2*rng.integers(0, 4, lead + 80))
+    wave = np.zeros(first + sps*len(symbols) + first, np.complex128)
+    t = np.arange(-first, first + 1)/sps
+    pulse = np.sinc(t)*np.hamming(len(t))
+    for j, s in enumerate(symbols):
+        wave[j*sps:j*sps + len(pulse)] += s*pulse
+    cut = lead*sps # the template: from the first of its symbols, its leading pulse tail with it
+    template = wave[cut:cut + first + sps*32]
+    y = rp.Data(wave.astype(np.complex64), Fs=FS, sps=sps, flush=True)
+    out = y + rp.sync.Preamble(template, first=first, offset=-k, name="p")
+    est = out.stream.est["p"]
+    assert est["found"] and est["first"] == cut + first
+    kept = k//sps # whole symbols before the template's start that the offset keeps
+    got = np.asarray((out + rp.sync.time.Known(sps, anchor="p")).data)
+    assert len(got) >= kept + 60
+    # (the first symbol or so lack the pulse tails the output's start cut: compare from the second)
+    assert np.allclose(got[kept + 1:kept + 60], symbols[lead + 1:lead + 60], atol=0.05)
+    assert np.allclose(got[1:kept], symbols[lead - kept + 1:lead], atol=0.3) if kept > 1 else True

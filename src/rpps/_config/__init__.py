@@ -2,6 +2,7 @@
 
 Each module imports only those listed above it:
 
+    settings    tuning values
     common      Constants and the small helpers every other part uses
     current     Every piece of mutable state: the config paths and selections in force, and the caches. Others read and rebind it here
     paths       The config paths: which directories are searched, and their names
@@ -22,22 +23,22 @@ from . import common, current, paths, registry, disk, reading, selection, files,
 from .common import (BYTE_ORDER, _HERE, PATH_CONFIG, BUILTIN, _NAME, KEEP, close, 
     suggest, LISTED, hint, _copy)
 from .current import (_env_paths, _check_name, search_memo, _ENV_CACHE, _PROCESS_KEPT)
-from .paths import (SHIPPED_ONLY, add_config_path, path_name, config_paths, select_paths, 
+from .paths import (SHIPPED_ONLY, add_config_path, remove_config_path, path_name, config_paths, select_paths, 
     _check_paths, use_shipped, roots)
 from .registry import (Domain, register_domain, _LAZY_DOMAINS, _ensure, domains, EXAMPLE)
 from .disk import (SNAPSHOT_FORMAT, _Snap, cache_dir, _snapshot_file, _read_tree, 
     snapshot, snapshot_status, clear_snapshots, roots_all, _load_snapshot, _save_snapshot, 
-    _snap, _auto, _isdir, _isfile, _subdirs, IO_THREADS, IO_BATCH, IO_SLOW, _pmap, _scan_dir, 
+    _snap, _auto, _isdir, _isfile, _subdirs, _pmap, _scan_dir, 
     _walk, _entry_mtime, _fingerprint, recording, is_recording)
 from .reading import (read_raw, _prefetch, _snap_file, _json, _variant, _exists, variants, 
     _head)
 from .selection import (selected_paths, selecting, _effective, _tag_tuple, select_tags, 
-    selected_tags, _check_tags, restore, state, tags)
+    selected_tags, _check_tags, restore, state, tags, tag_children, expand_tags)
 from .files import (layers, find_file, find_config, _roots, _files, _resolved, _real, 
     _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
-from .definitions import (read, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
+from .definitions import (read, table_rows, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
     _NOT_INHERITED, place, base_of, file_base, _parent, merge, STEP_KINDS, step_id, patch_steps, 
-    _deep, join_comments, _stamp, expand, _current, stamp, _expand, spliced, _splice, 
+    _deep, join_comments, _stamp, expand, _current, stamp, watching, seen, unchanged, _expand, spliced, _splice, 
     _use, _filled)
 from .params import (declared, examples, resolve, _from_table, _choice, _TYPES, typed, 
     chosen, _uses_params, _subst, _FUNCS, evaluate, _Refused, _refuse, _BINS, _UNARY, 
@@ -47,7 +48,7 @@ from .keys import (Keys, unused, warn_unused, DEFINITION_KEYS, load_obj, _BadVal
     validate_keys)
 from .listing import (ls, _ls, _NOT_REFS, _in_selected_paths, _selected_used, _named, 
     in_path, file_tags, map_tags)
-from .loading import (tagged, _RESOLVED_KEPT, resolve_file, load, load_ref)
+from .loading import (tagged, _RESOLVED_KEPT, resolve_file, load, load_ref, load_given)
 from .write import (new, _FIRST, WIDTH, format_json, _has_bundles, comment_lines, _format_comment, 
     save, _plain, _destination, file_obj, LOG_CODING, LOG_CODING_TYPES, LOG_SCRAM, LOG_MOD, 
     LOG_MOD_CONST)

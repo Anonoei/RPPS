@@ -1,11 +1,12 @@
 import numpy as np
 
 from ..code.types.code_type import CodeType
+from ._flagged import FlaggedStream
 from ..math import bits as bitops
 
 _REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed
 
-class hdlc(CodeType):
+class hdlc(CodeType, FlaggedStream):
     """HDLC framing: flags, bit stuffing and an FCS, defined by config (see config/frame)
 
     fcs: a `crc` instance. flag: the flag byte (0x7E). stuff: ones before a zero is inserted (5)
@@ -13,16 +14,21 @@ class hdlc(CodeType):
     (least significant bit first, the HDLC standard's) or "msb". The FCS is its `crc`'s over the bytes either way. Frames
     are whole bytes: one that isn't counts as an abort.
     min_bytes: shortest frame (including the FCS) accepted.
+    training: bits sent before a transmission's flags, as they are (a modem's run-in: AIS's and VDL Mode 4's 0101...),
+    through the line coding with the rest. idle: flags either side of a transmission's frames, besides their own.
 
-    encode(frames) takes a list of bytes. decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
+    encode(frames, lead=0) takes a list of bytes (lead: more flags before them). decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
     per frame found, by its FCS); deframe(bits) gives every frame with its FCS verdict, and the aborts.
     """
-    def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb"):
+    def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb", training="", idle=2):
         super().__init__(log, None, 1, 1)
         if order not in ("lsb", "msb"):
             raise ValueError(f"HDLC: order is lsb or msb, not {order!r}")
         self.fcs, self.flag, self.stuff, self.nrzi, self.min_bytes, self.order = fcs, flag, stuff, nrzi, min_bytes, order
         self.flag_bits = self._bits(bytes([flag]))
+        if set(str(training)) - {"0", "1"}:
+            raise ValueError(f"HDLC: training is a string of 0s and 1s, not {training!r}")
+        self.training, self.idle = np.array([c == "1" for c in str(training)], np.uint8), int(idle)
 
     def _bits(self, data):
         """Bytes as bits in the order they are sent"""
@@ -44,8 +50,11 @@ class hdlc(CodeType):
         body += self.fcs.to_bytes(self.fcs.compute(body))
         return np.concatenate((self.flag_bits, self._stuffed(self._bits(body)), self.flag_bits))
 
-    def encode(self, frames, idle=2):
-        bits = np.concatenate([np.tile(self.flag_bits, idle)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
+    def encode(self, frames, idle=None, lead=0):
+        """Bits of the frames: the training, `idle` flags either side (None: the definition's) and `lead` more before (a
+        transmitter's TXDELAY)"""
+        idle = self.idle if idle is None else idle
+        bits = np.concatenate([self.training, np.tile(self.flag_bits, idle + lead)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
         if self.nrzi:
             bits = np.cumsum(1 - bits) % 2 # 0: toggle
         return bits.astype(bool)
@@ -105,14 +114,6 @@ class hdlc(CodeType):
             return max(0, len(b) - (n - 1) - (1 if self.nrzi else 0))
         return max(0, last - (1 if self.nrzi else 0)) # (NRZI: the bit before the flag is its reference)
 
-    def decode_stream(self, bits, held, frames=None):
-        """Decode `held` (what the last call kept) and `bits` together: (data bits of the good frames, what to hold).
-        frames: a list to append every frame found to, as `frames_at` gives them (index in held + bits)"""
-        buf = np.concatenate((np.asarray(held, dtype=np.uint8), np.asarray(bits, dtype=np.uint8)))
-        used = self.consumed(buf)
-        part = buf[:used + len(self.flag_bits) + (1 if self.nrzi else 0)]
-        out = self.decode(part) if used else np.zeros(0, bool)
-        if frames is not None and used:
-            frames += self.frames_at(part)[0]
-        # Frames between the flags before `used` are out; the flag at `used` opens the next one (decode found no frame after it)
-        return out, buf[used:]
+    @property
+    def closing(self):
+        return len(self.flag_bits) + (1 if self.nrzi else 0) # (the flag, and NRZI's reference bit before it)

@@ -22,7 +22,7 @@ import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
 from ...sync.quality import fit_scale, decide
-from ...math.fft import fft
+from ...math.spectral import periodogram, bins_for
 
 
 class Amplifier:
@@ -115,9 +115,8 @@ def phase_noise(y, points, nfft=1024):
     # neighbours has twice the white variance and little of the rest
     white = np.sqrt(np.var(np.diff(th))/2)
     rms = float(np.sqrt(np.mean(th**2)))
-    nfft = int(min(nfft, 2**int(np.log2(max(len(th)//8, 16)))))
-    seg = len(th)//nfft
-    S = np.mean(np.abs(np.fft.rfft(th[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
+    nfft = bins_for(len(th), nfft)
+    S = periodogram(th, nfft, real=True)
     f = np.fft.rfftfreq(nfft)
     flat = np.median(S[f > 0.25]) # white part's level, from the fast half
     excess = np.maximum(S - flat, 0)
@@ -143,9 +142,8 @@ def neighbours(x, Fs, nfft=1024, margin_db=3.0):
     """Bands over the floor besides the strongest (the signal), from a Welch PSD: whether each reaches the floor between
     it and the signal (touching: a gap less than `margin_db` over the floor never opens)"""
     x = np.asarray(x, dtype=np.complex128)
-    nfft = int(min(nfft, 2**int(np.log2(max(len(x)//8, 16)))))
-    seg = len(x)//nfft
-    S = np.fft.fftshift(np.mean(np.abs(fft(x[:seg*nfft].reshape(seg, nfft)*np.hanning(nfft), axis=1))**2, axis=0))
+    nfft = bins_for(len(x), nfft)
+    S = periodogram(x, nfft)
     S = np.convolve(S, np.ones(5)/5, mode="same")
     f = (np.arange(nfft) - nfft//2)*Fs/nfft
     N0 = spectrum_floor(S)

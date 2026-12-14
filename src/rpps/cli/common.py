@@ -55,7 +55,8 @@ _hold = _quantity(lambda u: u.Quantity("a time such as 2 or 500ms, -1 for good",
                                        suffixes=u.parse_time.suffixes)) # (negative allowed)
 
 def _gain(text):
-    """--gain: a fraction 0-1, "auto" or decibels ("30dB"), as pysdrlib.units.parse_gain reads it"""
+    """--gain, as pysdrlib.units.parse_gain reads it: a fraction 0-1, decibels ("30dB"), "auto",
+    "auto-clip", or a mode kept"""
     return _units().parse_gain(text)
 
 def _show(title, groups, width):
@@ -109,14 +110,60 @@ def _capture_args(p, optional=False, radio=False):
     p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
                    help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
     p.add_argument("--fs", type=_hz, help="sample rate [Hz], as 2.4M (a SigMF recording says its own)")
-    p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// stream, see rp.source.formats.ls() (default: "
+    p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream, see rp.source.formats.ls() (default: "
                    "what the extension names, such as .cs16 or .cu8, else cf32)")
     p.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz], as 433.92M (default: 0)")
     if radio:
-        p.add_argument("--device", help="read a radio instead: a pysdrlib driver or target (hackrf, hackrf@SERIAL), "
-                       "tcpiq://host:port (a sender of raw I/Q to connect to) or tcpiq://:port (listen for one)")
-        p.add_argument("--gain", type=_gain, default=None, help="--device: receive gain, a fraction 0-1 of its range, "
-                       "decibels (30dB) or auto")
+        _radio_args(p, "read a radio instead")
+
+def _bits_format_arg(p, default="by what it holds"):
+    """--format: how a file of bits holds them (rp.source.read_bits); default: what the command takes without it"""
+    p.add_argument("--format", choices=("bits", "bytes", "npy"), help="how a file of bits holds them: bits (one a byte), "
+                   f"bytes (packed) or npy (default: {default})")
+
+def _lo(text):
+    """--lo-offset: "auto", or a frequency"""
+    return "auto" if text == "auto" else _hz(text)
+
+def _notch(text):
+    """--notch: FREQ, or FREQ:WIDTH"""
+    return tuple(_hz(part) for part in text.split(":", 1))
+
+def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibels (30dB), auto or auto-clip (set once), or track, track-clip or agc (kept adjusting)", receive=True):
+    """--device and pysdrlib's options that choose the radio (--remote, --serial, --label, --init, --arg), and --gain;
+    receive: --lo-offset and --notch too"""
+    from pysdrlib import options
+    options.add_device_args(p, flag="--device", help=f"{what}: a pysdrlib driver or target (hackrf, hackrf@SERIAL, "
+                            "HOST/DRIVER, HOST/: the server picks, HOST,HOST/: the best of theirs), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
+                            "to), tcpiq://:PORT (listen for one) or udpiq://:PORT (datagrams)")
+    p.add_argument("--gain", type=_gain, default=None, help=f"--device: {gain}")
+    if receive:
+        p.add_argument("--lo-offset", type=_lo, default=None, help="--device: tune the LO this far off (Hz, or auto) "
+                       "and shift back in software, so the radio's DC leakage is outside the band; it must have room "
+                       "to run faster")
+        p.add_argument("--notch", type=_notch, action="append", default=[], metavar="FREQ[:WIDTH]",
+                       help="--device: take a strong signal at this frequency out of the stream (repeatable; Hz, width 10k)")
+
+def _radio(args, want=None):
+    """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample format, and of nothing else. ValueError: what is wrong"""
+    from pysdrlib import err, options, targets
+    from rpps.source.source import program_name
+    req = options.request(args, args.device)
+    stream = targets.is_stream(args.device)
+    if getattr(args, "fmt", None) is not None:
+        if stream:
+            req.open_args.setdefault("sample_format", args.fmt)
+        else:
+            raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// or udpiq:// stream has a sample "
+                             "format to say)")
+    try:
+        return req.open(program=program_name(), **({} if stream or not want else {"want": want}))
+    except (OSError, err.Error) as e: # (no such radio, busy, a server of another version...: said, not a traceback)
+        raise ValueError(f"{args.device}: {e}") from None
+
+def _param_arg(p, what="a profile parameter"):
+    """--param NAME=VALUE (repeatable): `what` it sets, in the help"""
+    p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help=f"{what} (repeatable)")
 
 def _options(p, search=False):
     """The options every command that loads definitions takes; search: it also looks through them"""
@@ -134,25 +181,25 @@ def _source(rp, args):
     if args.file is not None:
         raise ValueError("a capture file or --device, one of them")
     u = _units()
-    return _device(rp, args), f"{args.device}: {u.format(args.fs, 'S/s')} at {u.format(args.cf, 'Hz')}"
+    src = _device(rp, args)
+    return src, f"{args.device}: {u.format(args.fs, 'S/s')} at {u.format(src.cf or 0.0, 'Hz')}"
 
 def _device(rp, args, **kw):
-    """The radio --device names. --fmt: the sample format of a tcpiq:// stream, and of nothing else. ValueError: what
-    is wrong, a device that can't be opened too"""
+    """The radio --device names (`_radio`), as a source. ValueError: what is wrong, a device that can't be opened too"""
     if args.fs is None:
         raise ValueError("--device needs --fs")
-    if args.device.startswith("tcpiq://"):
-        kw["sample_format"] = args.fmt or "cf32"
-    elif args.fmt is not None:
-        raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// stream has a sample format to say)")
     from rpps.source import formats
-    err = formats.pysdrlib().err
+    pysdrlib = formats.pysdrlib()
+    err = pysdrlib.err
+    cf = args.cf or None # (not given: where the radio or stream is, as one published in shared memory has its own)
     try:
-        src = rp.source.Device(args.device, cf=args.cf, Fs=args.fs, rx_gain=args.gain, **kw)
-    except (OSError, err.NoDevice, err.Busy, err.NotSupported, err.InvalidValue, err.RemoteError) as e:
+        want = {"rate": args.fs, **({} if cf is None else {"freq": cf})}
+        src = rp.source.Device(_radio(args, want), cf=cf, Fs=args.fs, rx_gain=args.gain,
+                               lo_offset=getattr(args, "lo_offset", None), **kw)
+    except (OSError, err.Error) as e:
         raise ValueError(f"{args.device}: {e}") from None
-    if args.device.startswith("tcpiq://:"):
-        print(f"listening on port {src.sdr.port} for {kw['sample_format']} samples", file=sys.stderr)
+    if pysdrlib.targets.is_stream(args.device) and pysdrlib.targets.parse_stream(args.device)[1].get("listen"):
+        print(f"listening on port {src.sdr.port} for {args.fmt or 'cf32'} samples", file=sys.stderr)
     return src
 
 def _capture(rp, args, sps=0.0):

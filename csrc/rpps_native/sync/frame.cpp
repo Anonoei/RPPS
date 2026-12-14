@@ -81,9 +81,45 @@ py::array_t<double> header_word_metric(carray<cf64> y_a, carray<cf64> c_a, carra
     return out;
 }
 
+// Pulse position pairs (rpps/sync/time/preamble.py, _pair_path): the cheapest path of three states, a 0 bit, a 1 bit and
+// silence from there to the end, over cost (K, 9) of every (before, this) pair of states, and end (3) after the last.
+py::array_t<std::uint8_t> pair_path(carray<double> cost_a, carray<double> end_a) {
+    check_shape(cost_a, {-1, 9}, "cost");
+    check_shape(end_a, {3}, "end");
+    const long long K = cost_a.shape(0);
+    py::array_t<std::uint8_t> states(static_cast<py::ssize_t>(K));
+    if (K == 0) return states;
+    const double *c = cost_a.data(), *end = end_a.data();
+    std::uint8_t *out = states.mutable_data();
+    std::vector<std::uint8_t> back(static_cast<std::size_t>(3*K));
+    double a = c[0], b = c[1], off = c[2]; // the first pair: from the word, whatever the state before
+    for (long long k = 1; k < K; k++) {
+        const double *g = c + 9*k;
+        const bool i = b + g[3] < a + g[0], j = b + g[4] < a + g[1];
+        double quiet = a + g[2];
+        std::uint8_t q = 0;
+        if (b + g[5] < quiet) { quiet = b + g[5]; q = 1; }
+        if (off + g[8] < quiet) { quiet = off + g[8]; q = 2; }
+        const double na = i ? b + g[3] : a + g[0], nb = j ? b + g[4] : a + g[1];
+        a = na; b = nb; off = quiet;
+        back[3*k] = i; back[3*k + 1] = j; back[3*k + 2] = q;
+    }
+    const double last[3] = {a + end[0], b + end[1], off + end[2]};
+    std::uint8_t s = 0;
+    if (last[1] < last[s]) s = 1;
+    if (last[2] < last[s]) s = 2;
+    for (long long k = K - 1; k >= 0; k--) {
+        out[k] = s;
+        s = back[3*k + s];
+    }
+    return states;
+}
+
 } // namespace
 
 void bind(py::module_ &m) {
+    m.def("pair_path", &pair_path, "pair_path(cost (K, 9), end (3)) -> states (K) uint8: pulse position pairs (0, 1, silent to the end)",
+          py::arg("cost"), py::arg("end"));
     m.def("preamble_metric", &preamble_metric, "preamble_metric(y complex64, preamble complex64, energy, threads) -> (c, m): the correlation (complex64) and the normalised metric of every position",
           py::arg("y"), py::arg("preamble"), py::arg("energy"), py::arg("threads") = 0);
     m.def("header_word_metric", &header_word_metric,

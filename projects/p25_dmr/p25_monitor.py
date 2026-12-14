@@ -1,8 +1,8 @@
 """Live P25 monitor (phase 1 voice and phase 2 signalling and voice): one HackRF (or a recording played back in real time) -> control-channel decoding, voice channels followed from the grants, unencrypted voice to the browser
 
-    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 8M --control 407.6125M --gain 0.7            # then open http://127.0.0.1:8025/
-    python projects/p25_dmr/p25_monitor.py --cf 409.0M --fs 4M --control 407.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
-    python projects/p25_dmr/p25_monitor.py --file data/survey/w409.0.cf32 --cf 409.0M --fs 8M --control 407.6125M   # replay a recording as if live
+    python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 8M --control 450.6125M --gain 0.7            # then open http://127.0.0.1:8025/
+    python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 4M --control 450.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
+    python projects/p25_dmr/p25_monitor.py --file data/survey/w452.0.cf32 --cf 452.0M --fs 8M --control 450.6125M   # replay a recording as if live
 
 Pipeline (all streaming, nothing is read twice): the radio's samples go through one FFT channelizer (overlap-save; the channel is cut out of the spectrum, turned into 48 kS/s baseband with
 phase continuity kept across blocks), then per channel the 7 kHz low-pass, FM discriminator and the same sync / NID / TSBK / LDU code as p25_sync.py, p25_voice.py and p25_audio.py. The control
@@ -11,7 +11,7 @@ is caught from its first frame. Each call's LDU2 encryption algorithm ID is read
 encrypted calls are listed and never decoded, no key is used or attempted. Audio is 8 kS/s 16-bit PCM streamed over HTTP to the page, kept in memory only, never written to disk.
 The web server listens on 127.0.0.1 only (--host to change it); requests must carry a local Host header. Phase 2 (TDMA) carriers are followed from the grants too: p25p2.py decodes both slots (calls, talkgroup, unit, encryption algorithm) and p25p2_voice.py the half-rate voice of unencrypted calls. Limits: the capture span limits which
 voice channels are reachable, the 0x02 grant update is ignored (its layout is unverified), and the half-rate voice decoder has not been checked on speech (no clear phase 2 call recorded yet). `load` on the page is processing time per second of signal: above 1.0 the monitor drops samples (`overruns`).
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import json
@@ -29,7 +29,7 @@ from rpps.signal.filters import FIR, low_pass
 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import mhz  # noqa: E402
 import radio_io  # noqa: E402
 import imbe  # noqa: E402
@@ -422,9 +422,10 @@ class Monitor:
 # ---- sources -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def radio_source(cf, fs, gain, stop, remote=None, driver=None, serial=None, label=None):
-    sdr = radio_io.open_radio(cf, fs, remote=remote, driver=driver, serial=serial, label=label); radio_io.set_gain(sdr, gain); sdr.start_rx()
+    sdr = radio_io.open_radio(cf, fs, remote=remote, driver=driver, serial=serial, label=label); sdr.set_rx_gain(gain, flush=True); sdr.start_rx()
     try:
-        yield from radio_io.blocks(sdr, 2**16, stop)
+        with sdr.stream(2**16, stop=stop, flush=False) as rx: # (what is queued, in order)
+            yield from rx
     finally:
         try:
             sdr.close()  # releases the radio (for a remote one: the server's device)
@@ -548,7 +549,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     fs = a.fs*1e6; mon = Monitor(fs, a.cf*1e6, a.ppm, a.control); stop = threading.Event()
     src = file_source(a.file, fs, stop, a.speed) if a.file else radio_source(a.cf*1e6, fs, a.gain, stop, a.remote, a.radio, a.serial, a.label)
-    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + (a.remote or os.environ.get("PYSDRLIB_REMOTE")) if (a.remote or os.environ.get("PYSDRLIB_REMOTE")) else a.radio or os.environ.get("RPPS_RADIO") or "radio"), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=f"{a.gain[1]:g} dB" if isinstance(a.gain, tuple) else a.gain, ppm=a.ppm)
+    mon.radio = dict(source=("file " + os.path.basename(a.file)) if a.file else ("radio at " + a.remote if a.remote else radio_io.driver_name(a.radio)), cf=a.cf, fs=a.fs, usable=0.84*a.fs, gain=f"{a.gain[1]:g} dB" if isinstance(a.gain, tuple) else a.gain, ppm=a.ppm)
     threading.Thread(target=run_dsp, args=(mon, src, stop), daemon=True).start()
     page = (HERE/"p25_monitor.html").read_bytes()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(mon, page)); srv.allow_remote = a.host not in ("127.0.0.1", "localhost", "::1"); srv.daemon_threads = True

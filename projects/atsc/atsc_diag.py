@@ -13,11 +13,10 @@
 
 The idea behind all of them: a decoder with many unverified assumptions fails silently ("0 good codewords"). Each check here
 tests ONE assumption against the data and reports a number that is ~50% (chance) when it is wrong and well above when right.
-What each one caught, in the order it was needed, is in projects/atsc/ATSC.md.
+What each one checks is in projects/atsc/ATSC.md.
 """
 import argparse
 from collections import Counter
-import itertools
 import sys
 import time
 

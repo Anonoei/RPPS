@@ -52,7 +52,52 @@ class Short(Exception):
 
 KEYS = {"name", "bits", "from", "order", "signed", "scale", "offset", "enum", "type", "bytes", "reverse", "shift",
         "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
-BITS_KINDS = ("uint", "bcd", "mjd", "time") # Sized in bits (the others in bytes)
+
+# ---- A field's value by its type, from the wire and to it: (decode, encode). An integer type's decode(raw, n bits, field)
+# -> (value, the number an "enum" names, or None) and encode(value, field) -> raw; a byte type's decode(data, field) ->
+# value and encode(value, field) -> (data, the pad byte)
+
+def _number(raw, n, f):
+    if f.get("signed") and n and raw >> (n - 1):
+        raw -= 1 << n
+    return (raw*f["scale"] + f.get("offset", 0) if "scale" in f else raw + f.get("offset", 0)), raw
+
+def _number_raw(v, f):
+    return round((v - f.get("offset", 0))/f["scale"]) if "scale" in f else int(v) - f.get("offset", 0)
+
+def _time_text(raw, n, f):
+    return ":".join(f"{_from_bcd(raw >> s & 0xFF):02d}" for s in range(n - 8, -1, -8)), None
+
+def _time_raw(v, f):
+    raw = 0
+    for x in ([int(x) for x in v.split(":")] if isinstance(v, str) else [int(v)]):
+        raw = raw << 8 | _to_bcd(x)
+    return raw
+
+def _bytes_value(data, f):
+    return data[::-1] if f.get("reverse") else data
+
+def _bytes_data(v, f):
+    data = bytes.fromhex(v) if isinstance(v, str) else bytes(v)
+    return (data[::-1] if f.get("reverse") else data), b"\0"
+
+def _text_value(data, f):
+    if f.get("encoding") == "prefixed":
+        return prefixed_text(data).rstrip(" \0")
+    sh = int(f.get("shift", 0))
+    return bytes(c >> sh for c in data).decode("ascii", "replace").rstrip(" \0")
+
+def _text_data(v, f):
+    if f.get("encoding") == "prefixed":
+        return (v if isinstance(v, bytes) else prefixed_bytes(str(v))), b"\0"
+    sh = int(f.get("shift", 0))
+    return bytes((c << sh) & 0xFF for c in str(v).encode("ascii")), bytes([(32 << sh) & 0xFF])
+
+INTEGERS = {"uint": (_number, _number_raw), # Sized in bits
+            "bcd": (lambda raw, n, f: _number(_from_bcd(raw), n, f), lambda v, f: _to_bcd(_number_raw(v, f))),
+            "mjd": (lambda raw, n, f: (mjd_date(raw), None), lambda v, f: mjd_of(v) if isinstance(v, str) else int(v)),
+            "time": (_time_text, _time_raw)}
+BYTES = {"bytes": (_bytes_value, _bytes_data), "text": (_text_value, _text_data)} # Sized in bytes
 
 class Schema:
     def __init__(self, fields, order="msb", name="fields", groups=None):
@@ -76,15 +121,15 @@ class Schema:
             if "fields" in f and "bytes" in f and ("until" in f or f.get("repeat", "*") != "*"):
                 raise ConfigError(f"{name}: field {f['name']}: a sized group (bytes) repeats only as \"*\" (to fill them)")
             kind = f.get("type", "uint")
-            if kind not in BITS_KINDS + ("bytes", "text"):
-                raise ConfigError(f"{name}: field {f['name']}: type is {', '.join(BITS_KINDS)}, bytes or text, not {kind!r}")
-            if "fields" not in f and kind in BITS_KINDS and "bits" not in f:
+            if kind not in (*INTEGERS, *BYTES):
+                raise ConfigError(f"{name}: field {f['name']}: type is {', '.join(INTEGERS)}, bytes or text, not {kind!r}")
+            if "fields" not in f and kind in INTEGERS and "bits" not in f:
                 raise ConfigError(f"{name}: field {f['name']} needs 'bits'")
             if kind in ("time", "mjd") and ("scale" in f or "offset" in f or "enum" in f):
                 raise ConfigError(f"{name}: field {f['name']} ({kind}) takes no scale, offset or enum")
             if f.get("encoding", "ascii") not in ("ascii", "prefixed") or ("encoding" in f and kind != "text"):
                 raise ConfigError(f"{name}: field {f['name']}: encoding (ascii or prefixed) is a text field's")
-            if kind not in BITS_KINDS and "bytes" not in f and "fields" not in f:
+            if kind not in INTEGERS and "bytes" not in f and "fields" not in f:
                 raise ConfigError(f"{name}: field {f['name']} ({kind}) needs 'bytes'")
             if f.get("order", order) not in ("msb", "lsb"):
                 raise ConfigError(f"{name}: field {f['name']}: order is msb or lsb")
@@ -101,19 +146,29 @@ class Schema:
         """The names of the top-level fields"""
         return [f["name"] for f in self.fields]
 
+    def _leading(self):
+        """(bits, fields) ahead of the first field whose size or presence the bits themselves say"""
+        n = 0
+        for k, f in enumerate(self.fields):
+            if "fields" in f or "if" in f or "from" in f or "align" in f:
+                return n, k
+            bits = f.get("type", "uint") in INTEGERS
+            size = f.get("bits") if bits else f.get("bytes")
+            if not isinstance(size, int):
+                return n, k
+            n += size if bits else 8*size
+        return n, len(self.fields)
+
+    @property
+    def lead_bits(self):
+        """Bits every frame of the schema has: its fields ahead of the first conditional, repeated or sized one"""
+        return self._leading()[0]
+
     @property
     def fixed_bits(self):
         """Bits of the schema when every field has a fixed size and none is conditional or repeated, else None"""
-        n = 0
-        for f in self.fields:
-            if "fields" in f or "if" in f or "from" in f or "align" in f:
-                return None
-            bits = f.get("type", "uint") in BITS_KINDS
-            size = f.get("bits") if bits else f.get("bytes")
-            if not isinstance(size, int):
-                return None
-            n += size if bits else 8*size
-        return n
+        n, k = self._leading()
+        return n if k == len(self.fields) else None
 
     # ---- receive
 
@@ -131,7 +186,10 @@ class Schema:
     def _group(self, fields, b, start, outer):
         vals, at = {}, start
         for f in fields:
-            scope = {**outer, **_flat(vals)}
+            # (the fields before as a scope only for a field with an expression to evaluate over them)
+            plain = "if" not in f and "from" not in f and "fields" not in f and (
+                isinstance(f.get("bits"), int) or isinstance(f.get("bytes"), int) or f.get("bytes") == "*")
+            scope = None if plain else {**outer, **_flat(vals)}
             if "if" in f and not self._eval(f["if"], scope, at, len(b)):
                 continue
             if "from" in f:
@@ -182,7 +240,7 @@ class Schema:
                     vals.update({pick["prefix"] + k: v for k, v in (hit or {}).items()})
                 continue
             kind = f.get("type", "uint")
-            if kind in BITS_KINDS:
+            if kind in INTEGERS:
                 n = int(self._eval(f["bits"], scope, at, len(b)))
             elif f["bytes"] == "*":
                 n = (len(b) - at)//8*8
@@ -194,35 +252,16 @@ class Schema:
                 raise Short(at + n)
             seg = b[at:at + n]
             at += n
-            if kind in BITS_KINDS:
+            if kind in INTEGERS:
                 if f.get("endian") == "little": # (bytes sent low first: the integer's own order within each)
                     seg = seg.reshape(-1, 8)[::-1].reshape(-1)
                 order = f.get("order", self.order)
-                w = 1 << (np.arange(n, dtype=object) if order == "lsb" else np.arange(n - 1, -1, -1, dtype=object))
-                raw = int(sum(int(x)*int(y) for x, y in zip(seg, w)))
-                if kind == "mjd":
-                    vals[name] = mjd_date(raw)
-                    continue
-                if kind == "time":
-                    vals[name] = ":".join(f"{_from_bcd(raw >> s & 0xFF):02d}" for s in range(n - 8, -1, -8))
-                    continue
-                if kind == "bcd":
-                    raw = _from_bcd(raw)
-                if f.get("signed") and n and raw >> (n - 1):
-                    raw -= 1 << n
-                v = raw*f["scale"] + f.get("offset", 0) if "scale" in f else raw + f.get("offset", 0)
-                vals[name] = v
-                if "enum" in f:
-                    vals[f"{name}.name"] = f["enum"].get(str(raw))
+                vals[name], number = INTEGERS[kind][0](_integer(seg, order == "lsb"), n, f)
+                if "enum" in f and number is not None:
+                    vals[f"{name}.name"] = f["enum"].get(str(number))
             else:
                 data = np.packbits(seg.astype(np.uint8), bitorder="little" if f.get("order") == "lsb" else "big").tobytes()
-                if kind == "bytes":
-                    vals[name] = data[::-1] if f.get("reverse") else data
-                elif f.get("encoding") == "prefixed":
-                    vals[name] = prefixed_text(data).rstrip(" \0")
-                else:
-                    sh = int(f.get("shift", 0))
-                    vals[name] = bytes(c >> sh for c in data).decode("ascii", "replace").rstrip(" \0")
+                vals[name] = BYTES[kind][0](data, f)
         return vals, at
 
     # ---- transmit
@@ -269,8 +308,8 @@ class Schema:
                     raise ConfigError(f"{self.name}: {name} has no value named {key!r} ({sorted(back)})")
                 v = back[key]
             else:
-                v = f.get("default", 0 if kind in BITS_KINDS else b"")
-            if kind in BITS_KINDS:
+                v = f.get("default", 0 if kind in INTEGERS else b"")
+            if kind in INTEGERS:
                 n = int(_config.evaluate(f["bits"], {**scope, "left": 0}, self.name)) if isinstance(f["bits"], str) else f["bits"]
                 if isinstance(v, (list, tuple, np.ndarray)): # (its bits)
                     seq = np.asarray(v).astype(bool).reshape(-1)
@@ -279,31 +318,14 @@ class Schema:
                     out.append(seq)
                     scope[name] = int("".join("1" if x else "0" for x in seq) or "0", 2)
                     continue
-                if kind == "mjd":
-                    raw = mjd_of(v) if isinstance(v, str) else int(v)
-                elif kind == "time":
-                    parts = [int(x) for x in str(v).split(":")] if isinstance(v, str) else [int(v)]
-                    raw = 0
-                    for x in parts:
-                        raw = raw << 8 | _to_bcd(x)
-                else:
-                    raw = round((v - f.get("offset", 0))/f["scale"]) if "scale" in f else int(v) - f.get("offset", 0)
-                    if kind == "bcd":
-                        raw = _to_bcd(raw)
+                raw = INTEGERS[kind][1](v, f)
                 raw &= (1 << n) - 1
                 idx = np.arange(n) if f.get("order", self.order) == "lsb" else np.arange(n - 1, -1, -1)
                 bits = np.array([(raw >> int(i)) & 1 for i in idx], dtype=bool)
                 out.append(bits.reshape(-1, 8)[::-1].reshape(-1) if f.get("endian") == "little" else bits)
                 scope[name] = v
             else:
-                if kind == "text" and f.get("encoding") == "prefixed":
-                    data, pad = (v if isinstance(v, bytes) else prefixed_bytes(str(v))), b"\0"
-                elif kind == "text":
-                    sh = int(f.get("shift", 0))
-                    data, pad = bytes((c << sh) & 0xFF for c in str(v).encode("ascii")), bytes([(32 << sh) & 0xFF])
-                else:
-                    data = bytes.fromhex(v) if isinstance(v, str) else bytes(v)
-                    data, pad = data[::-1] if f.get("reverse") else data, b"\0"
+                data, pad = BYTES[kind][1](v, f)
                 if f["bytes"] != "*":
                     nb = f["bytes"] if isinstance(f["bytes"], int) else int(_config.evaluate(f["bytes"], {**scope, "left": 0}, self.name))
                     data = data[:nb].ljust(nb, pad)
@@ -335,6 +357,13 @@ class Schema:
             elif "repeat" in g or "until" in g:
                 env.setdefault(g["name"], [])
         return env
+
+_DIGITS = bytes.maketrans(b"\x00\x01", b"01")
+
+def _integer(bits, lsb):
+    """The unsigned integer of a bool array, the first most significant (lsb: least), of any length"""
+    s = bits.tobytes().translate(_DIGITS)
+    return int(s[::-1] if lsb else s, 2) if s else 0
 
 def _flat(vals):
     """The values a later expression can name: a group's scalars (lists and dicts are not numbers)"""

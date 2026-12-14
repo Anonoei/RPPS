@@ -130,7 +130,7 @@ def window_symbols(baud, measured=None, most=None):
 
 def match_profile(steps, baud=None, measured=None):
     """A shipped profile (config/profile), or a variant of one, with the same code and symbol steps as `steps`, the most
-    general when several do (rp.profile.catalogue.lineage): (name, its steps, the params of the variant: {} for the
+    general when several do (rp.profile.lineage): (name, its steps, the params of the variant: {} for the
     defaults) or (None, None, None). baud: the symbol rate,
     when known: a profile whose "requires" sets another isn't named. measured: as `_profiles`'"""
     hits = matches(steps, baud, measured)

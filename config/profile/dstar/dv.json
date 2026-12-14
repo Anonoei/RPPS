@@ -6,19 +6,22 @@
     "bits) from the data synchronization in its first; either polarity.",
     "The header is descrambled, deinterleaved, Viterbi decoded and its CRC-16 checked (`header`).",
     "The slow data of frames 1 to 20 is descrambled and the four 'text' blocks of two frames each joined to the",
-    "20-character message (`text`). Voice (AMBE) bits, the header repeated in slow data and a superframe cut short by",
-    "the end of the transmission are not read. The capture is the channel at `sps` samples a bit, its carrier taken",
-    "off"
+    "20-character message (`text`); each frame's 72 voice (AMBE) bits are a `voice` message.",
+    "The header repeated in slow data and a superframe cut short by the end of the transmission are not read.",
+    "The capture is the channel at `sps` samples a bit, its carrier taken off. Transmit: a frame a call's {branch:",
+    "bits} (`fs` `word` its kind): the preamble, the header frame (`header` fields), superframes ({\"voice\":",
+    "21 frames' 1512 bits, \"slow\": a 20-byte text or none}: the text's four blocks, then filler), the end pattern"
   ],
   "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
   "tags": ["dstar"],
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a bit (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.2"},
+  "loopback": {"branches": {"voice": 1512, "slow": 160}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "data"}}},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 3600.0, "transition": 2400.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.5, "sps": {"param": "sps"}},
-    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"wave": "fm", "h": 0.5},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing"},
     {
       "sync": "frame",
@@ -26,40 +29,74 @@
       "sequences": {"header": "dstar_header", "data": "dstar_data"},
       "max_length": 2016,
       "scale": true,
-      "threshold": 0.88
+      "threshold": 0.88,
+      "before": 72
     },
-    {"symbol": "constellation", "name": "bpsk"},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {
+      "code": "surround",
+      "lead": {"word": "0xAAAAAAAAAAAAAA", "bits": 56},
+      "tail": {"word": "0xAAAAAAAA135E", "bits": 48}
+    },
     {
       "branch": "frames",
       "take": {
-        "header": [[24, 684]],
+        "voice": [
+          [0, 72],
+          [96, 168],
+          [192, 264],
+          [288, 360],
+          [384, 456],
+          [480, 552],
+          [576, 648],
+          [672, 744],
+          [768, 840],
+          [864, 936],
+          [960, 1032],
+          [1056, 1128],
+          [1152, 1224],
+          [1248, 1320],
+          [1344, 1416],
+          [1440, 1512],
+          [1536, 1608],
+          [1632, 1704],
+          [1728, 1800],
+          [1824, 1896],
+          [1920, 1992]
+        ],
+        "header": [[96, 756]],
         "slow": [
-          [96, 120],
-          [192, 216],
-          [288, 312],
-          [384, 408],
-          [480, 504],
-          [576, 600],
-          [672, 696],
-          [768, 792],
-          [864, 888],
-          [960, 984],
-          [1056, 1080],
-          [1152, 1176],
-          [1248, 1272],
-          [1344, 1368],
-          [1440, 1464],
-          [1536, 1560],
-          [1632, 1656],
-          [1728, 1752],
-          [1824, 1848],
-          [1920, 1944]
+          [168, 192],
+          [264, 288],
+          [360, 384],
+          [456, 480],
+          [552, 576],
+          [648, 672],
+          [744, 768],
+          [840, 864],
+          [936, 960],
+          [1032, 1056],
+          [1128, 1152],
+          [1224, 1248],
+          [1320, 1344],
+          [1416, 1440],
+          [1512, 1536],
+          [1608, 1632],
+          [1704, 1728],
+          [1800, 1824],
+          [1896, 1920],
+          [1992, 2016]
         ]
       },
       "select": {
         "header": {"step": "fs", "when": "word == 'header'"},
-        "slow": {"step": "fs", "when": "word == 'data'"}
+        "slow": {"step": "fs", "when": "word == 'data'"},
+        "voice": {"step": "fs", "when": "word == 'data'"}
       },
+      "known": [
+        {"range": [0, 72], "word": "0xAAAAAAAAAAAAAAAAAA", "bits": 72, "if": "word == 'header'"},
+        {"range": [72, 96], "sequence": {"step": "fs"}}
+      ],
       "branches": {
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dstar"},
@@ -74,13 +111,15 @@
             "link": "reassemble",
             "id": "text",
             "unit": 48,
-            "fields": [{"name": "type", "bits": 4}, {"name": "n", "bits": 4}],
+            "fields": [{"name": "type", "bits": 4, "tx": "4"}, {"name": "n", "bits": 4, "tx": "i"}],
             "active": "type == 4",
             "data": {"from": "8", "bits": "40"},
             "index": "n",
-            "segments": "4"
+            "segments": "4",
+            "tx": {"fill": {"word": "0x666666666666", "bits": 48}, "frame": 480}
           }
-        ]
+        ],
+        "voice": [{"code": "uncoded", "id": "raw"}, {"link": "header", "id": "voice", "name": "dstar_voice"}]
       }
     }
   ],

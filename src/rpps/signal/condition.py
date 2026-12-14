@@ -1,4 +1,5 @@
-"""Conditioning: DC removal, FM de-emphasis, spectral inversion"""
+"""Conditioning: DC removal, FM de-emphasis, spectral inversion, a level and gain, spans erased; phase modulation by a
+subcarrier"""
 from types import SimpleNamespace
 
 import numpy as np
@@ -42,3 +43,71 @@ class Conjugate(Stage):
     def step(self, samples, st, meta):
         x = np.asarray(samples)
         return np.conj(x) if x.dtype.kind == "c" else x
+
+
+class Level(Stage):
+    """y = gain*(x - level): a threshold made the zero of a demodulated signal (what a hand-set slicer chooses), or a
+    scale. Real or complex; the same for every sample, so any cut of the input gives the same output"""
+    __slots__ = ("level", "gain")
+    def __init__(self, level=0.0, gain=1.0):
+        self.level, self.gain = float(level), float(gain)
+
+    def step(self, samples, st, meta):
+        x = np.asarray(samples)
+        return (x - x.dtype.type(self.level))*x.dtype.type(self.gain) if x.dtype.kind in "fc" else (x - self.level)*self.gain
+
+
+class Erase(Stage):
+    """Spans of the stream muted (set to zero) or deleted, by position among the samples this stage is given: `spans`
+    [(first, stop)], stop None for the end. What a span of a recording that is not the signal (a burst of another, a
+    glitch, the start before the signal) is done with, as a step so that it is kept and repeated on another capture.
+    The positions count what the stage was given, so the output does not depend on how the input is cut. (The workbench moves the
+    spans when the part of a file it looks at moves: `Chain.cut`)"""
+    __slots__ = ("spans", "delete")
+    def __init__(self, spans, delete=False):
+        out = []
+        for span in spans:
+            first, stop = int(span[0]), None if span[1] is None else int(span[1])
+            if first < 0 or (stop is not None and stop < first):
+                raise ValueError(f"erase: {list(span)} is not a span of positions")
+            out.append((first, stop))
+        self.spans, self.delete = tuple(out), bool(delete)
+
+    def new_state(self, meta):
+        return SimpleNamespace(n=0)
+
+    def step(self, samples, st, meta):
+        x = np.asarray(samples)
+        n, first, last = len(x), st.n, st.n + len(x)
+        st.n = last
+        gone = np.zeros(n, bool)
+        for a, b in self.spans:
+            lo, hi = max(a, first) - first, (last if b is None else min(b, last)) - first
+            if hi > lo:
+                gone[lo:hi] = True
+        if not gone.any():
+            return x
+        if self.delete:
+            return x[~gone]
+        x = x.copy()
+        x[gone] = 0
+        return x
+
+
+class Subcarrier(Stage):
+    """Phase modulation by a sine subcarrier (PCM/PSK/PM: CCSDS telecommand and telemetry on a residual carrier): the
+    input's real part (NRZ) times sin(2 pi freq t + phase) phase modulates a carrier at `index` radians peak,
+    y = exp(j index Re(x) sin(...)), the subcarrier at `phase` turns at the stream's first sample. Its upper sideband,
+    J1(index) times the data, is what a receiver shifts to 0 (`ShiftFreq(-freq)`). freq 0: plain phase modulation"""
+    __slots__ = ("freq", "index", "phase")
+    def __init__(self, freq, index=1.0, phase=0.0):
+        self.freq, self.index, self.phase = float(freq), float(index), float(phase)
+
+    def new_state(self, meta):
+        return SimpleNamespace(n=0)
+
+    def step(self, samples, st, meta):
+        x = np.real(np.asarray(samples))
+        m = x if not self.freq else x*np.sin(2*np.pi*(self.freq*(st.n + np.arange(len(x)))/meta.Fs + self.phase))
+        st.n += len(x)
+        return np.exp(1j*self.index*m).astype(np.complex64)

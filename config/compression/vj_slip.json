@@ -4,7 +4,7 @@
     "Van Jacobson TCP/IP header compression (RFC 1144) over SLIP, the packet's type in its first byte (appendix A.1):",
     "a top bit of 1 compressed TCP, a version of 7 uncompressed TCP, else IP as it is"
   ],
-  "tags": ["tcp-ip"],
+  "tags": ["ppp"],
   "given": null,
   "types": {
     "uncompressed": {

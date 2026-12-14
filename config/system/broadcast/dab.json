@@ -1,7 +1,7 @@
 {
   "comment": [
     "DAB: what the identifier matches a measured signal against (DQPSK or OFDM, 1 kHz, 4 kHz, 8 kHz or 2 kHz",
-    "subcarrier spacing); recognised by its features only: no profile receives it"
+    "subcarrier spacing); received with the dab/auto profile"
   ],
   "ref": "ETSI EN 300 401",
   "tags": ["dab"],
@@ -12,5 +12,6 @@
     "cp": [0.000246, 6.2e-05, 3.1e-05, 0.000123],
     "frame": [0.096, 0.024, 0.048],
     "frequency": [[174000000.0, 240000000.0], [1452000000.0, 1492000000.0]]
-  }
+  },
+  "profile": "dab/auto"
 }

@@ -1,0 +1,10 @@
+{
+  "type": "concat",
+  "comment": [
+    "VDL Mode 3 V/D burst after its training sequence: header 12 bits Golay (24,12), then 496 user bits RS (72,62):",
+    "24 + 576 bits, 200 symbols. Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4.3",
+  "tags": ["vdl3"],
+  "parts": [{"code": "block/linear/vdl3_golay"}, {"code": "block/rs/vdl3_72_62"}]
+}

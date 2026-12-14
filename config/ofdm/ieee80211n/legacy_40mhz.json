@@ -3,7 +3,7 @@
     "IEEE 802.11n 40 MHz mixed format, the legacy fields and HT-SIG at 40 MS/s:",
     "the 802.11a/g symbols about -32 and again about +32, the upper turned 90 degrees.",
     "Symbols as ieee80211a/20mhz's (0: short training, 1 and 2: long training, 3: L-SIG, 4 on: HT-SIG);",
-    "data is read from the lower half alone, the upper half's data cells reserved"
+    "data is read from the lower half alone, the upper half's data cells sent as copies of the lower's"
   ],
   "ref": "IEEE 802.11-05/1102r4 3.5, 3.6.2",
   "tags": ["ieee-802.11n"],
@@ -20,13 +20,45 @@
   "period": 127,
   "turn": "90*(k >= 0)",
   "cells": [
-    {"role": "reserved", "symbols": 0},
+    {"role": "null", "symbols": 0},
+    {
+      "role": "reserved",
+      "symbols": 0,
+      "carriers": [-56, -52, -48, -44, -40, -36, -28, -24, -20, -16, -12, -8, 8, 12, 16, 20, 24, 28, 36, 40, 44, 48, 52, 56],
+      "values": [
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [-1, -1],
+        [-1, -1],
+        [1, 1],
+        [1, 1],
+        [1, 1],
+        [1, 1]
+      ],
+      "boost": 1.4719601443879744
+    },
     {
       "role": "training",
       "symbols": [1, 2],
       "values": [1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1, 1, 1, -1, -1, 1, -1, 1, -1, 1, 1, 1, 1]
     },
-    {"role": "reserved", "symbols": {"from": 3}, "where": "k > 0"},
+    {"role": "reserved", "symbols": {"from": 3}, "where": "k > 0", "copy": -64},
     {"role": "reserved", "symbols": 3, "when": "not signal_data"},
     {
       "role": "pilot",

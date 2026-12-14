@@ -22,6 +22,9 @@ Compression (`rpps.link.compression`, `{"link": "compression", "name": "vj_ppp"}
 contexts (`rpps.link.context`), payloads decompressed alone or with a history (`rpps.link.payload`; DEFLATE, LZS in
 `rpps.link.lzs`); decoding decompresses, encoding compresses, and a packet that can't be rebuilt is dropped and counted.
 
+Packets given a trailer, null packets deleted (`rpps.link.trailer`, an operator on bits: DVB-S2's ISSY and DNP; a profile
+step for it would need a framer that counts in the packets' own units).
+
 Encapsulations (`rpps.link.encapsulation`, config/encapsulation): PDUs in variable length packets that fill frames,
 fragmented where they don't fit (`{"link": "encapsulation", "name": "gse"}`).
 
@@ -42,5 +45,6 @@ from .payload import PayloadCompression
 from .serial import ls, load, root
 from .text import Alphabet, Text, alphabet
 from . import capture
+from .trailer import Trailer
 from .encapsulation import Encapsulation, load_encapsulation
 from .capture import LinkType, linktype, Capture, Captures, Packet

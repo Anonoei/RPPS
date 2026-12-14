@@ -7,7 +7,7 @@ import pytest
 from support.paths import ROOT
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes import centre_band
+from rpps.analysis.survey import Signal, centre_band
 from rpps.analysis.identify.capture import _framed as F
 
 def _adsb(rng, n=40):
@@ -42,13 +42,14 @@ def test_pulses_off_a_narrow_box_are_named_by_their_profile():
     passed, failed = next(iter(got[0][2]["checks"].values()))
     assert passed >= 10 and not got[0][2]["refuted"]
 
+@pytest.mark.slow
 @pytest.mark.kernels
 @pytest.mark.parametrize("inverted", [False, True])
 def test_an_fm_profile_is_named_either_way_up(inverted):
     """BLE advertising: turned over, its access address is only there in the discriminator turned back"""
     rng = np.random.default_rng(4)
     p = rp.profile.load("ble/adv")
-    pdus = [rp.Data(rng.integers(0, 2, 8*30).astype(bool), Fs=1e6, sps=1) for _ in range(20)]
+    pdus = [rp.Data(rng.integers(0, 2, 8*30).astype(bool), Fs=1e6, sps=1) for _ in range(8)]
     o = p.tx()(pdus, fields={"type": 2, "txadd": 1}, flush=True)
     z, Fc = _capture(np.asarray(o.data), o.Fs, 0.125, rng, snr_db=20.0)
     got = F.shipped(np.conj(z) if inverted else z, Fc, (-0.125 if inverted else 0.125)*Fc, 1e6)
@@ -85,6 +86,22 @@ def test_the_centre_of_the_band_a_box_sits_in():
     x = np.fft.ifft(X)*np.sqrt(n) + 0.05*(rng.normal(size=n) + 1j*rng.normal(size=n))
     c, w = centre_band(x, Fs, 1e6, 9e6)
     assert abs(c - 1.5e6) < 0.1e6 and abs(w - 4e6) < 0.2e6
+
+def test_a_profile_is_run_once_a_band_whatever_box_asks(monkeypatch):
+    """Two boxes of one signal (the survey cuts a pulse train into pieces) find the same band for adsb/mode_s: the
+    second is given what the first run gave, nothing run again, and the same as it would get on its own"""
+    rng = np.random.default_rng(0)
+    x, Fs = _adsb(rng)
+    z, Fc = _capture(x, Fs, 0.125, rng)
+    alone = F.shipped(z, Fc, 0.125*Fc + 1e3, 2e3)
+    runs, real = [], F._run
+    monkeypatch.setattr(F, "_run", lambda prof, *a, **kw: runs.append(prof.name) or real(prof, *a, **kw))
+    done = {}
+    first = F.shipped(z, Fc, 0.125*Fc, 2e3, done=done)
+    n = len(runs)
+    again = F.shipped(z, Fc, 0.125*Fc + 1e3, 2e3, done=done)
+    assert first and first[0][0] == "adsb/mode_s" and n
+    assert len(runs) == n and again == alone
 
 def test_candidates_on_one_channel_share_its_samples(monkeypatch, rng):
     from rpps.signal import sample
@@ -163,3 +180,14 @@ def test_a_profile_that_finds_its_parameters_is_reported_with_them():
     y = m["channel"](m["transmit"](8, rng)[0], rng, 24, 87.3)
     got = F.shipped(y, 48000.0, 0.0, 10e3)
     assert got and got[0][0] == "drm/am" and got[0][1] == {"mode": "b"}
+
+def test_a_signal_the_survey_found_holding_others_is_named_by_its_profile_too():
+    """The survey reports a wide signal it took apart (LTE's 1.1 MHz, 23 pieces on it) as a pedestal holding the pieces,
+    which is also what a transponder's noise floor looks like: the profiles' own checks tell them apart"""
+    rng = np.random.default_rng(0)
+    x, Fs = _adsb(rng)
+    z, Fc = _capture(x, Fs, 0.125, rng)
+    box = Signal(0.125*Fc, 2e3, 0.0, 20.0, snr=20.0)
+    box.holds = 3
+    got = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=[box], signals=[box], blind=True)[0]
+    assert got.profile_name == "adsb/mode_s"

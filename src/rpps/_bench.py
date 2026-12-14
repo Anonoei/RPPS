@@ -4,7 +4,6 @@ compute: the CPU's vector extensions, complex64 against complex128 and each I/Q 
 the CPU, operation by operation and size by size
 storage: what a drive writes and reads
 """
-import os
 import time
 from types import SimpleNamespace
 
@@ -128,22 +127,11 @@ def precision(say=print, size=1 << 18):
 
 def formats(say=print, size=1 << 20):
     """How fast each I/Q file format is read into and written from complex64: {format: {"bytes" (a sample), "read",
-    "write" (Msamples/s)}}; {} where pysdrlib is too old for sources"""
-    try:
-        from .source.formats import pysdrlib
-        pysdrlib()
-        from pysdrlib import sample_format
-    except ImportError:
-        return {}
-    x = (_noise(np.random.default_rng(3), size)*np.float32(0.2)).astype(np.complex64)
-    out = {}
-    for name in ("ci8t", "ci16t", "ci32t", "cf16", "cf32", "cf64"):
-        f = sample_format(name)
-        raw = f.from_complex64(x)
-        read, write = _best(lambda: f.to_complex64(raw)), _best(lambda: f.from_complex64(x))
-        out[name] = {"bytes": f.bytes_per_sample, "read": round(size/read/1e6), "write": round(size/write/1e6)}
-        say(f"{name}: {f.bytes_per_sample} bytes a sample, into complex64 at {out[name]['read']} Msamples/s, "
-            f"from it at {out[name]['write']}")
+    "write" (Msamples/s)}}, as pysdrlib times them (`pysdrlib.bench.formats`)"""
+    from pysdrlib import bench
+    out = bench.formats(say=lambda *a, **k: None, size=size, names=("ci8", "ci16", "ci32", "cf16", "cf32", "cf64"))
+    for name, r in out.items():
+        say(f"{name}: {r['bytes']} bytes a sample, into complex64 at {r['read']:.0f} Msamples/s, from it at {r['write']:.0f}")
     return out
 
 
@@ -197,30 +185,10 @@ def compute(say=print):
 
 
 def storage(directory, say=print, size=1 << 28):
-    """Write then read a file of `size` bytes in `directory`: {"write", "read" (MB/s), "cached": the read may have come
-    from memory}"""
-    from pathlib import Path
-    f = Path(directory)/f".rpps-optimize-{os.getpid()}"
-    block = np.random.default_rng(0).integers(0, 255, 1 << 22, np.uint8).tobytes()
-    count = size//len(block)
-    try:
-        t = time.perf_counter()
-        with open(f, "wb", buffering=0) as out:
-            for _ in range(count):
-                out.write(block)
-            os.fsync(out.fileno())
-        write = count*len(block)/(time.perf_counter() - t)/1e6
-        cached = True
-        with open(f, "rb", buffering=0) as src:
-            if hasattr(os, "posix_fadvise"): # (drop it from the page cache, so the drive is read)
-                os.posix_fadvise(src.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
-                cached = False
-            t = time.perf_counter()
-            while src.read(len(block)):
-                pass
-            read = count*len(block)/(time.perf_counter() - t)/1e6
-    finally:
-        f.unlink(missing_ok=True)
-    say(f"Storage at {directory}: writes {write:.0f} MB/s ({write/8:.0f} Msps of cf32), reads {read:.0f} MB/s"
-        + (" (maybe from memory)" if cached else ""))
-    return {"directory": str(directory), "write": round(write), "read": round(read), "cached": cached}
+    """pysdrlib.bench.storage (a file of `size` bytes written and read in `directory`), said in samples too: {"directory",
+    "write", "read" (MB/s), "cached": the read may have come from memory}"""
+    from pysdrlib.bench import storage as measure
+    out = measure(directory, say=lambda *_: None, size=size)
+    say(f"Storage at {directory}: writes {out['write']} MB/s ({out['write']/8:.0f} Msps of cf32), reads {out['read']} MB/s"
+        + (" (maybe from memory)" if out["cached"] else ""))
+    return out

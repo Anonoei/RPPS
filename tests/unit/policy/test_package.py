@@ -43,5 +43,12 @@ def test_a_native_build_from_other_sources_is_stale(tmp_path):
     (tmp_path / "k.cpp").write_text("int f() { return 2; }\n")
     assert "changed" in stale(built, tmp_path)
     assert "predates" in stale(SimpleNamespace(), tmp_path)
+    inc = tmp_path / "inc"
+    inc.mkdir()
+    (inc / "h.hpp").write_text("#define A 1\n")
+    built = SimpleNamespace(SRC_HASH=source_hash(tmp_path, inc))
+    assert stale(built, tmp_path, inc) is None
+    (inc / "h.hpp").write_text("#define A 2\n") # (a library's header)
+    assert "pysdrlib" in stale(built, tmp_path, inc)
     assert stale(built, tmp_path / "missing") is None # An installed package has no sources to compare
     assert stale(None, tmp_path) is None

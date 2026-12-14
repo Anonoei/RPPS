@@ -10,9 +10,15 @@ from ..math.fft import fft, ifft
 class _Symbols(Stage):
     """The time structure of OFDM symbols: n_fft samples and a cyclic prefix of n_cp, the first symbols (of every frame, when
     there are frames) with prefixes of their own, and before each frame's first a gap of samples that are no symbol"""
-    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, gap=0):
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, gap=0, covers=()):
         self.n_fft, self.n_cp = int(n_fft), int(n_cp)
         self.cps = tuple(int(c) for c in cps)
+        self.covers = tuple(None if c is None else (int(c[0]), np.asarray(c[1], np.float32)) for c in covers)
+        if len(self.covers) > len(self.cps):
+            raise ValueError("OFDM: covers go with the first symbols' own prefixes (cps)")
+        for j, c in enumerate(self.covers):
+            if c is not None and c[0]*len(c[1]) != self.n_fft + self.cps[j]:
+                raise ValueError(f"OFDM: symbol {j}'s cover is {c[0]*len(c[1])} samples, the symbol {self.n_fft + self.cps[j]}")
         self.frame = None if frame is None else int(frame)
         held = np.ndim(gap) > 0 # (samples to send there)
         self.fill = np.asarray(gap, np.complex64) if held else None
@@ -27,6 +33,12 @@ class _Symbols(Stage):
     def cp_of(self, l):
         j = l % self.frame if self.frame else l
         return self.cps[j] if j < len(self.cps) else self.n_cp
+
+    def cover_of(self, l):
+        """A sign on each sample of symbol l (prefix included), or None"""
+        j = l % self.frame if self.frame else l
+        c = self.covers[j] if j < len(self.covers) else None
+        return None if c is None else np.repeat(c[1], c[0])
 
     def _regular(self, l):
         """Symbols from l on with the plain prefix (a number, or None: all of them)"""
@@ -45,6 +57,9 @@ class OFDMTx(_Symbols):
     cps: prefix lengths of the first symbols (of every frame, with `frame` symbols a frame), where they differ: a longer
     prefix, one longer than the symbol (its cyclic extension: a short training field), none. A resource map's `timing()`
     gives all four (`rp.wave.OFDMTx(**carriers.map.timing())`). Symbol 0 is the stream's first
+
+    covers: a sign on each `block` samples of the first symbols (as `cps`; None: none), (block, signs) each: a training
+    field of repeated blocks sent with a sign cover (DECT-2020's STF); `OFDMRx` takes it off before the FFT
 
     gap: samples that are no OFDM symbol before each frame's first (a preamble of another structure): a number of zeros, or
     the samples themselves; `OFDMRx` passes over them (a map's timing() gives it)"""
@@ -65,7 +80,9 @@ class OFDMTx(_Symbols):
                 if self.gap_before(st.l):
                     out.append(np.zeros(self.gap, np.complex64) if self.fill is None else self.fill)
                 cp = self.cp_of(st.l)
-                out.append(time[i][(np.arange(N + cp) - cp) % N])
+                x1 = time[i][(np.arange(N + cp) - cp) % N]
+                cover = self.cover_of(st.l)
+                out.append(x1 if cover is None else x1*cover)
                 k = 1
             else:
                 k = n - i if run is None else min(run, n - i)
@@ -84,7 +101,7 @@ class OFDMRx(_Symbols):
     """Cyclic prefix off, then the FFT: samples starting on an OFDM symbol's prefix in, n_fft carrier values per OFDM symbol
     out (one value per carrier: symbols). Finding where the OFDM symbols start is sync's job
 
-    cps, frame: as `OFDMTx`'s. back: the FFT window starts this many samples early, inside the prefix, so a timing a few
+    cps, frame, covers: as `OFDMTx`'s. back: the FFT window starts this many samples early, inside the prefix, so a timing a few
     samples late takes nothing of the next symbol; the phase that gives each carrier is taken off. A block of several
     channels (n, C) (receive antennas, one timing) is transformed channel by channel: (m, C) out
 
@@ -94,8 +111,8 @@ class OFDMRx(_Symbols):
     sets it: whether the cell applies it is found out while receiving)"""
     CONTROLS = {"carrier": "live"}
 
-    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0, gap=0, carrier=0.0, carrier_period=None):
-        super().__init__(n_fft, n_cp, cps, frame, gap)
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, back=0, gap=0, carrier=0.0, carrier_period=None, covers=()):
+        super().__init__(n_fft, n_cp, cps, frame, gap, covers)
         self.carrier, self.carrier_period = float(carrier), None if carrier_period is None else int(carrier_period)
         if self.carrier and not self.carrier_period:
             raise ValueError("OFDMRx: a carrier phase needs the carrier_period (samples) it is counted in")
@@ -153,7 +170,12 @@ class OFDMRx(_Symbols):
         starts = np.cumsum(cps + N) - N # the useful parts
         if samples.shape[1] != starts[-1] + N:
             raise ValueError(f"OFDMRx.frames: {nsym} symbols are {starts[-1] + N} samples, not {samples.shape[1]}")
-        y = fft(samples[:, (starts - b)[:, None] + np.arange(N)])*samples.real.dtype.type(1/np.sqrt(N)) # (stays single)
+        win = samples[:, (starts - b)[:, None] + np.arange(N)]
+        for l in range(nsym): # (a covered symbol: its signs off)
+            cover = self.cover_of(l)
+            if cover is not None:
+                win[:, l] = win[:, l]*cover[cps[l] - b:cps[l] + N - b]
+        y = fft(win)*samples.real.dtype.type(1/np.sqrt(N)) # (stays single)
         if self._turn is not None:
             y = y*self._turn
         if self.carrier:
@@ -169,7 +191,7 @@ class OFDMRx(_Symbols):
             st.held = np.zeros((b, *ch), samples.dtype)
         base = meta.pos - len(st.held) # x[0]'s position in the stage's input
         x = np.concatenate((st.held, samples))
-        starts, at, made = [], b, 0 # at: the next symbol's first sample in x; starts: each run's useful parts
+        starts, at, made, covered = [], b, 0, {} # at: the next symbol's first sample in x; starts: each run's useful parts
         while True:
             run = self._regular(st.l)
             cp = self.cp_of(st.l)
@@ -183,6 +205,8 @@ class OFDMRx(_Symbols):
             k = min(fit, 1 if run == 0 else fit if run is None else run)
             if k < 1:
                 break
+            if k == 1 and self.cover_of(st.l) is not None: # (a covered symbol is a run of its own)
+                covered[sum(len(r) for r in starts)] = self.cover_of(st.l)[cp - b:cp + N - b]
             starts.append(at + cp + np.arange(k)*L)
             anchor(meta, self, base + at, made, N/L) # where these symbols are, whatever prefixes came before
             made += k*N
@@ -192,6 +216,10 @@ class OFDMRx(_Symbols):
         if starts: # every symbol's FFT at once, whatever its prefix
             useful = np.concatenate(starts)
             blocks = np.lib.stride_tricks.sliding_window_view(x, N, axis=0)[useful - b] # (k, [C,] N)
+            if covered:
+                blocks = blocks.copy()
+                for r, sign in covered.items():
+                    blocks[r] = blocks[r]*sign
             y = fft(blocks)*blocks.real.dtype.type(1/np.sqrt(blocks.shape[-1])) # (single for single samples)
             y = y if self._turn is None else y*self._turn
             if self.carrier: # each symbol's carrier phase, from its useful part's start in its subframe

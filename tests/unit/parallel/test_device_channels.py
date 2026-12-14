@@ -47,7 +47,7 @@ def test_without_a_gpu_it_is_the_receiver(dvbs):
 def test_dvbs(dvbs, messages):
     p, sent, x = dvbs
     rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, block=32768, messages=messages)
-    assert rx.on_device == 11, rx.describe()
+    assert rx.on_device == 10, rx.describe()
     got = _run(rx, x, 50_000)
     said = rx.take_messages()
     for c in range(3):
@@ -61,12 +61,12 @@ def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
     """The device stops at the first step without a form: the host takes the symbols, the soft values or the bits"""
     from rpps.parallel import channels
     p, sent, x = dvbs
-    made, real = [], channels.device_form
+    made, real = [], channels.gpu_form
 
     def limited(how, op, i, gpu, rows):
         made.append(op)
         return None if len(made) > drop else real(how, op, i, gpu, rows)
-    monkeypatch.setattr(channels, "device_form", limited)
+    monkeypatch.setattr(channels, "gpu_form", limited)
     rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, messages=False)
     assert rx.on_device == drop, rx.describe()
     got = _run(rx, x, 65536)
@@ -75,10 +75,11 @@ def test_falls_back_where_a_step_has_no_form(dvbs, monkeypatch, drop):
         assert len(out) >= 90 and sum(u in sent[c] for u in out) >= len(out) - 16, (c, len(out))
 
 @needs_gpu
-def test_a_profile_with_header_controls_stays_on_the_host():
+def test_a_profile_with_header_controls_shares_the_steps_before_them():
     p = rp.profile.load("dvbs2/normal")
     rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4)
-    assert rx.on_device == 0, rx.describe()
+    front = p.rx().front()
+    assert 0 < rx.on_device <= front < len(p.rx()), rx.describe()
 
 @pytest.mark.parametrize("gpu", (False, pytest.param(True, marks=needs_gpu)))
 def test_reset_starts_new_streams(dvbs, gpu):
@@ -185,3 +186,42 @@ def test_a_pass_stays_on_the_device(name, dvbs, monkeypatch):
         rx(x[:, k*block:(k + 1)*block])
         assert uploads == [x[:, :block].nbytes], uploads
         assert asked == [1, 2], asked    # the rows' lengths, then the rows
+
+@needs_gpu
+def test_profile_counts_what_the_device_does(dvbs):
+    p, _, x = dvbs
+    rx = rp.parallel.Channels(p, 3, Fs=4e6, sps=4, block=32768, messages=False)
+    with rp._accel.gpu().profile() as cost:
+        rx(x[:, :65536])
+    assert cost.submits and cost.waits and cost.up >= x[:, :65536].nbytes and cost.down
+    assert cost.kernels["viterbi.decode"][0] and "viterbi.decode" in str(cost)
+    if cost.timed:
+        assert cost.kernels["viterbi.decode"][1] > 0
+    before = cost.submits
+    rx(x[:, 65536:131072])
+    assert cost.submits == before # (nothing counted once it is over)
+
+@needs_gpu
+@pytest.mark.parametrize("name,steps", (("ccsds/tm_rs", 9), ("ccsds/aos", 9)))
+def test_uncoded_frames_after_a_delimiter(name, steps):
+    """The delimiter gets LLRs: sliced to bits on the device, as Reed-Solomon after it decides hard anyway. Both senses
+    of the carrier, blocks of any size"""
+    p, rng = rp.profile.load(name), np.random.default_rng(3)
+    data = rng.integers(0, 256, 223*5*20, dtype=np.uint8).tobytes()
+    y = np.asarray(p.tx()(rp.Data(data, Fs=1e6, sps=1, flush=True))).astype(np.complex128).reshape(-1)
+    y /= np.sqrt(np.mean(np.abs(y)**2))
+    noise = np.sqrt(4*10**(-12/10)/2)
+    x = np.stack([y*np.exp(1j*turn) + noise*(rng.standard_normal(len(y)) + 1j*rng.standard_normal(len(y)))
+                  for turn in (0.4, 0.4 + np.pi)]).astype(np.complex64)
+    rx = rp.parallel.Channels(p, 2, Fs=4e6, sps=4, block=32768)
+    assert rx.on_device == steps, rx.describe()
+    got, a = [[], []], 0
+    while a < x.shape[1]:
+        n = int(rng.integers(1, 90_000))
+        for c, out in enumerate(rx(x[:, a:a + n], flush=a + n >= x.shape[1])):
+            got[c].append(out)
+        a += n
+    for c in range(2):
+        want = np.asarray(p.rx()(rp.Data(x[c], Fs=4e6, sps=4, flush=True)))
+        assert len(want) > 100_000
+        np.testing.assert_array_equal(np.concatenate(got[c]), want)

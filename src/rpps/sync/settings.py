@@ -6,11 +6,24 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class cancel: # rpps.sync.cancel
+    WIN = 8192 # Samples a window: tones are told apart, and followed, at about Fs/WIN
+    COUNT = 4 # Tones taken off a window, at most
+    STRENGTH = 20.0 # A line's power over the floor around it, at least (13 dB)
+    PFA = 1e-6 # and its chance of being noise's
+
 class spread: # rpps.sync.spread
     WINDOW = 64 # Symbols a window's offset is estimated over
     GATE = 2.0  # The best offset's despread energy over the median offset's, to count (noise alone: about 1.3 over 64 symbols)
+    SELF = 0.6 # A code whose own best offset is under GATE over its median (few offsets, shifted copies of itself) gates at this
+               # fraction of the way from 1 to what it shows on random symbols with no noise
+    STAND = 1.3 # `lock`: the word's power at the offset it is read at, over the median offset's, at least (a code's shifted copies read about 2 over it; the word's symbols matching is the proof)
     HOLD = 1.15 # What it must beat the offset in use by, to move (802.15.4's codes are shifts of each other: 1.28 at 2 off)
     LAGS = 2**13 # Chip offsets correlated in one matrix product: bounded memory
+
+class staggered: # rpps.sync.phase.StaggeredCarrier
+    PERIODIC = 0.8 # A window's correlation with the one before (1: the same), at least, to take the drift between them (data symbols reach 0.5)
+    GATE = 0.6 # A window's correlation with the preamble (1: clean), at least, to say which rail is which
 
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
@@ -34,21 +47,57 @@ class acquire_fec: # rpps.sync.acquire_fec
                         # unless every one asks for less (then a half of it, down to analysis.settings.streams.FLOOR_SYMBOLS); False: always WINDOW
     REDECIDED = 0.01 # A rate this far (a fraction) from the one the held symbols were taken at is another lock
 
+class equalize: # rpps.sync.equalize
+    PHASE_LINE = 3.0 # BlockLS blind: the M-th power's mean this many of its standard errors, or the phase is not read
+
 class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
+    PILOT_PIECE = 1 << 22 # Samples a transmitted pilot is added to at a time (its chip indices held for a piece only)
 
 class frame: # rpps.sync.frame
     GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU, where the host would go through the FFT (a
                     # preamble the host correlates directly stays there: no size pays on both discrete and integrated GPUs)
     NATIVE_CORRELATION = 256 # Longest preamble (symbols) correlated directly in C++; longer ones go through the FFT
     LONG_WORD = 64 # Delimiter: a longer word is matched by FFT correlation rather than window by window
+    DUST = 1e-6 # FrameSync: a preamble-long stretch with less than this share of the loudest one's energy (60 dB down) holds
+                # no frame: what an FFT filter's rounding leaves in a squelch's zeros matches, scale-free, as well as a signal
+
+class preamble: # rpps.sync.time.preamble
+    GATE = 0.8 # the correlation coefficient of the word and the samples a find needs
+    CAPTURE = 1.4 # within a find's `hold`, another takes the grid only with this many times its correlation (3 dB)
+    PLATEAU = 0.995 # offsets within a symbol reaching this share of a find's correlation: it is placed at their middle
+    FADE = 0.25 # pulse position pairs: a pair summing under this share of a pulse (as the word had them) ends the frame
+    SPILL = 0.1 # pairs are sequence detected when the fitted pulse's larger neighbour passes this share of its middle
+    SPILL_NOISE = 1.0 # plus this many times the fit's residual (a noisy fit shows spill that is not there)
+    TOUCH = 0.25 # a find starting before the frame before is silent: its weakest pulse at least this share of that one's
+    AROUND = 64 # Symbols of a stretch whose quiet level is taken (PreambleTiming `above`)
+    BEHIND = 16 # Stretches before a find's own that its quiet level is the least of
+    QUIET = 0.3 # A stretch's quiet level: the sample this share of them are under
+
 
 class matrack: # rpps.sync.time.matrack
+    PHASES = 128      # Rows of the matched filter's matrix: instants are taken to this part of a sample
+    MEASURE = 1024    # Symbols of a window the timing is measured on, about (a window has 2048 or more; 512 loses 0.5 dB)
+    HALVES = 0.5      # The first window's halves give the clock's starting rate when the weaker one's energy swings this
+                      # share of the stronger's, at least
+    CLEARER = 2.0     # The loop is started again when a group's timing line is this much stronger than what it started
+                      # from, two groups in a row
     GPU_MIN = 49152 # Samples held in a call from which "gpu" filters and reads on the GPU (break-even 32k on 5 AMD GPUs)
 
+class squelch: # rpps.sync.squelch
+    CUTOFF = 1.5 # NoiseSquelch: symbol rates above which the level is measured (4-FSK at roll-off 0.2, 8 symbols: at a
+                 # 12 dB in-band SNR it stays under -5.7 dB, so under the 0 dB it closes at; discriminator noise is 5 to 8 dB
+                 # and under -6 dB, where it opens, at most once in 2500 spans)
+    SPAN = 8 # NoiseSquelch: symbols the level is averaged over
+    TAPS = 121 # NoiseSquelch: the highpass's length
+
 class om: # rpps.sync.time.om
-    HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger
+    HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger;
+                 # a window is whole (the signal in both halves) when its line's or its energy's halves are this close
     GPU_MIN = 1 << 19 # Samples held in a call from which "gpu" sums and reads on the GPU (break-even 230k to 500k on 5 AMD GPUs)
+    CODE_BLOCK = 32 # `code`: code symbols judged together
+    CODE_LINE = 0.2 # `code`: a block's line over its despread power from which the code spreads it (802.11's Barker word:
+                    # 0.27 at 0 dB a chip, 0.9 clean, about 0.8 on air; CCK and noise under 0.1)
 
 class pattern_search: # rpps.sync.pattern_search
     ENERGY = 0.98     # Of a waveform's energy, the band it is correlated over
@@ -57,6 +106,8 @@ class pattern_search: # rpps.sync.pattern_search
     LOCAL = 4         # A frequency's own noise level counts up to this many times the level of all frequencies
     REACH = 5         # Samples either side a wide pattern's peak is looked for along a delay-frequency ridge
     MEDIAN = 256      # Delays a level's median is taken over, at most (evenly spaced among them)
+    ROWS = 64         # Frequencies at a time that the segments' correlations are added up over (their temporaries stay small)
+    GRID = 1 << 26    # Correlation values (4 bytes) held at once: a bigger grid is searched a block of frequencies at a time
 
 class beacon: # rpps.sync.beacon
     GEOMETRIES = 16 # Definitions at a sample rate kept (their maps and tables)
@@ -69,6 +120,10 @@ class beacon: # rpps.sync.beacon
     SAME_CARRIER = 5e3 # [Hz] cells sharing a carrier differ by less (base stations are within 0.05 ppm; Doppler)
     TRACK_FALL = 0.5 # A tracked period whose primary correlation is under this share of the cell's usual is a missed one
     TRACK_MEAN = 32  # Periods the usual is averaged over
+
+class cpm: # rpps.sync.cpm
+    GATE = 2.0 # A window counts when its lines' power is this over the same a quarter symbol rate off them (noise alone:
+               # 0.7 median, 1.6 the most of 1500 windows of 512 symbols; SOQPSK at 0 dB a sample, 8 a symbol: 2.4 the least)
 
 class decided: # rpps.sync.phase.decided
     CHUNK = 1 << 16 # Symbols decided at a time (the distance matrix is symbols x points)

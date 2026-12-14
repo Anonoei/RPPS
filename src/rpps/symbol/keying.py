@@ -65,6 +65,7 @@ class Keying(Modulation):
             raise ValueError(f"noise is None, \"estimate\" or a variance above 0, not {noise!r}")
         self.coherent, self.noise, self.pair, self.method = bool(coherent), noise, bool(pair), method
         self._restart = False
+        self._loaded = {} # {(kind, name): definition}: a header names the same few again and again
         self._use(waveforms, self._constellation(phase))
 
     def _use(self, s, phase):
@@ -87,12 +88,17 @@ class Keying(Modulation):
         entry_of[s.labels] = np.arange(s.count)
         self._entry_of, self._shifts = entry_of, shifts
 
-    @staticmethod
-    def _constellation(phase):
+    def _constellation(self, phase):
         if not isinstance(phase, str):
             return phase
         from .serial import load
-        return load(phase)
+        return self._load("constellation", phase, load)
+
+    def _load(self, kind, name, load):
+        got = self._loaded.get((kind, name))
+        if got is None:
+            got = self._loaded[kind, name] = load(name)
+        return got
 
     def __str__(self):
         p = "" if self.phase is None else f"+{self.phase.name}"
@@ -124,7 +130,7 @@ class Keying(Modulation):
         if name is not None:
             if isinstance(name, str):
                 from .. import sequence
-                s = sequence.load(name)
+                s = self._load("sequence", name, sequence.load)
             else:
                 s = name
         self._use(s, self.phase if phase is None else self._constellation(phase))

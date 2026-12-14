@@ -23,9 +23,15 @@ rpps.profile.units (frames cut into messages), rpps.profile.blocks (blocks cut a
 """
 import copy
 
+import numpy as np
+
+from ..events import checkpoint
 from .. import events
 from ..errors import ConfigError
 from ..base.rpps import FLUSH
+from ..base.data import expect
+from ..base.meta import timed
+from ..base import dtype
 from . import blocks
 from . import control as _ctl
 from .changes import ChangeControl
@@ -65,7 +71,7 @@ def _taken(reports, op):
     return mine
 
 class Reporting:
-    """A receiver that says what it does as rp.events.StreamEvents: its stages' own, and "found" or "failed" for each
+    """A receiver that says what it does as `rp.events.StreamEvent`s: its stages' own, and "found" or "failed" for each
     frame, when given a `progress` (Profile.rx(progress=)). A runner defines `_call` (a block through it) and `_new_messages`
     (the frames since the last)"""
     _listener, _said = None, ()
@@ -131,13 +137,24 @@ class Runner(ChangeControl, Rerun, Reporting):
         for s in self.slots:
             self.step_slots.setdefault(s.step.id, []).append(s.index)
         self.entries = {h: e for h, e in self.entries.items() if h in self.step_slots and e.on in ("both", direction)}
-        # Transmit: the entry whose fields the runner publishes, frame by frame
-        self.framer = None
+        # Transmit: the entries whose fields the runner publishes, frame by frame, each counting its frames where its
+        # `frame_step` reads (the first step): one a layer (a section's header, then the BBFRAMEs its packets fill)
+        self.framers = {}
         if direction == "tx":
             framers = [e for e in self.entries.values() if e.schedule or e.frame is not None] or list(self.entries.values())
-            if len(framers) > 1:
-                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]}")
-            self.framer = framers[0] if framers else None
+            if len(framers) > 1 and any(e.frame is None and not e.schedule for e in framers):
+                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]} "
+                                  f"(one of several says its \"frame\": items, or \"call\")")
+            for e in framers:
+                if e.frame_step is not None and e.frame_step not in self.step_slots:
+                    raise ConfigError(f"{name}: controls[{e.header!r}] frame_step {e.frame_step!r} is no step "
+                                      f"({sorted(self.step_slots)})")
+                at = self.step_slots[e.frame_step][0] if e.frame_step is not None else 0
+                if at in self.framers.values():
+                    raise ConfigError(f"{name}: controls {[h for h, a in self.framers.items() if a == at] + [e.header]} "
+                                      f"both frame step {self.slots[at].step.id!r} on transmit")
+                self.framers[e.header] = at
+        self._frame_fields = {}
         # Receive: the re-run span, from the earliest step a header drives that comes before the header
         self.span = None
         if direction == "rx":
@@ -165,6 +182,28 @@ class Runner(ChangeControl, Rerun, Reporting):
         # What each operator's flags say before a stream (Pipe.STREAM_FLAGS: kept on the operator, not in the stream)
         self._flags = [(s.op, s.op.stream_flags()) for s in self.slots]
         self._start()
+
+    def front(self, cut_last=False):
+        """How many of the first slots run apart from the rest, on the stream alone: no header is read from them or drives
+        them, and nothing about them belongs to a message, a re-run or a quality monitor. What runs frame-parallel or many
+        streams at once starts from these. cut_last: a last step that cuts messages counts (whoever runs it cuts them)"""
+        from ..sync.quality import Monitor
+        if self.span is not None: # (a re-run takes checkpoints of what every step estimated)
+            return 0
+        units = [i for i in self.units if not (cut_last and i == len(self.slots) - 1)]
+        held = [self.stop, *units]
+        held += [self._header_slot(e) for e in self.entries.values()]
+        held += [i for e in self.entries.values() for sid in e.drive for i in self.step_slots.get(sid, [])]
+        # (a message carries the quality measured last: the monitor stays with the steps that emit them)
+        held += [i for i, s in enumerate(self.slots) if isinstance(s.op, Monitor)]
+        return min(held)
+
+    def after(self, n):
+        """A runner of the slots from `n` on: its input is what the first n give. This runner's slots move to it"""
+        tail = self.slots[n:]
+        for k, slot in enumerate(tail):
+            slot.index = k
+        return Runner(tail, self.name, self.entries, self.direction, profile=self.profile)
 
     def _start(self):
         """What a stream leaves in the runner, as it is before the first block"""
@@ -210,7 +249,61 @@ class Runner(ChangeControl, Rerun, Reporting):
     # ---- one call
 
     def _call(self, data, fields=None):
+        data, s0 = self._begin(data, fields)
+        return self._finish(self._run_to(data, s0))
+
+    def blocks(self, data, fields=None, limit=None):
+        """A transmitter's output a block at a time: what `runner(data, fields)` gives, in blocks of about `limit` items
+        (settings.runner.OUT_BLOCK) at most, each made and given up before the next: a step that makes many items of each
+        it takes (a code spread over a period, a pulse shaped) is given its input a piece at a time, from the first step
+        after the framing. Joined (rpps.profile.blocks.join) they are what the call gives"""
+        limit = settings.runner.OUT_BLOCK if limit is None else limit
+        data, s0 = self._begin(data, fields)
+        if self.direction != "tx" or s0 < self.stop:
+            yield self._finish(self._run_to(data, s0))
+            return
+        last = None
+        for last in self._sliced(data, 0, s0, limit):
+            yield self._finish(last)
+        if last is not None:
+            self.ctx = dict(last.ctx)
+
+    def _run_to(self, data, s0):
+        for i in range(s0):
+            data = self._run_slot(i, data)
+        if s0 < self.stop:
+            data = self._run_span(data)
+        self.ctx = dict(data.ctx)
+        return data
+
+    def _sliced(self, data, i, s0, limit):
+        """Slots i to s0 on data, each slot's input cut where its output would pass `limit` items: the blocks the last gives"""
+        if i >= s0:
+            yield data
+            return
+        expand = 1.0
+        for slot in self.slots[i:s0]:
+            expand *= slot.map.r0
+        n = len(data)
+        if limit and n > 1 and i > max(self.framers.values(), default=-1) and n*expand > limit:
+            step, ctx = max(1, int(limit/expand)), data.ctx
+            for a in range(0, n, step):
+                b = min(a + step, n)
+                piece = blocks.cut(data, a, b, ctx, data.flush and b == n)
+                for out in self._sliced(self._run_slot(i, piece), i + 1, s0, limit):
+                    ctx = out.ctx # (the state of every step, on to the next piece)
+                    yield out
+        else:
+            yield from self._sliced(self._run_slot(i, data), i + 1, s0, limit)
+
+    def _begin(self, data, fields):
+        """Before the steps: the block as the runner takes it, and where its own steps end"""
         self._calls += 1
+        if self.direction == "tx" and data.DT == dtype.BYTES: # Bits from here on: a frame's items and every position
+            meta = data.meta.fork() # are in bits, whatever a call gave (a link step counts its input in bits)
+            meta.pos = data.meta.pos*8 # (Fs stays: a transmitter's input rate is its bits', bytes given or bits)
+            data = data.derive(np.unpackbits(np.asarray(data.data, np.uint8)).astype(bool), data.CAT, dtype.BITS, ctx=data.ctx,
+                               meta=meta, rep=data.REP)
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
         self._forget()
@@ -219,15 +312,13 @@ class Runner(ChangeControl, Rerun, Reporting):
             ctx[FLUSH] = data.ctx.get(FLUSH, False)
             given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
             data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
-        if self.framer is not None:
-            self._frames(data, fields)
-        s0 = self.span if self.span is not None else self.stop
-        for i in range(s0):
-            data = self._run_slot(i, data)
-        if s0 < self.stop:
-            data = self._run_span(data)
-        self.ctx = dict(data.ctx)
-        return self._finish(data)
+        if len(self.framers) > 1 and fields and (not isinstance(fields, dict) or set(fields) - set(self.framers)):
+            raise ConfigError(f"{self.name}: several controls frame the transmit side: fields are {{header: fields}} of "
+                              f"{sorted(self.framers)}, not {fields}")
+        self._frame_fields = {h: ((fields or {}).get(h) if len(self.framers) > 1 else fields) for h in self.framers}
+        if fields and not self.framers:
+            raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
+        return data, (self.span if self.span is not None else self.stop)
 
     def _forget(self):
         """Before a block: drop the oldest of what would grow with the stream (everything of one block is kept until the
@@ -253,7 +344,11 @@ class Runner(ChangeControl, Rerun, Reporting):
 
     def _run_slot(self, i, data):
         """Slot i on a block: split where changes for it fall, apply them in between, then carry the others' positions on"""
+        checkpoint()
         slot = self.slots[i]
+        for h, at in self.framers.items(): # (framed where the first step it drives reads)
+            if at == i:
+                self._frames(self.entries[h], data, self._frame_fields.pop(h, None))
         start = data.meta.pos
         end = start + len(data)
         if slot.in_end is None:
@@ -264,8 +359,22 @@ class Runner(ChangeControl, Rerun, Reporting):
                 todo.append((ch.back[i], ch.seq, ch))
             elif ch.hop == i and i in ch.fwd:
                 todo.append((ch.pos, ch.seq, ch))
-        todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end)
+        # (one at the end waits for the next block; transmitting, an empty block takes those at its place: a frame of fields
+        # alone, before the next frame's at the same place)
+        here = self.direction == "tx" and start == end
+        todo = sorted((int(round(p)), s, ch) for p, s, ch in todo if int(round(p)) < end or here and int(round(p)) == end)
         idle = self._idle(slot, i, todo)
+        starts = self._starts_only(slot, i, data, todo, idle)
+        out = None if starts is None else self._run_frames(slot, data, starts)
+        if out is not None:
+            for _, seq, ch in todo:
+                if seq not in idle:
+                    slot.params.update(self._given(slot.step, ch.params[i]))
+                if i in ch.back:
+                    del ch.back[i]
+                else:
+                    ch.fwd.discard(i)
+            return self._went(slot, i, out, end)
         cuts = sorted({start, end} | {p for p, s, _ in todo if p > start and s not in idle})
         segments = list(zip(cuts[:-1], cuts[1:])) or [(start, end)]
         flush = data.flush
@@ -299,12 +408,75 @@ class Runner(ChangeControl, Rerun, Reporting):
                 del ch.back[i]
             else:
                 ch.fwd.discard(i)
-        out = blocks.join(outs)
+        return self._went(slot, i, blocks.join(outs), end)
+
+    def _starts_only(self, slot, i, data, todo, idle):
+        """The item offsets of the block where frames start, when that is all the changes in it say and there are several:
+        the operator may then take them in one call (decode_frames) instead of the block being cut at each. None: not so"""
+        if (len(todo) < 2 or slot.how != DECODE or not hasattr(slot.op, "decode_frames") or self.direction != "rx"
+                or (self.span is not None and i >= self.span) or i in self.units or data.weights is not None
+                or data.csi is not None or _ctl.rate_of(slot.op, slot.how) is None):
+            return None
+        st, start, at = slot.step, data.meta.pos, set()
+        if st.controls.get("frame") != _ctl.LIVE or st.is_load_arg("frame"):
+            return None
+        for p, seq, ch in todo:
+            if seq in idle:
+                continue
+            if p < start or set(self._given(st, ch.params[i])) != {"frame"}:
+                return None
+            at.add(p - start)
+        return sorted(at) if len(at) > 1 else None
+
+    def _run_frames(self, slot, data, starts):
+        """The block through the slot's operator in one call, frames starting at `starts`; None: it can't as it is set up.
+        What it reports is placed as if each piece had been run: a frame start is an anchor of the slot's map, then what the
+        operator said of that frame"""
+        op = slot.op
+        expect(op, data, op.takes(False), False)
+        self._keep_built(slot)
+        out = timed(self._stream, op, op.decode_frames, data, starts)
+        if out is None:
+            return None
+        rate = _ctl.rate_of(op, slot.how)
+        m = out.meta.fork()
+        if slot.out_next is None:
+            slot.out_next = int(round(data.meta.pos*rate))
+        m.pos = slot.out_next
+        slot.out_next += len(out)
+        out.meta = m
+        ctl = self._stream.control
+        messages = _taken(ctl.messages, op) if ctl is not None and ctl.messages else ()
+        anchors = _taken(ctl.anchors, op) if ctl is not None and ctl.anchors else ()
+        if not slot.map and not starts[0] == 0:
+            slot.map.add(data.meta.pos, out.meta.pos, rate)
+        k = 0
+        anchors = sorted(anchors, key=lambda a: a[1]) # (stable: those of one place stay in the order said)
+        for s in starts:
+            p = data.meta.pos + s
+            while k < len(anchors) and anchors[k][1] < p:
+                _, at, o, r, back = anchors[k]
+                slot.map.add(at, out.meta.pos + o, r if r is not None else rate, back)
+                k += 1
+            slot.map.add(p, slot.map.fwd(p), rate)
+        for _, at, o, r, back in anchors[k:]:
+            slot.map.add(at, out.meta.pos + o, r if r is not None else rate, back)
+        for op_, kind, fields, bits, ok, at, frame in messages:
+            self._message(slot, kind, fields, bits, ok, at, op_.check_name, frame)
+        if ctl is not None and ctl.published:
+            for _, fields, at, o, span, group in _taken(ctl.published, op):
+                self._accept(slot.index, fields, at, None if o is None else out.meta.pos + o, span, slot.step.id, group)
+        return out
+
+    def _went(self, slot, i, out, end):
+        """After a slot ran a block ending at `end` of its input, giving `out`: changes waiting at it go on"""
         slot.in_end = max(slot.in_end, end)
         # Changes waiting at this slot's input go on to its output once the slot has read past them
         for ch in self.changes:
             if ch.hop == i and i not in ch.fwd and ch.fwd and ch.pos < slot.in_end:
-                ch.pos, ch.hop = (slot.map.before if ch.lead else slot.map.fwd)(ch.pos), i + 1
+                lead = ch.lead or (ch.origin < 0 and self.direction == "tx" and getattr(slot.op, "LEADS_FRAME", False))
+                ch.pos, ch.hop = (slot.map.before if lead else slot.map.fwd)(ch.pos), i + 1 # (lead: ahead of what the
+                # step puts in at the frame's start, its own fields)
         unplaced = {id(ch) for ch in self._fresh} # (published in this piece: their back targets are set once it is through)
         self.changes = [ch for ch in self.changes if ch.fwd or ch.back or id(ch) in unplaced]
         return out

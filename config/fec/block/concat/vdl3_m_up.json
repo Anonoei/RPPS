@@ -1,0 +1,10 @@
+{
+  "type": "concat",
+  "comment": [
+    "VDL Mode 3 M uplink burst (non-3T) system data: 48 bits as four Golay (24,12) words, 96 bits, 32 symbols.",
+    "Not validated against a real VDL Mode 3 signal."
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4.1.2",
+  "tags": ["vdl3"],
+  "parts": [{"code": "block/linear/vdl3_golay", "times": 4}]
+}

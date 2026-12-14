@@ -1,9 +1,10 @@
-"""The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
+"""The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl, osd.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
 import numpy as np
 
 from .. import settings
+from ...math import settings as math_settings
 from .core import DeviceArray, operation
-from .loops import Rows_
+from .stage import Rows_
 
 
 class Decode:
@@ -51,10 +52,11 @@ class Decode:
         return out
 
     @operation
-    def demap_rows(self, symbols, points, labels, maxlog=False, iters=8, floor=1e-6, em=4096):
+    def demap_rows(self, symbols, points, labels, maxlog=False, iters=8, floor=1e-6, em=None):
         """LLRs of symbols as Rows_, each row its own count: Rows_ of float32 (rows, cap*bps), counts*bps of each meant,
         a row's noise from its own symbols as rpps.math.demap.llr_rows (so from what this call brings), from at most
-        `em` of them (rpps.math.demap's EM_SYMBOLS). Nothing is submitted yet: it goes with what takes the result"""
+        `em` of them (None: rpps.math's setting). Nothing is submitted yet: it goes with what takes the result"""
+        em = math_settings.demap.EM_SYMBOLS if em is None else em
         x = symbols.data
         rows, cap = x.shape
         P, bps = labels.shape
@@ -71,9 +73,10 @@ class Decode:
         steps = list(x.steps)
         x.steps = []
         steps.append(self.step("demap_rows", "noise",
-                               {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows))
+                               {0: u, 1: x.buffer, 2: pb, 4: symbols.counts, 5: var, 7: counts}, rows,
+                               symbols.binds))
         steps.append(self.step("demap_rows", "llr", {0: u, 1: x.buffer, 2: pb, 3: lb, 4: symbols.counts, 5: var, 6: out},
-                               self._groups(rows*cap)))
+                               self.groups(rows*cap), symbols.binds))
         return Rows_(self, DeviceArray(self, out, (rows, cap*bps), np.float32, steps, x.clear), counts)
 
     @operation
@@ -220,6 +223,73 @@ class Decode:
         return out
 
     @operation
+    def osd_search(self, rows, differ, weights, pivots):
+        """rpps.code.types.osd's search at order 3: the rows (W, 3; -1: none) whose sum added to the order 0 word leaves
+        the least weight differing. rows (W, k, n) reduced generators, differ (W, n), weights (W, n) int64, pivots (W, k).
+        The first of equals in order of weight, then rows, as the host's; but the weights are rounded to fit a word's sum
+        in 32 bits, so words closer than that may be told apart otherwise"""
+        W, k, n = rows.shape
+        nbytes, nw = (n + 7)//8, (n + 31)//32
+        w = weights >> max(0, int(weights.max(initial=0)*n).bit_length() - 32)
+        # orders 0 and 1 (cheap) here; their best bounds what the GPU has to form
+        base = (w*differ).sum(axis=1)
+        single = base[:, None] + np.einsum("wkn,wn->wk", rows.astype(np.int64), w*(1 - 2*differ.astype(np.int64)))
+        padded = np.zeros((W, 8*nbytes), np.int64)
+        padded[:, :n] = w
+        ones = (np.arange(256)[:, None] >> np.arange(8)) & 1
+        table = (padded.reshape(W, nbytes, 8) @ ones.T).astype(np.uint32)
+        def packed(bits):
+            out = np.zeros((*bits.shape[:-1], 4*nw), np.uint8)
+            out[..., :nbytes] = np.packbits(bits.astype(bool), axis=-1, bitorder="little")
+            return out.view(np.uint32)
+        i, j = np.triu_indices(k, 1)
+        jobs = len(i)
+        pairs = self.constant(("osd_pairs", k), lambda: np.stack((i, j), 1).astype(np.uint32))
+        seed = np.minimum(base, single.min(axis=1, initial=np.iinfo(np.int64).max)).astype(np.uint32)
+        inputs = [self.upload("osd_rows", packed(rows)), self.upload("osd_differ", packed(differ)),
+                  self.upload("osd_table", table),
+                  self.upload("osd_bound", np.take_along_axis(w, pivots, axis=1).astype(np.uint32))]
+        best = self.upload("osd_best", seed)
+        found = self.buffer("osd_found", 16*W*jobs)
+        # (jobs at a time: a dispatch too long is stopped by a driver, and later ones are bounded by what earlier found)
+        most = max(1, min(settings.webgpu.OSD_STEPS//(W*k), self.max_groups*64//W))
+        pending = []
+        for first in range(0, jobs, most):
+            count = min(most, jobs - first)
+            u = self.uniform(k, nw, nbytes, W, first, count, jobs)
+            groups = (count*W + 63)//64
+            pending.append(self.step("osd", "search",
+                                     {0: u, 1: inputs[0], 2: inputs[1], 3: inputs[2], 4: inputs[3], 5: pairs, 6: best,
+                                      7: found}, self.grid(groups)))
+            if first + count < jobs:
+                self.run(pending)
+                pending = []
+        got, = self.run(pending, reads=[(found, np.uint32, 4*W*jobs)])
+        got = got.reshape(W, jobs, 4).astype(np.int64)
+        costs = np.concatenate((base[:, None], single, got[:, :, 0], got[:, :, 1]), axis=1)
+        at = costs.argmin(axis=1) # (the first of equals: none, one row, two, three, each in order)
+        flips = np.full((W, 3), -1, np.int64)
+        for b, a in enumerate(at.tolist()):
+            if 1 <= a <= k:
+                flips[b, 0] = a - 1
+            elif a > k:
+                three, job = divmod(a - 1 - k, jobs)
+                flips[b, :2] = i[job], j[job]
+                if three:
+                    flips[b, 2] = got[b, job, 2]
+        return flips
+
+    @staticmethod
+    def rs_tables(exp, log):
+        """rs.wgsl's antilog and log tables from a field's: the antilogs twice over and zeros, log(0) past every sum of
+        two logs, so that a product with 0 comes out 0"""
+        ex = np.zeros(1021, np.uint32)
+        ex[:510] = np.tile(np.asarray(exp[:255], np.uint32), 2)
+        lg = np.array(log[:256], np.uint32)
+        lg[0] = 510
+        return ex, lg
+
+    @operation
     def rs_decode(self, words, exp, log, nroots, fcr, prim):
         """(words corrected (W, n) uint8, errors (W,) int) of Reed-Solomon words (W, n) of GF(256) field elements, errors
         only: errors is the symbols changed, -1 where the word could not be corrected (it comes back as it was). exp,
@@ -229,21 +299,20 @@ class Decode:
         if not (0 < nroots <= 64 and nroots < n <= 255):
             raise ValueError(f"rs_decode: words of {n} symbols with {nroots} parity are not for this kernel")
         out, errors = np.empty((W, n), np.uint8), np.empty(W, np.int64)
-        e = np.ascontiguousarray(exp[:255], np.uint32)
-        l = np.ascontiguousarray(log, np.uint32)
+        e, l = self.rs_tables(exp, log)
         eb = self.constant(("rs_exp", e.tobytes()), lambda: e)
         lb = self.constant(("rs_log", l.tobytes()), lambda: l)
-        most = max(1, min(self.max_groups*64, self.max_binding//(4*n)))
+        most = max(1, min(self.max_groups*64, self.max_binding//(4*max(n, nroots))))
         for a in range(0, W, most):
             x = words[a:a + most]
             m = len(x)
             xb = self.upload("rs_x", x)
             yb, ab = self.buffer("rs_y", 4*m*n), self.buffer("rs_errors", 4*m)
-            groups = (m + 63)//64
-            gx = min(groups, self.max_groups)
+            sb = self.buffer("rs_syn", 4*m*nroots)
             u = self.uniform(n, nroots, fcr, prim, m)
-            step = self.step("rs", "decode", {0: u, 1: xb, 2: eb, 3: lb, 4: yb, 5: ab}, (gx, (groups + gx - 1)//gx))
-            y, count = self.run([step], reads=[(yb, np.uint32, m*n), (ab, np.int32, m)])
+            steps = [self.step("rs", "syndromes", {0: u, 1: xb, 2: eb, 3: lb, 6: sb}, self.grid(m)),
+                     self.step("rs", "decode", {0: u, 1: xb, 2: eb, 3: lb, 4: yb, 5: ab, 6: sb}, self.grid((m + 63)//64))]
+            y, count = self.run(steps, reads=[(yb, np.uint32, m*n), (ab, np.int32, m)])
             out[a:a + m], errors[a:a + m] = y.reshape(m, n), count
         return out, errors
 

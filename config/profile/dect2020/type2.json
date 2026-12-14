@@ -1,0 +1,48 @@
+{
+  "comment": [
+    "DECT-2020 NR packet's Physical Control Channel, the Physical Layer Control Field Type 2 (80 bits, 96 with its",
+    "CRC, turbo coded and rate matched to 196): as dect2020/type1 with the receiver, the streams, the HARQ fields and",
+    "the feedback. Not validated against a real DECT-2020 signal"
+  ],
+  "ref": "ETSI TS 103 636-3 V1.5.1 (2024-03), ETSI TS 103 636-4 V1.5.1 6.2",
+  "tags": ["dect-2020"],
+  "receive_only": "the data channel (PDC), the DRS and symbols of a whole packet's length are not built: a transmission would be the control channel alone",
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {
+    "baud": "27e3",
+    "Fs": "1.728e6",
+    "bw": "1.512e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {
+      "sync": "burst",
+      "factor": {"param": "factor"},
+      "win": 16,
+      "tail": 16,
+      "min_s": 0.00015,
+      "settle": 16,
+      "gap_s": 3e-05
+    },
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "map": "dect2020/pcc",
+      "symbols": [0],
+      "window": 112,
+      "search": 300,
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "ofdm", "map": "dect2020/pcc", "back": 2},
+    {"sync": "pilots", "map": "dect2020/pcc"},
+    {"symbol": "carriers", "map": "dect2020/pcc"},
+    {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+    {"code": "scramble", "id": "scr", "name": "additive/dect2020_pcc"},
+    {"code": "block", "id": "fec", "name": "chain/lte_turbo_block", "args": {"K": 96, "E": 196}},
+    {"link": "header", "id": "pcc", "name": "dect2020_pcc2"}
+  ]
+}

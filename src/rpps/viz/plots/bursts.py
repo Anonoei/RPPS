@@ -2,7 +2,7 @@
 import numpy as np
 
 from ..base import axes, styled, subplots
-from ...math.fft import fft
+from ...math.spectral import spectrogram
 
 # Tx types: categorical hues, in order (none of the status hues); a burst's place: status hues, each with its own hatch
 TX = ["#3987e5", "#199e70", "#d55181", "#9085e9", "#5598e7", "#3fc1c9", "#e87ba4", "#8b8b8b"]
@@ -189,12 +189,7 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
     n = (b - a - nfft)//hop + 1
     if n < 2:
         return None
-    win = np.hanning(nfft)
-    p = np.empty((n, nfft))
-    for i in range(0, n, 4096): # (in pieces: a long capture)
-        j = np.arange(i, min(i + 4096, n))
-        seg = x[a + j[:, None]*hop + np.arange(nfft)]*win
-        p[j] = np.abs(np.fft.fftshift(fft(seg, axis=1), axes=1))**2
+    p = spectrogram(x[a:b], Fs, nfft, hop=hop, density=False)[0]
     m = max(1, n//cols)
     p = p[:(n//m)*m].reshape(-1, m, nfft).mean(axis=1)
     z = 10*np.log10(p + 1e-30)
@@ -363,7 +358,8 @@ def plan_evidence(axs, guess):
         a.set_xlabel("q [ms]")
         a.set_ylabel("mean cos(2 pi d / q)")
         why = {"": (STATUS["slot"][0], "taken"), "purity": ("0.6", "impure"), "repeats": (TX[0], "no slot used twice"),
-               "short": (TX[3], "shorter than a burst"), "overlap": (STATUS["long"][0], "slots collide")}
+               "short": (TX[3], "shorter than a burst"), "overlap": (STATUS["long"][0], "slots collide"),
+               "sparse": (TX[1], "slots mostly empty")}
         fr = sc["frames"]
         for w, (col, name) in why.items():
             sel = [(T, p) for T, p, ww in fr if ww == w]

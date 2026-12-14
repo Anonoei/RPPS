@@ -49,6 +49,32 @@ def test_mistakes_are_named(cells, match):
         rp.symbol.load_map({"n_fft": 8, "cp": 0, "carriers": [-2, -1, 1, 2], "cells": cells})
 
 
+def test_a_scale_is_sent_and_not_known():
+    """"scale": what the symbols send (the carriers, a known symbol's samples) times it; the known values a receiver
+    compares with stay as they are (it has the scale in its channel)"""
+    one, half = rp.symbol.load_map(small()), rp.symbol.load_map(small(scale="0.25**0.5"))
+    x = np.ones(14, np.complex64)
+    a, b = ((rp.Data(x, sps=1, flush=True)*rp.symbol.Carriers(m)).data for m in (one, half))
+    assert np.allclose(b, 0.5*np.asarray(a)) and np.allclose(half.waveform(0), 0.5*one.waveform(0))
+    assert np.array_equal(half.grid(1), one.grid(1)) and np.array_equal(half.symbol(1).values, one.symbol(1).values)
+
+
+def test_copied_cells_send_what_their_carriers_do():
+    """"copy": reserved cells that send carrier k + copy's value, data or known; receivers read the data cells alone"""
+    m = rp.symbol.load_map({"n_fft": 16, "cp": 0, "carriers": [-4, -3, -2, -1, 1, 2, 3, 4], "cells": [
+        {"role": "reserved", "where": "k > 0", "copy": -5},
+        {"role": "pilot", "carriers": [-4, 1], "value": 1}]})
+    c = m.symbol(0)
+    assert len(c.data) == 3 and list(m.active[m.copies(0)[0]]) == [2, 3, 4]
+    x = np.array([1j, -1, -1j], np.complex64)
+    g = np.asarray((rp.Data(x, sps=1, flush=True)*rp.symbol.Carriers(m)).data)
+    assert np.allclose(g[[2, 3, 4]], x) and np.allclose(g[[-3, -2, -1]], x) and g[1] == 1 and g[-4] == 1
+    assert np.allclose((rp.Data(g, sps=1, flush=True)/rp.symbol.Carriers(m)).data, x)
+    for bad in ({"role": "pilot", "where": "k > 0", "value": 1, "copy": -5}, {"role": "reserved", "copy": 9}):
+        with pytest.raises(ConfigError, match="copy"):
+            rp.symbol.load_map({"n_fft": 16, "cp": 0, "carriers": [-4, -3, -2, -1, 1, 2, 3, 4], "cells": [bad]})
+
+
 def blocks(op, data, cuts, encode=True):
     out, ctx, stream, at = [], None, None, 0
     for n in cuts:

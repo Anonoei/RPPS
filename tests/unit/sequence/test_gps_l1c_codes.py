@@ -1,4 +1,5 @@
 """GPS L1C ranging and overlay codes against IS-GPS-800J's tables of first and last chips"""
+import numpy as np
 import pytest
 
 import rpps as rp
@@ -30,3 +31,20 @@ def test_the_expansion_is_inserted_before_the_insertion_index():
     code = weil(10223, 5111, 412, "0110100")
     assert len(code) == 10230 and list(code[411:418]) == [0, 1, 1, 0, 1, 0, 0]
     assert (code[:411] == base[:411]).all() and (code[418:] == base[411:]).all()
+
+def _boc(chip, m):
+    """One spreading symbol written out as the standard draws it: a chip's `m` cycles of a square wave, 12 samples a chip
+    (Figure 3.3-2: BOC(1,1) is binary 10, BOC(6,1) 101010101010, a 1 positive, the chip's 1 a sign change)"""
+    half = 12//(2*m)
+    wave = np.array(([1]*half + [-1]*half)*m, float)
+    return (1.0 - 2.0*chip)*wave
+
+def test_the_pilot_pattern_is_the_tmboc_the_standard_draws():
+    """IS-GPS-800J 3.3.2.2: t = ut + 33 vt; BOC(6,1) where ut is 0, 4, 6 or 29, BOC(1,1) elsewhere"""
+    prn = 7
+    bits = rp.sequence.load("weil/gps_l1cp", prn=prn).bits()[0]
+    pat = rp.sequence.load("pattern/gps_l1cp", prn=prn, periods=1)
+    got = np.asarray(pat.waves[0]).real
+    want = np.concatenate([_boc(bits[t], 6 if t % 33 in (0, 4, 6, 29) else 1) for t in range(10230)])
+    assert len(got) == 10230*12 and np.array_equal(got, want)
+    assert sum(1 for t in range(10230) if t % 33 in (0, 4, 6, 29)) == 1240 # (4 in 33: 310 groups, 1240 chips)

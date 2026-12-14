@@ -5,40 +5,55 @@
     "polarity), the dibits read. Every frame's information channel (FICH) is deinterleaved, Viterbi and Golay (24,12)",
     "decoded and CRC checked (`fich`); by its frame and data type the payload's data channels are then deinterleaved,",
     "decoded, dewhitened and checked: a header or terminator's two (`csd1`: destination and source; `csd2`:",
-    "downlink and uplink), V/D mode 1's (`data`), data FR's two (`data`, `data2`), V/D mode 2's (`short`).",
-    "Voice (AMBE) bits are not read. The capture is the channel at `sps` samples a symbol, its carrier taken off"
+    "downlink and uplink), V/D mode 1's (`data`), data FR's two (`data`, `data2`), V/D mode 2's (`short`);",
+    "the voice channels are each block's vocoder bits, not decoded (`voice_vd1`, `voice_vd2`, `voice_fr`).",
+    "The capture is the channel at `sps` samples a symbol, its carrier taken off. Transmit: a frame a call's {branch:",
+    "bits} with its fields (`fich`; `csd1`, `csd2`, `data`, `data2`, `short`)"
   ],
   "ref": "g4klx MMDVMHost (YSFDefines.h, YSFFICH.cpp, YSFPayload.cpp) and MMDVM (YSFTX.cpp)",
   "tags": ["ysf"],
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "loopback": {
+    "branches": {"voice_vd1": 360},
+    "frames": 6,
+    "rate": 4800,
+    "fields": {"fich": {"fi": 1, "dt": 0, "ft": 7}, "data": {}}
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 7000.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "deviation": 2012.46118},
-    {"wave": "shape", "pulse": "rrc/0p20", "sps": {"param": "sps"}},
+    {"wave": "fm", "deviation": 2012.46118, "squelch": true},
+    {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
     {"sync": "frame", "id": "fs", "sequence": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
     {"symbol": "constellation", "name": "ask/4level"},
     {
       "branch": "frames",
       "frame": 960,
-      "order": ["fich", "csd1", "csd2", "data", "data2", "short"],
+      "order": ["fich", "csd1", "csd2", "data", "data2", "short", "voice_vd1", "voice_vd2", "voice_fr"],
       "take": {
         "fich": [[40, 240]],
         "csd1": [[240, 312], [384, 456], [528, 600], [672, 744], [816, 888]],
         "csd2": [[312, 384], [456, 528], [600, 672], [744, 816], [888, 960]],
         "data": [[240, 312], [384, 456], [528, 600], [672, 744], [816, 888]],
         "data2": [[312, 384], [456, 528], [600, 672], [744, 816], [888, 960]],
-        "short": [[240, 280], [384, 424], [528, 568], [672, 712], [816, 856]]
+        "short": [[240, 280], [384, 424], [528, 568], [672, 712], [816, 856]],
+        "voice_vd1": [[312, 384], [456, 528], [600, 672], [744, 816], [888, 960]],
+        "voice_vd2": [[280, 384], [424, 528], [568, 672], [712, 816], [856, 960]],
+        "voice_fr": [[240, 960]]
       },
       "select": {
         "csd1": {"step": "fich", "fresh": true, "when": "fi != 1"},
         "csd2": {"step": "fich", "fresh": true, "when": "fi != 1"},
         "data": {"step": "fich", "fresh": true, "when": "fi == 1 and (dt == 0 or dt == 1)"},
         "data2": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 1"},
-        "short": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 2"}
+        "short": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 2"},
+        "voice_vd1": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 0"},
+        "voice_vd2": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 2"},
+        "voice_fr": {"step": "fich", "fresh": true, "when": "fi == 1 and dt == 3"}
       },
+      "known": [{"range": [0, 40], "sequence": {"step": "fs"}}],
       "branches": {
         "fich": [
           {"code": "interleave", "id": "fich_il", "name": "block/ysf_fich"},
@@ -75,6 +90,18 @@
           {"code": "block", "id": "short_conv", "name": "uep/ysf_fich"},
           {"code": "scramble", "id": "short_white", "name": "additive/ysf_dch_short"},
           {"link": "header", "id": "short", "name": "ysf_data_short"}
+        ],
+        "voice_vd1": [
+          {"code": "uncoded", "id": "voice_vd1_raw"},
+          {"link": "header", "id": "voice_vd1", "name": "ysf_voice_vd1"}
+        ],
+        "voice_vd2": [
+          {"code": "uncoded", "id": "voice_vd2_raw"},
+          {"link": "header", "id": "voice_vd2", "name": "ysf_voice_vd2"}
+        ],
+        "voice_fr": [
+          {"code": "uncoded", "id": "voice_fr_raw"},
+          {"link": "header", "id": "voice_fr", "name": "ysf_voice_fr"}
         ]
       }
     }

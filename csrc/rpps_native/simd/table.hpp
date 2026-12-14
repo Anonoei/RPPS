@@ -20,9 +20,8 @@ struct Hot {
     void (*read_real)(const float *, const float *, long long, int, double, double, long long, long long, float *);
     float (*best_word)(const float *, const float *, long long, long long);
     void (*rotate_run)(const float *, long long, double, double, float *);
-    void (*fft_lanes)(const float *, long long, const float *, const float *, bool, float *, float *);
-    void (*fft_lanes_d)(const double *, long long, const double *, const double *, bool, double *, double *);
     void (*despread_power)(const float *, const float *, const float *, const float *, long long, long long, long long, float *);
+    void (*lane_sum)(const float *, long long, const float *, long long, long long, float *);
 };
 
 extern const Hot hot_generic, hot_avx2;

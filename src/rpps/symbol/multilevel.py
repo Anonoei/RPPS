@@ -6,7 +6,7 @@ from .constellation import Constellation, _MIN_VAR
 from ..base import Mod, Digital, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, align_weighted, FRAME
-from ..base.control import of, anchor
+from ..base.control import cut_short
 from ..errors import ConfigError
 from ..math import demap
 from .. import _effort
@@ -149,12 +149,7 @@ class Multilevel(Modulation):
         if not self._restart:
             return
         self._restart = False
-        held = ctx.pop((self, enc), None)
-        ctx.pop((self, enc, "weights"), None)
-        if held is not None and len(held):
-            of(data.meta.stream).reports.append({"what": "cut short", "step": self.name, "items": int(len(held)),
-                                                 "at": int(data.meta.pos)})
-        anchor(data.meta, self, data.meta.pos, 0)
+        cut_short(data, self, ctx, enc, also=((self, enc, "weights"),))
 
     def encode(self, data):
         """Data bits to symbols. A partial last frame is held, or padded with zeros when flushed"""

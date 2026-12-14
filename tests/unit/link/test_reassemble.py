@@ -230,9 +230,56 @@ def test_definitions_are_checked(spec, why):
     with pytest.raises(ConfigError, match=why):
         Reassemble(spec)
 
-def test_transmit_is_refused():
-    with pytest.raises(ConfigError, match="not built"):
-        rp.Data(np.zeros(8, bool), Fs=1, sps=1) * Reassemble({"first": "1"})
+# ---- transmit
+
+SEGS = {"fields": [{"name": "fn", "bits": 5, "tx": "i"}, {"name": "ft", "bits": 5, "tx": "n - 1"}],
+        "data": {"bits": "8"}, "index": "fn", "segments": "ft + 1", "check": "crc16_x25", "unit": 32}
+PACKS = {"fields": [{"name": "chunk", "type": "bytes", "bytes": 3}, {"name": "eof", "bits": 1, "tx": "1 if i == n - 1 else 0"},
+                    {"name": "cnt", "bits": 3, "tx": "i if i < n - 1 else bits//8"}],
+         "data": {"from": "0", "bits": "24 if eof == 0 else 8*cnt"}, "tx": {"split": 24}, "unit": 32,
+         "first": "eof == 0 and cnt == 0 or eof == 1 and held == 0", "last": "eof == 1", "check": "crc16_x25"}
+
+def sent(spec, messages, cuts=None):
+    """Each message given after a frame start, in pieces of `cuts` bits"""
+    op, stream, ctx, out = Reassemble({"link": "reassemble", **spec}, "m"), None, {}, []
+    for k, m in enumerate(messages):
+        op.control(frame=k)
+        x = raw(m)
+        step = cuts or len(x) or 1
+        for a in range(0, max(len(x), 1), step):
+            d = rp.Data(x[a:a + step], Fs=1e3, sps=1, stream=stream, flush=k == len(messages) - 1 and a + step >= len(x))
+            stream = d.stream
+            d.ctx = {**ctx, **d.ctx}
+            y = d * op
+            ctx = {k: v for k, v in y.ctx.items() if not isinstance(k, str)}
+            out.append(np.asarray(y.data))
+    return np.concatenate(out)
+
+@pytest.mark.parametrize("cuts", [None, 1, 7])
+@pytest.mark.parametrize("spec", [SEGS, PACKS], ids=["segments", "flags"])
+def test_transmit_splits_what_receive_joins(spec, cuts):
+    msgs = [b"the first message", b"two", b"", b"a third, longer"]
+    y = sent(spec, msgs, cuts)
+    unit = spec.get("unit", 32)
+    got, _, est = run(spec, [y[a:a + unit] for a in range(0, len(y), unit)])
+    assert datas(got) == [m for m in msgs if m] and all(m["ok"] for m in got)
+
+def test_transmit_cycles_segments():
+    """cycle: a message a frame, the k-th sending its segment k mod segments"""
+    spec = {**SEGS, "segments": "3", "data": {"bits": "16"}, "check": None, "tx": {"cycle": True},
+            "fields": [{"name": "fn", "bits": 4, "tx": "i"}, {"name": "ft", "bits": 4}]}
+    y = sent(spec, [b"abcdef"]*4)
+    assert [int(f[:4].dot(1 << np.arange(3, -1, -1))) for f in y.reshape(-1, 32)] == [0, 1, 2, 0]
+    got, _, _ = run({**spec, "order": "any"}, list(y.reshape(-1, 32)))
+    assert datas(got) == [b"abcdef"]
+
+def test_transmit_checks_the_fields_tx():
+    with pytest.raises(ConfigError, match="split"):
+        sent({"first": "1"}, [b"x"])
+    with pytest.raises(ConfigError, match="index"):
+        sent({**SEGS, "fields": [{"name": "fn", "bits": 5}, {"name": "ft", "bits": 5, "tx": "n - 1"}]}, [b"a long message"])
+    with pytest.raises(ConfigError, match="last"):
+        sent({**PACKS, "last": "eof == 0"}, [b"a long message"])
 
 # ---- in a profile: positions, a header after it, captures
 

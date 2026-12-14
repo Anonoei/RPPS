@@ -148,11 +148,26 @@ class PatternTrack(Stage):
 
     def _correlate(self, st, starts, offsets, f):
         """Prompt correlations (periods, offsets) with the code starting at starts + offset, f cycles a sample taken off"""
-        n = np.arange(self.period)
-        at = starts[:, None, None] + np.asarray(offsets)[None, :, None] + n[None, None, :]
-        y = _cubic(st.buf, at - st.base)
-        y = y*np.exp(-1j*(st.phase + 2*np.pi*f*(at - st.at)))
-        return y @ st.code
+        P = self.period
+        n = np.arange(P)
+        base = (starts[:, None] + np.asarray(offsets)[None, :]).reshape(-1) # (every code start, as a position)
+        i = np.floor(base - st.base).astype(np.int64)
+        if i.min() < 1 or i.max() + P + 2 > len(st.buf):
+            at = starts[:, None, None] + np.asarray(offsets)[None, :, None] + n[None, None, :]
+            y = _cubic(st.buf, at - st.base)
+            y = y*np.exp(-1j*(st.phase + 2*np.pi*f*(at - st.at)))
+            return y @ st.code
+        # The code starts the same fraction of a sample after a sample at every one of its samples: the interpolation
+        # is four taps (the same for the whole period), the oscillator one turn a sample times one at the start
+        u = (base - st.base - i)[:, None]
+        taps = (-0.5*u*(1 - u)**2, 1 - 2.5*u**2 + 1.5*u**3, 0.5*u*(1 + 4*u - 3*u**2), -0.5*u**2*(1 - u))
+        w = st.code*np.exp(-2j*np.pi*f*n)
+        rows = np.lib.stride_tricks.sliding_window_view(st.buf, P)
+        out = np.zeros(len(base), np.complex128)
+        for k in range(4):
+            out += taps[k][:, 0]*(rows[i - 1 + k] @ w)
+        out *= np.exp(-1j*(st.phase + 2*np.pi*f*(base - st.at)))
+        return out.reshape(len(starts), -1)
 
     def _follow(self, st, meta, out):
         P, Fs = self.period, meta.Fs or 1.0
@@ -234,3 +249,100 @@ class PatternTrack(Stage):
             st.est["locked"] = False
             events.report("lost", "the pattern", step=type(self).__name__, sample=int(new_at))
         return True
+
+
+class FollowTx(Stage):
+    """The transmit side of a PatternTrack: each value (a period's prompt) times one period of the code, so the output is
+    the code at its own rate, carrying the data a period at a time (`pattern` a rp.sequence.Pattern that repeats)
+
+        chips = prompts + rp.sync.FollowTx(rp.sequence.load("pattern/gps_l1ca", prn=3, sps=2))   # 1 kHz in, 2.046 MS/s out
+
+    pilot: a component with no data sent with it (rp.sync.Pilot: GPS L5's Q5, L2C's CL code), from the stream's first
+    sample (a code epoch)"""
+    def __init__(self, pattern, name="follow", pilot=None):
+        if pattern.period is None:
+            raise ValueError(f"FollowTx: {pattern.name} does not repeat")
+        self.wave = np.asarray(pattern.waves[pattern.segments[0][1]], np.complex64)
+        if len(self.wave) != pattern.period:
+            raise ValueError("FollowTx: a pattern's first segment is one period of its code")
+        self.rate, self.name, self.pilot = pattern.rate, name, pilot
+
+    def __str__(self):
+        return f"FollowTx({self.name})"
+
+    def pos_rate(self, decode):
+        return float(len(self.wave)) # (a value a code period: the samples of its code)
+
+    def new_state(self, meta):
+        return SimpleNamespace(at=0)
+
+    def step(self, x, st, meta):
+        n = len(self.wave)
+        y = (np.asarray(x, np.complex64)[:, None]*self.wave[None, :]).reshape(-1)
+        Fs = (meta.Fs or 1.0)*n
+        if self.rate is not None and abs(Fs - self.rate) > 1e-6*self.rate:
+            raise ValueError(f"FollowTx({self.name}): a value a code period is {self.rate/n:g}/s, not {meta.Fs:g}")
+        meta.op.Fs, meta.op.sps = Fs, (meta.sps or 1)*n
+        if self.pilot is not None:
+            y = self.pilot.add(y, st.at, inplace=True)
+        st.at += len(y)
+        return y
+
+
+class Pilot:
+    """A component a transmitter sends with no data, beside the one that carries it: `code` (+-1 chips, `sps` samples
+    each) over and over, each of its periods times the next of `overlay`'s chips (a Neuman-Hofman code; None: none),
+    turned `turn` degrees. mode "add": summed with the data's samples (in quadrature: GPS L5's Q5, lagging by 90 degrees,
+    turn -90); "alternate": in the second half of each of its chips, the data in the first (GPS L2C's CL chips between
+    the CM ones). The code may be complex (a quadrature PN pair: cdma2000's pilot); `gain` its amplitude"""
+    def __init__(self, code, sps, overlay=None, turn=0.0, mode="add", gain=1.0):
+        code = np.asarray(code).reshape(-1)
+        self.code = code.astype(np.complex64 if np.iscomplexobj(code) else np.float32)
+        self.overlay = None if overlay is None else np.asarray(overlay, np.float32).reshape(-1)
+        self.sps, self.mode = int(sps), mode
+        self.factor = np.complex64(float(gain)*np.exp(1j*np.pi/180*float(turn)))
+        if mode not in ("add", "alternate") or self.sps < 1 or (mode == "alternate" and self.sps % 2):
+            raise ValueError(f"Pilot: mode is \"add\" or \"alternate\" (an even sps), not {mode!r} with sps {sps}")
+
+    def add(self, y, at, inplace=False):
+        """y, whose first sample is the stream's `at`-th, with the pilot (a piece at a time: a long y's indices are not
+        all held at once). inplace: y is complex64 and the caller's own to change: the pilot is added into it, so a long
+        one is never held twice"""
+        n = settings.follow.PILOT_PIECE
+        if len(y) <= n:
+            return self._add(y, at)
+        out = y if inplace else np.empty(len(y), np.complex64)
+        for a in range(0, len(y), n):
+            out[a:a + n] = self._add(y[a:a + n], at + a)
+        return out
+
+    def _add(self, y, at):
+        i = at + np.arange(len(y))
+        j = i//self.sps # (the pilot's chips)
+        v = self.code[j % len(self.code)]
+        if self.overlay is not None:
+            v = v*self.overlay[(j//len(self.code)) % len(self.overlay)]
+        v = v*self.factor
+        if self.mode == "add":
+            return (y + v).astype(np.complex64)
+        return np.where(i % self.sps >= self.sps//2, v, y).astype(np.complex64)
+
+
+class PilotTx(Stage):
+    """A transmitter's pilot beside what it is given (rpps.sync.Pilot), from the stream's first item: the transmit side
+    of a sync step that finds frames by it (cdma2000's and UMTS's pilots under the channels they carry)
+
+        chips = scrambled + rp.sync.PilotTx(rp.sync.Pilot(pn, 1, gain=2.8))"""
+    def __init__(self, pilot, name="pilot"):
+        self.pilot, self.name = pilot, name
+
+    def __str__(self):
+        return f"PilotTx({self.name})"
+
+    def new_state(self, meta):
+        return SimpleNamespace(at=0)
+
+    def step(self, x, st, meta):
+        y = self.pilot.add(np.asarray(x, np.complex64), st.at)
+        st.at += len(y)
+        return y

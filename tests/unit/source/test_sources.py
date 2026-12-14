@@ -90,32 +90,28 @@ def test_wav_in_mono_and_iq(tmp_path):
     y = np.concatenate([b.data for b in rp.source.Wav(tmp_path/"iq.wav")(700)])
     assert np.allclose(y, iq, atol=1e-4)
 
-def test_socket_whole_samples_whatever_the_cut():
-    x = _tone(5000)
-    src = rp.source.Socket("cf32", "udp://127.0.0.1:0", Fs=1e6)
-    raw, left, got = x.tobytes(), b"", []
-    for a, b in zip((0, 3, 1004, 1011, 5107), (3, 1004, 1011, 5107, len(raw))):
-        y, left = src.decode(left + raw[a:b])
-        got.append(y)
-    assert np.array_equal(np.concatenate(got), x) and left == b""
-
-def test_udp_source_ends_on_silence():
-    src = rp.source.Socket("ci8t", "udp://127.0.0.1:0", Fs=1e6, timeout=0.5)
-    s = src._open()
-    port = s.getsockname()[1]
-    s.close()
-    src = rp.source.Socket("ci8t", f"udp://127.0.0.1:{port}", Fs=1e6, timeout=0.5)
+def test_udpiq_datagrams_are_a_device():
+    """Raw I/Q in UDP datagrams (pysdrlib's udpiq): a radio like any other, the samples whole whatever the datagrams cut"""
+    src = rp.source.Device("udpiq://127.0.0.1:0", cf=0.0, Fs=1e6, sample_format="ci8")
+    port = src.sdr.port
     raw = (np.round(_tone(2000).view(np.float32)*127)).astype(np.int8).tobytes()
     def send():
         import time
-        time.sleep(0.2)
+        time.sleep(0.3)
         tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        for i in range(0, len(raw), 1000):
-            tx.sendto(raw[i:i + 1000], ("127.0.0.1", port))
+        for i in range(0, len(raw), 1001): # (odd sizes: samples cut across datagrams)
+            tx.sendto(raw[i:i + 1001], ("127.0.0.1", port))
         tx.close()
     threading.Thread(target=send, daemon=True).start()
-    y = np.concatenate([b.data for b in src(512)])
-    assert len(y) == 2000 and np.allclose(y, _tone(2000), atol=2/127)
+    got = []
+    try:
+        for b in src(500):
+            got.append(np.asarray(b.data))
+            if sum(map(len, got)) >= 2000:
+                break
+    finally:
+        src.close()
+    assert np.allclose(np.concatenate(got)[:2000], _tone(2000), atol=2/127)
 
 def test_sigmf_samples_count_from_the_files_first(tmp_path):
     """A recording split over files (`core:offset`): captures and annotations number samples across all of them"""
@@ -135,17 +131,12 @@ def test_sigmf_samples_count_from_the_files_first(tmp_path):
         assert [(a["core:label"], a["core:sample_start"], a.get("core:sample_count")) for a in src.annotations] == [
             ("across", 0, 20), ("within", 40, None)]
 
-def test_bad_urls():
-    with pytest.raises(ValueError):
-        rp.source.Socket("cf32", "http://x:1")
-    with pytest.raises(ValueError, match="tcpiq://"):
-        rp.source.Socket("cf32", "tcp://x:1")
-
 def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     """A source refuses a pysdrlib older than it needs with the version and the fix, rather than giving samples """
     pysdrlib = pytest.importorskip("pysdrlib")
-    monkeypatch.setattr(pysdrlib, "__version__", "0.7.0")
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.8\.0, this is 0\.7\.0"):
+    monkeypatch.setattr(pysdrlib, "__version__", "0.8.0")
+    monkeypatch.delattr(pysdrlib, "API_LEVEL") # (0.10.0 and older have none)
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.11, this is 0\.8\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
@@ -177,7 +168,7 @@ def test_a_recording_has_one_sample_rate(tmp_path):
 
 def test_a_recording_stored_with_digital_gain_reads_at_the_level_received(tmp_path):
     x = _tone(1000)*0.01
-    with rp.source.Sink("ci8t", tmp_path/"weak.sigmf", Fs=1e6, digital_gain=50.0) as s:
+    with rp.source.Sink("ci8", tmp_path/"weak.sigmf", Fs=1e6, digital_gain=50.0) as s:
         s.write(x)
     with rp.source.SigMF(tmp_path/"weak") as src:
         assert np.allclose(src.peek(1000), x, atol=1/127/50*2)
@@ -187,20 +178,14 @@ def test_a_files_format_from_its_extension(tmp_path):
     with rp.source.Sink(None, tmp_path/"a.cs16") as s:
         s.write(x)
     src = rp.source.File(None, tmp_path/"a.cs16")
-    assert src.fmt.name == "ci16t" and np.allclose(src.peek(1000), x, atol=1e-4)
+    assert src.fmt.name == "ci16" and np.allclose(src.peek(1000), x, atol=1e-4)
 
 def test_a_format_names_its_own_files_too():
     # (pysdrlib's extensions are the common names, .cs16: its own formats' names, what a recorder writes, are read as well)
-    for name in ("ci8t", "ci16t", "cf32", "cui8"):
+    for name in ("ci8", "ci16", "cf32", "cu8"):
         assert rp.source.formats.of(f"capture_2026.{name}").name == name
-    assert rp.source.formats.of("capture.cs8").name == "ci8t" and rp.source.formats.of("capture.bin").name == "cf32"
-    assert rp.source.formats.of("capture.ci8t", "cf32").name == "cf32" # (--fmt wins)
-
-def test_socket_centres_unsigned_samples():
-    x = _tone(1000)
-    raw = (np.round(x.view(np.float32)*127.5 + 127.5)).astype(np.uint8).tobytes()
-    y, _ = rp.source.Socket("cui8", "udp://127.0.0.1:0", Fs=1e6).decode(raw)
-    assert np.allclose(y, x, atol=2/127)
+    assert rp.source.formats.of("capture.cs8").name == "ci8" and rp.source.formats.of("capture.bin").name == "cf32"
+    assert rp.source.formats.of("capture.ci8", "cf32").name == "cf32" # (--fmt wins)
 
 def test_device_finds_its_gain_and_takes_what_was_discovered():
     import pysdrlib

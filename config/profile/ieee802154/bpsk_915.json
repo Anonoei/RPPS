@@ -1,0 +1,29 @@
+{
+  "comment": [
+    "IEEE 802.15.4 902-928 MHz BPSK PHY (the mandatory one there):",
+    "each bit differentially encoded (the modulo-2 sum with the one before), sent as one of two 15-chip sequences (the",
+    "complement for a 1), 600 kchip/s, 40 kb/s, raised cosine pulses of roll-off 1.",
+    "Octets go least significant bit first. The carrier must come off before this profile (no differential-aware loop",
+    "yet)"
+  ],
+  "ref": "IEEE 802.15.4-2006 6.6",
+  "tags": ["ieee-802.15.4"],
+  "loopback": {"unframed": true, "comment": "frames_bpsk_915 is the one that loops back"},
+  "params": {"sps": {"default": 4, "comment": "samples per chip"}},
+  "requires": {
+    "baud": "600000",
+    "Fs": "baud*sps",
+    "bw": "1200000",
+    "min_samples": "Fs*2e-3",
+    "comment": "chips at 600 kchip/s"
+  },
+  "steps": [
+    {"wave": "shape", "pulse": "rc/1p00"},
+    {"sync": "timing"},
+    {"sync": "spread", "sequence": "ieee802154_bpsk15"},
+    {"symbol": "spread", "sequence": "ieee802154_bpsk15"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {"code": "interleave", "name": "block/lsb_first"}
+  ]
+}

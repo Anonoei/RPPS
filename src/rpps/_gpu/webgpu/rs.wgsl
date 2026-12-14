@@ -1,31 +1,36 @@
-// Reed-Solomon over GF(256), errors only, as rpps.code.types.rs: a codeword an invocation (syndromes, Berlekamp-Massey,
-// Chien search, Forney's values, then the syndromes once more). A symbol a u32. Shortened words are the codeword's end.
+// Reed-Solomon over GF(256), errors only, as rpps.code.types.rs. Two passes: `syndromes`, a workgroup a codeword and a
+// thread a root (nroots <= 64), then `decode`, a codeword a thread (Berlekamp-Massey, Chien search, Forney's values;
+// a word of zero syndromes is only copied). A symbol a u32. Shortened words are the codeword's end. ex: the antilogs
+// twice over and zeros to 1021, lg[0] = 510 (Decode.rs_tables): a product is ex[lg[a] + lg[b]] with no test for 0.
+// The corrected word needs no second look: a locator with as many roots as its length, at most nroots/2, gives values
+// that account for every syndrome.
 struct Params { n: u32, nroots: u32, fcr: u32, prim: u32, W: u32 };
 @group(0) @binding(0) var<uniform> u: Params;
 @group(0) @binding(1) var<storage, read> x: array<u32>;                // [W, n] field elements
-@group(0) @binding(2) var<storage, read> ex: array<u32>;               // alpha^i, i < 255
+@group(0) @binding(2) var<storage, read> ex: array<u32>;
 @group(0) @binding(3) var<storage, read> lg: array<u32>;
 @group(0) @binding(4) var<storage, read_write> y: array<u32>;          // [W, n]
 @group(0) @binding(5) var<storage, read_write> errors: array<i32>;     // symbols changed, -1: not corrected
+@group(0) @binding(6) var<storage, read_write> syn: array<u32>;        // [W, nroots]
 
-fn mul(a: u32, b: u32) -> u32 { if (a == 0u || b == 0u) { return 0u; } return ex[(lg[a] + lg[b]) % 255u]; }
-fn over(a: u32, b: u32) -> u32 { if (a == 0u) { return 0u; } return ex[(lg[a] + 255u - lg[b]) % 255u]; }
+fn mul(a: u32, b: u32) -> u32 { return ex[lg[a] + lg[b]]; }
+fn over(a: u32, b: u32) -> u32 { return ex[lg[a] + 255u - lg[b]]; }    // b is not 0
 fn alpha(e: u32) -> u32 { return ex[e % 255u]; }
+
+@compute @workgroup_size(64)
+fn syndromes(@builtin(workgroup_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>,
+             @builtin(local_invocation_index) i: u32) {
+    let w = g.y*wg.x + g.x;
+    if (w >= u.W || i >= u.nroots) { return; }
+    let root = ((u.fcr + i)*u.prim) % 255u;
+    let at = w*u.n;
+    var s = 0u;
+    for (var j = 0u; j < u.n; j++) { s = ex[lg[s] + root] ^ x[at + j]; }
+    syn[w*u.nroots + i] = s;
+}
 
 var<private> r: array<u32, 255>;
 var<private> S: array<u32, 64>;
-
-fn syndromes() -> bool {
-    var any_ = 0u;
-    for (var i = 0u; i < u.nroots; i++) {
-        let root = ((u.fcr + i)*u.prim) % 255u;
-        var s = 0u;
-        for (var j = 0u; j < u.n; j++) { if (s != 0u) { s = ex[(lg[s] + root) % 255u]; } s ^= r[j]; }
-        S[i] = s;
-        any_ |= s;
-    }
-    return any_ != 0u;
-}
 
 fn correct() -> i32 {
     var lam = array<u32, 65>();
@@ -80,7 +85,6 @@ fn correct() -> i32 {
     if (found != L) { return -1; }
     var changed = 0;
     for (var i = 0u; i < found; i++) { r[at[i]] ^= value[i]; changed += i32(value[i] != 0u); }
-    if (syndromes()) { return -1; }
     return changed;
 }
 
@@ -88,9 +92,17 @@ fn correct() -> i32 {
 fn decode(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) wg: vec3<u32>) {
     let w = g.y*wg.x*64u + g.x;
     if (w >= u.W) { return; }
-    for (var j = 0u; j < u.n; j++) { r[j] = x[w*u.n + j]; }
+    var any_ = 0u;
+    for (var i = 0u; i < u.nroots; i++) { S[i] = syn[w*u.nroots + i]; any_ |= S[i]; }
     var count = 0;
-    if (syndromes()) { count = correct(); }
-    for (var j = 0u; j < u.n; j++) { y[w*u.n + j] = select(r[j], x[w*u.n + j], count < 0); }
+    if (any_ != 0u) {
+        for (var j = 0u; j < u.n; j++) { r[j] = x[w*u.n + j]; }
+        count = correct();
+    }
+    if (count > 0) {
+        for (var j = 0u; j < u.n; j++) { y[w*u.n + j] = r[j]; }
+    } else {
+        for (var j = 0u; j < u.n; j++) { y[w*u.n + j] = x[w*u.n + j]; }
+    }
     errors[w] = count;
 }

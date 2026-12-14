@@ -23,12 +23,26 @@ import itertools
 
 import numpy as np
 
+from ...events import checkpoint
+from ...math import bits as bitops
+from ...math.fft import autocorrelation
 from ...math.prob import z_critical
 from ...math.gf2 import pdivmod, berlekamp_massey, lfsr_taps
 from ..result import Hypothesis, Guess
 from ...code.scram.scrambler import Feedthrough
 from ...sequence import Recurrence
 from ... import _config
+
+def _uneven(counts, ones, N):
+    """(bias, bytes) z-scores of each row of `rpps.math.bits.fir_byte_counts` of N bits (`structure`)"""
+    bias = np.abs(2*ones/N - 1)*np.sqrt(N) if N else np.zeros(len(ones))
+    n = (N - np.arange(8))//8 # bytes at each alignment
+    use = n >= 512
+    if not use.any():
+        return bias, np.zeros(len(ones))
+    e = n[use]/256
+    chi = (((counts[:, use] - e[:, None])**2).sum(axis=2)/e - 255)/np.sqrt(510)
+    return bias, np.maximum(chi.max(axis=1), 0.0)
 
 def structure(bits, lags=4096):
     """How far bits are from white, as z-scores: {"bias", "bytes", "autocorr", "score" (the largest)}
@@ -37,24 +51,14 @@ def structure(bits, lags=4096):
     strongest autocorrelation up to `lags` (frames, repeated headers; 0 when lags is 0)"""
     b = np.asarray(bits, dtype=np.uint8)
     N = len(b)
-    out = {"bias": float(abs(2*b.mean() - 1)*np.sqrt(N)) if N else 0.0}
-    chi = 0.0
-    for off in range(8):
-        B = np.packbits(b[off:][:(N - off)//8*8])
-        if len(B) < 512:
-            continue
-        c = np.bincount(B, minlength=256)
-        e = len(B)/256
-        chi = max(chi, (float(((c - e)**2).sum()/e) - 255)/np.sqrt(510))
-    out["bytes"] = chi
-    out["autocorr"] = 0.0
+    bias, uneven = _uneven(*bitops.fir_byte_counts(b, np.zeros((1, 0), np.int64)), N)
+    out = {"bias": float(bias[0]), "bytes": float(uneven[0]), "autocorr": 0.0}
     if lags and N > 4*lags:
         x = 1.0 - 2.0*b
         x = x - x.mean()
         v = x.var()
         if v > 0:
-            F = np.fft.rfft(x, 2*N)
-            ac = np.fft.irfft(np.abs(F)**2)[1:lags + 1]/N/v
+            ac = autocorrelation(x, lags + 1)[1:]/N/v
             out["autocorr"] = float(np.abs(ac).max()*np.sqrt(N))
     out["score"] = max(out.values())
     return out
@@ -76,10 +80,14 @@ def search(bits, max_degree=31, max_taps=2, top=20):
     lowest-degree one that stands out (see the module docstring), never decoded unless saved and loaded."""
     y = np.asarray(bits, dtype=np.uint8)
     cands = [()] + polynomials(max_degree, max_taps)
-    quick = np.array([structure(Feedthrough.descramble(y, t), lags=0)["score"] for t in cands])
+    checkpoint()
+    K = max(1, max_taps)
+    taps = np.array([list(t) + [0]*(K - len(t)) for t in cands], np.int64)
+    quick = np.maximum(*_uneven(*bitops.fir_byte_counts(y, taps), len(y))) # structure(.., lags=0) of every candidate
     order = np.argsort(-quick)[:top]
     full = quick.copy()
     for i in order:
+        checkpoint()
         full[i] = structure(Feedthrough.descramble(y, cands[i]))["score"]
     med = float(np.median(quick))
     mad = float(np.median(np.abs(quick - med)))*1.4826 or 1.0
@@ -111,10 +119,13 @@ def search(bits, max_degree=31, max_taps=2, top=20):
 
 # Recurrences s[n] = s[n-a] ^ s[n-b] ^ ... known by name, by their taps (a polynomial and its reciprocal are one sequence
 # read backwards, so both are looked up)
-@functools.lru_cache(maxsize=None)
 def known_lfsr():
     """{taps: name} of the recurrences known by name (config/table/analysis/lfsr)"""
-    return {tuple(t): name for t, name in _config.read(_config.find("table", "analysis/lfsr"))["rows"]}
+    return _known_lfsr(_config.state())
+
+@functools.lru_cache(maxsize=8)
+def _known_lfsr(state):
+    return {tuple(t): name for t, name in _config.table_rows("analysis/lfsr")}
 
 def _poly(taps):
     """1 + sum x^t as an int (bit i: the coefficient of x^i)"""

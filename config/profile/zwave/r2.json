@@ -17,7 +17,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 0.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
     {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.0005, "max_s": 0.02, "gap_s": 0.002, "lead": 24},
-    {"wave": "fm", "h": {"expr": "sep/rate"}, "sps": {"param": "sps"}},
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
     {
       "sync": "preamble",
       "id": "sof_wave",
@@ -27,7 +27,7 @@
       "correct": true,
       "offset": {"expr": "-48*sps"}
     },
-    {"wave": "shape", "pulse": "rect/symbol", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing", "method": "known", "anchor": "sof_wave"},
     {"symbol": "constellation", "name": "bpsk"},
     {"sync": "delimit", "id": "sof", "sequence": "zwave_r2_start", "errors": 2, "keep": true},
@@ -51,7 +51,10 @@
           "beam": "beam",
           "reserved2": "reserved2",
           "seq": "seq",
-          "dst": "dst"
+          "dst": "dst",
+          "offset": "offset",
+          "mask_bytes": "mask_bytes",
+          "mask": "mask"
         },
         "start": {"frame": "frame_bits"}
       }

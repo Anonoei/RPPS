@@ -1,7 +1,7 @@
 """TDOA (time difference of arrival) location of a transmitter from simultaneous captures at several known positions
 
     python projects/tdoa/tdoa.py synth                      # self-test on simulated receivers, clock offsets, drift and noise
-    python projects/tdoa/tdoa.py measure a.cf32 b.cf32 --fs 8M --cf 407M --freq 407.6125M --seconds 30
+    python projects/tdoa/tdoa.py measure a.cf32 b.cf32 --fs 8M --cf 420M --freq 420.6125M --seconds 30
     python projects/tdoa/tdoa.py locate sites.json          # solve a position from measured delays (see below)
 
 Pieces (each importable on its own):
@@ -16,7 +16,7 @@ Pieces (each importable on its own):
 What the hardware must provide: radios that share a clock (GPS-disciplined reference on CLKIN, or one HackRF's CLKOUT into the others) so the delay is stable, and a known-position
 transmitter on the air at the same time to calibrate each radio's start offset. Without a shared clock only the ppm drift is handled, and the calibration then has to be repeated often.
 Delay precision is set by the signal's rms bandwidth: a 12.5 kHz channel gives metres at best in theory and hundreds of metres in practice (multipath); a wider signal is far better.
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ import sys
 import numpy as np
 from pysdrlib import units
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import db, mhz, microseconds, seconds  # noqa: E402
 from rpps.math import least_squares
@@ -172,7 +172,7 @@ def _receive(s, fs, delay, fd, drift, snr_db, rng):
     return y + nz
 
 
-def synth(seed=1, snr_db=0.0, seconds=20.0, fs=50e3, fc=407.6125e6):
+def synth(seed=1, snr_db=0.0, seconds=20.0, fs=50e3, fc=420.6125e6):
     rng = np.random.default_rng(seed)
     rx = np.array([[0.0, 0.0], [6000.0, 500.0], [2500.0, 5500.0], [-3000.0, 4000.0]])
     tx = np.array([1800.0, 1500.0]); ref_tx = np.array([-500.0, 3000.0])

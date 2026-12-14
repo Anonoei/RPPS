@@ -12,7 +12,7 @@ the receiver runs in real time (three threads: front end in C, equalizer regions
 re-encodes to H.264 / AAC in fragmented MP4, and the page plays that through Media Source Extensions (`/video`). Latency is ~3-5 s. While watching, the sweep is paused (one radio), and the page shows the live
 receiver: lock state, SNR, Reed-Solomon yield, clock error, how far behind real time it is, per-thread load, bit rate, a spectrum of the channel and a history of SNR / yield.
 The web server listens on 127.0.0.1 only (--host to change it); requests must carry a local Host header. Needs ffmpeg for video. Nothing is written to disk.
-Meant to be upstreamed into RPPS.
+
 """
 import os
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -35,13 +35,12 @@ from pysdrlib import units
 
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_live as live  # noqa: E402
 import atsc_rx  # noqa: E402
 import radio_io  # noqa: E402
-import ts_info  # noqa: E402
 
 FS = live.FS
 BLOCK = 1 << 20

@@ -40,6 +40,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .. import events
+from . import settings
 from ..base import Pipe, Stage, dtype
 from ..base.control import anchor
 from ..base.data import Mod
@@ -130,19 +131,27 @@ class BlockLS(Stage):
     spread lands within dmin/2 of a point pi/4 of the time, eye open or not); the M-fold ambiguity is left to what
     follows (a frame word, differential coding).
     est: `mode`, "decided", "blind" or "trained" (the last window's).
+
+    **Fractionally spaced** (`sps` input samples per symbol, 2 for T/2 taps): the input is the symbols' samples `sps` to the
+    symbol, output n takes `taps` of each of the `sps` phases around it (taps * sps in all, one filter over the oversampled
+    signal), and one symbol comes out per `sps` samples. The same windows, decisions, known symbols and feedback; a timing
+    off by a fraction of a symbol is the filter's to take out (a symbol-spaced one cannot: its aliased band has no
+    phase to choose).
     """
     STREAM_FLAGS = ("_start",)
     def __init__(self, constellation, taps=7, window=1e-3, min_symbols=1024, iters=3, blend=0.5, gate=0.5, name="equalizer",
-                 blind=False, blind_iters=8, layout=None, feedback=0, data=None, repeat=False, scramble=None):
+                 blind=False, blind_iters=8, layout=None, feedback=0, data=None, repeat=False, scramble=None, sps=1):
         if taps < 1 or taps % 2 == 0:
             raise ValueError("taps is an odd number")
+        if sps < 1:
+            raise ValueError("sps is the input samples a symbol: 1 or more")
         if feedback < 0:
             raise ValueError("feedback is a number of taps")
         if blind and (layout is not None or feedback):
             raise ValueError("BlockLS: blind is for signals with no known symbols, without feedback taps")
         self.points = np.asarray(constellation.points, dtype=np.complex128)
         self.dmin = float(constellation.min_distance)
-        self.taps, self.window, self.min_symbols = int(taps), window, min_symbols
+        self.taps, self.window, self.min_symbols, self.sps = int(taps), window, min_symbols, int(sps)
         self.iters, self.blend, self.gate, self.name = int(iters), float(blend), float(gate), name
         self.blind, self.blind_iters = bool(blind), int(blind_iters)
         self.feedback = int(feedback)
@@ -153,10 +162,10 @@ class BlockLS(Stage):
         self._start = False
         a2 = np.mean(np.abs(self.points)**2)
         self.modulus = float(np.sqrt(np.mean(np.abs(self.points)**4)/a2))
-        self.order, self.moment = symmetry(self.points)
+        self.order, self.moment = phase_moment(self.points)
 
     def __str__(self):
-        return f"BlockLS({self.taps}{f'+{self.feedback}' if self.feedback else ''})"
+        return f"BlockLS({self.taps}{f'x{self.sps}' if self.sps > 1 else ''}{f'+{self.feedback}' if self.feedback else ''})"
 
     def control(self, frame=None, data=None):
         if data is not None:
@@ -164,14 +173,14 @@ class BlockLS(Stage):
         self._start = True
 
     def pos_rate(self, decode):
-        return 1.0
+        return 1.0/self.sps
 
     def new_state(self, meta):
-        h = self.taps//2
-        w = np.zeros(self.taps + self.feedback, np.complex128)
+        h, C = self.taps//2, self.sps
+        w = np.zeros(self.taps*C + self.feedback, np.complex128)
         w[h] = 1.0
-        st = SimpleNamespace(buf=np.zeros(h, np.complex128), base=meta.pos - h, k=None, W=None, w=w, scaled=False,
-                             good=0.0, windows=0, mode=None)
+        st = SimpleNamespace(buf=np.zeros((h, C) if C > 1 else h, np.complex128), base=meta.pos//C - h, k=None, W=None, w=w,
+                             scaled=False, good=0.0, windows=0, mode=None, raw=np.zeros(0, np.complex128))
         if self._aided:
             st.known, st.value, st.turn = np.zeros(h, bool), np.zeros(h, np.complex128), np.ones(h, np.complex128)
             st.frame = SimpleNamespace(i=0, k=0, n=0)
@@ -203,15 +212,19 @@ class BlockLS(Stage):
         return w, good
 
     def _cma(self, X, XH, R, w):
-        """Least squares constant modulus from w, `blind_iters` times, turned to the constellation's phase and to the
-        rotation (of its symmetry) nearest w"""
+        """Least squares constant modulus from w, `blind_iters` times, turned to the constellation's phase (where the
+        symbols' moment stands clear of its own noise) and to the rotation (of its symmetry) nearest w"""
         w0 = w
         for _ in range(self.blind_iters):
             y = X @ w
             w = self._solve(X, R, XH, self.modulus*y/np.maximum(np.abs(y), 1e-30))
         y = X @ w
         if self.moment != 0: # the M-th power phase: E[y^M] = E[a^M] e^{jM phi}
-            w = w*np.exp(-1j*np.angle(np.mean(y**self.order)/self.moment)/self.order)
+            z = y**self.order
+            line = np.mean(z)
+            # (a moment lost in the noise of the estimate gives an angle at random: 32APSK's is 6e-4 of its power)
+            if abs(line) > settings.equalize.PHASE_LINE*np.std(z)/np.sqrt(len(z)):
+                w = w*np.exp(-1j*np.angle(line/self.moment)/self.order)
         return self._align(w, w0)
 
     def _align(self, w, ref):
@@ -226,7 +239,8 @@ class BlockLS(Stage):
     def _run(self, X, known, value, turn, past, w):
         """The filter w run over a window, symbol by symbol where it feeds back: (outputs, symbols: the known ones or the
         decisions, the fraction of decisions within dmin/2)"""
-        ff = X @ w[:self.taps]
+        nt = len(w) - self.feedback
+        ff = X @ w[:nt]
         n, fb = len(ff), self.feedback
         if not fb:
             near = turn*self._decide(ff*np.conj(turn))
@@ -234,7 +248,7 @@ class BlockLS(Stage):
             y = ff
         else:
             y, d = np.empty(n, np.complex128), np.empty(n, np.complex128)
-            wb, hist = w[self.taps:], past.copy()
+            wb, hist = w[nt:], past.copy()
             for i in range(n):
                 v = ff[i] + wb @ hist
                 y[i] = v
@@ -259,7 +273,7 @@ class BlockLS(Stage):
 
     def _aided_window(self, X, known, value, turn, st):
         """The window's taps from its known symbols, then decisions: (taps or None to keep the last, good, mode)"""
-        fb, need = self.feedback, self.taps + self.feedback
+        fb, need = self.feedback, len(st.w)
         trained, w = None, st.w
         usable = known.copy()
         if fb: # A training row's feedback symbols must be known too
@@ -294,11 +308,22 @@ class BlockLS(Stage):
         st.value = np.concatenate((st.value, value))
         st.turn = np.concatenate((st.turn, turn))
 
+    def _matrix(self, buf):
+        """The regressors of every output of a stretch of the buffer: (outputs, taps*sps), a symbol's taps of each phase
+        the newest first"""
+        view = np.lib.stride_tricks.sliding_window_view(buf, self.taps, axis=0)
+        return view[..., ::-1].reshape(len(view), -1)
+
     def step(self, x, st, meta):
-        h = self.taps//2
+        h, C = self.taps//2, self.sps
+        if C > 1: # (the samples in whole symbols: the rest waits for the next block)
+            raw = np.concatenate((st.raw, np.asarray(x, np.complex128)))
+            m = len(raw)//C*C
+            st.raw, x = raw[m:], raw[:m].reshape(-1, C)
+            meta.op.Fs, meta.op.sps = meta.Fs/C, meta.sps/C
         if st.W is None:
-            st.W = max(int(round(self.window*meta.Fs)), int(self.min_symbols))
-            st.k = meta.pos//st.W
+            st.W = max(int(round(self.window*meta.Fs/C)), int(self.min_symbols))
+            st.k = meta.pos//C//st.W
         if self._aided:
             if self._start:
                 self._start = False
@@ -317,16 +342,20 @@ class BlockLS(Stage):
                 if not meta.flush or a >= end - h:
                     break
                 pad = need - end
-                st.buf = np.concatenate((st.buf, np.zeros(pad)))
+                st.buf = np.concatenate((st.buf, np.zeros((pad, C) if C > 1 else pad)))
                 if self._aided:
                     st.known = np.concatenate((st.known, np.zeros(pad, bool)))
                     st.value = np.concatenate((st.value, np.zeros(pad, np.complex128)))
                     st.turn = np.concatenate((st.turn, np.ones(pad, np.complex128)))
                 end = need
             a0 = max(a, st.base + h)
-            X = np.lib.stride_tricks.sliding_window_view(st.buf[a0 - h - st.base:b + h - st.base], self.taps)[:, ::-1]
+            X = self._matrix(st.buf[a0 - h - st.base:b + h - st.base])
             if not st.scaled: # Unit power, as the constellation
-                st.w = st.w/np.sqrt(max(np.mean(np.abs(X[:, h])**2), 1e-30))
+                if C > 1: # (the pass-through starts at the phase with the most power: the nearest to the symbol instants)
+                    pw = [np.mean(np.abs(X[:, c*self.taps + h])**2) for c in range(C)]
+                    st.w[:] = 0.0
+                    st.w[int(np.argmax(pw))*self.taps + h] = 1.0
+                st.w = st.w/np.sqrt(max(np.mean(np.abs(X[:, int(np.argmax(st.w[:self.taps*C]))])**2), 1e-30))
                 st.scaled = True
             keep = max(0, min(b, real) - a0) # (past the stream's end on a flush: padding)
             if self._aided:
@@ -372,7 +401,7 @@ class BlockLS(Stage):
         if self._aided:
             st.known, st.value, st.turn = st.known[cut:], st.value[cut:], st.turn[cut:]
         meta.stream.est[self.name] = dict(taps=st.w.copy(), good=st.good, windows=st.windows, mode=st.mode,
-                                          latency=(W + h)/meta.Fs)
+                                          latency=(W + h)*C/meta.Fs)
         return np.concatenate(out).astype(np.complex64) if out else np.zeros(0, np.complex64)
 
 # ---- channel from known probes
@@ -1082,9 +1111,10 @@ class FrameLS(Stage):
             taps=None if st.w is None else st.w[:L] + 1j*st.w[L:2*L], bias=None if st.w is None else float(st.w[2*L]))
         return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
 
-def symmetry(points, most=12):
-    """(M, E[a^M]) for the smallest M whose moment E[a^M] is not zero: the constellation's rotational symmetry (2 BPSK,
-    4 QPSK and square QAM, 8 8PSK); (0, 0) when none up to `most` (a constellation with no phase to read)"""
+def phase_moment(points, most=12):
+    """(M, E[a^M]) for the smallest M whose moment E[a^M] is not zero: what the phase is read from (2 BPSK, 4 QPSK and
+    square QAM, 8 8PSK); (0, 0) when none up to `most` (a constellation with no phase to read). Not the rotational
+    symmetry (`rp.sync.acquire.symmetry`), which some APSK sets differ in"""
     p = np.asarray(points, dtype=np.complex128)
     scale = np.mean(np.abs(p))
     for m in range(1, most + 1):

@@ -1,0 +1,19 @@
+# This checkout in place of the release, and a page on the monitor at http://127.0.0.1:8350/
+#   docker compose -f compose.yaml -f compose.source.yaml up -d --build
+services:
+  rpps:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.source
+    image: rpps:source
+
+  serve:
+    image: rpps:source
+    command: ["serve", "monitor", "--host", "0.0.0.0"]
+    ports:
+      # This machine only: the page asks nobody for a password. For a network, drop the 127.0.0.1:
+      - "127.0.0.1:8350:8350"
+    volumes:
+      - ./data:/data
+    init: true
+    restart: unless-stopped

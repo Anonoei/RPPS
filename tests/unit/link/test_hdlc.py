@@ -50,3 +50,33 @@ def test_hdlc_bad_fcs_flagged(name, rng):
     got, aborts = h.deframe(bits)
     assert list(status) == [0 if ok else -1 for _, ok in got]
     assert sum(ok for _, ok in got) < len(frames) and ((status < 0).sum() + aborts) >= 1
+
+@pytest.mark.parametrize("name", ["hdlc_nrzi", "kiss"])
+def test_lead_flags_go_before_a_streams_first_frame_only(name, rng):
+    """`lead` (a TNC's TXDELAY): that many more flags before the first frame of a stream, none before the next ones"""
+    pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 33)]
+    def sent(lead):
+        fr, ctx, bits = rp.link.load(f"frame/{name}"), None, []
+        fr.lead = lead
+        for p in pk:
+            o = (rp.Data(p) if ctx is None else rp.Data(p, ctx=ctx)) * fr
+            ctx = o.ctx
+            bits.append(np.asarray(o.data))
+        return bits
+    plain, led = sent(0), sent(30)
+    assert len(led[0]) == len(plain[0]) + 30*8 and np.array_equal(led[1], plain[1])
+    fr = rp.link.load(f"frame/{name}")
+    assert np.array_equal(hard(as_data_bits(np.concatenate(led), flush=True) / fr),
+                          np.unpackbits(np.frombuffer(b"".join(pk), np.uint8)).astype(bool))
+
+@pytest.mark.parametrize("name", ["ais", "vdl4"])
+def test_a_training_sequence_goes_before_the_one_opening_flag(name):
+    """ITU-R M.1371 and ETSI EN 302 842-1: 24 bits 0101..., a flag, the frame, a flag"""
+    code = rp.link.load(f"frame/{name}").encoder
+    payload = bytes(range(21))
+    bits = code.encode([payload]).astype(int)
+    flag = [0, 1, 1, 1, 1, 1, 1, 0]
+    assert bits[:32].tolist() == [0, 1]*12 + flag and bits[-8:].tolist() == flag
+    assert len(bits) == 24 + len(code.frame(payload))
+    frames, aborts = code.deframe(bits)
+    assert [(bytes(p), bool(ok)) for p, ok in frames] == [(payload, True)] and not aborts

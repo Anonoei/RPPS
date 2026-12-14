@@ -1,0 +1,62 @@
+{
+  "comment": [
+    "TETRA uplink control burst (ETSI EN 300 392-2 9.4.4.2.1, Table 9.3):",
+    "a mobile's 103-symbol burst of the random access and control subslots, pi/4-DQPSK at 18 ksym/s, root raised",
+    "cosine 0.35: tail bits, 84 scrambled bits, the 30-bit extended training sequence, 84 scrambled bits, tail bits.",
+    "The two halves are one SCH/HU block: scrambled with the base station's extended colour code (`mcc`, `mnc`, `cc`:",
+    "the synchronization burst gives them), deinterleaved (168, 13), rate 2/3 punctured convolutional decoded and",
+    "checked by the block code (92 information bits, the MAC PDU, whose fields are not read).",
+    "The burst is found by its training sequence's waveform, so the capture is one channel at `sps` samples per symbol"
+  ],
+  "ref": "ETSI EN 300 392-2 8.2, 8.3.1.4.3, 9.4.4.2.1",
+  "tags": ["tetra"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
+    "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
+    "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
+    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+  },
+  "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 20000.0, "transition": 8000.0, "atten_db": 40},
+    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.003, "max_s": 0.009, "gap_s": 0.002, "lead": 160, "tail": 4},
+    {
+      "sync": "preamble",
+      "id": "train_wave",
+      "name": "train_wave",
+      "sequence": "tetra_extended_training",
+      "gate": 0.5,
+      "correct": true,
+      "offset": {"expr": "-44*sps"}
+    },
+    {"wave": "shape", "pulse": "rrc/0p35"},
+    {"sync": "timing", "method": "known", "anchor": "train_wave"},
+    {"sync": "frame", "id": "fs", "sequence": "tetra_extended_training", "before": 44, "length": 103, "threshold": 0.6},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "qpsk"},
+    {
+      "branch": "burst",
+      "frame": 206,
+      "take": {"sch_hu": [[4, 88], [118, 202]]},
+      "known": [
+        {"range": [0, 4], "word": "0xc", "bits": 4},
+        {"range": [88, 118], "sequence": {"step": "fs"}},
+        {"range": [202, 206], "word": "0xc", "bits": 4}
+      ],
+      "branches": {
+        "sch_hu": [
+          {
+            "code": "scramble",
+            "id": "scramble",
+            "name": "additive/tetra",
+            "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 168}
+          },
+          {"code": "interleave", "id": "deinterleave", "name": "block/tetra", "args": {"n": 168, "a": 13}},
+          {"code": "conv", "name": "tetra_rcpc/2_3"},
+          {"link": "header", "id": "mac", "name": "tetra_mac", "args": {"bits": 92}}
+        ]
+      }
+    }
+  ],
+  "loopback": {"branches": {"sch_hu": 90}, "frames": 3, "rate": 18000, "fields": {"mac": {"pdu_type": 1}}}
+}

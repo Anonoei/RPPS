@@ -81,11 +81,13 @@ class CRC(Encap):
             i_code = checksum(log, obj.get("algorithm", "sum"), obj.get("width", 8), obj.get("word", 8), obj.get("endian", "big"),
                               obj.get("negate", False), _int(obj, "xorout"), obj.get("refin", False), obj.get("order", "big"),
                               _int(obj, "check") if "check" in obj else None, f"crc {name}",
-                              _int(obj, "modulus") if "modulus" in obj else None, obj.get("taps"))
+                              _int(obj, "modulus") if "modulus" in obj else None, obj.get("taps"),
+                              _int(obj, "poly") if "poly" in obj else None, _int(obj, "key") if "key" in obj else None,
+                              obj.get("shift", "right"))
         else:
             i_code = _crc_code(log, obj["width"], _int(obj, "poly"), _int(obj, "init"), obj.get("refin", False),
                                obj.get("refout", False), _int(obj, "xorout"), _int(obj, "check") if "check" in obj else None,
-                               obj.get("pad", 0), obj.get("reject_zero", False))
+                               obj.get("pad", 0), obj.get("reject_zero", False), obj.get("keep"))
         impl = type(name, (CRC,), dict())
         impl.name = name
         return impl(i_code, i_code)
@@ -114,7 +116,8 @@ class Frame(Encap):
     """Framing (HDLC: bit stuffing; bytes: byte stuffing, SLIP / KISS / PPP) defined by config; the FCS is another config,
     `fcs`, from config/crc
 
-    As an operator: `packet * frame` gives one frame's bits (flags, stuffing, FCS) per call; `bits / frame` the payload bits of
+    As an operator: `packet * frame` gives one frame's bits (flags, stuffing, FCS) per call, `lead` more flags before a
+    stream's first; `bits / frame` the payload bits of
     the frames whose FCS checks out, however the stream is cut (an open frame waits for its closing flag in the next block)
 
     Receiving, each good frame's payload starts with a publication, {"frame": where the frame starts, "frame_bits": its
@@ -124,6 +127,7 @@ class Frame(Encap):
     EMITS = True # Every frame, good or not, is a message (rpps.profile.message)
     payload_schema = None # "payload_fields": what a good frame's payload says, in its message (rpps.link.fields)
     check_name = None # The FCS's definition (Message.check)
+    lead = 0 # Transmitting, flags before a stream's first frame (a TNC's TXDELAY: the receiver's timing settles on them)
 
     def _block(self, enc):
         return 8 if enc else 1
@@ -132,7 +136,9 @@ class Frame(Encap):
         if enc:
             if not len(x):
                 return np.zeros(0, dtype=bool), None
-            return coder.encode([np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()]), None
+            first = not ctx.get((self, "led"))
+            ctx[(self, "led")] = True
+            return coder.encode([np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()], lead=self.lead if first else 0), None
         key = (self, "held")
         prev = ctx.pop(key, np.zeros(0, np.uint8))
         frames = []
@@ -191,7 +197,7 @@ class Frame(Encap):
         else:
             fcs = serial.load(f"crc/{obj['fcs']}").encoder
             i_code = _hdlc_code(log, fcs, _int(obj, "flag", 0x7E), obj.get("stuff", 5), obj.get("nrzi", False),
-                                obj.get("min_bytes", 4), obj.get("order", "lsb"))
+                                obj.get("min_bytes", 4), obj.get("order", "lsb"), obj.get("training", ""), obj.get("idle", 2))
         impl = type(name, (Frame,), dict())
         impl.name = name
         impl.check_name = obj.get("fcs")

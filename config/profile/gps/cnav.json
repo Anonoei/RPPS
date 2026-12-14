@@ -9,8 +9,17 @@
   ],
   "ref": "IS-GPS-200N 3.3.3.1.1, 30.3",
   "tags": ["gps"],
-  "requires": {"baud": "50", "Fs": "baud", "bw": "50", "min_samples": "Fs*30"},
-  "defaults": {"carrier": {"method": "costas", "order": 2, "bw": 0.1}},
+  "requires": {"band": [[1164000000.0, 1610000000.0]], "baud": "50", "Fs": "baud", "bw": "50", "min_samples": "Fs*30"},
+  "defaults": {
+    "carrier": {
+      "method": "mpower",
+      "order": 2,
+      "min_symbols": 50,
+      "max_frequency": 0.03,
+      "acquire": 512,
+      "comment": "block estimation (1 s windows): nothing drifts on the noise before the signal"
+    }
+  },
   "steps": [
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},

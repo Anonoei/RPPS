@@ -12,7 +12,7 @@
   "loopback": {"bytes": 200},
   "steps": [
     {"sync": "cpm", "name": "fsk/pcmfm", "sps": {"param": "sps"}},
-    {"wave": "cpm", "name": "fsk/pcmfm", "sps": {"param": "sps"}},
+    {"wave": "cpm", "name": "fsk/pcmfm"},
     {"code": "uncoded"}
   ]
 }

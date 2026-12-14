@@ -6,11 +6,14 @@ from pathlib import Path
 
 import numpy as np
 
+from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
+from ..survey.join import join_halves, together
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
+from .spectrum import SpectrumLog
 from .tracks import Tracks
 
 def _skirt(box, other):
@@ -19,12 +22,41 @@ def _skirt(box, other):
     return box is not other and other.width < box.width <= s.SKIRT*other.width \
         and abs(box.mid - other.mid) <= s.CENTRED*other.width
 
+def _clicks(boxes, Fs, rise):
+    """The boxes that are clicks, not signals (a spike a few samples long, a switch, ignition noise: power spread over all
+    the receiver passes): there only in bursts, and either standing little higher than the whole band does while they
+    are on (`rise`: `Finder.band_rise`; what was found of it), or weak and over nearly the whole band, as one box or
+    as several on at the same times and as strong (what is left of a click either side of a signal)"""
+    s = settings.monitor
+    weak = [b for b in boxes if getattr(b, "bursts", None) and b.snr < s.CLICK_DB]
+    out = []
+    for b in boxes:
+        if getattr(b, "bursts", None) and b.over is None: # (one standing on another has its SNR over that, not the floor)
+            up = rise(b.bursts)
+            if up >= s.CLICK_RISE and 10**(b.snr/10) <= up*10**(s.CLICK_OVER/10):
+                out.append(b)
+    for w in weak:
+        if any(w is b for b in out):
+            continue
+        group = [b for b in weak if abs(b.snr - w.snr) <= s.CLICK_ALIKE and together(w.bursts, b.bursts)]
+        if max(b.hi for b in group) - min(b.lo for b in group) >= s.CLICK_SPAN*Fs \
+                and sum(b.width for b in group) >= s.CLICK_FILL*Fs:
+            out += [b for b in group if not any(b is o for o in out)]
+    return out
+
 def survey_nfft(Fs):
     """The FFT size of a live survey of a stream at `Fs`: `settings.monitor.NFFT`, or more where the bins would be wider than BIN_HZ,
     as many as MAX_NFFT (what `rpps monitor` and `rpps survey --watch` use)"""
     s = settings.monitor
     return min(s.MAX_NFFT, max(s.NFFT, 2**math.ceil(math.log2(Fs/s.BIN_HZ))))
 
+
+def _channels(cf, Fs, identify):
+    """The fixed carriers the stream holds (rp.profile.channels), of the profiles `identify`'s paths and tags leave"""
+    from ... import _config, profile
+    paths, tags = identify.get("paths"), identify.get("tags")
+    with _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags):
+        return profile.channels(cf, Fs)
 
 class Monitor:
     """Follow a stream (see rpps.analysis.monitor)
@@ -34,11 +66,17 @@ class Monitor:
     samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
     report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
-    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver)"""
+    given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
+    signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
+    (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals); spectrum: also write the
+    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum); band: (low, high) [Hz from the centre; None:
+    open at that side], the survey's signals kept to those centred in it (what the survey finds beside it still counts as
+    a neighbour; a Region's time is not used: the finder's seconds are of the frames it made, which a gap in the stream
+    leaves behind the stream's)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
-                 backlog=None, packets=False, report=None, identify=None, gpu=False):
+                 backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False, band=None):
         from ...profile import Receiver
-        from ..spectrum.boxes import Finder
+        from ..survey import Finder, Region
         s = settings.monitor
         self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
         self.hold = s.HOLD if hold is None else float(hold)
@@ -46,6 +84,7 @@ class Monitor:
         # (identify takes `capture` seconds, cut to the signal; a receiver is given what came before it, as much as settings.monitor.BACKLOG_SAMPLES)
         seconds = self.capture + s.MARGIN + min(s.LEAD + (s.LIVE_MARGIN if live else 0.0), s.BACKLOG_SAMPLES/self.Fs) if backlog is None else float(backlog)
         self.out, self.report = Path(out), report
+        self.band = None if band is None else Region(*band)
         self.out.mkdir(parents=True, exist_ok=True)
         path = self.out/"signals.json"
         self.file = SignalFile({"file": "stream", "Fs": self.Fs, "cf": self.cf}, path=None)
@@ -54,10 +93,13 @@ class Monitor:
             self.file.signals = SignalFile.load(path).signals
         self._written, self._stamp = None, None # (what the file last said, and its time then)
         self._broken = False                    # (it can't be read: being edited)
+        self._index = (None, 0, {})             # `_entry`'s
         nfft = survey_nfft(self.Fs)
         self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
         self._need = min(self.finder.need(), max(s.SURVEY_SAMPLES, nfft)) # (a look reads this much: the window is filled over several)
+        self._spectrum = SpectrumLog(self.out/"spectrum.jsonl") if spectrum else None
+        self._drawn = -np.inf   # where its last row ends
         self.receiver = Receiver(self.Fs, cf=self.cf, out=self.out, packets=packets, drop=live, gpu=gpu)
         self.position = 0
         self.clock = time.monotonic
@@ -65,13 +107,17 @@ class Monitor:
         self.backlog = Backlog(seconds*self.Fs, fill=s.FILL*self.Fs)
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
-                                     nice=s.NICE if live else 0)
+                                     nice=s.NICE if live else 0, live=self.live,
+                                     keep=self.out/"captures" if keep else None,
+                                     channels=_channels(self.cf, self.Fs, identify or {}))
         stale = s.STALE if stale is None else float(stale)
         self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
                                    max_signals=max_signals, stale=stale*self.Fs, live=self.live)
         self._updated = -np.inf # where the survey was last looked at
         self._unseen = []       # blocks the survey has not had
         self._unseen_n, self._skipped = 0, False
+        self._regained = False  # (`regain`)
+        self._framed = 0        # the survey's frames at the spectrum's last row
         self._pending = None    # the survey being made in its thread
         self._thread = ThreadPoolExecutor(1, "rpps-survey") # (the survey is made apart from the stream, at any rate; a file's is waited for)
         self._save()
@@ -91,18 +137,29 @@ class Monitor:
         # (identify and the receivers each block: bursts are short)
         ids = self.identifier
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
-        ids.ask(self.position, self.backlog, self._entry)
-        if not self.live:
-            ids.answers(self.position, self._entry, wait=True)
+        covered = self.receivers.covering()
+        ids.ask_channels(self.position, self.backlog, covered)
+        if self.live:
+            ids.ask(self.position, self.backlog, self._entry, covered=covered)
+        else: # (a file waits: nothing due at this block is left behind)
+            ids.finish(self.position, self.backlog, self._entry, covered=covered)
+        for demod, width, cut in ids.channel_answers(wait=not self.live):
+            self._on_channel(demod, width, cut)
         self.receivers.keep_pace(self.clock())
         found = self.receivers.follow(self.position, self.backlog, self._entry)
         found += self.receiver.feed(x, start=start)
         self.position = self.receiver.position
         self.backlog.add(x, self.position - len(x))
         self.receivers.failures()
+        _memory.release() # (blocks freed by several threads stay the allocator's: hours of them are gigabytes)
         if look:
             self._save()
         return found
+
+    def regain(self):
+        """The radio's gain changed here: the survey starts its floor again with the samples fed from now on (those
+        before are at another level, which reads as a signal over the whole band)"""
+        self._unseen, self._unseen_n, self._skipped, self._regained = [], 0, False, True
 
     def _survey(self):
         """Take up a survey that has finished, and start one when it is time -> whether the file was looked at. A live wide
@@ -116,6 +173,9 @@ class Monitor:
             seen = seen[-self._need:]
             self.finder.gap()
         self._unseen, self._unseen_n, self._skipped = [], 0, False
+        if self._regained: # (here, no step is running)
+            self.finder.refloor()
+            self._regained = False
         self._pending, self._updated = self._thread.submit(self.finder.step, seen), self.position
         if not self.live: # (a file: what the survey finds does not depend on how fast the machine is)
             return self._survey_done() or looked
@@ -131,19 +191,18 @@ class Monitor:
         self._look(sv)
         return True
 
-    def close(self):
-        """The stream's end: what was not identified yet is (from what is held; not a radio's), the receivers finish"""
+    def close(self, finish=None):
+        """The end. finish (default: a file's True, a radio's False): what was not identified yet is, from what is held,
+        and the receivers read all they were given. False stops at once: identify's processes end, and the receivers have
+        settings.monitor.STOP seconds"""
+        finish = not self.live if finish is None else finish
         found = []
         self._thread.shutdown(wait=True)
-        if not self.live:
-            while True:
-                self.identifier.ask(self.position, self.backlog, self._entry, settled=False)
-                if not self.identifier.busy:
-                    break
-                self.identifier.answers(self.position, self._entry, wait=True)
+        if finish:
+            self.identifier.finish(self.position, self.backlog, self._entry, settled=False, covered=self.receivers.covering())
             found += self.receivers.follow(self.position, self.backlog, self._entry)
-        self.identifier.close(wait=not self.live)
-        found += self.receiver.close()
+        self.identifier.close(wait=finish)
+        found += self.receiver.close(None if finish else settings.monitor.STOP)
         self.receivers.failures()
         self._edited()
         self.receivers.count(self._entry)
@@ -180,9 +239,17 @@ class Monitor:
     def _look(self, sv):
         """The survey into the file; what appeared and what is gone"""
         now, s = self.position, settings.monitor
+        if self._spectrum is not None and now - self._drawn >= s.SPECTRUM_EVERY*self.Fs:
+            self._drawn = now
+            # (a row is of the frames since the last one: a waterfall of them is not smeared over the survey's window)
+            self._spectrum.add(now/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS, last=self.finder.made - self._framed))
+            self._framed = self.finder.made
         remember = max(s.REMEMBER, self.hold)*self.Fs
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
-        boxes = [b for b in sv if not (b.holds and any(_skirt(b, o) for o in sv))]
+        clicks = {id(b) for b in _clicks(sv, self.Fs, self.finder.band_rise)}
+        boxes = join_halves([b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))])
+        if self.band is not None:
+            boxes = self.band.of(boxes)
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
         for key in self.file.found:
             self.tracks[key].seen = now
@@ -210,10 +277,49 @@ class Monitor:
             self.tracks[key].gone()
             self._tell("gone", key)
 
+    def _on_channel(self, demod, width, cut=None):
+        """A profile read its fixed channel: that channel is one signal. It takes the id of what the survey had there
+        (the lowest, of those with no demod; the others were pieces of it), or one of its own"""
+        offset, now = demod["offset"], self.position
+        here = [e for e in self.file.signals if abs(e["offset"] - offset) <= 0.5*width and e["width"] <= width]
+        mine = [e for e in here if (e.get("demod") or {}).get("profile") == demod["profile"]]
+        if any(e.get("skip") for e in here):
+            return
+        free = [e for e in here if not (e.get("demod") or {}).get("profile")]
+        if mine:
+            e = mine[0]
+        else:
+            if free:
+                e = min(free, key=lambda e: e["id"])
+                e.update(offset=offset, width=width, demod={**demod, "solved": True})
+            else:
+                e = self.file.add(offset, width, demod={**demod, "solved": True})
+            self.tracks[e["id"]].made = True
+        self.identifier.hold(e["id"], e, cut)
+        for other in free:
+            if other is not e and not other.get("received"):
+                if self.tracks[other["id"]].since is not None:
+                    self._tell("gone", other["id"])
+                del self.tracks[other["id"]]
+                self.file.signals = [s for s in self.file.signals if s is not other]
+        track = self.tracks[e["id"]]
+        track.seen = now
+        if track.since is None: # (its receiver starts with what the trial read)
+            track.since = max(now - int(settings.monitor.CHANNEL_CAPTURE*self.Fs), 0)
+            self._tell("appeared", e["id"], offset=offset, width=width, snr=e.get("snr"))
+        if not mine:
+            self._tell("identified", e["id"], profile=demod["profile"], unsolved=None, known=True)
+        self._save()
+
     # ---- the file
 
     def _entry(self, key):
-        return next((s for s in self.file.signals if s["id"] == key), None)
+        """The file's entry of a signal, None. (Asked of every signal present at every block: not searched for each time.
+        The file's list is made anew by an update, and grows by a split)"""
+        signals = self.file.signals
+        if self._index[0] is not signals or self._index[1] != len(signals):
+            self._index = (signals, len(signals), {s["id"]: s for s in signals})
+        return self._index[2].get(key)
 
     def _tell(self, event, key, **info):
         if self.report is not None:

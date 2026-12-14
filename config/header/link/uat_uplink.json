@@ -1,14 +1,25 @@
 {
   "type": "link",
   "comment": [
-    "UAT ground uplink message after its six Reed-Solomon blocks:",
-    "432 bytes (station position and time first, then application data)"
+    "UAT ground uplink message after its six Reed-Solomon blocks, 432 bytes:",
+    "the ground station's header (its position, whether it is valid, UTC coupling, whether application data follows,",
+    "its slot and TIS-B site), then 424 bytes of application data (the payload)"
   ],
-  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
+  "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, uat_decode.c, fec.cc (RTCA DO-282 UAT)",
   "tags": ["uat"],
   "order": "msb",
-  "fields": [{"name": "data", "type": "bytes", "bytes": 432}],
-  "payload": "0",
+  "fields": [
+    {"name": "lat", "bits": 23, "comment": "latitude, 360/2^24 degrees a step"},
+    {"name": "lon", "bits": 24, "comment": "longitude, 360/2^24 degrees a step"},
+    {"name": "position_valid", "bits": 1},
+    {"name": "utc_coupled", "bits": 1},
+    {"name": "reserved_a", "bits": 1},
+    {"name": "app_data_valid", "bits": 1},
+    {"name": "slot_id", "bits": 5},
+    {"name": "tisb_site_id", "bits": 4},
+    {"name": "reserved_b", "bits": 4}
+  ],
+  "payload": "3392",
   "framed": true,
   "length": 3456
 }

@@ -35,13 +35,15 @@ KINDS = ("crc", "frame", "header", "compression")
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
 _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "xorout": "int|str", "check": "int|str the check value",
-    "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame"}
+    "refin": "bool", "refout": "bool", "pad": "int", "reject_zero": "bool fail an all zero frame",
+    "keep": "int the check is the register's most significant bits, this many"}
 
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
 _config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
     "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str",
-    "taps": "list parity: message bit positions per check bit"}, "checksum")
+    "taps": "list parity: message bit positions per check bit", "poly": "int|str lfsr: the generator",
+    "key": "int|str lfsr: the key register's start", "shift": "str{right,left} lfsr: which way it shifts"}, "checksum")
 _config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
     "check": "int|str", "xorout": "int|str"}, "composite")
 
@@ -49,7 +51,8 @@ _config.declare_definition("crc", {"parts": "list! checks over views of the mess
 _FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fcs": "str|dict its check",
     "payload_fields": "list fields read of the payload"}
 
-_config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}"}, "hdlc")
+_config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}",
+    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames"}, "hdlc")
 _config.declare_definition("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"}, "bytes")
 
 
@@ -79,9 +82,10 @@ def _header(name, obj):
 
 _config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
     "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
-    "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before",
+    "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before", "postamble": "dict transmitting, known bits after the FCS",
     "whiten": "str|dict a sequence XORed onto the payload alone", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
-    "with": "dict numbers `valid` may use"}, "link")
+    "with": "dict numbers `valid` may use", "blocks": "dict the payload as blocks of data bytes each with a CRC ({\"crc\", \"bytes\"})",
+    "trailer": "int transmitting, zero bits after the frame (a tail; a `pad_to` control pads on to a multiple)"}, "link")
 _config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
     "cycle": "int", "max_errors": "int", "phase": "int", "rotate": "int|float", "turn": "dict"}, "physical")
 
@@ -116,4 +120,4 @@ def load(ref: str, path=None, **params):
         raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
     k, file, parts = hits[0]
     build = lambda: _config.load_obj(k, parts[-1], _config.resolve_file(file, params, f"{k}/{rest}"))
-    return _config.shared(k, file, params, build) if k == "header" else build() # (a search shares its headers: `_config.shared`)
+    return _config.shared(k, file, params, build) if k in ("header", "crc", "frame") else build() # (a search shares its headers, CRCs and frames: `_config.shared`)

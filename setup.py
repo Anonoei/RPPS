@@ -30,6 +30,8 @@ class BuildWithConfig(build_py):
                 shutil.rmtree(dst)
             shutil.copytree(ROOT / name, dst, ignore=shutil.ignore_patterns("__pycache__"))
 
+AVX2_FILES = ("loops_avx2.cpp", "fft_avx2.cpp") # (csrc/rpps_native/simd: each includes the loops, or the FFT kernel, for one build)
+
 class OptionalBuildExt(build_ext):
     """A failed native build is a warning, not an error: rpps works without rpps._native"""
     def run(self):
@@ -46,13 +48,17 @@ class OptionalBuildExt(build_ext):
         jobs = max(1, int(os.environ.get("RPPS_BUILD_JOBS") or min(threads, len(ext.sources))))
         if compiler.compiler_type == "msvc" and not getattr(compiler, "initialized", True):
             compiler.initialize() # (the first compile would, from several threads at once)
-        def compile_each(sources, **kw): # A file a job; loops_avx2.cpp alone gets the AVX2 flag (csrc/rpps_native/simd)
+        def compile_each(sources, **kw): # A file a job; the AVX2 files alone get the AVX2 flag
             def one(src):
-                extra = avx2 if Path(src).name == "loops_avx2.cpp" else []
+                extra = avx2 if Path(src).name in AVX2_FILES else []
                 return compile_all([src], **{**kw, "extra_postargs": list(kw.get("extra_postargs") or []) + extra})
             with ThreadPoolExecutor(jobs) as pool:
                 return [o for objects in pool.map(one, sources) for o in objects]
         compiler.compile = compile_each
+        if compiler.compiler_type != "msvc":
+            # 32-byte vectors pass only between simd/loops.inl's inlined helpers: GCC's note that their calling convention
+            # changed in 4.6 is about none of ours, and a #pragma does not reach it
+            ext.extra_compile_args = [*ext.extra_compile_args, "-Wno-psabi"]
         if compiler.compiler_type != "msvc" and self.plat_name.lower().endswith(("x86_64", "amd64")):
             # No multiply fused with an add, whatever the compiler targets by default (Ubuntu 26.04's, -march=native):
             # the kernels' paths give the same bits. FMA only where simd/loops.inl asks for it
@@ -78,6 +84,8 @@ class OptionalBuildExt(build_ext):
         print(f"WARNING: rpps._native was not built ({e}); rpps will use its Python loops", file=sys.stderr)
 
 def native_extensions():
+    if os.environ.get("RPPS_SKIP_NATIVE"): # CI jobs that never run the kernels: the docs, the tests without them
+        return []
     try:
         from pybind11.setup_helpers import Pybind11Extension
     except ImportError:
@@ -87,19 +95,24 @@ def native_extensions():
         return []
     src_dir = ROOT / "csrc" / "rpps_native"
     # The kernel files are compiled through units/ (each includes several); the hot loops need their own flags
-    srcs = sorted(str(p.relative_to(ROOT)) for pattern in ("units/*.cpp", "simd/loops_*.cpp") for p in src_dir.glob(pattern))
+    srcs = sorted(str(p.relative_to(ROOT)) for pattern in ("units/*.cpp", "simd/loops_*.cpp", "simd/fft_*.cpp") for p in src_dir.glob(pattern))
     args = ["/O2"] if sys.platform == "win32" else ["-O3"]
-    macros = [("RPPS_SRC_HASH", source_hash(src_dir))] # rpps._accel warns when the sources have moved on since
-    return [Pybind11Extension("rpps._native", srcs, include_dirs=["csrc/rpps_native"], cxx_std=17, extra_compile_args=args,
+    macros = [("RPPS_SRC_HASH", source_hash(src_dir, pysdrlib_include()))] # rpps._accel warns when the sources have moved on since
+    return [Pybind11Extension("rpps._native", srcs, include_dirs=["csrc/rpps_native", pysdrlib_include()], cxx_std=17, extra_compile_args=args,
                               define_macros=macros, depends=sorted(str(p.relative_to(ROOT)) for p in src_dir.rglob("*")
                                               if p.suffix in (".cpp", ".hpp", ".inl")))]
 
-def source_hash(src_dir):
+def pysdrlib_include():
+    """pysdrlib's C++ headers (its FFT, built into rpps._native)"""
+    import pysdrlib
+    return pysdrlib.get_include()
+
+def source_hash(src_dir, *headers):
     """rpps._srchash.source_hash, loaded by path: setup.py cannot import rpps"""
     spec = importlib.util.spec_from_file_location("_rpps_srchash", ROOT / "src" / "rpps" / "_srchash.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod.source_hash(src_dir)
+    return mod.source_hash(src_dir, *headers)
 
 setup(
     name="rpps",

@@ -77,7 +77,7 @@ def test_a_save_is_seen_while_on(root):
 
 def test_a_cached_profile_is_the_one_a_fresh_read_gives():
     import numpy as np
-    bits = np.random.default_rng(1).integers(0, 2, 3000).astype(bool)
+    bits = np.random.default_rng(1).integers(0, 2, 2*1504).astype(bool) # (whole transport packets: dvbs/qpsk)
     def tx(name):
         return np.asarray(rp.profile.load(name).tx()(rp.Data(bits, Fs=1e6, sps=1, flush=True)).data)
     names = ("dvbs/qpsk", "ieee802154/2450", "ccsds/tm_rs")

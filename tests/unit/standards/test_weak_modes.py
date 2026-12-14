@@ -139,7 +139,7 @@ def test_blocks(name):
     key = lambda m: (m.sample, m.fields, m.payload, m.crc_ok)
     assert decoded(whole, sent) == 1 and list(map(key, cut)) == list(map(key, whole))
 
-@pytest.mark.parametrize("name", MODES)
+@pytest.mark.parametrize("name", [n if n == "ft8/standard" else pytest.param(n, marks=pytest.mark.kernels) for n in MODES])
 def test_transmit(name):
     """The profile's transmit side makes the waveform the standard's encoder does (to a phase a symbol), and receives it"""
     sps, baud, k, modulate, *_ = MODES[name]

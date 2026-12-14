@@ -2,7 +2,7 @@
 tables copied from the standard's text again, not read from the definitions), the tables' own arithmetic, the TMCC code
 and the block cut
 
-Not verified: real signals; mode 2's AC / TMCC carrier and randomizing tables beyond their arithmetic."""
+Not verified: real signals. The tables of mode 2 (3-13 to 3-15) agree with the standard's text (checked 2026-12-12)."""
 import functools
 
 import numpy as np

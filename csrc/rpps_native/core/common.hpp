@@ -48,6 +48,21 @@ inline int ctz64(uint64_t x) {
 #endif
 }
 
+// Index of the highest set bit of x (x != 0)
+inline int top64(uint64_t x) {
+#if defined(__GNUC__) || defined(__clang__)
+    return 63 - __builtin_clzll(x);
+#elif defined(_MSC_VER) && defined(_M_X64)
+    unsigned long i;
+    _BitScanReverse64(&i, x);
+    return static_cast<int>(i);
+#else
+    int i = 0;
+    while (x >>= 1) i++;
+    return i;
+#endif
+}
+
 // The number of set bits of x
 inline int popcount64(uint64_t x) {
 #if defined(__GNUC__) || defined(__clang__)

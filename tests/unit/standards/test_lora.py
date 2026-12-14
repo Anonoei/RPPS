@@ -1,50 +1,12 @@
-"""The LoRa-like chirp profile (implicit header, low data rate optimization, coding rate 4/8) against an encoder written
-here from gr-lora_sdr (modulate, whitening, hamming_enc, interleaver, gray_demap)"""
+"""The LoRa chirp profiles (implicit header: low data rate optimization, coding rate 4/8; explicit header) against an
+encoder written from gr-lora_sdr (tests/support/lora.py)"""
 import numpy as np
 import pytest
 
 import rpps as rp
+from support.lora import explicit_frame, explicit_symbols, frame, symbol, whitening
 
 BW = 125e3
-
-def whitening(n):
-    state, out = 0xFF, []
-    for _ in range(n):
-        out.append(state)
-        state = ((state << 1) | (bin(state & 0xB8).count("1") & 1)) & 0xFF
-    return out
-
-def symbols(payload, sf):
-    nibbles = [v for b, w in zip(payload, whitening(len(payload))) for v in ((b ^ w) & 15, (b ^ w) >> 4)]
-    words = []
-    for n in nibbles:
-        d = [(n >> i) & 1 for i in range(4)]
-        words.append(d + [d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3], d[0] ^ d[2] ^ d[3]])
-    k = sf - 2
-    words += [[0]*8]*(-len(words) % k)
-    out = []
-    for b in range(0, len(words), k):
-        for i in range(8):
-            bits = [words[b + (i - j - 1) % k][i] for j in range(k)]
-            v = int("".join(map(str, bits + [sum(bits) % 2, 0])), 2)
-            gray, shift = v, 1
-            while v >> shift:
-                gray ^= v >> shift
-                shift += 1
-            out.append((gray + 1) % (1 << sf))
-    return out
-
-def symbol(value, sf):
-    N = 1 << sf
-    n = np.arange(N)
-    fold = np.where(n < N - value, 0.5, 1.5)
-    return np.exp(2j*np.pi*(n*n/(2*N) + (value/N - fold)*n))
-
-def frame(payload, sf, sync=0x12):
-    up = symbol(0, sf)
-    head = [up]*8 + [symbol((sync >> 4) << 3, sf), symbol((sync & 15) << 3, sf), up.conj(), up.conj(), up[:len(up)//4].conj()]
-    return np.concatenate(head + [symbol(s, sf) for s in symbols(payload, sf)])
-
 def capture(seed, sf, snr, length=16):
     """A frame at a random time (a fraction of a sample too) and carrier offset (+-8 kHz) in noise `snr` dB below it"""
     rng = np.random.default_rng(seed)
@@ -114,64 +76,12 @@ def test_transmit():
     x = np.concatenate((y, np.zeros(600))) + 0.1*(rng.standard_normal(len(y) + 600) + 1j*rng.standard_normal(len(y) + 600))
     assert [m.payload for m in receive(x.astype(np.complex64), 7)] == [payload]
 
-# ---- the explicit header: an encoder written here from gr-lora_sdr (header, add_crc, hamming_enc, interleaver)
-
-def crc_nibbles(payload):
-    crc = 0
-    for byte in payload[:-2]:
-        crc ^= byte << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
-    crc ^= payload[-1] ^ (payload[-2] << 8)
-    return [crc & 15, crc >> 4 & 15, crc >> 8 & 15, crc >> 12]
-
-def header_nibbles(length, cr, has_crc):
-    h = [length >> 4, length & 15, (cr << 1) | has_crc]
-    b = lambda i, m: int((h[i] & m) != 0)
-    c4 = b(0, 8) ^ b(0, 4) ^ b(0, 2) ^ b(0, 1)
-    c3 = b(0, 8) ^ b(1, 8) ^ b(1, 4) ^ b(1, 2) ^ b(2, 1)
-    c2 = b(0, 4) ^ b(1, 8) ^ b(1, 1) ^ b(2, 8) ^ b(2, 2)
-    c1 = b(0, 2) ^ b(1, 4) ^ b(1, 1) ^ b(2, 4) ^ b(2, 2) ^ b(2, 1)
-    c0 = b(0, 1) ^ b(1, 2) ^ b(2, 8) ^ b(2, 4) ^ b(2, 2) ^ b(2, 1)
-    return h + [c4, c3 << 3 | c2 << 2 | c1 << 1 | c0]
-
-def codeword(nibble, cr):
-    d = [(nibble >> i) & 1 for i in range(4)]
-    if cr == 1:
-        return d + [d[0] ^ d[1] ^ d[2] ^ d[3]]
-    return (d + [d[0] ^ d[1] ^ d[2], d[1] ^ d[2] ^ d[3], d[0] ^ d[1] ^ d[3], d[0] ^ d[2] ^ d[3]])[:4 + cr]
-
-def explicit_symbols(payload, sf, cr, has_crc, ldro):
-    white = [b ^ w for b, w in zip(payload, whitening(len(payload)))]
-    nibbles = header_nibbles(len(payload), cr, has_crc) + [v for b in white for v in (b & 15, b >> 4)]
-    if has_crc:
-        nibbles += crc_nibbles(list(payload))
-    out, at, first = [], 0, True
-    while at < len(nibbles):
-        reduced = first or ldro
-        s, k = sf - 2*reduced, 4 if first else cr
-        words = [codeword(n, k) for n in nibbles[at:at + s]]
-        words += [[0]*(4 + k)]*(s - len(words))
-        at += s
-        for i in range(4 + k):
-            bits = [words[(i - j - 1) % s][i] for j in range(s)]
-            if reduced:
-                bits += [sum(bits) % 2, 0]
-            v = int("".join(map(str, bits)), 2)
-            gray, shift = v, 1
-            while v >> shift:
-                gray ^= v >> shift
-                shift += 1
-            out.append((gray + 1) % (1 << sf))
-        first = False
-    return out
+# ---- the explicit header
 
 def explicit_capture(seed, sf, length, cr, has_crc, ldro, snr=20.0):
     rng = np.random.default_rng(seed)
     payload = bytes(rng.integers(0, 256, length).tolist())
-    up = symbol(0, sf)
-    head = [up]*8 + [symbol(8, sf), symbol(16, sf), up.conj(), up.conj(), up[:len(up)//4].conj()]
-    w = np.concatenate(head + [symbol(s, sf) for s in explicit_symbols(payload, sf, cr, has_crc, ldro)] + [np.zeros(64)])
+    w = np.concatenate((explicit_frame(payload, sf, cr, has_crc, ldro), np.zeros(64)))
     n = 300 + len(w) + 80*(1 << sf) # (the search reads `max_length` bytes of frame: noise to fill it)
     x = 10**(-snr/20)*(rng.standard_normal(n) + 1j*rng.standard_normal(n))/np.sqrt(2)
     x[300:300 + len(w)] += w
@@ -195,6 +105,16 @@ def test_explicit_frames(sf, cr, has_crc, ldro, length):
     got = receive_explicit(x, sf, ldro=ldro, max_length=24)
     assert [m.payload for m in got if m.payload is not None and len(m.payload)] == [payload], got
 
+def test_explicit_in_pieces_of_any_size(monkeypatch):
+    """The header's coding rate arrives after the payload was decoded at another: the frame comes out whether the re-run
+    runs its pieces (settings.runner.WHOLE 0) or the burst whole, header and payload together"""
+    x, payload = explicit_capture(8, 7, 12, 1, 1, 0)
+    for whole, segment in ((0, 1024), (0, 1 << 16), (1 << 16, 1024)):
+        monkeypatch.setattr(rp.profile.settings.runner, "WHOLE", whole)
+        monkeypatch.setattr(rp.profile.settings.runner, "MIN_SEGMENT", segment)
+        got = receive_explicit(x, 7, max_length=24)
+        assert [m.payload for m in got] == [payload], (whole, segment, got)
+
 def test_explicit_in_blocks_and_noise():
     """Cut anywhere, the frames come out the same; in noise 10 dB below the signal (SF7) the header and payload hold"""
     x, payload = explicit_capture(5, 7, 14, 2, 1, 0)
@@ -217,3 +137,16 @@ def test_a_corrupt_payload_fails_its_crc():
         w[at:at + 128] += symbol((syms[k] + 37) % 128, 7) - symbol(syms[k], 7)
     got = receive_explicit(w, 7, max_length=24)
     assert got and not any(m.crc_ok and m.payload == payload for m in got)
+
+@pytest.mark.parametrize("noise", [1e-1, 1e-2, 1e-4])
+def test_a_clean_frame_is_found_where_it_starts(noise):
+    """At a high SNR a frame fills its search window with correlation energy, raising that window's level: a partial
+    match in the quieter window before it (4 symbols early) must not win over it"""
+    rng = np.random.default_rng(3)
+    payload = bytes(rng.integers(0, 256, 16).tolist())
+    bits = np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
+    y = np.asarray(rp.profile.load("lora/implicit").tx()(rp.Data(bits, Fs=BW, sps=1, flush=True), flush=True).data)
+    x = np.concatenate((np.zeros(2048), y, np.zeros(2048)))
+    x = x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    got = receive(x.astype(np.complex64), 7)
+    assert [(m.payload, m.sample) for m in got] == [(payload, 2048 + 1567)]

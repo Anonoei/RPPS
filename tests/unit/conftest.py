@@ -19,6 +19,16 @@ def pytest_xdist_auto_num_workers(config):
     cores = os.cpu_count() or 2
     return int(n) if n else cores if os.environ.get("CI") else max(1, cores//2)
 
+@pytest.hookimpl(trylast=True) # (after -m and -k have chosen)
+def pytest_collection_modifyitems(config, items):
+    """RPPS_TEST_SHARD=1/2: every second test from the first, so CI's jobs share a run without timings to keep"""
+    if not (shard := os.environ.get("RPPS_TEST_SHARD")):
+        return
+    k, n = map(int, shard.split("/"))
+    mine = items[k - 1::n]
+    config.hook.pytest_deselected(items=[x for i, x in enumerate(items) if i % n != k - 1])
+    items[:] = mine
+
 @pytest.fixture
 def rng():
     return np.random.default_rng(1234)
@@ -39,5 +49,19 @@ def config_layer(_process_state):
     extra = list(_config.current._EXTRA)
     yield rp.add_config_path
     _config.current._EXTRA[:] = extra
+
+@pytest.fixture
+def without_shipped(tmp_path_factory, monkeypatch):
+    """No definitions at all: the shipped ones off (rp.use_shipped) and one empty folder searched, here and in processes
+    started. -> the folder"""
+    empty = tmp_path_factory.mktemp("no_definitions")
+    shipped = _config.current._SHIPPED
+    monkeypatch.setenv("RPPS_CONFIG_SHIPPED", "0")
+    monkeypatch.setenv("RPPS_CONFIG", str(empty))
+    rp.use_shipped(False)
+    rp.add_config_path(empty)
+    yield empty
+    _config.remove_config_path(empty)
+    rp.use_shipped(shipped)
 
 os.environ.setdefault("RPPS_CONFIG_CACHE", "0") # (nor on a snapshot it built)

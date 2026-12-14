@@ -168,7 +168,12 @@ def test_representations():
     with pytest.raises(StreamError):
         llr + rp.wave.CPMDemod("fsk/msk")
     with pytest.raises(StreamError):
+        rp.Data(np.zeros(64, np.complex64), Fs=8.0, sps=8) + rp.wave.CPM("fsk/msk")
+    with pytest.raises(ValueError, match="symbols"): # (a binary modulation's symbols are +1 and -1)
         rp.Data(np.zeros(8, np.complex64), sps=1) + rp.wave.CPM("fsk/msk")
+    bits = np.random.default_rng(0).integers(0, 2, 40).astype(bool)
+    sym = rp.Data(np.where(bits, -1, 1).astype(np.complex64), Fs=1.0, sps=1, flush=True) + rp.wave.CPM("fsk/msk")
+    assert np.array_equal(sym.data, (rp.Data(bits, Fs=1.0, flush=True) + rp.wave.CPM("fsk/msk")).data)
 
 # ---- the receiver
 
@@ -243,6 +248,24 @@ def test_comes_back_after_a_dropout(name):
     tail = len(b)*2//3
     assert np.sum((llr[tail:len(b) - 16] < 0) != b[tail:len(b) - 16]) < 10
 
+@pytest.mark.kernels
+@pytest.mark.parametrize("lead", [256, 301, 384])
+def test_a_signal_that_begins_part_way_through_the_first_window(lead):
+    """Noise, then ARTM CPM part way into the first search's 512 symbols: what the noise made the search choose (a
+    frequency the trellis follows by slipping symbols, the other symbol of the period first) is searched again when the
+    signal arrives"""
+    mod = load("multih/artm")
+    b = bits_of(12, 4000*mod.bits_per_symbol)
+    x = received(mod, b, 8, 20.0, seed=4, delay=0.0)
+    rng = np.random.default_rng(5)
+    s = np.sqrt(8/mod.bits_per_symbol/2/10**(20.0/10))
+    noise = (s*(rng.standard_normal(lead*8) + 1j*rng.standard_normal(lead*8))).astype(np.complex64)
+    llr, last = run(np.concatenate((noise, x)), 8, rp.wave.CPMDemod(mod))
+    got = llr[lead*mod.bits_per_symbol:] < 0
+    skip = 1024*mod.bits_per_symbol # (the first windows: what was decoded before the search ran again)
+    assert errors(got, b, mod, skip=skip, shifts=[0]) == 0
+    assert last.stream.est["cpm"]["fit"] > 0.95
+
 # ---- soft output into a decoder
 
 def test_soft_output_decodes():
@@ -268,3 +291,34 @@ def test_profiles(name):
     rx = p.rx()(rp.Data(tx.data, Fs=tx.Fs, sps=tx.sps, flush=True))
     got = rx.bits()
     assert len(got) >= len(b) - 16 and np.sum(got[32:len(b) - 32] != b[32:len(got)][:len(b) - 64]) == 0
+
+def test_a_step_read_on_its_laurent_approximation():
+    """`"receive": "laurent"` turns the samples back pi h a symbol (GMSK: a quarter turn) and transmits the modulator"""
+    from rpps.profile.profile import Profile
+    from rpps.errors import ConfigError
+    p = Profile("t", {"steps": [{"wave": "cpm", "name": "gmsk/gsm", "sps": 4, "receive": "laurent"}]})
+    x = (np.ones(64)*np.exp(1j*np.pi/2*np.arange(64)/4)).astype(np.complex64)
+    y = p.rx()(rp.Data(x, Fs=4.0, sps=4, flush=True))
+    assert np.allclose(y.data, 1, atol=1e-5)
+    bits = np.random.default_rng(0).integers(0, 2, 40).astype(bool)
+    sent = p.tx()(rp.Data(bits, Fs=1.0, flush=True))
+    assert np.array_equal(sent.data, (rp.Data(bits, Fs=1.0, flush=True) + rp.wave.CPM("gmsk/gsm", 4)).data)
+    with pytest.raises(ConfigError, match="binary modulation of one index"):
+        Profile("t", {"steps": [{"wave": "cpm", "name": "multih/artm", "sps": 4, "receive": "laurent"}]}).rx()
+
+@pytest.mark.parametrize("name", ["gmsk/bt0p3", "soqpsk/irig106"])
+@pytest.mark.parametrize("lead", [1, 3])
+def test_a_lead_of_noise_does_not_start_the_loop(name, lead):
+    """Whole windows of noise before the signal (a capture started early): their lines are not there, so the timing
+    loop starts on the signal's first window, not on noise it then has to pull out of; the one window before it comes
+    out too (the signal may start in it)"""
+    mod = load(name)
+    b = bits_of(12, 6000*mod.bits_per_symbol)
+    x = received(mod, b, 8.0, 20.0)
+    rng = np.random.default_rng(4) # (the noise of x's 20 dB)
+    noise = (np.sqrt(8.0/mod.bits_per_symbol/2/100)*(rng.standard_normal(lead*512*8) + 1j*rng.standard_normal(lead*512*8)))
+    llr, last = run(np.concatenate((noise, x)).astype(np.complex64), 8.0, rp.sync.CPMSync(mod, window=512), rp.wave.CPMDemod(mod))
+    extra = len(llr) - len(b)
+    assert 0 <= extra <= 512 + 8 # (one window of the noise, no more)
+    k = mod.bits_per_symbol
+    assert errors(llr < 0, b, mod, skip=600, shifts=range(extra//k - 10, extra//k + 3)) == 0

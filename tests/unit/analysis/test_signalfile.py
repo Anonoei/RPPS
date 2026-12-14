@@ -61,7 +61,7 @@ def test_a_box_whose_width_fluttered_keeps_its_id_when_asked_to():
     assert [s["id"] for s in f.update([box(1.001e6, 3e4)]).signals] == [2]
     f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 1e4)])
     f.update([box(1.001e6, 3e4)], near=True)
-    assert f.found == {1} and [(s["id"], s["width"]) for s in f.signals] == [(1, 1e4)]
+    assert f.found == {1} and [s["id"] for s in f.signals] == [1] and 1e4 < f.signals[0]["width"] < 1.2e4 # (follows slowly)
     f.update([], keep={1})
     assert f.found == set() and [s["id"] for s in f.signals] == [1]
     assert f.update([]).signals == []
@@ -134,3 +134,16 @@ def test_counts_a_channel():
     assert [s["id"] for s in f.signals] == [1, 2, 3, 4]
     with pytest.raises(ValueError, match="unknown keys"):
         rp.analysis.SignalFile(SOURCE, [{"id": 1, "offset": 0.0, "width": 1.0, "received": {"mesages": 1}}])
+
+def test_a_stream_followed_gives_a_bursting_carrier_one_id():
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 1e6)], near=True)
+    for pieces in ([box(0.7e6, 5e4)], [box(1.3e6, 2e5), box(0.9e6, 4e4)], [], [box(1.05e6, 8e5)]):
+        f.update(pieces, near=True, keep={1})
+        assert [s["id"] for s in f.signals] == [1] and (not pieces or f.found == {1})
+
+def test_a_stream_followed_gives_a_steady_carrier_inside_another_its_own_id():
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 1e6)], near=True)
+    n = rp.analysis.settings.signalfile.LOOKS
+    for k in range(n):
+        f.update([box(1e6, 1e6), box(1.2e6, 3e4)], near=True, keep={1})
+    assert [s["id"] for s in f.signals] == [1, 2] and f.found == {1, 2}

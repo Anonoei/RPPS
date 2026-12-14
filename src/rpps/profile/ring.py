@@ -72,6 +72,10 @@ class Ring:
     def _free(self, i):
         return all(done.value >= seq or not process.is_alive() for done, process, seq in self._readers[i])
 
+    def held(self, done):
+        """The slots the reader with the counter `done` has still to read"""
+        return sum(any(d is done and done.value < seq for d, _, seq in readers) for readers in self._readers)
+
     def put(self, x, readers):
         """x for `readers` [(done, process)] -> its Ref, or None"""
         if len(x) > self.size:

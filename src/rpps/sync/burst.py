@@ -20,8 +20,13 @@ with that many zeros is one burst). For one flushed block of a whole capture thi
 A stream's first `settle` windows are decided together, once they are all in (or the stream ends): a floor taken from the
 first few windows alone would be a burst's own level.
 
+This gates one channel of a stream, as a receiver must (the data path may not import rpps.analysis). The bursts of a whole
+capture at every frequency, grouped into systems and tried, are rpps.analysis.burst.find, group and trial (its floor, too, is
+each bin's level in its quiet frames, so a burst longer than the history does not become it).
+
 The rest of the burst code: rpps.sync.plan (bursts on many carriers, placed in a time plan), rpps.profile.burst (a
-profile's burst step), rpps.analysis.burst (bursts demodulated blind; plans learned and checked: its docstring maps it all).
+profile's burst step), rpps.analysis.burst (bursts found, grouped and tried; demodulated blind; plans learned and checked:
+its docstring maps it all).
 """
 from types import SimpleNamespace
 
@@ -32,6 +37,14 @@ from ..base.types import Category, Rep
 from ..base.meta import Stream
 from ..base.data import Data
 
+
+def _powers(x, windows):
+    """The mean power of each of `windows` equal runs of x (all channels' together), float64"""
+    x = np.ascontiguousarray(x)
+    if x.dtype.kind not in "fc":
+        x = x.astype(np.float64)
+    v = (x.view(x.real.dtype) if x.dtype.kind == "c" else x).reshape(windows, -1) # (I and Q side by side: no square roots)
+    return np.einsum("ij,ij->i", v, v, dtype=np.float64)/(x.size//windows)
 
 class Burst(Pipe):
     """Bursts of a stream of samples, each a block of its own stream (see the module)
@@ -95,13 +108,15 @@ class Burst(Pipe):
             st.rest = buf
             return []
         used = nw*win
-        st.rest = buf[used:] if not data.flush else buf[:0] # (a partial window at the end of the stream is dropped)
-        st.pos = pos0 + used
+        # The stream's last samples short of a window are not judged: they go with a burst still open, else are dropped
+        last = len(buf) if data.flush else used
+        st.rest = buf[last:]
+        st.pos = pos0 + last
         out = []
         off = len(st.back) # (the `lead` samples before buf, which a burst starting at its start may take)
         ext = np.concatenate((st.back, buf)) if off else buf
         if nw:
-            e = (np.abs(buf[:used].astype(np.complex128))**2).reshape(nw, -1).mean(axis=1) # (all channels' together)
+            e = _powers(buf[:used], nw)
             st.hist = np.concatenate((st.hist, e))[-self.history:]
             st.new += nw
             if st.floor is None or st.new*16 >= len(st.hist):
@@ -130,8 +145,8 @@ class Burst(Pipe):
             if len(rises) > len(ends): # One left open
                 st.start, st.held, st.n_held, st.long = max(pos0 + int(rises[-1]) - self.lead, pos0 - off), [], 0, False
                 st.on = True
-            if st.on: # Still open at the end of the block: hold what it has so far
-                self._take(st, ext, pos0 - off, off + used, meta.Fs, off)
+        if st.on and last: # Still open at the end of the block: hold what it has so far
+            self._take(st, ext, pos0 - off, off + last, meta.Fs, off)
         st.back = ext[:off + used][-self.lead:] if self.lead else ext[:0]
         if data.flush and st.on: # The end of the stream ends the burst
             out += self._close(st, data, st.pos)

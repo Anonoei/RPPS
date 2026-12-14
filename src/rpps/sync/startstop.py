@@ -26,8 +26,11 @@ def _settings(data, parity, stop, mark):
         raise ValueError("data bits are 1 or more, stop 0.5 bit times or more, mark +1 or -1 (the level of a 1)")
     return int(data), parity, float(stop), int(mark)
 
+# The parity bit by kind, from the count of ones
+_PARITY = {"even": lambda ones: ones & 1, "odd": lambda ones: (ones & 1) ^ 1, "mark": lambda ones: 1, "space": lambda ones: 0}
+
 def _parity_bit(ones, parity):
-    return ones & 1 if parity == "even" else (ones & 1) ^ 1 if parity == "odd" else int(parity == "mark")
+    return _PARITY[parity](ones)
 
 class StartStop(Stage):
     """Real levels (a discriminator's output) at `sps` samples a bit to the data bits of start-stop characters

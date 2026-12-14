@@ -143,7 +143,8 @@ def _dvbs(x, p, block):
 @needs_gpu
 @pytest.mark.parametrize("block", (32768, 131072))
 def test_dvbs_to_packets(block):
-    rng, p = np.random.default_rng(6), rp.profile.load("dvbs/qpsk_3_4")
+    # (its stages one by one: OerderMeyr's; MatTrack's is in test_matrack)
+    rng, p = np.random.default_rng(6), rp.profile.load("dvbs/qpsk_3_4", sync={"timing": {"method": "oerder_meyr"}})
     sent, signals = [], []
     for esn0, offset in ((14, 1e-4), (10, -2e-4), (12, 0.0)):
         units = rng.integers(0, 256, (200, 188)).astype(np.uint8)

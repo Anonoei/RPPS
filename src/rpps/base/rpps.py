@@ -10,6 +10,13 @@ def _stream_of(data):
     return getattr(meta, "stream", None)
 
 
+def frame_pieces(n, starts):
+    """(first, end, whether a frame starts at its first) of a block of `n` items cut at `starts` (item offsets under n):
+    what an operator's `decode_frames` reads one after another"""
+    at = set(starts)
+    cuts = sorted(at | {0, n})
+    return [(a, b, a in at) for a, b in zip(cuts[:-1], cuts[1:])]
+
 def align(ctx, key, x, block, pad, log=None):
     """Whole blocks of x for a stage that works on `block` items at a time
 
@@ -118,7 +125,19 @@ class Pipe:
     DECODE_GIVES = None  # The representation decoding gives, when its category doesn't tell (rpps.profile "class" steps)
     BATCH = None         # How frames share a call: "moves", "anywhere" or "rows" (rpps.profile.batch), None: one at a time
     # Optional, with no default, as having them is the point: batch_key and decode_words (many words a call), kernel
-    # (rpps.base.kernel, the parallel region) and device_form (rpps.base.device, many channels on a GPU)
+    # (rpps.base.kernel, the parallel region)
+    # decode_frames(data, starts): `decode` of a block in which frames start at the item offsets `starts`, giving what
+    # control(frame=...) and `decode` of each piece between them would, joined, in one call; None: not as it is set up
+    # (rpps.profile.runner: a frame start costs it much more than the operator)
+
+    def rows_form(self, i, rows, gpu=None):
+        """This operator over `rows` streams of `i` (rpps.base.rows), a stage applied and any other decoded. On the host
+        (gpu None) a row at a time, unless it works on them together. gpu: the form on that backend, None where it has
+        none"""
+        if gpu is not None:
+            return None
+        from .rows import looped
+        return looped(self, i, rows)
 
     def control(self, **params):
         """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""

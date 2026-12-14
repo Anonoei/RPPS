@@ -10,7 +10,7 @@ vector, b5..b8 the higher order DCT coefficients; the log spectral amplitudes ar
 enhancement and the smoothing are the ones of the full-rate decoder (imbe.py, TIA-102.BABA chapters 8, 9 and 11), which the addendum refers to. Frame repeats and mutes follow Clause 5.5 to 5.7.
 Not covered: tone frames (b0 = 126, 127) are treated as frame repeats.
 UNTESTED against real speech: no clear (unencrypted) phase 2 call has been recorded yet, so only the structure (a bit-exact round trip of the quantizer values, and a plausibility check of the
-synthesised signal) has been checked. Two readings of the draft addendum are noted in the code. Meant to be upstreamed into RPPS.
+synthesised signal) has been checked. Two readings of the draft addendum are noted in the code.
 """
 import numpy as np
 

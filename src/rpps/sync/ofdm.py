@@ -1,8 +1,9 @@
 """OFDM synchronization: symbol timing and fractional carrier frequency from the cyclic prefix (van de Beek, Sandell &
 Borjesson 1997; `CPSync`), the whole-carrier offset and the pilot pattern's phase from a resource map's known cells
-(`PilotAlign`), frames found by a known symbol (`OFDMFrameSync`) or by a word sent on some carriers
-(`OFDMWordSync`)"""
+(`PilotAlign`), frames found by a known symbol (`OFDMFrameSync`; in a whole capture, over identities and carrier
+offsets: `find_symbol`) or by a word sent on some carriers (`OFDMWordSync`)"""
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 
@@ -84,7 +85,7 @@ class CPSync(Stage):
                     track.miss(st.f, c)
             if st.t.started:
                 out.append(self._symbols(st, b, L))
-        keep = st.k*st.W if st.next is None else min(st.k*st.W, st.next)
+        keep = st.k*st.W if st.next is None else min(st.k*st.W, st.next - 1) # (the next symbol may start a sample earlier)
         track.keep(st, keep)
         meta.stream.est[self.name] = dict(timing=st.t.value % L if st.t.started else None,
                                           cfo=float(track.at(st.f, st.base)) if st.f.started else None,
@@ -102,7 +103,9 @@ class CPSync(Stage):
             th = track.at(st.t, st.next) % L # Where the tracked timing puts this symbol's start (modulo a symbol)
             d = (th - st.next) % L
             d = d - L if d > L/2 else d
-            if abs(d) >= 1: # The clock moved by a sample: start one later or earlier (inside the prefix: nothing lost)
+            # The clock moved by a sample: start one later or earlier (inside the prefix: nothing lost), not before
+            # the stream's first sample
+            if abs(d) >= 1 and st.next + int(np.sign(d)) >= st.base:
                 st.next += int(np.sign(d))
                 if st.next + L > end:
                     break
@@ -131,6 +134,73 @@ def cp_modes(x, modes, symbols=32):
         raise ValueError("cp_modes: no mode to try")
     return max(scores, key=scores.get), scores
 
+
+class SymbolHit(NamedTuple):
+    """`find_symbol`'s: params (the identities it was found with), offset (Hz: where the map's centre is, from the
+    capture's), start (s: where the symbol's prefix starts, in the first `period` when folded), score (its correlation
+    peak over the median one)"""
+    params: dict
+    offset: float
+    start: float
+    score: float
+
+def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None, **params):
+    """Where a resource map's known symbol is in a capture, and with which identities: a cell search. LTE's primary
+    sync, every 5 ms, which of three:
+
+        hits = rp.sync.find_symbol(x, Fs, "lte/sync", 15e3, offsets, ids={"n_id2": range(3)}, period=5e-3,
+                                   part="primary")
+
+    x at Fs [Hz] (over the map's rate, n_fft x `spacing` [Hz]); map: a definition's name (rp.symbol.load_map), params
+    its parameters; ids: {parameter: values}, every combination tried; offsets [Hz]: where the map's centre may be,
+    from x's (a grid finer than a subcarrier's quarter: a symbol's correlation falls off over a fraction of one).
+    symbol: the symbol of the map looked for (default: `OFDMFrameSync`'s, the one with the most known cells).
+    The capture is transformed once; at each offset its map-wide band is cut out at the map's rate, and the symbol's
+    waveform correlated at every start, against the samples' own energy there (a burst's edge does not stand out).
+    period [s]: how often the symbol comes, the correlation folded (averaged) on it, so each repetition adds; none: the
+    whole capture at once. Returns [SymbolHit] best first, one for each (identities, offset). Noise gives a score of
+    about 3 to 5 folded over a few periods (the peak of many draws over their median), more unfolded"""
+    from itertools import product
+    from ..symbol.resource import load_map
+    x = np.asarray(x, np.complex128)
+    n, Fs = len(x), float(Fs)
+    ids = dict(ids or {})
+    combos = [dict(zip(ids, v)) for v in product(*ids.values())] or [{}]
+    refs = []
+    for c in combos:
+        m = load_map(map, **params, **c)
+        l = symbol if symbol is not None else max(range(m.frame or 1),
+                                                    key=lambda j: (len(m.symbol(j).training), len(m.symbol(j).pilots), -j))
+        refs.append((c, m.waveform(l).astype(np.complex128)))
+    N = load_map(map, **params, **combos[0]).n_fft
+    rate = N*float(spacing)
+    if rate > Fs:
+        raise ValueError(f"find_symbol: x at {Fs:g} S/s is under the map's {rate:g}")
+    M = int(round(n*rate/Fs))
+    F = M*Fs/n # (the rate cut to: the map's within a part in M)
+    X = fft(x)
+    off = (np.fft.fftfreq(M)*M).astype(np.int64)
+    L = max(len(r) for _, r in refs)
+    size = 1 << int(np.ceil(np.log2(M + L)))
+    R = [np.conj(fft(r, size)) for _, r in refs]
+    P = int(round(period*F)) if period else 0
+    out = []
+    for f0 in np.asarray(offsets, float):
+        k0 = int(round(f0*n/Fs))
+        y = ifft(X[(k0 + off) % n])*(M/n)
+        y *= np.exp(-2j*np.pi*(f0 - k0*Fs/n)/F*np.arange(M))
+        Y = fft(y, size)
+        e = np.cumsum(np.r_[0.0, np.abs(y)**2])
+        for (c, r), Rk in zip(refs, R):
+            Lr = len(r)
+            if M < Lr + 1:
+                continue
+            q = np.abs(ifft(Y*Rk)[:M - Lr + 1])**2/np.maximum(e[Lr:] - e[:-Lr], 1e-30)
+            if P and len(q) >= 2*P:
+                q = q[:len(q)//P*P].reshape(-1, P).mean(axis=0)
+            k = int(np.argmax(q))
+            out.append(SymbolHit(c, float(f0), k/F, float(q[k]/max(np.median(q), 1e-30))))
+    return sorted(out, key=lambda h: -h.score)
 
 class PilotAlign(Stage):
     """The carrier offset of whole subcarriers, and which symbol of the pilot pattern comes first, from a resource map's
@@ -212,8 +282,9 @@ class PilotAlign(Stage):
                     st.est["found"] = True
                     anchor(meta, self, st.pos + st.n*N, 0)
                     break
-                st.n += self.window
-                grid = grid[self.window:]
+                step = max(self.window//2, 1) # (half a window on: a signal starting late in this one is found in the
+                st.n += step                  # next with its first symbols, not after them)
+                grid = grid[step:]
             meta.stream.est[self.name] = dict(st.est)
             if st.found is None: # Held until a whole window is in
                 st.buf = np.concatenate((grid.reshape(-1), st.buf))

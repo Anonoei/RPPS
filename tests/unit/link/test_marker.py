@@ -147,3 +147,18 @@ def test_delimiter_frames_by_control_strip(rng):
     M2.control(frame=0)
     back = as_data_bits(outs[0], Rep.CHANNEL) / M2
     assert np.array_equal(hard(back), a) and list(back.errors) == [0]
+
+def test_a_marker_of_frames_by_control_serves_streams_apart(rng):
+    """Where a frame starts is the stream's (its ctx), not the operator's: one marker, two streams, each begins with the
+    word, and a frame the controls start is begun once in each"""
+    w = rp.sequence.load("mode_s_preamble").bits
+    M = rp.code.Marker(w)
+    a, b, c = (rng.integers(0, 2, n).astype(bool) for n in (40, 24, 8))
+    first = rp.Data(a) * M
+    other = rp.Data(b) * M # (a second stream: its own first frame)
+    more = rp.Data(c, ctx=first.ctx) * M # (the first stream's frame goes on)
+    assert np.array_equal(hard(first)[:16], w) and np.array_equal(hard(other)[:16], w)
+    assert np.array_equal(hard(more), c)
+    M.control(frame=1)
+    assert np.array_equal(hard(rp.Data(c, ctx=first.ctx) * M)[:16], w)
+    assert np.array_equal(hard(rp.Data(c, ctx=other.ctx) * M)[:16], w)

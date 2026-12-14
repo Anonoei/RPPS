@@ -1,7 +1,8 @@
 // Soft demapping of symbols to bit LLRs (rpps/math/demap.py): the noise level of each row estimated by EM over the
 // constellation points, then log(P(bit=0)/P(bit=1)) per bit. Rows (frames) are independent: they run on several threads.
 // A constellation that is a grid, each label bit following one axis (square and rectangular QAM, Gray or not), is demapped
-// an axis at a time: sqrt(P) levels in place of P points, the other axis cancelling in every ratio.
+// an axis at a time: sqrt(P) levels in place of P points, the other axis cancelling in every ratio. Two points (BPSK, an axis of
+// QPSK) need no distances at all.
 //
 // The numpy reference's results to rounding. The noise comes from at most `em_symbols` of a row (every stride-th), by EM whose
 // sums take the nearest point's distance out of the exponent and leave out terms under e^-40 (4e-18) of it. The LLRs share
@@ -99,7 +100,7 @@ std::vector<Part> parts_of(const cf64 *pts, const uint8_t *lab, long long P, lon
     for (long long j = 0; j < B; j++) whole.bits.push_back(j);
     const std::vector<Part> one{whole};
     Grid grid;
-    if (!find_grid(pts, P, grid)) return one;
+    if (!find_grid(pts, P, grid, 4)) return one; // (4: QPSK's two axes each need no distances)
     const std::vector<double> (&level)[2] = grid.level;
     const std::vector<long long> (&at)[2] = grid.at;
     std::vector<Part> out(2);
@@ -215,6 +216,26 @@ py::array_t<float> demap_llr(carray<cf64> y_a, carray<cf64> pts_a, carray<uint8_
                 const double *wt = wt_all ? wt_all + 2*(r*L + t0) : nullptr;
                 float *o = out_all + (r*L + t0)*B;
                 for (const Part &part : parts) {
+                    if (part.axis >= 0 && part.B() == 0) continue;
+                    // Two points (BPSK, and each axis of QPSK): the log of the ratio of two exponentials is the difference of
+                    // their distances, linear in the symbol, exact or max-log
+                    if (part.P() == 2 && part.B() == 1 && part.lab[0] != part.lab[1]) {
+                        const cf64 zero = part.pts[part.lab[0] ? 1 : 0], one = part.pts[part.lab[0] ? 0 : 1];
+                        const double *v = reinterpret_cast<const double *>(y);
+                        float *to = o + part.bits[0];
+                        // Each component of a point adds its own term; an axis part has one, of that component of y
+                        const int comps = part.axis < 0 ? 2 : 1, from = part.axis < 0 ? 0 : part.axis;
+                        for (int c = 0; c < comps; c++) {
+                            const double p0 = c ? zero.imag() : zero.real(), p1 = c ? one.imag() : one.real();
+                            const double k = 2*(p0 - p1)*inv, off = (p1*p1 - p0*p0)*inv;
+                            const int at = from + c;
+                            for (long long l = 0; l < T; l++) {
+                                const float term = static_cast<float>((k*v[2*l + at] + off)*(wt ? wt[2*l + at] : 1.0));
+                                to[l*B] = c ? to[l*B] + term : term;
+                            }
+                        }
+                        continue;
+                    }
                     const cf64 *seen = y;
                     const double *seen_wt = wt;
                     if (part.axis >= 0) {

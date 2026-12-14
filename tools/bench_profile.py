@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 import rpps as rp
+from rpps import _memory
 from rpps.signal import channel as ch
 
 import _bench
@@ -105,6 +106,16 @@ def sig_80211b(name, rng, seconds):
     o = p.tx()([rp.Data(d, Fs=1e6, sps=1) for d in pk], fields={"signal": 20}, flush=True)
     return p, np.asarray(o.data), o.Fs, o.meta.sps, 8*100*len(pk)
 
+def sig_burst(nbytes, count, **params):
+    """Frames of `nbytes` octets sent one burst each (the sub-GHz profiles: Z-Wave, 802.15.4g, Sigfox), a gap of a quarter
+    of a frame between them"""
+    def make(name, rng, seconds):
+        p = rp.profile.load(name, **params)
+        pk = [bytes(rng.integers(0, 256, nbytes).astype(np.uint8)) for _ in range(count)]
+        x, o = _frames(p, pk, float(rp.profile.info(name, **params).requires["baud"]))
+        return p, x, o.Fs, o.meta.sps, 8*nbytes*count
+    return make
+
 def sig_lte(name, rng, seconds):
     from support.gridref import lte
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
@@ -131,6 +142,11 @@ SIGNALS = {
     "ieee80211b/1m": sig_bits(1e6),
     "ieee80211b/long": sig_80211b,
     "ieee802154/2450": sig_bits(250e3),
+    "ieee802154g/fsk": sig_burst(24, 16),
+    "sigfox/uplink": sig_burst(12, 4),
+    "zwave/r1": sig_burst(16, 16),
+    "zwave/r2": sig_burst(16, 16),
+    "zwave/r3": sig_burst(16, 16),
     "lte/downlink": sig_lte,
     "nr/downlink": sig_nr,
 }
@@ -244,7 +260,9 @@ def main(argv=None):
         try:
             p, x, Fs, sps, sent = SIGNALS[name](name, rng, a.seconds)
             x = impair(x, Fs, sps, max(a.esn0, ESN0_MIN.get(name, a.esn0)), k)
-            run(p, x, Fs, sps, a.block) # (warm up)
+            _memory.release() # (what the profile before left)
+            with _bench.Peak() as mem:
+                run(p, x, Fs, sps, a.block) # (warm up; measured apart from the timed runs)
             dt, air, busy, got = min((run(p, x, Fs, sps, a.block) for _ in range(a.repeat)), key=lambda r: r[0])
         except Exception as e:
             print(f"{name:18s} skipped: {type(e).__name__}: {str(e)[:100]}")
@@ -252,6 +270,8 @@ def main(argv=None):
         total = sum(busy.values()) or 1e-12
         rt = dt/air
         rec.add(f"{name} real time", rt, "x", "lower")
+        if mem.peak is not None:
+            rec.add(f"{name} memory added", (mem.peak - mem.start)/2**20, "MB", "lower", tol=64.0)
         got_s = f"{got}/{sent} bits" if sent else f"{got} bits"
         print(f"{name:18s} {rt:7.3f}x real time  ({air*1e3:6.1f} ms of air, {got_s}; steps {100*total/dt:3.0f}% of the wall time)")
         for lab, v in sorted(busy.items(), key=lambda kv: -kv[1])[:a.top]:

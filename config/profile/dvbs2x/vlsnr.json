@@ -34,7 +34,7 @@
   },
   "loopback": {"bytes": 20},
   "steps": [
-    {"wave": "shape", "pulse": {"param": "pulse"}, "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing", "method": "oerder_meyr", "window": 0, "min_symbols": 16384, "gate": 0},
     {
       "sync": "frame",

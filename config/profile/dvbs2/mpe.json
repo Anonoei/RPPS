@@ -3,7 +3,8 @@
   "comment": [
     "DVB-S2 multiprotocol encapsulation: the sections of dvbs2/sections, of the `pid`, and each MPE datagram section's",
     "header read and its CRC-32 checked: the datagram (an IP packet) a message, captured for Wireshark as raw IP.",
-    "Only MPE sections (table id 0x3E) are kept"
+    "Only MPE sections (table id 0x3E) are kept. Transmitting, a call is a datagram: `fields={\"mpe\":",
+    "{mac_6, ..., section_number}, \"pls\": {...}}` on the `pid` given"
   ],
   "ref": "EN 301 192 7.1, ISO/IEC 13818-1 2.4.4",
   "params": {
@@ -17,7 +18,40 @@
     },
     "+end": [{"link": "header", "id": "mpe", "name": "dvb_mpe", "select": {"table_id": 62}}]
   },
-  "controls": {"sections": {"on": "rx", "drive": {"mpe": {"frame": "frame", "length": "packet_bits"}}}},
+  "controls": {
+    "sections": {
+      "drive": {
+        "mpe": {"frame": {"calc": "frame", "on": "rx"}, "length": {"calc": "packet_bits", "on": "rx"}},
+        "tsh": {
+          "frame": {"calc": "1", "on": "tx"},
+          "length": {"calc": "1504", "on": "tx"},
+          "pusi": {"calc": "pusi", "on": "tx"},
+          "pid": {"calc": "pid", "on": "tx"},
+          "cc": {"calc": "cc", "on": "tx"},
+          "afc": {"calc": "afc", "on": "tx"}
+        }
+      }
+    },
+    "mpe": {
+      "on": "tx",
+      "frame": "call",
+      "default": {"pid": {"param": "pid"}},
+      "drive": {
+        "mpe": {
+          "mac_6": {"calc": "mac_6", "on": "tx"},
+          "mac_5": {"calc": "mac_5", "on": "tx"},
+          "payload_scrambling": {"calc": "payload_scrambling", "on": "tx"},
+          "address_scrambling": {"calc": "address_scrambling", "on": "tx"},
+          "llc_snap": {"calc": "llc_snap", "on": "tx"},
+          "current_next": {"calc": "current_next", "on": "tx"},
+          "section_number": {"calc": "section_number", "on": "tx"},
+          "last_section_number": {"calc": "last_section_number", "on": "tx"},
+          "mac_4_1": {"calc": "mac_4_1", "on": "tx"}
+        },
+        "sections": {"pid": {"calc": "pid", "on": "tx"}}
+      }
+    }
+  },
   "capture": {
     "mpe": {
       "linktype": "raw",
@@ -25,5 +59,11 @@
       "drop": "llc_snap == 1",
       "fields": ["pid", "mac_6", "mac_5", "mac_4_1"]
     }
+  },
+  "loopback": {
+    "bytes": 400,
+    "frames": 4,
+    "params": {"pid": 256},
+    "fields": {"mpe": {"mac_6": 2}, "pls": {"modcod": 4, "pilots": 1}}
   }
 }

@@ -1,0 +1,11 @@
+{
+  "type": "link",
+  "comment": "Half an NXDN traffic frame's voice: 144 bits (two 72-bit vocoder frames), as sent",
+  "ref": "NXDN TS 1-A; g4klx MMDVMHost NXDNControl.cpp",
+  "tags": ["nxdn"],
+  "order": "msb",
+  "fields": [],
+  "payload": "144",
+  "framed": true,
+  "length": 144
+}

@@ -3,7 +3,7 @@ profile/p25/tsdu's voice kinds and of projects/p25_dmr/p25_calls.py"""
 import numpy as np
 
 import rpps as rp
-from support.lmr import field_bits, fm4, lead_levels
+from support.lmr import field_bits, lead_levels
 
 # Where the parts of an LDU are among its 1632 bits after the frame sync (TIA-102.BAAA-A 8.2.2)
 VOICE = [(64, 208), (208, 352), (392, 536), (576, 720), (760, 904), (944, 1088), (1128, 1272), (1312, 1456), (1488, 1632)]

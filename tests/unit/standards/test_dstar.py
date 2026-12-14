@@ -37,14 +37,27 @@ def header_bits(flags, calls):
     sync = np.array([int(c) for c in "010101010111011001010000"], np.uint8)
     return head, np.concatenate((sync, interleave(coded) ^ scrambler(660)))
 
-def superframe(text, rng):
-    """21 frames of 72 voice bits and 24 slow data bits: the data sync in the first, the text's four blocks next"""
+PREAMBLE = np.tile([1, 0], 64)
+END = lsb_bits(bytes([0x55, 0x55, 0x55, 0x55, 0xC8, 0x7A])) # (MMDVM's end pattern: 32 bits of 1010, then 0x135E)
+
+def superframe(text, rng, voice=None):
+    """21 frames of 72 voice bits and 24 slow data bits: the data sync in the first, the text's four blocks next, filler
+    after them"""
     white = lsb_bits(bytes([0x70, 0x4F, 0x93]))
     slow = b"".join(bytes([0x40 | i]) + text[5*i:5*i + 5] for i in range(4))
     slow = slow.ljust(60, b"f")
-    frames = [np.concatenate((rng.integers(0, 2, 72), [int(c) for c in "101010101011010001101000"]))]
-    frames += [np.concatenate((rng.integers(0, 2, 72), lsb_bits(slow[3*k:3*k + 3]) ^ white)) for k in range(20)]
+    voice = rng.integers(0, 2, (21, 72)) if voice is None else voice
+    frames = [np.concatenate((voice[0], [int(c) for c in "101010101011010001101000"]))]
+    frames += [np.concatenate((voice[k + 1], lsb_bits(slow[3*k:3*k + 3]) ^ white)) for k in range(20)]
     return np.concatenate(frames).astype(np.uint8)
+
+def gmsk(bits, esn0=None, seed=0, invert=False):
+    sps, bt = 10, 0.5
+    t = np.arange(-2*sps, 2*sps + 1)/sps
+    g = np.exp(-2*(np.pi*bt*t)**2/np.log(2))
+    pulse = np.convolve(g/g.sum(), np.ones(sps))
+    levels = np.where(bits, -1.0, 1.0) if invert else np.where(bits, 1.0, -1.0)
+    return fsk(levels, sps, 4800, 1200.0, pulse, esn0, seed)
 
 def signal(seed, esn0=None, invert=False):
     rng = np.random.default_rng(seed)
@@ -52,17 +65,9 @@ def signal(seed, esn0=None, invert=False):
     calls = b"RPT2   GRPT1   BCQCQCQ  N0CALL  TEST"
     head, hbits = header_bits(flags, calls)
     texts = [b"THE QUICK BROWN FOX!", b"0123456789 ABCDEFGHI"]
-    preamble = np.tile([1, 0], 64)
-    end = np.tile([1, 0], 24)
-    bits = np.concatenate((rng.integers(0, 2, 200), preamble, hbits, superframe(texts[0], rng),
-                           superframe(texts[1], rng), superframe(texts[0], rng), end, rng.integers(0, 2, 200)))
-    # GMSK, BT 0.5, h 0.5
-    sps, bt = 10, 0.5
-    t = np.arange(-2*sps, 2*sps + 1)/sps
-    g = np.exp(-2*(np.pi*bt*t)**2/np.log(2))
-    pulse = np.convolve(g/g.sum(), np.ones(sps))
-    levels = np.where(bits, -1.0, 1.0) if invert else np.where(bits, 1.0, -1.0)
-    return fsk(levels, sps, 4800, 1200.0, pulse, esn0, seed), head, texts
+    bits = np.concatenate((rng.integers(0, 2, 200), PREAMBLE, hbits, superframe(texts[0], rng),
+                           superframe(texts[1], rng), superframe(texts[0], rng), END, rng.integers(0, 2, 200)))
+    return gmsk(bits, esn0, seed, invert), head, texts
 
 def check(msgs, head, texts):
     got = [m for m in msgs if m.kind == "header" and m.crc_ok]
@@ -81,3 +86,32 @@ def test_dstar(block, invert):
 def test_dstar_noise(seed):
     x, head, texts = signal(seed, esn0=16)
     check(receive("dstar/dv", x, 4800, 10, 3000), head, texts)
+
+# ---- the transmitter
+
+def test_the_transmitter_sends_the_standards_frames():
+    """Preamble, header, superframes of voice and slow data (the text's blocks, then filler), the end pattern"""
+    import rpps as rp
+    rng = np.random.default_rng(5)
+    flags = bytes([0x40, 0, 0])
+    calls = b"RPT2   GRPT1   BCQCQCQ  N0CALL  TEST"
+    head, hbits = header_bits(flags, calls)
+    texts = [b"THE QUICK BROWN FOX!", b"0123456789 ABCDEFGHI"]
+    voice = [rng.integers(0, 2, (21, 72)) for _ in texts]
+    fields = {"flag1": 0x40, "flag2": 0, "flag3": 0, "rpt2": "RPT2   G", "rpt1": "RPT1   B", "ur": "CQCQCQ",
+              "my": "N0CALL", "my2": "TEST"}
+    frames = [{"header": np.zeros(0, bool)}] + [
+        {"voice": v.reshape(-1).astype(bool), "slow": np.unpackbits(np.frombuffer(t, np.uint8)).astype(bool)}
+        for v, t in zip(voice, texts)]
+    each = [{"fs": {"word": "header"}, "header": fields}] + [{"fs": {"word": "data"}}]*len(texts)
+    tx = rp.profile.load("dstar/dv").tx()
+    outs = [tx(frames, fields=each, rate=4800), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    want = np.concatenate([PREAMBLE, hbits] + [superframe(t, rng, v) for t, v in zip(texts, voice)] + [END])
+    a, b = (np.angle(v[1:]*np.conj(v[:-1])) for v in (x, gmsk(want)))
+    lag = int(np.argmax(np.correlate(a, b, "full"))) - (len(b) - 1) # (the pulse's delay)
+    assert 0 <= lag <= 30 and len(a) - lag - len(b) <= 30
+    assert np.abs(a[lag:lag + len(b)] - b).max() < 0.02
+    msgs = receive("dstar/dv", np.concatenate((np.zeros(999, np.complex64), x)), 4800, 10)
+    check(msgs, head, texts)
+    assert [bytes(m.payload) for m in msgs if m.kind == "voice"] == [np.packbits(f).tobytes() for v in voice for f in v]

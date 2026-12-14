@@ -1,10 +1,10 @@
 """P25 phase 2 voice to audio for calls that are not encrypted: one logical channel (slot) of a TDMA carrier -> half-rate vocoder (p25p2_voice.py) -> a WAV file
 
-    python projects/p25_dmr/p25p2_audio.py data/survey/w852.7.cf32 --fs 4M --cf 852.7M --freq 853.5625M --wacn 0xbee00 --sysid 0x8d0 --nac 0x8d1 --wav out.wav
+    python projects/p25_dmr/p25p2_audio.py data/survey/w771.0.cf32 --fs 4M --cf 771.0M --freq 771.8625M --wacn 0xbee00 --sysid 0x123 --nac 0x293 --wav out.wav
 
 Per carrier: the slots are decoded (p25p2.py), each logical channel's calls are found from the MAC PTT / Group Voice Channel User messages and the ESS, and the voice frames of a call are decoded only when its algorithm
 ID says unencrypted (0x80). Anything else is reported and skipped; no key is used or attempted. Output: 8 kS/s mono 16-bit WAV, written locally. The half-rate decoder has not been verified on speech (no clear
-phase 2 call has been recorded yet). Meant to be upstreamed into RPPS.
+phase 2 call has been recorded yet).
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401

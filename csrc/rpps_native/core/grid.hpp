@@ -13,9 +13,9 @@ struct Grid {
     std::vector<long long> at[2]; // each point's level on each
 };
 
-// Whether the P points are every pair of two sets of two or more levels. Fewer than 6 points are not worth splitting
-inline bool find_grid(const cf64 *pts, long long P, Grid &g) {
-    if (P < 6) return false;
+// Whether the P points are every pair of two sets of two or more levels. Fewer than `least` points are not worth splitting
+inline bool find_grid(const cf64 *pts, long long P, Grid &g, long long least = 6) {
+    if (P < least) return false;
     for (int a = 0; a < 2; a++) {
         g.level[a].clear();
         g.at[a].clear();

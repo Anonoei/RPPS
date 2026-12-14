@@ -154,3 +154,11 @@ def test_sync_phase_is_none_before_the_sync_runs():
     assert eye.sync_phase(SimpleNamespace(), 100) is None
     assert eye.sync_phase(rp.sync.time.Mat().new_state(rp.base.Meta()), 100) is None
 
+
+def test_psd_minmax_keeps_nothing_between_calls_of_its_own(x):
+    freq.psd_minmax(plt.subplots()[1], 100*x, 1e6)
+    ax = plt.subplots()[1]
+    freq.psd_minmax(ax, x, 1e6)
+    psd, lowest, highest = ax.lines
+    np.testing.assert_allclose(highest.get_ydata(), psd.get_ydata())
+    np.testing.assert_allclose(lowest.get_ydata(), psd.get_ydata())

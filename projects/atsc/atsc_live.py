@@ -5,7 +5,7 @@
     python projects/atsc/atsc_live.py list 35               # decode channel 35 and print its programs (PSIP names, streams)
     python projects/atsc/atsc_live.py watch 35 3.1          # decode live and play virtual channel 3.1 (or a program number) of channel 35 in ffplay
     python projects/atsc/atsc_live.py --player file:ch35.ts watch 35      # ... or write the transport stream (--player vlc, --player stdout)
-    python projects/atsc/atsc_live.py --remote tcp://HOST:5555      # use a pysdrlib server's HackRF (or set PYSDRLIB_REMOTE)
+    python projects/atsc/atsc_live.py --remote tcp://HOST:5555      # use a pysdrlib server's radio (or set PYSDRLIB_RADIO=HOST/)
     python projects/atsc/atsc_live.py --replay data/atsc/atsc35_6s.cf32 --replay-channel 35 --replay-cf 604M    # no radio: play a capture as if it were air
 
 How it works. A sweep tunes each channel (lower edge + 8 MHz, 20 MS/s, so the HackRF's DC spike is outside the 6 MHz) and measures the pilot over the data around it (cheap: an FFT).
@@ -14,7 +14,7 @@ then the PAT / PMT / PSIP tables give the programs and their names. Watching str
 decoded by a pool of worker processes (about 8 CPU-seconds per second of air), the codewords of every chunk get an absolute field number from their time, so overlaps are dropped and the stream is
 stitched, and the packets of the chosen program are paced out at the transport stream's own rate to the player. Latency is the chunk plus the decode (~15-25 s with 8+ workers).
 The signal has to be good: ATSC needs ~15 dB SNR. The SNR column is measured on the segment syncs, which a decision-directed equalizer cannot flatter (atsc_probe's `mer_eq` can).
-Meant to be upstreamed into RPPS.
+
 """
 import argparse
 import curses
@@ -26,13 +26,12 @@ import subprocess
 import sys
 import threading
 import time
-from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from types import SimpleNamespace
 
 import numpy as np
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import atsc_decode as ad
@@ -75,33 +74,33 @@ class Radio:
 
     def __init__(self, remote=None, driver=None, channels=None, serial=None, label=None, program="RPPS atsc"):
         """channels: the TV channels this will tune across: a remote server is told the span and the sample rate it needs, so it hands out a radio that can (and not, say, an HF-only one)"""
-        remote = remote or os.environ.get("PYSDRLIB_REMOTE")
         cfs = [centre(c) for c in channels or CHANNELS]
         self.sdr = radio_io.open_radio(cf=500e6, fs=FS, remote=remote, driver=driver, program=program, serial=serial, label=label,
                                        need=dict(freq=(min(cfs), max(cfs)), rate=FS), want=dict(freq=cfs[0], rate=FS))
         self.sdr.start_rx()
         self.dropped = 0 # samples lost (pysdrlib's RxMeta.dropped of the blocks read)
         self.lock = threading.RLock() # one user of the radio at a time
-        self.name = f"{getattr(self.sdr, 'id', None) or radio_io.driver_name(driver, remote)} " + (f"at {remote}" if remote else "(local)")
+        self.name = self.sdr.label # (on a server: with its id and where)
         self.cf = 500e6
 
     def tune(self, cf, gain=None):
         """Retune (and set the gain): the next read is all at the new setting, after its settling (pysdrlib's flush, local or remote)"""
         self.sdr.set_rx_freq(cf, flush=True); self.cf = cf
         if gain is not None:
-            radio_io.set_gain(self.sdr, gain)
+            self.sdr.set_rx_gain(gain, flush=True)
 
     def gain(self, g):
-        radio_io.set_gain(self.sdr, g)
+        self.sdr.set_rx_gain(g, flush=True)
 
     def grab(self, seconds):
         return radio_io.grab(self.sdr, int(FS*seconds))
 
     def blocks(self, n, stop):
         """Blocks of `n` samples, in order, until `stop` is set; samples lost on the way are counted in `dropped`"""
-        for x, m in radio_io.blocks(self.sdr, n, stop, meta=True):
-            self.dropped += m.dropped
-            yield x
+        with self.sdr.stream(n, stop=stop, meta=True, flush=False) as rx: # (what is queued, in order)
+            for x, m in rx:
+                self.dropped += m.dropped
+                yield x
 
     def close(self):
         try:

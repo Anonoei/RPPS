@@ -20,22 +20,35 @@
     "min_samples": "sps*40000",
     "comment": "any symbol rate: given, or measured"
   },
+  "idle": {
+    "unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255},
+    "warm": 16,
+    "tail": 16,
+    "frame": 8,
+    "comment": [
+      "MPEG null packets when there is no data. Two groups of 8 warm it up:",
+      "the interleaver's 11 packets of delay hold filler, and the transmission starts on a group (the energy",
+      "dispersal's, its first sync byte inverted). It ends after the interleaver has given out the last data, on a",
+      "whole group"
+    ]
+  },
   "loopback": {"data": "ts", "bytes": 18800},
+  "defaults": {"timing": {"method": "mat"}},
   "steps": [
-    {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing"},
     {"sync": "carrier", "order": 4, "constellation": "qpsk"},
     {"symbol": "constellation", "name": "qpsk", "mapping": "R090 inverted"},
     {"sync": "puncture", "conv": {"param": "code"}},
     {"code": "conv", "name": {"param": "code"}},
-    {"sync": "align", "id": "packets", "period": 204, "pattern": [184, 71, 71, 71, 71, 71, 71, 71], "name": "packets"},
+    {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
     {"code": "interleave", "name": "forney/12_17"},
     {"code": "block", "name": "rs/204_188"},
     {
       "sync": "align",
       "id": "frames",
       "period": 188,
-      "pattern": [184, 71, 71, 71, 71, 71, 71, 71],
+      "pattern": {"sequence": "dvbs_sync"},
       "name": "frames",
       "start": "pattern"
     },

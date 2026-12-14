@@ -12,6 +12,7 @@
   ],
   "ref": "3GPP TS 38.211 7.3-7.4, 38.212 7.1, 7.3, 38.213 13, 38.214 5.1; TR 38.811 (NTN)",
   "tags": ["nr"],
+  "receive_only": "its reference and synchronization signals are not built to transmit",
   "params": {
     "offset": {
       "default": 0.0,
@@ -19,6 +20,7 @@
     },
     "span": {
       "default": 60000.0,
+      "reach": true,
       "comment": "carrier offsets searched about it [Hz]: a LEO pass at S-band moves it by up to some 50 kHz"
     },
     "scs": {"default": 15000, "choices": [15000, 30000], "comment": "the SS/PBCH block's subcarrier spacing [Hz]"},
@@ -63,6 +65,7 @@
     }
   },
   "requires": {
+    "band": [[410000000.0, 2400000000.0], [2483500000.0, 7125000000.0], [24250000000.0, 71000000000.0]],
     "baud": "scs",
     "Fs": "scs*nfft",
     "bw": "0.9*Fs",

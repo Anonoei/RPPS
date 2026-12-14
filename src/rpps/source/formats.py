@@ -1,9 +1,10 @@
-"""Sample file formats, as pysdrlib names them: a complex format is named by the bits of its I (or Q) alone, as in SigMF
+"""Sample file formats: pysdrlib's (`pysdrlib.Formats`), the common names; a complex format is named by the bits of its
+I (or Q) alone, as in SigMF
 
-    ci8t ci16t ci32t   complex two's complement integers (8, 16 and 32 bit I and Q)
-    cui8 cui16 cui32   complex unsigned integers
+    ci8 ci16 ci32      complex two's complement integers (8, 16 and 32 bit I and Q)
+    cu8 cu16 cu32      complex unsigned integers
     cf16 cf32 cf64     complex floats (cf32 is two float32: numpy's complex64; cf64 is complex128)
-    i8t.. ui8.. f32..  real samples
+    i8 u8 f32 ...      real samples
 `rp.source.formats.ls()` lists them.
 """
 
@@ -18,10 +19,8 @@ def ls():
     return pysdrlib().Formats.ls()
 
 def of(path, fmt=None):
-    """The format of a raw file: `fmt` when given, else what its extension names (".cs16", ".cu8"..., or a format's own name:
-    ".ci8t", ".ci16t"), else cf32"""
-    own = str(path).rsplit(".", 1)[-1].lower() # (pysdrlib's extensions are the common names: it does not know its own formats' names)
-    return get(fmt or pysdrlib().Formats.from_extension(path) or (own if own in ls() else None) or "cf32")
+    """The format of a raw file: `fmt` when given, else what its extension names (".cs16", ".cu8", ".ci16"...), else cf32"""
+    return get(fmt or pysdrlib().Formats.from_extension(path) or "cf32")
 
 def get(fmt):
     """A pysdrlib Formats member from its name, its SigMF datatype ("ci16_le"), or a member"""

@@ -1,22 +1,23 @@
-"""rp.analysis.spectrum.boxes: boxes on signals at a false-alarm rate (tools/bench_finder.py scores it on many more scenes)"""
+"""rp.analysis.survey: boxes on signals at a false-alarm rate (tools/bench_finder.py scores it on many more scenes)"""
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.analysis.spectrum.boxes import Finder, find
-from rpps.analysis.spectrum.boxes.frames import _gamma_isf, _norm_isf, _run_min
+from rpps.analysis.survey import Finder, find
+from rpps.analysis.survey.frames import _run_min
+from rpps.math.prob import gamma_isf, norm_isf
 
 from support.signals import shaped
 from support.signals import psd_noise, rc
 
 def test_statistics():
-    assert _norm_isf(0.5) == pytest.approx(0.0, abs=1e-9)
-    assert _norm_isf(0.025) == pytest.approx(1.959964, abs=1e-5)
-    assert _norm_isf(1e-6) == pytest.approx(4.753424, abs=1e-4)
+    assert norm_isf(0.5) == pytest.approx(0.0, abs=1e-9)
+    assert norm_isf(0.025) == pytest.approx(1.959964, abs=1e-5)
+    assert norm_isf(1e-6) == pytest.approx(4.753424, abs=1e-4)
     rng = np.random.default_rng(0) # Wilson-Hilferty against a sampled Gamma(n, 1/n)
     for n in (8, 64):
         x = rng.gamma(n, 1/n, 400000)
-        assert np.mean(x > _gamma_isf(1e-3, n)) == pytest.approx(1e-3, rel=0.25)
+        assert np.mean(x > gamma_isf(1e-3, n)) == pytest.approx(1e-3, rel=0.25)
 
 def test_running_minimum():
     rng = np.random.default_rng(1)
@@ -102,7 +103,9 @@ def test_a_tone_is_no_signal():
     rng = np.random.default_rng(7)
     Fs, N = 1e6, 1 << 18
     x = (rng.standard_normal(N) + 1j*rng.standard_normal(N))/np.sqrt(2) + 0.3*np.exp(2j*np.pi*123.4e3/Fs*np.arange(N))
-    assert len(find(x.astype(np.complex64), Fs)) == 0 # (a line holds no symbols: nothing to process)
+    sv = find(x.astype(np.complex64), Fs)
+    assert len(sv) == 0 # (a line holds no symbols: nothing to process)
+    assert [round(g.mid/1e3) for g in sv.lines] == [123] # (seen, marked)
 
 @pytest.mark.parametrize("centred", [True, False])
 def test_a_carriers_own_lines_are_not_signals(centred):
@@ -227,7 +230,29 @@ def test_samples_that_are_not_finite_are_refused(bad):
 
 def test_a_floor_over_a_narrow_usable_band():
     """So few usable bins that the floor has two blocks: the refit once indexed a third"""
-    from rpps.analysis.spectrum.boxes.floor import _Floor
+    from rpps.analysis.survey.floor import _Floor
     A = np.r_[np.ones(32), np.full(32, 10.0)]
     floor = _Floor(A, 21, 44, 64).first()
     assert len(floor) == 64 and np.all(np.isfinite(floor))
+
+def _bursty(seed, duty, spectrum):
+    """A carrier with this spectrum on for `duty` of a capture, from its middle"""
+    Fs, N = 20e6, 1 << 21
+    rng = np.random.default_rng(seed)
+    x = psd_noise(rng, N, Fs, lambda f: 1 + 0*f)
+    y = psd_noise(rng, N, Fs, spectrum)
+    on = (np.arange(N) >= N//2) & (np.arange(N) < N//2 + int(duty*N))
+    return (x + y*on).astype(np.complex64), Fs
+
+def test_a_burst_too_weak_over_the_whole_capture_to_stand_alone_is_found_and_timed():
+    x, Fs = _bursty(3, 0.05, lambda f: 10*rc(f - 2e6, 200e3)) # (its mean over the capture is under the threshold)
+    sv = [s for s in rp.analysis.survey(x, Fs, baud=False) if abs(s.mid - 2e6) < 1e5]
+    assert len(sv) == 1 and sv[0].bursts
+    T = len(x)/Fs
+    t0, t1 = sv[0].bursts[0]
+    assert abs(t0 - 0.5*T) < 0.02*T and abs(t1 - 0.55*T) < 0.02*T
+
+def test_a_box_steady_on_a_burst_has_its_bursts():
+    x, Fs = _bursty(4, 0.1, lambda f: 30*rc(f - 2e6, 200e3) + 90*rc(f - 2e6, 40e3))
+    sv = [s for s in rp.analysis.survey(x, Fs, baud=False) if abs(s.mid - 2e6) < 1e5]
+    assert len(sv) >= 2 and all(s.bursts for s in sv)

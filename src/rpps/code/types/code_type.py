@@ -39,6 +39,15 @@ class CodeType:
     soft = False # Does decode() make use of LLR input (otherwise it takes hard decisions)
     unit = 1     # Bits in one of the items `num` and `den` count (Reed-Solomon counts symbols), in the bits it is given
     own_keys = () # Keys of rpps.code.types.layout this type gives its own meaning ("puncture", "shorten")
+
+    # A loaded code keeps nothing of a decode (above), so a copy of an operator (a burst's) shares it: the trellis and
+    # permutation tables of a turbo code are 1 ms to copy, and a burst's runner is made in about as much
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     def __init__(self, log, name, num, den):
         if name is None:
             name = f"{num}_{den}"
@@ -58,6 +67,23 @@ class CodeType:
     def _decode(self, bits: np.ndarray):
         """(output, errors per codeword or None)"""
         raise NotImplementedError()
+
+    def encode_batch(self, bits):
+        """Messages (W, num), each a word of its own -> words (W, den): a row at a time, as `encode` gives each. A code
+        with a way to do them together overrides it"""
+        return np.array([self.encode(np.asarray(x).astype(bool)) for x in bits])
+
+    def decode_batch(self, words, soft=None, status=False):
+        """Words (W, n), each decoded as a word of its own -> messages (W, m), with status=True also the errors of all of
+        them (None where the decoder gives none): a row at a time, as `decode` gives each. A code with a way to do them
+        together overrides it"""
+        kw = {} if soft is None else {"soft": soft}
+        got = [self.decode(w, status=True, **kw) for w in words]
+        out = np.array([g[0] for g in got])
+        if not status:
+            return out
+        errors = [g[1] for g in got]
+        return out, (None if not errors or errors[0] is None else np.concatenate([np.atleast_1d(e) for e in errors]))
 
     def pad(self, bits):
         padded = 0

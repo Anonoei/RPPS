@@ -15,13 +15,12 @@ aviation band plan): a label says what the frequency is *for*, not what was deco
 """
 import argparse
 import sys
-import time
 from collections import defaultdict
 
 import numpy as np
 from rpps.signal.sample import resample_poly
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
 import radio_io
@@ -141,10 +140,11 @@ def main(argv=None):
     ap.add_argument("--files", help="analyse saved tiles (pattern with {} for the centre in MHz, e.g. captures/vhf_{}.cf32); needs --lo --hi to match the tiles")
     ap.add_argument("--cf", type=mhz, action="append", help="with --files: tile centre(s) [Hz, as 409M]")
     ap.add_argument("--min-duty", type=float, default=0.02, help="list channels active at least this fraction of the time (default 0.02)")
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     sdr = None
     if not a.files:
-        sdr = radio_io.open_radio(cf=100e6); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(cf=100e6, **radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     found = []
     try:
         cfs = [c*1e6 for c in a.cf] if a.files else tiles(a.lo, a.hi)
@@ -152,7 +152,8 @@ def main(argv=None):
             if a.files:
                 x = capture_file.load(a.files.format(f"{cf/1e6:g}")).astype(np.complex128); g = None; clip = 0.0
             else:
-                sdr.set_rx_freq(cf, flush=True)
+                if not radio_io.tune(sdr, cf):
+                    continue
                 x, g, clip = radio_io.capture_clean(sdr, FS, a.seconds, check_seconds=0.5)
                 x = x.astype(np.complex64)
                 if a.keep:

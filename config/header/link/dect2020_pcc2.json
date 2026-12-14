@@ -1,0 +1,30 @@
+{
+  "type": "link",
+  "comment": [
+    "DECT-2020 NR Physical Layer Control Field Type 2 (80 bits, header format 000) and its 16-bit CRC (g(D) = D^16 +",
+    "D^12 + D^5 + 1, from zero, the mask 0x5555 for closed loop or 0xAAAA for beamforming not applied):",
+    "as Type 1 with the receiver, the spatial streams, the HARQ fields and a feedback format with its 12 bits of",
+    "feedback info. Not validated against a real DECT-2020 signal"
+  ],
+  "ref": "ETSI TS 103 636-4 V1.5.1 6.2.1 Table 6.2.1-2; ETSI TS 103 636-3 7.5.2",
+  "tags": ["dect-2020"],
+  "order": "msb",
+  "fields": [
+    {"name": "header_format", "bits": 3},
+    {"name": "length_type", "bits": 1},
+    {"name": "packet_length", "bits": 4},
+    {"name": "short_network_id", "bits": 8},
+    {"name": "transmitter_id", "bits": 16},
+    {"name": "tx_power", "bits": 4},
+    {"name": "df_mcs", "bits": 4},
+    {"name": "receiver_id", "bits": 16},
+    {"name": "spatial_streams", "bits": 2},
+    {"name": "df_redundancy_version", "bits": 2},
+    {"name": "df_new_data", "bits": 1},
+    {"name": "df_harq_process", "bits": 3},
+    {"name": "feedback_format", "bits": 4},
+    {"name": "feedback_info", "bits": 12}
+  ],
+  "fcs": "crc16_xmodem",
+  "payload": 0
+}

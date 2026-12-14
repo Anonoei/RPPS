@@ -61,6 +61,11 @@ class Stream:
     rx: how the source's samples were received (a pysdrlib `RxContext`: the chain and its LO, whether it inverts, the
         reference and its correction), None when the source doesn't know; rx_conjugated: the source conjugated them
         because the chain inverts (rpps.source.Source). Both survive `restart`
+    gain_at: the position a radio's gain last changed at while it was received (None: it has not)
+    unlocked: where a radio's reference or synthesizer was not locked, [[first position, last or None while it still is]]
+        (from the radio's own reports: pysdrlib's `on_event`); a recording says them as annotations
+    overload: the largest share of a radio's converter samples at full scale seen in a block (0: none, or the radio
+        doesn't say: pysdrlib's `RxMeta.overload`); overload_at: the position of the last block that had any
 
     Threads (Blocks.threaded): each stage's state is used only by the thread running that stage. `det` and
     `src_sps` have one writer (Acquire); `gen` lets blocks already on their way pick up a new sps (Meta.refresh). `det`
@@ -68,7 +73,7 @@ class Stream:
     in another thread uses the detection its block went through with, not one made for a later block.
     """
     __slots__ = ("states", "det", "blocks", "src_Fs", "src_sps", "gen", "busy", "air", "dropped", "pos", "t0", "out_pos", "in_pos", "est", "control",
-                 "thread_of", "lanes", "_snaps", "rx", "rx_conjugated")
+                 "thread_of", "lanes", "_snaps", "rx", "rx_conjugated", "gain_at", "overload", "overload_at", "unlocked")
     def __init__(self, Fs=None):
         self.states = {}
         self.det = None
@@ -82,6 +87,9 @@ class Stream:
         self._snaps = deque(maxlen=1024) # (air, busy) every SNAP seconds of signal: what `load(window)` measures over
         self.air = 0.0
         self.dropped = 0
+        self.gain_at = None
+        self.unlocked = []
+        self.overload, self.overload_at = 0.0, None
         self.pos = 0
         self.t0 = None
         self.out_pos = {}

@@ -1,4 +1,5 @@
 """A definition put together: inheritance (`extends`), values written once (`$use`), branches (rpps._config)"""
+import contextlib
 from pathlib import Path
 from ..errors import ConfigError
 from . import current
@@ -10,10 +11,19 @@ from .files import _real, locate
 
 def read(path):
     """The definition in a file, its "extends" applied (see `expand`). An abstract definition (a parent only children load) is an error"""
+    if path is None: # (what `find` gives for a definition no config path has)
+        raise ConfigError("a definition that is needed is in none of the config paths (rpps.config_paths); the shipped ones are "
+                          "left out by use_shipped(False) or $RPPS_CONFIG_SHIPPED=0")
     obj = expand(path)
     if obj.get("abstract"):
         raise ConfigError(f"{path}: abstract (a parent for other definitions to extend), load one of its children")
     return obj
+def table_rows(ref):
+    """The "rows" of the table `ref`, a list of what a search tries: empty where no config path has it (the shipped ones
+    left out)"""
+    path = locate("table", ref)[0]
+    return [] if path is None else read(path)["rows"]
+
 _CHOSEN_KEYS = ("branch", "from", "default", "identify", "comment", "when", "branches")
 
 def chosen_branches(obj, where="definition"):
@@ -269,11 +279,42 @@ def _current(seen):
     """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
     return seen[0] == state() and (current._FROZEN or all(_stamp(f) == t for f, t in seen[1]))
 
+def peek(path):
+    """`read(path)` without a copy of its own, for a reader that changes nothing of it (a table looked up a row at a time)"""
+    hit = current._EXPANDED.get(str(path))
+    if hit is None or not _current(hit[0]) or hit[1].get("abstract"):
+        read(path)
+        hit = current._EXPANDED[str(path)]
+    return hit[1]
+
 def stamp(file):
     """What the definition `read(file)` gives was worked out from: compare it to tell whether an object built from it
     still holds (the config state, each file of its "extends" chain and its time)"""
-    read(file)
+    peek(file)
     return current._EXPANDED[str(file)][0]
+
+@contextlib.contextmanager
+def watching():
+    """The definition files looked up within (`locate`, a search's memo hits too), as a list: `seen(files)` of it is a
+    token that `unchanged` later compares, to keep something built from them (a profile) past the search that built it.
+    A file added since in a layer that would now be found first is not seen"""
+    files: list = []
+    token = current._WATCHING.set(files)
+    try:
+        yield files
+    finally:
+        current._WATCHING.reset(token)
+
+def seen(files):
+    """What the definitions in `files` are worked out from now (`stamp` of each): for `unchanged`"""
+    return tuple((str(f), stamp(f)) for f in dict.fromkeys(str(f) for f in files))
+
+def unchanged(token):
+    """Whether every definition of a `seen` token is as it was (the config state, each file of its chain, their times)"""
+    try:
+        return all(stamp(f) == s for f, s in token)
+    except Exception: # (a file gone, or no longer a definition)
+        return False
 
 def _expand(path, _chain, files):
     files.append((str(path), _stamp(path)))

@@ -8,7 +8,7 @@
     "the header's fields and `payload.data`. Transmitting sends `bytes` of data"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.5.2, 6.6, 7.1.1, 7.2, 7.4, 7.5",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
     "lap": {
@@ -61,11 +61,18 @@
     "limit": "30 if packet == 'ev3' else (120 if packet == 'ev4' else 180)",
     "ptype": "7 if packet == 'ev3' else (12 if packet == 'ev4' else 13)"
   },
-  "requires": {"baud": "1e6", "Fs": "baud*sps", "bw": "2e6", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
+  "requires": {
+    "band": [[2400000000.0, 2483500000.0]],
+    "baud": "1e6",
+    "Fs": "baud*sps",
+    "bw": "2e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*300e-6"
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
-    {"wave": "fm", "h": 0.32, "sps": {"param": "sps"}},
+    {"sync": "burst", "factor": 6.0, "win": 8, "lead": 32, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {"wave": "fm", "h": 0.32},
     {
       "sync": "preamble",
       "id": "ac_wave",
@@ -76,7 +83,7 @@
       "word": {"expr": "access"},
       "bits": 72
     },
-    {"wave": "shape", "pulse": "gaussian/bt0p5", "sps": {"param": "sps"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},

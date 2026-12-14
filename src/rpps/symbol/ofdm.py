@@ -85,9 +85,12 @@ class Carriers(Modulation):
                     y[b] *= unit(y[a])
         else:
             y[c.data] = syms
+        copied = m.copies(l)
+        if copied is not None:
+            y[copied[0]] = y[copied[1]]
         g = np.zeros(m.n_fft, np.complex64)
         g[m.bins] = y if m.turn is None else y*m.turn
-        return g
+        return g if m.scale == 1 else g*np.complex64(m.scale)
 
     def encode(self, data):
         """Data symbols -> n_fft carrier values per OFDM symbol. A partial last OFDM symbol is held, or padded when flushed"""

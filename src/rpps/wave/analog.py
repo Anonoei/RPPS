@@ -1,16 +1,19 @@
 """Analog demodulation, carrier modulation to baseband: AM envelope and SSB as stream stages (FM is `FMDemod`), and `demod`,
 one block at a time with its measurements (FM deviation, AM depth, SINAD)"""
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 
 from ..base import Stage
+from ..base.device import DeviceForm, SAMPLES
+from ..base.rows import Rows
 from ..signal.filters.iir import RunningMean
 from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
 from .fm import discriminate
 from . import settings
-from ..math.fft import fft, ifft
+from ..math.fft import fft, ifft, rfft
 
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
@@ -29,6 +32,21 @@ class AMDemod(Stage):
             return env
         mean, st.z = st.mean.run(env, st.z) # (an IIR section: no loop over the samples)
         return env - mean
+
+    def rows_form(self, i, rows, gpu=None):
+        """rpps.base.rows: the envelope alone for all the rows at once (a running mean goes row by row). gpu: the envelope alone (a running mean is a recursion over the samples)"""
+        if gpu is None:
+            if self.alpha is not None or type(self).step is not AMDemod.step:
+                return super().rows_form(i, rows)
+            def push(x, flush):
+                if x is None:
+                    return Rows(np.zeros((rows, 0), np.float32))
+                return Rows(np.abs(x.x).astype(np.float32), x.n)
+            return DeviceForm(push, i)
+        if i.kind != SAMPLES or self.alpha is not None or type(self).step is not AMDemod.step:
+            return None
+        stage = gpu.lag_stream(rows, how="magnitude")
+        return DeviceForm(lambda x, flush: None if x is None else stage.push(x), replace(i, real=True), stage=stage)
 
 
 class SSBDemod(FIR):
@@ -91,7 +109,7 @@ def _band_real(a, Fs, hi):
     """Real a with only the frequencies up to hi Hz kept (as _band, on the half spectrum); a itself when that is all"""
     if hi >= Fs/2:
         return a
-    A = np.fft.rfft(a)
+    A = rfft(a)
     A[np.fft.rfftfreq(len(a), 1/Fs) > hi] = 0
     return np.fft.irfft(A, len(a))
 
@@ -101,7 +119,7 @@ def _tone(audio, Fs):
     if len(a) < 64:
         return None, None
     a = a - a.mean()
-    p = np.abs(np.fft.rfft(a*np.hanning(len(a))))**2
+    p = np.abs(rfft(a*np.hanning(len(a))))**2
     p[0] = 0.0
     k = int(np.argmax(p))
     tone = p[max(k - 3, 0):k + 4].sum() # The Hann window's main lobe and a little of its skirt

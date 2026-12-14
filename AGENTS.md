@@ -15,15 +15,19 @@ python -m rpps build            # build the C++ kernels in place (rpps._native),
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
-python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, survey, identify, fmt
+python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, reply, survey, identify, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory
 python -m rpps docs [name] [--copy DIR]                    # the guides and examples, as the wheel carries them
+python -m rpps schema --vscode        # JSON Schemas of profiles and definitions + the VS Code setting for them (guide: Editor setup)
 python -m rpps cache                # the config as one local file (slow storage); cache status / clear
 python -m rpps monitor <capture or --device> --out DIR [--pcaps | --pcap -]   # every signal found, identified and received into a folder each
 python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture interfaces; rpps wireshark --install: dissector, profile
+python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui]);
+                                    # --config FILE for its options, --install-service [--user] for a systemd service
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
+python tools/find_regression.py GOOD --bench NAME [--metric TEXT] | --test ID   # the commit a benchmark or test got worse at
 ```
 
 A stale `rpps._native` warns at import: rebuild (`-c`) after touching `csrc/`.
@@ -57,16 +61,15 @@ Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey
 
 | Path | What |
 |---|---|
-| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, profile, parallel, sequence, plan, analysis, base, math, utils, viz |
+| `src/rpps/<pkg>/` | one package per category: source, signal, sync, wave, symbol, code, link, profile, parallel, sequence, plan, analysis, base, math, utils, viz, ui |
 | `src/rpps/<pkg>/__init__.py` | **the package's documentation** (its docstring), rendered in the API reference |
 | `config/<resource>/` | JSON definitions: constellation, pulse, filter, sequence, scramble, fec, interleave, crc, frame, header, ofdm, beacon, linktype, table, plan, profile; `tags.json` |
 | `csrc/rpps_native/` | C++17 kernels (pybind11), a folder per package, compiled via `units/`; the Python loop in the calling stage is the reference |
-| `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/` and `docs/llms*.txt` are generated |
+| `docs/` | the site: guides (`docs/guide/`), examples index, contributing, roadmap; `docs/api/`, `docs/profiles/`, `docs/reference/` and `docs/llms*.txt` are generated |
 | `tools/` | (`tools/README.md` says what each does) `builder.py` (setup, kernels, tests, docs, release), `gen_docs.py` (API and profile pages, llms files), benchmarks (`bench_*.py`) |
 | `examples/` | one self-checking script per recommended usage; the guides embed them and the tests run them |
 | `tests/unit/` | a folder per package, plus `standards/`, `policy/`, `native/`; helpers in `tests/support/` |
 | `projects/` | worked receivers on real signals, each with a README |
-| `private/` | untracked captures and tooling: **never commit or quote it** |
 
 Imports run down the chain: nothing in the data path imports `analysis`, `profile` or `parallel` (`test_layering.py`).
 Nothing under `src/` may import scipy (`test_numpy_only.py`).
@@ -80,13 +83,14 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 | Profile features (bursts, branches, grids, messages, kinds, requires) | `rpps.profile`; header-driven control: `rpps.profile.control` |
 | What else a profile can say (before adding a feature) | the table in `rpps.profile`; `python -m rpps keys profile` |
 | Step kinds a profile can name, and their keys | `rpps.profile.steps`, `python -m rpps steps [category kind method]` |
-| Definition format, names, `extends`, tags, named config paths | `docs/guide/definitions.md` |
+| Definition format, names, `extends`, tags | `docs/guide/definitions.md` |
+| What each resource holds; named config paths and the cache | `docs/guide/resources.md`, `docs/guide/config.md` |
 | Which blind tool answers which question | `rpps.analysis` |
 | Parallel region, batch kernels | `rpps.parallel` |
 | Effort levels and measured gains | `rpps._effort` |
 | Making it faster | `docs/guide/speed.md` |
 | How to use it for a task | `docs/guide/*.md` |
-| Setup, test markers, kernel pitfalls, CI, releases | `docs/contributing.md` |
+| Setup, test markers, kernel pitfalls, CI, releases, finding a regression | `docs/contributing.md` |
 | Everything at once | `docs/llms-full.txt` (after `python tools/gen_docs.py`) |
 
 ## Conventions
@@ -99,6 +103,9 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
   never on the operator (`docs/contributing.md`, Design rules).
 - **Keys are declared** beside the code that reads them, in the change that does: a step's at the end of its builder's
   module (`rpps/profile/steps/`), a definition's beside its loader's `register_domain` (`python -m rpps keys <resource>`).
+- **Batched first, for the GPU:** every process (operators, codecs, identify, survey, monitor) should take many
+  channels, signals, windows or hypotheses in one call. It speeds NumPy and C++ too; give new work a batch axis, then a
+  device form, and measure (`docs/contributing.md`, Design rules).
 - **Python first, then C++:** write the stage in Python with a block-cut test; move hot loops to `csrc/` behind
   `rpps._accel.native`, keeping the Python loop as the reference the tests compare against. A primitive's kernel goes
   behind a `rpps.math`/`rpps.signal` wrapper that stages share; one stage's loop stays in that stage until a second caller.
@@ -109,5 +116,6 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **Statistical tests** assert with a margin measured over many seeds.
 - **Docs live with what they describe:** concepts in the package/module docstring, usage in a guide that embeds an
   example script. Python blocks in README.md and `docs/` run in the tests (mark untestable ones
-  `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased; renames and removals under **Breaking**.
+  `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased: a line or
+  two under Breaking, Added, Changed or Fixed and its area, no heading per feature (`docs/contributing.md`, Changelog).
 - Branch from `dev`; `main` is released.

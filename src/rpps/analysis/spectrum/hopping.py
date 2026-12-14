@@ -13,8 +13,9 @@ the smallest differences, then refined over all of them).
 import numpy as np
 from pysdrlib import units
 
+from ...math.mask import clusters
 from .cyclic import spectrum_floor
-from ...math.fft import fft
+from ...math.spectral import spectrogram
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")
@@ -43,11 +44,19 @@ class Hops:
 
     __repr__ = __str__
 
-def _spectrogram(x, nfft, hop):
-    n = (len(x) - nfft)//hop + 1
-    idx = np.arange(nfft)[None, :] + hop*np.arange(n)[:, None]
-    S = np.abs(np.fft.fftshift(fft(x[idx]*np.hanning(nfft), axis=1), axes=1))**2
-    return S
+def spacing(channels):
+    """The greatest common step of channel frequencies (Hz): the smallest difference as a start, then the step that puts
+    every channel a whole number of steps from the first, by least squares; 0 for fewer than two channels"""
+    channels = np.sort(np.asarray(channels, dtype=float))
+    if len(channels) < 2:
+        return 0.0
+    diffs = np.diff(channels)
+    s0 = float(np.median(diffs[diffs < 1.5*np.min(diffs)])) # the smallest step, as a start
+    if s0 <= 0:
+        return 0.0
+    steps = np.round((channels - channels[0])/s0) # every channel a whole number of steps from the first
+    ok = steps > 0
+    return float(np.sum((channels[ok] - channels[0])*steps[ok])/np.sum(steps[ok]**2)) if ok.any() else s0
 
 def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     """Dwells of a frequency-hopping signal (see the module). nfft: frame length (shorter than a dwell, bins narrower than
@@ -56,7 +65,7 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     frame's peak its frequency is the power centroid of (default nfft/32)"""
     x = np.asarray(x, dtype=np.complex128)
     hop = hop or nfft//2
-    S = _spectrogram(x, nfft, hop)
+    S = spectrogram(x, 1.0, nfft, hop=hop)[0]
     k = np.argmax(S, axis=1)
     peak = S[np.arange(len(S)), k]
     floor = np.median(S, axis=1)
@@ -73,28 +82,18 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
     T = len(x)/Fs
     # 1: the channels: active frames' frequencies clustered (a histogram's peaks, a bin apart at least)
     merge = merge or 2*Fs/nfft
-    fa = np.sort(fr[on])
-    chans = []
-    for fq in fa:
-        if chans and fq - chans[-1][-1] < merge:
-            chans[-1].append(fq)
-        else:
-            chans.append([fq])
+    fa = fr[on]
+    lab, n = clusters(fa, merge)
+    chans = [fa[lab == k] for k in range(n)]
     chans = [c for c in chans if len(c) >= 2] # a frame alone is noise or a transition
     channels = [float(np.median(c)) for c in chans]
-    spacing = 0.0
-    if len(channels) > 1:
-        diffs = np.diff(channels)
-        s0 = float(np.median(diffs[diffs < 1.5*np.min(diffs)])) # the smallest step, as a start
-        steps = np.round((np.array(channels) - channels[0])/s0) # every channel a whole number of steps from the first
-        ok = steps > 0
-        spacing = float(np.sum((np.array(channels)[ok] - channels[0])*steps[ok])/np.sum(steps[ok]**2)) if ok.any() else s0
+    spacing_ = spacing(channels)
     # 2: every active frame to its nearest channel; a dwell is a run of frames on one channel
     ch = np.full(len(S), -1)
     if channels:
         cf = np.array(channels)
         near = np.argmin(np.abs(fr[:, None] - cf[None, :]), axis=1)
-        close = np.abs(fr - cf[near]) < max(merge, 0.4*spacing if spacing else merge)
+        close = np.abs(fr - cf[near]) < max(merge, 0.4*spacing_ if spacing_ else merge)
         ch = np.where(on & close, near, -1)
     dwells = []
     i = 0
@@ -118,7 +117,7 @@ def track(x, Fs, nfft=256, hop=None, snr_db=6.0, merge=None, width=None):
         if on.any() else wide_bins
     narrow = frame_bins < 0.5*wide_bins
     hopping = len(channels) > 1 and len(dwells) >= 4 and dwell < T/4 and narrow
-    return Hops(dwells=dwells, dwell=dwell, rate=1/dwell if dwell else 0.0, channels=channels, spacing=spacing,
+    return Hops(dwells=dwells, dwell=dwell, rate=1/dwell if dwell else 0.0, channels=channels, spacing=spacing_,
                 active=float(np.mean(on)), hopping=hopping)
 
 def dehop(x, Fs, hops, guard=0.0):

@@ -1,8 +1,9 @@
 import numpy as np
 
 from ..code.types.code_type import CodeType
+from ._flagged import FlaggedStream
 
-class bytestuff(CodeType):
+class bytestuff(CodeType, FlaggedStream):
     """Byte-stuffed framing (SLIP, KISS, asynchronous PPP): a flag byte between frames, and an escape byte before any
     flag or escape byte inside one, defined by config (see config/frame)
 
@@ -48,8 +49,9 @@ class bytestuff(CodeType):
         out.append(self.flag)
         return bytes(out)
 
-    def encode(self, frames, idle=0):
-        return self._bits(bytes([self.flag])*idle + b"".join(self.frame(f) for f in frames)).astype(bool)
+    def encode(self, frames, idle=0, lead=0):
+        """Bits of the frames, `idle` + `lead` flags before them"""
+        return self._bits(bytes([self.flag])*(idle + lead) + b"".join(self.frame(f) for f in frames)).astype(bool)
 
     def _flags(self, raw):
         return np.nonzero(np.frombuffer(raw, np.uint8) == self.flag)[0]
@@ -108,14 +110,3 @@ class bytestuff(CodeType):
         if not len(flags) or n - int(flags[-1]) > self.MAX_FRAME_BYTES:
             return n*8
         return int(flags[-1])*8
-
-    def decode_stream(self, bits, held, frames=None):
-        """Decode `held` (what the last call kept) and `bits` together: (data bits of the good frames, what to hold).
-        frames: a list to append every frame found to, as `frames_at` gives them (index in held + bits)"""
-        buf = np.concatenate((np.asarray(held, dtype=np.uint8), np.asarray(bits, dtype=np.uint8)))
-        used = self.consumed(buf)
-        part = buf[:used + 8] # the flag at `used` closes the frames before it
-        out = self.decode(part) if used else np.zeros(0, bool)
-        if frames is not None and used:
-            frames += self.frames_at(part)[0]
-        return out, buf[used:]

@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=77.0", "pybind11>=2.12"]
+requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.11,<1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "rpps"
-version = "0.10.1"
-description = "RF Parameter Processor Suite"
+version = "0.11.0"
+description = "Receive, transmit and reverse-engineer radio signals in Python, from samples to packets"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -29,16 +29,17 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Operating System :: Microsoft :: Windows",
 ]
-keywords = ["anonoei", "dsp", "sdr"]
-dependencies = ["numpy>=2.0", "pysdrlib>=0.8.0"]
+keywords = ["anonoei", "dsp", "sdr", "software-radio", "modulation", "fec", "demodulator", "signal-analysis"]
+dependencies = ["numpy>=2.0", "pysdrlib>=0.11,<1"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]
 gpu = ["wgpu>=0.31"]
+ui = ["websockets>=13", "pysdrlib[remote]>=0.11,<1"] # `rpps serve` (remote: finding radios on servers)
 test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema"] # jsonschema: the definitions against `rpps schema`
 oracle = ["scipy"] # only the tests that check against it: RPPS itself must not need it
 docs = ["zensical>=0.1.3", "mkdocstrings-python>=2.0"]
-dev = ["rpps[viz,test,oracle,docs]", "twine", "build", "bumpver"]
+dev = ["rpps[viz,ui,test,oracle,docs]", "twine", "build", "bumpver"]
 
 [project.scripts]
 rpps = "rpps.cli:main"
@@ -56,10 +57,11 @@ where = ["src"]
 [tool.setuptools.package-data]
 "rpps.source" = ["*.lua"]
 "rpps._gpu.webgpu" = ["*.wgsl"]
+"rpps.ui" = ["static/*"]
 
 
 [tool.bumpver]
-current_version = "0.10.1"
+current_version = "0.11.0"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
@@ -92,6 +94,14 @@ test-command = "python -c \"import rpps._native\" && python {project}/tests/run_
 branch = true
 source = ["rpps"]
 patch = ["subprocess"] # the xdist workers, and the examples and CLI the tests start
+
+# Errors and pyflakes only: real mistakes (an undefined name, a definition twice), no style
+[tool.ruff.lint]
+select = ["E9", "F"]
+ignore = ["F841"] # (unused locals: often a named part of an unpacking)
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "F403", "F811"] # (re-exports)
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]

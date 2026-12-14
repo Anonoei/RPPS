@@ -60,7 +60,7 @@ class Guess:
     from a config directory on the path (rp.add_config_path)"""
     __slots__ = ("kind", "definition", "evidence", "plan", "scores")
     FOLDER = {"block": ("fec", "block"), "rs": ("fec", "block"), "conv": ("fec", "conv"),
-              "scramble": ("scramble", "feedthrough"), "crc": ("crc", ""),
+              "scramble": ("scramble", "feedthrough"), "crc": ("crc", ""), "checksum": ("crc", ""),
               "header": ("header", "link"), "plan": ("plan", "")} # kind: (config domain, folder in it)
 
     def __init__(self, kind, definition, evidence=None):
@@ -85,6 +85,8 @@ class Guess:
             return f"<Guess header {[(f['name'], f['bits']) for f in d['fields']]} {self.evidence}>"
         if self.kind == "crc":
             return f"<Guess CRC-{d['width']} poly {d['poly']} init {d['init']} xorout {d['xorout']} {self.evidence}>"
+        if self.kind == "checksum":
+            return f"<Guess checksum {d['algorithm']} {self.evidence}>"
         if self.kind == "plan":
             return f"<Guess burst time plan {self.evidence}>"
         if self.kind == "scramble" and d.get("type") == "additive":
@@ -110,7 +112,7 @@ class Guess:
         return self.FOLDER[self.kind]
 
     def save(self, name, dest=None, overwrite=False):
-        """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file (rp.save). dest: a config directory laid out
+        """Write <dest>/<domain>/<folder>/guess/<name>.json and return the file. dest: a config directory laid out
         like config/; default the first one added with `rp.add_config_path`, never the shipped one. Refuses to replace a
         file unless `overwrite`"""
         from .. import _config

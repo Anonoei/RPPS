@@ -5,7 +5,7 @@ import numpy as np
 from ... import _accel
 from ...base import Meta, Stage
 from ...signal.filters.shaping import rrc_pulse
-from ...math.interp import peak, fractional, REACH
+from ...math.interp import peak, fractional, REACH, parabolic_offset
 from .. import settings
 
 def matrix_mf(x, centres, sps, beta=0.2, span=8):
@@ -169,9 +169,7 @@ class Mat(Stage):
                 e = [np.mean(np.abs(matrix_mf(samples, centres[ok] + d, sps, st.beta, self.span))**2)
                      for d in (-self.DELTA, self.DELTA)]
                 e0 = np.mean(np.abs(out[ok])**2)
-                den = e[0] - 2*e0 + e[1]
-                if den < 0: # A maximum
-                    nxt += self.track*np.clip(self.DELTA*(e[0] - e[1])/(2*den), -self.DELTA, self.DELTA)
+                nxt += self.track*self.DELTA*parabolic_offset(e[0], e0, e[1], peak_only=True, clip=1)
 
         # Keep what the next symbol's support needs
         keep = min(max(0, int(np.floor(nxt - self.span*sps)) - 1), len(samples))

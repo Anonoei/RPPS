@@ -59,6 +59,16 @@ class ShapingRRC(ShapingFilter):
         taps = _default_taps(sps) if taps is None else int(taps)
         self.pulse = gain/sps*rrc_pulse(_centred(taps, sps), beta)
 
+def inverse_sinc(pulse, sps, band):
+    """The pulse with x / sin x over |f| < band symbol rates (the rest as it is), its length kept: a transmit filter that
+    makes up for the receiver's integration over a symbol (NXDN's)"""
+    pulse = np.asarray(pulse, np.float64)
+    n = max(4096, 1 << int(np.ceil(np.log2(8*len(pulse)))))
+    f = np.fft.fftfreq(n, 1/sps)
+    spec = np.fft.fft(np.roll(np.pad(pulse, (0, n - len(pulse))), -(len(pulse)//2)))
+    h = np.fft.fftshift(np.fft.ifft(spec/np.where(np.abs(f) < band, np.sinc(f), 1.0)).real)
+    return h[n//2 - len(pulse)//2:n//2 - len(pulse)//2 + len(pulse)]
+
 class ShapingRC(ShapingFilter):
     def __init__(self, taps, sps, beta=0.35, gain=1.0):
         """Raised Cosine shaping
@@ -107,20 +117,43 @@ class ShapingGaussian(ShapingFilter):
 
 # ---- Frequency pulses: the pulse g(t) of a continuous-phase modulation (rpps.wave.cpm), t in symbols from its start
 
-FREQUENCY_TYPES = ("rect", "gaussian", "lrc", "wsrc") # The definition types `frequency_pulse` evaluates
+def _rect(obj, t, L):
+    return np.ones_like(t)
+
+def _gaussian(obj, t, L):
+    from math import erf
+    s = np.sqrt(np.log(2))/(2*np.pi*obj.get("bt", 0.5))*np.sqrt(2)
+    e = np.vectorize(erf, otypes=[float])
+    c = t - L/2 # centred
+    return 0.5*(e((c + 0.5)/s) - e((c - 0.5)/s))
+
+def _lrc(obj, t, L):
+    return 1 - np.cos(2*np.pi*t/L)
+
+def _wsrc(obj, t, L):
+    """u = t / 2, t from the centre (the definition counts t / 2T, T the symbol)"""
+    rho, B, T1, T2 = obj["rho"], obj["b"], obj["t1"], obj["t2"]
+    u = (t - L/2)/2
+    x = rho*B*u
+    den = 1 - 4*x**2
+    sing = np.abs(den) < 1e-9
+    g = np.where(sing, np.pi/4, np.cos(np.pi*x)/np.where(sing, 1.0, den))*np.sinc(B*u)
+    au = np.abs(u)
+    return g*np.where(au < T1, 1.0, np.where(au <= T1 + T2, 0.5 + 0.5*np.cos(np.pi/T2*(au - T1)), 0.0))
+
+# The definition types `frequency_pulse` evaluates: (the symbols it covers, g(obj, t, L))
+PULSES = {"rect": (lambda o: float(o.get("span", 1)), _rect),
+          "gaussian": (lambda o: float(o.get("span", 4)), _gaussian),
+          "lrc": (lambda o: float(o["span"]), _lrc),
+          "wsrc": (lambda o: 4.0*(o["t1"] + o["t2"]), _wsrc)} # (the window's t / 2T reaches t1 + t2 on both sides)
+FREQUENCY_TYPES = tuple(PULSES)
 
 def pulse_span(obj):
     """The symbols a frequency pulse definition covers, L (a rect's may be a fraction of one)"""
     t = obj.get("type")
-    if t == "rect":
-        return float(obj.get("span", 1))
-    if t == "gaussian":
-        return float(obj.get("span", 4))
-    if t == "lrc":
-        return float(obj["span"])
-    if t == "wsrc":
-        return 4.0*(obj["t1"] + obj["t2"]) # (the window's t / 2T reaches t1 + t2 on both sides)
-    raise ValueError(f"pulse type {t!r} has no finite frequency pulse: one of {list(FREQUENCY_TYPES)}")
+    if t not in PULSES:
+        raise ValueError(f"pulse type {t!r} has no finite frequency pulse: one of {list(FREQUENCY_TYPES)}")
+    return PULSES[t][0](obj)
 
 def frequency_pulse(obj, t):
     """g(t) of a frequency pulse definition (a dict: "type" and its keys) at times t in symbols, the pulse starting at 0 and
@@ -131,27 +164,9 @@ def frequency_pulse(obj, t):
         lrc       1 - cos(2 pi t / L): raised cosine over `span` = L symbols (3RC: L = 3)
         wsrc      windowed spectral raised cosine (IRIG 106, SOQPSK-TG): `rho`, `b`, `t1`, `t2`, 4 (t1 + t2) symbols long
     """
-    L, kind = pulse_span(obj), obj.get("type")
+    L = pulse_span(obj)
     t = np.asarray(t, dtype=np.float64)
-    c = t - L/2 # centred
-    if kind == "rect":
-        g = np.ones_like(t)
-    elif kind == "gaussian":
-        from math import erf
-        s = np.sqrt(np.log(2))/(2*np.pi*obj.get("bt", 0.5))*np.sqrt(2)
-        e = np.vectorize(erf, otypes=[float])
-        g = 0.5*(e((c + 0.5)/s) - e((c - 0.5)/s))
-    elif kind == "lrc":
-        g = 1 - np.cos(2*np.pi*t/L)
-    else: # wsrc: u = t / 2 (the definition counts t / 2T, T the symbol)
-        rho, B, T1, T2 = obj["rho"], obj["b"], obj["t1"], obj["t2"]
-        u = c/2
-        x = rho*B*u
-        den = 1 - 4*x**2
-        sing = np.abs(den) < 1e-9
-        g = np.where(sing, np.pi/4, np.cos(np.pi*x)/np.where(sing, 1.0, den))*np.sinc(B*u)
-        au = np.abs(u)
-        g = g*np.where(au < T1, 1.0, np.where(au <= T1 + T2, 0.5 + 0.5*np.cos(np.pi/T2*(au - T1)), 0.0))
+    g = PULSES[obj["type"]][1](obj, t, L)
     return np.where((t >= 0) & (t < L), g, 0.0)
 
 class ShapingFrequency(ShapingFilter):

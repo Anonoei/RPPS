@@ -52,7 +52,7 @@ def downlink(pci=17, nfft=512, frames=4, sib=None, ssb=(0,), coreset0=0, ss0=0, 
 
     rnti: a C-RNTI: `sib` is then that UE's data, a DCI 1_0 to it (CORESET 0, the first block's first symbol) and its PDSCH in
     each of the slots `slots` of every frame (not the SIB1 occasions); the TBS the allocation carries as `sib_size` says"""
-    from rpps import code, link
+    from rpps import code
     mu = phy.mu_of(scs)
     mu_c = mu if scs_common is None else phy.mu_of(scs_common)
     scs_common = 15e3*(1 << mu_c)

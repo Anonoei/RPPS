@@ -1,0 +1,15 @@
+{
+  "type": "concat",
+  "comment": [
+    "A GBAS VDB burst's scrambled data after the SSID and transmission length are formed:",
+    "the (25,20) training sequence FEC over those 20 bits, then the message block and its RS (255,249) application",
+    "FEC. Verified against Table D-7 of Annex 10 Vol I (a Type 1 message block)."
+  ],
+  "ref": "ICAO Annex 10 Vol I Appendix B 3.6.3.3",
+  "tags": ["gbas"],
+  "params": {"bytes": {"default": 61}},
+  "parts": [
+    {"code": "block/linear/vdl_header_25_20"},
+    {"code": "block/rs/gbas_255_249", "args": {"bytes": {"param": "bytes"}}}
+  ]
+}

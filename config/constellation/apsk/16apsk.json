@@ -5,7 +5,7 @@
   ],
   "ref": "EN 302 307-1 V1.2.1 5.4.3, figure 11",
   "params": {
-    "gamma": {"default": 2.7, "type": "float", "min": 1, "comment": "the outer ring's radius over the inner's"}
+    "gamma": {"default": 3.15, "type": "float", "min": 1, "comment": "the outer ring's radius over the inner's"}
   },
   "rings": [{"n": 4, "pha": 45}, {"n": 12, "pha": 15, "mag": {"param": "gamma"}}],
   "maps": [{"map": [12, 14, 15, 13, 4, 0, 8, 10, 2, 6, 7, 3, 11, 9, 1, 5], "comment": "DVB-S2", "tags": ["dvb-s2"]}]

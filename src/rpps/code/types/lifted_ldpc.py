@@ -10,7 +10,8 @@
      "kb": 22,                 Kb: the columns Z is picked for
      "e": 25344, "rv": 0,      bits sent and the redundancy version (where the circular buffer is read from)
      "qm": 1,                  the modulation order the bit interleaver groups by (5.4.2.2; 1: none)
-     "ncb": null,              the circular buffer (limited buffer rate matching; default N)
+     "ncb": null,              the circular buffer (limited buffer rate matching; default N), or
+     "lbrm": 0, "blocks": 1,   TBS_LBRM and C: Ncb = min(N, floor(TBS_LBRM / (C 2/3))) (5.4.2.1, I_LBRM = 1)
      "iters": 25, "alpha": 0.8}
 
 The parity-check matrix lifts the base graph by Z: an entry V of row i, column j is the Z x Z identity shifted right by
@@ -18,6 +19,9 @@ V mod Z (the set of Table 5.3.2-1 that holds Z picks V's column). The codeword i
 (BG2 52 Z), of which the first 2 Z are never sent: N = 66 Z (50 Z) go into the circular buffer. Encoding solves the 4 Z
 core parity bits through the core's inverse (once per graph and Z), then every extension row in turn (each ends on an
 identity). Decoding: the punctured bits erased, the filler known, layered min-sum (rpps.code.types.ldpc).
+
+`harq(parts)`: the soft bits of several transmissions of one block, each at its redundancy version, [(soft bits, rv), ...],
+added in the circular buffer's places and decoded once (hybrid ARQ with soft combining, chase or incremental).
 
 encode(): K' bits a block to E. decode(): E soft bits (positive = 0) a block to K' bits; errors -1 where the checks did
 not all hold (the transport block's CRC is its caller's). A transport block of several code blocks is
@@ -31,8 +35,7 @@ from ...math import gf2
 from .code_type import register, as_llr, word_errors
 from .ldpc import ldpc
 from .circular import select
-
-KNOWN = 1e3
+from .layout import KNOWN
 
 def set_of(sets, Z):
     """Which of the lifting sets holds Z"""
@@ -108,14 +111,25 @@ class lifted_ldpc(ldpc):
         self.ncb = self.Nd if ncb is None else min(int(ncb), self.Nd)
         filler = np.zeros(self.Nd, bool)
         filler[self.kp - 2*Z:self.K - 2*Z] = True # (the filler is in the systematic part, past the punctured 2Z)
-        start = int(k0[self.rv])*self.ncb//((cols - 2)*Z)*Z # (k0: floor(x Ncb / (cols - 2) Z) Z, x the version's)
-        sel = select(np.where(filler, -1, np.arange(self.Nd)), start, self.E, self.ncb, self.qm)
-        self.index = sel + 2*Z # Codeword bit of each bit sent
+        self._k0, self._filler = [int(x) for x in k0], filler
+        self.index = self.index_of(self.rv) # Codeword bit of each bit sent
+
+    def index_of(self, rv):
+        """The codeword bit of each bit sent at redundancy version `rv`"""
+        cols, Z = self.shape[1], self.Z
+        start = self._k0[int(rv)]*self.ncb//((cols - 2)*Z)*Z # (k0: floor(x Ncb / (cols - 2) Z) Z, x the version's)
+        return select(np.where(self._filler, -1, np.arange(self.Nd)), start, self.E, self.ncb, self.qm) + 2*Z
 
     @classmethod
     def from_config(cls, log, obj):
+        ncb = obj.get("ncb")
+        blocks = int(obj.get("blocks", 1))
+        if obj.get("lbrm"):
+            if ncb is not None:
+                raise ValueError("lifted_ldpc: give \"ncb\" or \"lbrm\", not both")
+            ncb = int(obj["lbrm"])*3//(2*blocks)
         code = cls(log, obj["graph"], obj["kp"], obj["e"], obj["k0"], obj["sets"], obj["columns"], obj["systematic"], obj["kb"],
-                   obj.get("z"), obj.get("rv", 0), obj.get("qm", 1), obj.get("ncb"), obj.get("iters", 25), obj.get("alpha", 0.8))
+                   obj.get("z"), obj.get("rv", 0), obj.get("qm", 1), ncb, obj.get("iters", 25), obj.get("alpha", 0.8))
         code.schedule = obj.get("schedule", "layered")
         code.check = cls.check_of(obj)
         return code
@@ -158,6 +172,19 @@ class lifted_ldpc(ldpc):
         np.add.at(full, (slice(None), self.index), llr)
         full[:, self.kp:self.K] = KNOWN
         return full
+
+    def harq(self, parts):
+        """One block's K' bits from several transmissions [(E soft bits, rv), ...] (positive = 0), the soft bits added where
+        each version's bits sit in the codeword; (bits, converged)"""
+        full = np.zeros((1, self.n))
+        for llr, rv in parts:
+            llr = as_llr(np.asarray(llr), None, 2.0)[:self.E]
+            if len(llr) != self.E:
+                raise ValueError(f"lifted_ldpc: a transmission is {self.E} soft bits, not {len(llr)}")
+            np.add.at(full, (0, self.index_of(rv)), llr)
+        full[:, self.kp:self.K] = KNOWN
+        cw, converged = self.propagate(full)
+        return cw[0, :self.kp], bool(converged[0])
 
     def _decode(self, bits, soft=None):
         llr = as_llr(np.asarray(bits), soft, 2.0)

@@ -6,7 +6,7 @@
     "least significant bit first (the FEC and the whitening are the profile's)"
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.5.2, 6.6.2, 7.1",
-  "tags": ["bluetooth"],
+  "tags": ["bluetooth-classic"],
   "params": {
     "uap": {
       "default": 0,

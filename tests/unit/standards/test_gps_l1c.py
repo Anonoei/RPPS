@@ -88,6 +88,7 @@ def test_the_standards_code_checks():
     syms = frame_symbols(399, sf2, sf3)
     assert len(syms) == 1800
 
+@pytest.mark.kernels
 @pytest.mark.parametrize("lead,invert", [(0, False), (301, False), (777, True), (1799, True)])
 @pytest.mark.parametrize("block", [1 << 20, 601])
 def test_messages(lead, invert, block):
@@ -114,6 +115,7 @@ def test_messages(lead, invert, block):
         assert m.fields["prn"] == 17 and m.fields["page"] in (1, 2, 3)
         assert tuple(np.unpackbits(np.frombuffer(m.payload, np.uint8))[:236]) in sent3
 
+@pytest.mark.kernels
 def test_a_wrong_crc_is_flagged():
     rng = np.random.default_rng(4)
     sf2, sf3 = subframes(rng, 3, 4)
@@ -158,3 +160,32 @@ def test_gps_l1c_from_samples():
     assert any("page" in m.fields and m.crc_ok and m.fields["prn"] == 11 for m in got)
     assert any("wn" in m.fields and m.crc_ok for m in got) and any("toi" in m.fields for m in got)
     assert st.est["follow"]["locked"] and abs(st.est["follow"]["freq"] - doppler) < 3
+
+def test_the_profile_transmits_the_standards_frame():
+    """gps/cnav2's tx(): the TOI's BCH, subframes 2 and 3 with their CRC-24Q, LDPC and the interleaver, as written here"""
+    rng = np.random.default_rng(4)
+    sf2, sf3 = subframes(rng, 23, 4)
+    h2 = rp.link.load("header/gps_l1c_sf2")
+    fields2, ok = h2.parse(np.array(sf2[:49], bool))
+    tx = rp.profile.load("gps/cnav2").tx()
+    frame = {"toi": np.zeros(0, bool), "sf2": np.array(sf2[49:576], bool), "sf3": np.array(sf3[14:250], bool)}
+    fields = {"toi": {"toi": 123}, "sf2": dict(fields2), "sf3": {"prn": 23, "page": 4}}
+    parts = [tx(frame, fields=fields, rate=100), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in parts if o is not None and len(o.data)])
+    want = np.array(frame_symbols(123, sf2, sf3), bool)
+    assert len(x) >= 1800 and np.array_equal(np.real(x[:1800]) < 0, want)
+
+@pytest.mark.kernels
+def test_a_capture_of_one_frame_is_read():
+    """A frame alone, a few symbols either side: the frame search at the stream's end tries the offsets it holds whole
+    frames at (no period more to wait for), so its messages come out"""
+    rng = np.random.default_rng(6)
+    syms = np.concatenate((rng.integers(0, 2, 30), frame_symbols(77, *subframes(rng, 9, 2)), rng.integers(0, 2, 20)))
+    x = (1 - 2*syms.astype(np.float32))*np.exp(0.4j)
+    rx, st, got = rp.profile.load("gps/cnav2").rx(), None, []
+    for a in range(0, len(x), 256):
+        d = rp.Data(x[a:a + 256].astype(np.complex64), Fs=100, sps=1, stream=st, flush=a + 256 >= len(x))
+        st = d.stream
+        rx(d)
+        got += rx.take_messages()
+    assert {m.kind for m in got if m.crc_ok} == {"sf2", "sf3"} and any(m.kind == "toi" and m.fields["toi"] == 77 for m in got)

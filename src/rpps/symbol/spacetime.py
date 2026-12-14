@@ -147,11 +147,7 @@ def _load(name, obj):
 def load_spacetime(ref, **params):
     """A space-time block code: a definition's name (`load_spacetime("alamouti")`, config/spacetime), a definition as a
     dict, or a `SpaceTimeCode` (given back)"""
-    if isinstance(ref, SpaceTimeCode):
-        return ref
-    if isinstance(ref, dict):
-        return _config.load_obj("spacetime", "inline", {"base": "spacetime", **ref}, params or None)
-    return _config.load("spacetime", ref, params=params)
+    return _config.load_given("spacetime", SpaceTimeCode, ref, params)
 
 class SpaceTime(Modulation):
     """A space-time (or space-frequency) block code: symbols (n,) <-> the ports' symbols (m, P)

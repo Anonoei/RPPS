@@ -1,0 +1,15 @@
+{
+  "type": "link",
+  "comment": [
+    "A VDES terrestrial packet's FEC input: the data bytes and a 32-bit CRC (x^32 + x^26 + ...",
+    "+ 1, initial value all ones, no reflection or final xor, sent most significant bit first), the bytes after the",
+    "Link ID's block size Not validated against a real VDES signal."
+  ],
+  "ref": "Rec. ITU-R M.2092-2 A2-1.2.5, Table 8",
+  "tags": ["vdes"],
+  "order": "msb",
+  "params": {"bytes": {"default": 50, "comment": "data bytes (the FEC input less the CRC)"}},
+  "fields": [],
+  "payload": {"expr": "8*bytes"},
+  "fcs": "crc32_mpeg2"
+}

@@ -12,6 +12,8 @@
     "channel": {"default": 0, "comment": "channel index of the packet (0 to 36 for auxiliary packets)"}
   },
   "requires": {
+    "channels": [],
+    "band": [[2400000000.0, 2483500000.0]],
     "baud": "2e6",
     "Fs": "baud*sps",
     "bw": "4e6",

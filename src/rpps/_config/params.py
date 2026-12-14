@@ -2,11 +2,12 @@
 import ast
 import functools
 import math as _math
+import warnings
 import numpy as _np
-from ..errors import ConfigError
-from .common import suggest
+from ..errors import ConfigError, ConfigWarning
+from .common import suggest, _copy
 from .files import find
-from .definitions import chosen_branches, read, spliced
+from .definitions import chosen_branches, peek, read, spliced
 
 def declared(obj):
     """{name: default (None: required)} of a definition's "params": {"pci": {"default": 0, "example": 7, "comment": ...}} or {"pci": 0}"""
@@ -88,7 +89,7 @@ def _from_table(obj, values, name):
         file = find("table", spec["table"])
         if file is None:
             raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
-        t = read(file)
+        t = peek(file)
         key, columns = t.get("key"), t.get("columns", [])
         key = key[0] if isinstance(key, list) and len(key) == 1 else key
         if key not in columns:
@@ -96,7 +97,7 @@ def _from_table(obj, values, name):
         at = columns.index(key)
         for row in t.get("rows", []):
             if row[at] == values[k]:
-                values.update({c: v for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
+                values.update({c: _copy(v) for c, v in zip(columns, row) if c != k and c in values and values[c] is None})
                 break
 
 def _column(table, column):
@@ -125,13 +126,19 @@ def _choice(choices, value):
             return c
     raise KeyError(value)
 _TYPES = {"int": (int,), "float": (int, float), "str": (str,), "bool": (bool,)}
+PARAM_KEYS = ("default", "example", "comment", "type", "min", "max", "choices", "identify", "table", "reach", "from") # what a param may say
 
 def typed(obj, values, name="definition"):
     """Check each param against its "type" (int, float, str, bool), "min" and "max", where it says them: a value of the
     wrong kind is an error when loading, not a failure later in a step"""
     for k, spec in (obj.get("params") or {}).items():
         v = values.get(k)
-        if not isinstance(spec, dict) or v is None:
+        if not isinstance(spec, dict):
+            continue
+        if unknown := [s for s in spec if s not in PARAM_KEYS]:
+            warnings.warn(f"{name}: param {k}: {', '.join(map(repr, unknown))} not a setting of a param "
+                          f"({', '.join(PARAM_KEYS)}){''.join(suggest(s, PARAM_KEYS) for s in unknown)}", ConfigWarning, stacklevel=3)
+        if v is None:
             continue
         t = spec.get("type")
         if t is not None:
@@ -209,9 +216,17 @@ def _gf2mod(x, g):
 def _bitrev(x, n):
     """The low `n` bits of `x` in reverse order"""
     return int(format(int(x), f"0{int(n)}b")[::-1], 2)
+def _prn16(x, key, rounds=1):
+    """A 16-bit pseudo-random number: `rounds` times the bits of each byte of `x` reversed, then x = (17 x + key) mod 2^16
+    (a channel selection's generator)"""
+    x, key = int(x) & 0xFFFF, int(key) & 0xFFFF
+    for _ in range(int(rounds)):
+        x = (_bitrev(x & 255, 8) | _bitrev(x >> 8, 8) << 8)
+        x = (17*x + key) & 0xFFFF
+    return x
 _FUNCS = {"min": min, "max": max, "abs": abs, "len": len, "ceil": _math.ceil, "floor": _math.floor, "round": round,
           "log2": _math.log2, "popcount": lambda v: bin(v).count("1"),
-          "gf2mod": _gf2mod, "bitrev": _bitrev,
+          "gf2mod": _gf2mod, "bitrev": _bitrev, "prn16": _prn16,
           "arange": lambda n: _np.arange(int(n)), "isin": _np.isin, "choose": _np.where, # (arrays: a resource map's cells)
           "column": lambda name, col: _column(name, col), # (a table's column, in row order)
           "row": lambda name, key: _row(name, key), # (a table's row by its key, the key left out)

@@ -7,12 +7,31 @@ from .steps import _core
 _FILLED = ("param", "expr", "each", "$use") # An object that stands for a value, filled in when the definition loads
 _ANY = ("id", "comment", "when", "per_channel", "message", "$use", "$with", "method")
 
+# A setting's name in plain words, where its key alone doesn't say it (else the key, "_" as spaces)
+TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's parameters", "atten_db": "Stopband attenuation [dB]",
+          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Centre frequency", "cfo": "Remove frequency offset",
+          "conv": "Convolutional code", "cp": "Cyclic prefix", "cpm": "CPM modulation", "cps": "Cyclic prefixes",
+          "fc": "Block's frequency [Hz]", "fmax": "Largest offset", "gap_s": "Gap between bursts [s]", "h": "Modulation index",
+          "hysteresis_db": "Hysteresis [dB]", "ident": "Cell wanted", "iters": "Passes", "ki": "Integral gain",
+          "kp": "Loop gain", "max_s": "Longest [s]", "min_s": "Shortest [s]", "mu": "Step size", "n_cp": "Prefix samples",
+          "n_fft": "FFT size", "ns": "Samples used a symbol", "pad_to": "Pad to a multiple of",
+          "pfa": "False alarm rate", "r": "Pole radius", "ramp_s": "Power ramp [s]", "rep": "Representation",
+          "scs": "Subcarrier spacing [Hz]", "snr": "Assumed SNR [dB]", "sps": "Samples a symbol", "tau": "Time constant [s]",
+          "ted": "Timing detector", "threshold_db": "Threshold [dB]", "tol": "Timing tolerance [s]", "tx": "Transmit hypothesis",
+          "win": "Smoothing samples", "zc": "Zadoff-Chu set"}
+
+def title(key):
+    """A step setting's name in plain words (the schema's "title")"""
+    return TITLES.get(key) or key.replace("_", " ").capitalize()
+
 def _kind(category, kind):
     """What a step of this kind may hold, applied where the step says it"""
     keys = _core.step_keys(category, kind)
     then = {}
     if keys is not None:
-        props = {category: {}, **{k: {} for k in _ANY}, **{k: value_schema(v) for k, v in keys.items()}}
+        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v)} for k, v in keys.items()}}
+        if category == "sync" and (methods := _core.METHODS.get(kind)):
+            props["method"] = _method(methods)
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
     required = [k for k, v in (keys or {}).items() if v.required]
@@ -21,6 +40,16 @@ def _kind(category, kind):
                                         "not": {"required": ["$use"]}},
                                  "then": {"required": required}}]}
     return rule
+
+def _method(methods):
+    """A sync kind's `method`: one of those it has, each with the first line of what it does (an editor lists them and
+    flags a misspelt one); or a value filled in when the profile loads"""
+    names = sorted(methods)
+    said = [" ".join(((methods[m].__doc__ or "").strip().split("\n\n")[0]).split()) for m in names]
+    return {"title": "Method", "description": "how the step does it: " + ", ".join(names),
+            "anyOf": [{"enum": names, "enumDescriptions": said},
+                      {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]},
+                      {"type": "string", "pattern": "\\{.+\\}"}]}
 
 _TEXT = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
 _OBJ = {"type": "object"}
@@ -36,11 +65,16 @@ KEYS = {
     "defaults": (_OBJ, "sync methods and loop settings by step kind (rpps.profile)"),
     "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
     "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
-    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf (rpps.profile.catalogue)"),
+    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf, band, channels (rpps.profile.catalogue)"),
     "capture": (_OBJ, "each message kind as a packet of a link type (rpps.link.capture)"),
     "parallel": ({}, "the step the parallel region starts at (rpps.profile.parallel)"),
     "identify": ({"type": "boolean"}, "false: identify does not try it"),
     "loopback": ({"anyOf": [_OBJ, {"type": "null"}]}, "what `rpps check --loopback` sends (rpps.profile.check)"),
+    "idle": ({"anyOf": [_OBJ, {"type": "null"}]},
+             "a continuous transmitter's filler: unit, warm-up, tail, frame, the step it goes in at (rpps.profile.idle)"),
+    "receive_only": ({"anyOf": [{"type": "string"}, {"type": "null"},
+                                {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]}]},
+                     "why it has no transmit side: `tx()` refuses, saying so (a child that transmits sets it null)"),
     "variants": (_OBJ, "param sets to try (rpps.profile.variants)"),
     "examples": ({}, "example captures or uses"),
     "guess": ({}, "values not confirmed against the standard"),
@@ -68,7 +102,8 @@ def schema():
     branch = {"type": "object", "required": ["branch", "branches"], "additionalProperties": False,
               "properties": {"branch": {"type": "string"}, "branches": {"type": "object", "additionalProperties": {
                   "anyOf": [{"$ref": "#/$defs/chain"}, {"$ref": "#/$defs/filled"}]}},
-                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "id", "comment", "when", "$use", "$with",
+                  **{k: {} for k in ("order", "frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "counters", "id",
+                                         "comment", "when", "$use", "$with",
                                          "from", "default", "identify")}}}
     step["not"] = {"required": ["branch"]}
     step["anyOf"] = [*({"required": [c]} for c in kinds), {"required": ["$use"]}]

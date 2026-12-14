@@ -1,11 +1,11 @@
 """P25 phase 1 voice to audio, for calls that are not encrypted: LDU frames of one channel -> IMBE decoder (imbe.py) -> a WAV file
 
-    python projects/p25_dmr/p25_audio.py data/lmr/p25_854.cf32 --fs 8M --cf 854M --freq 853.575M --wav data/voice3/853.5625.wav
+    python projects/p25_dmr/p25_audio.py data/lmr/p25_772.cf32 --fs 8M --cf 772M --freq 771.875M --wav data/voice/771.875.wav
 
 Per channel: find the P25 frame syncs (p25_sync), take the LDU1 / LDU2 frames, read each LDU2's encryption algorithm (p25_voice: 0x80 = unencrypted) and decode the nine 72-symbol voice frames of every LDU
 with the IMBE decoder. A call (a run of LDUs with gaps under 0.3 s) is decoded only when its LDU2s mostly say unencrypted (at least two, a majority, and no other algorithm twice: one frame can be misread); anything else is reported and skipped (an encrypted frame decodes
 to noise, and no key is used or attempted). Voice frames sit at the symbols (without status symbols) 56, 128, 220, 312, 404, 496, 588, 680 and 768 of the 840-symbol LDU; their bit layout is Annex H of TIA-102.BABA
-(imbe.py); the positions were checked against an independent implementation's table. Output: 8 kS/s mono 16-bit WAV, silence between calls, written locally, never uploaded. Meant to be upstreamed into RPPS.
+(imbe.py); the positions were checked against an independent implementation's table. Output: 8 kS/s mono 16-bit WAV, silence between calls, written locally, never uploaded.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401

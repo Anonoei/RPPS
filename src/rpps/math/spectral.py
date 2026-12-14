@@ -1,14 +1,61 @@
-"""Spectral lines against their floor (`lines`)
+"""Spectra of a signal (`spectrogram`, `periodogram`) and spectral lines against their floor (`lines`)
 
 Without a line, the power of a periodogram bin is exponential about its local mean, so a bin `r` times over the floor
 happens with probability exp(-r); over K bins searched, the chance noise alone gives one that high is
 P_fa = 1 - (1 - exp(-r))^K; the floor is itself estimated from about m bins, which makes the tail (1 + r/m)^-m instead.
 A line is significant when P_fa is under `pfa`. The floor is the local median over ln 2 (robust to the lines).
 """
+import functools
+
 import numpy as np
+from pysdrlib.fft import framed_psd
 
 from .interp import parabolic_offset
-from ..math.fft import fft
+from . import settings
+from .fft import fft, rfft, kernel_takes
+
+def bins_for(n, nfft):
+    """`nfft`, or the power of two that leaves n samples at least 8 frames of it (16 bins at the least)"""
+    return int(min(nfft, 2**int(np.log2(max(n//8, 16)))))
+
+def periodogram(x, nfft, shift=True, real=False):
+    """|FFT|^2 of Hann frames of x, nfft samples each and none overlapping, averaged over the whole ones (not normalized).
+    shift: 0 Hz in the middle. real: x is real, and the bins are 0 to half the rate (`np.fft.rfftfreq`)"""
+    x = np.asarray(x)
+    k = len(x)//nfft
+    if real:
+        return np.mean(np.abs(rfft(x[:k*nfft].reshape(k, nfft)*np.hanning(nfft), axis=1))**2, axis=0)
+    x = np.ascontiguousarray(x[:k*nfft], np.result_type(x.dtype, np.complex64))
+    return framed_psd(x, nfft, window=np.hanning(nfft), shift=shift, output="sum", threads=1)/k
+
+def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
+    """P[t, f] (fftshifted, Hann window; power per Hz, or with `density` False |X|^2 as the transform gives it) and the
+    hop (`hop` samples, or nfft*(1 - overlap))"""
+    x = np.ascontiguousarray(x, dtype=np.complex64)
+    hop = max(1, int(nfft*(1 - overlap))) if hop is None else int(hop)
+    M = (len(x) - nfft)//hop + 1
+    if M < 1:
+        raise ValueError(f"Need at least {nfft} samples")
+    win = _hann_win(nfft)
+    # (in single precision where the kernel takes it; else in double: numpy's complex64 FFT is the slower)
+    taper = win.astype(np.float32) if kernel_takes(nfft) else win
+    frames = np.lib.stride_tricks.as_strided(x, (M, nfft), (x.strides[0]*hop, x.strides[0]))
+    P, half = np.empty((M, nfft), np.float32), nfft//2
+    step = max(1, settings.spectrogram.FFT_BINS//nfft) # (in batches: the products and transforms then stay in the cache)
+    for i in range(0, M, step):
+        X = fft(frames[i:i + step]*taper)
+        p = X.real**2
+        p += X.imag**2
+        P[i:i + step, :half] = p[:, nfft - half:] # (fftshift)
+        P[i:i + step, half:] = p[:, :nfft - half]
+    if density:
+        P *= np.float32(1/(np.sum(win**2)*Fs))
+    return P, hop
+
+@functools.lru_cache(maxsize=16)
+def _hann_win(nfft):
+    """The Hann window, float32 values held in double"""
+    return np.hanning(nfft).astype(np.float32).astype(np.float64)
 
 class Line:
     """A spectral line of a nonlinearity of the signal. kind: one of KINDS. freq: where it is (Hz; for x^M, M times the
@@ -83,3 +130,27 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
         rb[np.abs(f[idx] - f[k]) < exclude] = 0
     return out
 
+@functools.lru_cache(maxsize=64)
+def _window_terms(nfft, hop):
+    """The Hann window's correlation between bins (lags 1..7) and between frames hop apart (lags 1, 2, ...)"""
+    win = np.hanning(nfft)
+    w2 = win**2
+    e2 = w2.sum()
+    rb = np.abs(fft(w2)[1:8])**2/e2**2
+    lt = np.arange(1, int(np.ceil(nfft/hop)))
+    rt = np.array([(win[j*hop:]*win[:nfft - j*hop]).sum()**2/e2**2 for j in lt])
+    return rb, rt
+
+@functools.lru_cache(maxsize=4096)
+def _dof_cached(nfft, hop, M, k):
+    rb, rt = _window_terms(nfft, hop)
+    lags = np.arange(1, min(k, 8))
+    cb = 1 + 2*np.sum((1 - lags/k)*rb[:len(lags)]) if len(lags) else 1.0
+    lt = np.arange(1, min(M, len(rt) + 1))
+    ct = 1 + 2*np.sum((1 - lt/M)*rt[:len(lt)]) if len(lt) else 1.0
+    return k*M/(cb*ct)
+
+def periodogram_dof(nfft, hop, M, k):
+    """Degrees of freedom of the mean of k adjacent bins over M frames of a Hann periodogram (unit-mean exponential bins,
+    correlated: neighbours through the window's spectrum, overlapping frames through its overlap)"""
+    return _dof_cached(int(nfft), int(hop), int(max(M, 1)), int(max(k, 1)))

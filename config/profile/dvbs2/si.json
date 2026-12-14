@@ -5,7 +5,9 @@
     "PAT, CAT, NIT, SDT/BAT, EIT, RST, TDT/TOT, ST) and on `pids` (the PMTs the PAT names), each read by",
     "header/link/dvb_si: a message a section, its table by `table_id.name` (the network and its delivery systems, the",
     "services, the events, the UTC time and local offsets), its CRC-32 checked (the TDT has none).",
-    "The transport packets are captured for Wireshark, which reads the tables itself"
+    "The transport packets are captured for Wireshark, which reads the tables itself.",
+    "Transmitting, a call is a section: its payload, `fields={\"si\": {table_id, ..., \"pid\"}, \"pls\": {...}}`;",
+    "the sections go into transport packets as ISO/IEC 13818-1 2.4.4.2 says (rpps.link.packets, framing itself)"
   ],
   "ref": "ETSI EN 300 468 5.1.3, 5.2; ISO/IEC 13818-1 2.4.4",
   "params": {"pids": {"default": [], "comment": "more PIDs to read sections of: the PMTs' (the PAT's programs)"}},
@@ -17,9 +19,56 @@
     },
     "+end": [{"link": "header", "id": "si", "name": "dvb_si"}]
   },
-  "controls": {"sections": {"on": "rx", "drive": {"si": {"frame": "frame", "length": "packet_bits"}}}},
+  "controls": {
+    "sections": {
+      "drive": {
+        "si": {"frame": {"calc": "frame", "on": "rx"}, "length": {"calc": "packet_bits", "on": "rx"}},
+        "tsh": {
+          "frame": {"calc": "1", "on": "tx"},
+          "length": {"calc": "1504", "on": "tx"},
+          "pusi": {"calc": "pusi", "on": "tx"},
+          "pid": {"calc": "pid", "on": "tx"},
+          "cc": {"calc": "cc", "on": "tx"},
+          "afc": {"calc": "afc", "on": "tx"}
+        }
+      }
+    },
+    "si": {
+      "on": "tx",
+      "frame": "call",
+      "default": {
+        "pid": 0,
+        "table_id": 0,
+        "ssi": 1,
+        "private": 0,
+        "table_id_extension": 0,
+        "version_number": 0,
+        "current_next": 1,
+        "section_number": 0,
+        "last_section_number": 0
+      },
+      "drive": {
+        "si": {
+          "table_id": {"calc": "table_id", "on": "tx"},
+          "ssi": {"calc": "ssi", "on": "tx"},
+          "private": {"calc": "private", "on": "tx"},
+          "table_id_extension": {"calc": "table_id_extension", "on": "tx"},
+          "version_number": {"calc": "version_number", "on": "tx"},
+          "current_next": {"calc": "current_next", "on": "tx"},
+          "section_number": {"calc": "section_number", "on": "tx"},
+          "last_section_number": {"calc": "last_section_number", "on": "tx"}
+        },
+        "sections": {"pid": {"calc": "pid", "on": "tx"}}
+      }
+    }
+  },
   "capture": {
     "ts": {"linktype": "mpeg2_ts", "include": ["header", "payload"], "fields": ["pid", "pusi", "cc"]},
     "si": false
+  },
+  "loopback": {
+    "bytes": 200,
+    "frames": 4,
+    "fields": {"si": {"table_id": 66, "pid": 17}, "pls": {"modcod": 4, "pilots": 1}}
   }
 }

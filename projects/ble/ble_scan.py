@@ -12,7 +12,6 @@ Advertisers are shown by kind of address and a 4-hex-digit hash of the address (
 """
 import argparse
 import sys
-import time
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -21,7 +20,7 @@ from pysdrlib import units
 import rpps as rp
 from rpps.signal.sample import resample_poly
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import seconds  # noqa: E402
 import ble_adv
@@ -53,18 +52,20 @@ def main(argv=None):
     ap.add_argument("--keep", help="save the 4 MS/s captures here as ble_<channel>.cf32")
     ap.add_argument("--hide-names", action="store_true", help="do not print local names (shown by default)")
     ap.add_argument("--hide-addresses", action="store_true", help="do not print full device addresses (printed by default)")
+    import radio_io
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
     sdr = None
     if not a.files:
-        import radio_io
-        sdr = radio_io.open_radio(); radio_io.start_rx(sdr)
+        sdr = radio_io.open_radio(**radio_io.chosen(a)); radio_io.start_rx(sdr, a.rx_channels)
     packets = []; per_ch = {}
     try:
         for ch in (37, 38, 39):
             if a.files:
                 x = capture_file.load(a.files.format(ch)); g = None; clip = 0.0
             else:
-                sdr.set_rx_freq(FREQ[ch], flush=True)
+                if not radio_io.tune(sdr, FREQ[ch]):
+                    continue
                 x20, g, clip = radio_io.capture_clean(sdr, 20e6, a.seconds, check_seconds=1.0)
                 x = resample_poly(x20.astype(np.complex64), 1, 5).astype(np.complex64)
                 if a.keep:

@@ -18,7 +18,7 @@ def test_a_profile_with_branches_and_controls():
     c = rp.profile.chart("gsm/downlink")
     d = c.data
     assert d["ref"] == "profile/gsm/downlink" and d["requires"]["Fs"] == pytest.approx(4*1625e3/6)
-    assert [p["name"] for p in d["params"]] == ["sps"] and d["params"][0]["choices"] == [4, 8]
+    assert [p["name"] for p in d["params"]] == ["sps", "bcc", "ncc", "fn0"] and d["params"][0]["choices"] == [4, 8]
     branch = d["steps"][-1]
     assert [b["name"] for b in branch["branches"]] == ["sch", "ccch"] and branch["branches"][0]["select"] == "fs: since == 0"
     code = next(s for s in steps(d["steps"]) if s["id"] == "xcch")

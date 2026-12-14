@@ -4,7 +4,10 @@ import functools
 
 import numpy as np
 
+from ...events import checkpoint
+from ...math.fft import autocorrelation
 from ... import _accel
+from ... import _work
 from ...math.gf2 import systematic
 from ...math.prob import deviance_z
 from ...code.coding import puncture_period, mismatch, cached
@@ -40,6 +43,7 @@ def scan_block(bits, fails, r, n, name, tag=None, max_offsets=None):
     # (every offset's screen at once, from the checks the code tests first: what `fails` would reject, it rejects)
     passes = _screen(bits, fails.taps, n, settings.scans.SCREEN_WORDS) if getattr(fails, "taps", None) else None
     for off in range(n if max_offsets is None else min(n, max_offsets)):
+        checkpoint()
         w = len(bits[off:])//n
         if w < settings.scans.MIN_WORDS:
             break
@@ -263,8 +267,7 @@ def whiteness(bits, max_lag=4096):
     x = 1.0 - 2.0*np.asarray(bits, dtype=np.float64)
     N = len(x)
     bias = float(abs(x.mean())*np.sqrt(N))
-    F = np.fft.rfft(x - x.mean(), 2*N)
-    ac = np.fft.irfft(np.abs(F)**2)[1:max_lag+1]/N/x.var()
+    ac = autocorrelation(x - x.mean(), max_lag + 1)[1:]/N/x.var()
     return {"bits": N, "bias_z": bias, "autocorr_z": float(np.abs(ac).max()*np.sqrt(N)),
             "autocorr_lag": int(np.argmax(np.abs(ac))+1), "lags": max_lag}
 
@@ -476,11 +479,13 @@ def scan_rs(bits, names=None, interleavers=True):
     key = ("scan_rs", digest(bits), len(bits), None if names is None else tuple(names), interleavers,
            _effort.choice("rs_decode_scan", True), settings.scans.RS_WORDS, settings.scans.RS_PROBE,
            settings.scans.RS_DECODE_PROBE, settings.scans.SCAN_BRANCHES, _config.state())
+    _work.count("scan_rs")
     return copy.deepcopy(keep(key, lambda: _scan(bits, names, interleavers))) # (a caller adds to its hypotheses' params)
 
 
 def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
+    _work.count("scan_rs_runs")
     from ..framing.marked import chance
     from ...math.prob import z_critical
     streams = {} # The bytes behind each deinterleaver, made once for both passes
@@ -557,6 +562,7 @@ def _scan_rs(bits, names, interleavers, count, chance_of, decoded, probe_words, 
                         # (kept as bytes, an eighth of the memory; the dict beside each keeps `_s1_zero`'s prefixes)
                         groups = streams[pol, off, key, iname] = [(c, x.astype(np.uint8), {}) for c, x in out]
                     for c, seg8, memo in groups:
+                        checkpoint()
                         seg = seg8.astype(np.int64)
                         test = functools.partial(count, memo=memo) if count is _rs_zero else count
                         phases = list(range(0, n, step))

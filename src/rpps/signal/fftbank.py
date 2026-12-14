@@ -28,6 +28,10 @@ from . import settings
 def _pow2_at_least(x):
     return 1 << max(0, int(np.ceil(np.log2(max(x, 1)))))
 
+def _decimation(Fs, oversample, width):
+    """The largest power of two that keeps oversample x width at Fs"""
+    return max(1, 1 << int(np.floor(np.log2(max(float(Fs)/(oversample*width), 1.0)))))
+
 class FFTBank:
     """Channels (mid, width) [Hz] of a capture at Fs: `step(x)` -> [baseband samples per channel]. Fs_out[k], D[k]"""
 
@@ -38,9 +42,7 @@ class FFTBank:
         if n is None:
             if not channels:
                 raise ValueError("FFTBank: no channels (or give n, and add them)")
-            # (the skirt over min_bins bins for the narrowest, and room for the largest decimation)
-            need = max(min_bins*self.Fs/(transition*w) for _, w in channels)
-            n = min(max_n, max(_pow2_at_least(need), 8*max(self._decimation(w) for _, w in channels), 4096))
+            n = FFTBank.size(self.Fs, [w for _, w in channels], oversample, transition, min_bins, max_n)
         self.n = int(n)
         self.overlap = self.n//8
         self.hop = self.n - 2*self.overlap
@@ -55,9 +57,17 @@ class FFTBank:
         for mid, width in channels:
             self.add(mid, width)
 
+    @staticmethod
+    def size(Fs, widths, oversample=4.0, transition=0.2, min_bins=16, max_n=2**21):
+        """The transform length a bank of channels this wide [Hz] takes when not given one (`n`): the skirt over min_bins
+        bins for the narrowest, and room for the largest decimation. A channel's samples depend on it: banks given the
+        same n give the same samples for a channel, whatever else they hold"""
+        need = max(min_bins*float(Fs)/(transition*w) for w in widths)
+        return min(max_n, max(_pow2_at_least(need), 8*max(_decimation(Fs, oversample, w) for w in widths), 4096))
+
     def _decimation(self, width):
         """The largest power of two that keeps oversample x width"""
-        return max(1, 1 << int(np.floor(np.log2(max(self.Fs/(self.oversample*width), 1.0)))))
+        return _decimation(self.Fs, self.oversample, width)
 
     @property
     def narrowest(self):

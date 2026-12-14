@@ -3,8 +3,9 @@ from pathlib import Path
 import contextvars
 import os
 import threading
+import warnings
 from .. import _env
-from ..errors import ConfigError
+from ..errors import ConfigError, ConfigWarning
 from .common import BUILTIN, KEEP, _NAME
 
 _NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)
@@ -17,6 +18,8 @@ def _env_paths(text):
         if eq and rest and _NAME.fullmatch(name):
             _NAMES[str(Path(rest))] = _check_name(name)
             entry = rest
+        if not Path(entry).is_dir(): # (a misspelling finds nothing, and with the shipped ones left out says nothing else)
+            warnings.warn(f"$RPPS_CONFIG: {entry} is not a folder: there are no definitions to read in it", ConfigWarning)
         out.append(Path(entry))
     return out
 
@@ -39,6 +42,7 @@ _PATHS_USED: dict = {} # (state, the files' fingerprints) -> the files `select_p
 _INDEX = {} # str(directory) -> its definitions by path and by name
 _LOCATED: dict = {} # str(resolved file) -> (domain, parts): where `locate` found it, for files below a `path` given to it
 _RECORDING = contextvars.ContextVar("rpps_definitions_looked_up", default=None)
+_WATCHING = contextvars.ContextVar("rpps_definition_files_looked_up", default=None) # (`watching`)
 _SEARCH = contextvars.ContextVar("rpps_search_memo", default=None) # The memo of the search (rpps.code.sharing) running, else None
 
 def search_memo():

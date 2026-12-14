@@ -106,7 +106,7 @@ def test_ble_sync_word_is_not_whitened(ble_signal):
 @pytest.fixture(scope="module")
 def adsb_signal():
     rng = np.random.default_rng(12)
-    p = rp.profile.load("adsb/mode_s")
+    p = rp.profile.load("adsb/mode_s", sps=1)
     msgs = [rng.integers(0, 2, 83).astype(bool) for _ in range(3)]
     tx, s, waves = p.tx(), None, []
     for i, m in enumerate(msgs):
@@ -147,7 +147,7 @@ def test_adsb_real_frame_decodes():
     """A recorded DF17 frame, modulated by the profile's own transmitter at a different level, decodes to its fields"""
     frame = bytes.fromhex("8D4840D6202CC371C32CE0576098")
     bits = np.unpackbits(np.frombuffer(frame, np.uint8)).astype(bool)
-    p = rp.profile.load("adsb/mode_s")
+    p = rp.profile.load("adsb/mode_s", sps=1)
     o = p.tx()(rp.Data(bits[5:88], Fs=2e6, sps=1, flush=True), fields={"df": 17})
     got, st = receive(p, np.concatenate((np.zeros(9, np.complex64), 0.4*o.data, np.zeros(9, np.complex64))), 2e6, 1, o.delay)
     assert np.array_equal(got, bits[5:88]) and st.est["mode_s"]["last"] == {"df": 17}
@@ -187,7 +187,7 @@ def test_ax25_any_block_cut(ax25_signal):
 
 def test_ax25_audio_centre_shifts_the_tones():
     p = rp.profile.load("ax25/afsk1200")
-    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "centre": 1700}
+    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "centre": 1700, "txdelay": 0.3}
 
 # ---- CCSDS telemetry with Reed-Solomon
 

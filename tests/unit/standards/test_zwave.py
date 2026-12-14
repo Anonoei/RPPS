@@ -104,3 +104,40 @@ def test_an_r1_frame():
     x = fsk(mpdu(payload, "r2"), "r1", sep=40e3, baud=19.2e3, manchester=True)
     got = receive("zwave/r1", x, fs=19.2e3*SPS)
     assert [m.payload for m in got if m.crc_ok] == [payload], got
+
+def multicast(payload, nodes, home=0xC0FFEE42, src=1, offset=0, seq=3):
+    """A multicast MPDU as G.9959 8.1.3.6.1 draws it: the control byte (address offset, number of mask bytes), the mask bytes
+    (NodeID = 32 x offset + 8 i + j + 1 for bit j of byte i), then the payload"""
+    n = 29 if not nodes else max((v - 32*offset - 1)//8 for v in nodes) + 1
+    mask = bytearray(n)
+    for v in nodes:
+        i = v - 32*offset - 1
+        mask[i//8] |= 1 << (i % 8)
+    body = (home.to_bytes(4, "big") + bytes([src, 0x02, seq, len(payload) + 10 + n, offset << 5 | n]) + bytes(mask) + payload)
+    c = 0xFF
+    for b in body:
+        c ^= b
+    return body + bytes([c])
+
+@pytest.mark.parametrize("nodes,offset", [([1, 3, 7, 8], 0), ([9, 11, 15, 16, 20], 0), ([70, 75, 90], 2)])
+@pytest.mark.parametrize("block", [1 << 20, 777])
+def test_a_multicast_frame(nodes, offset, block):
+    payload = bytes(range(60, 75))
+    got = [m for m in receive("zwave/r2", fsk(multicast(payload, nodes, offset=offset), "r2"), block) if m.crc_ok]
+    assert [m.payload for m in got] == [payload]
+    f = got[0].fields
+    assert f["header_type"] == 2 and f["offset"] == offset
+    mask = f["mask"]
+    assert sorted(32*f["offset"] + 8*i + j + 1 for i, b in enumerate(mask) for j in range(8) if b >> j & 1) == nodes
+
+def test_the_spec_example_mask():
+    """8.1.3.6.1: mask byte 0 = 0xC5 covers NodeIDs 1, 3, 7 and 8; mask byte 1 = 0xC5, 9, 11, 15, 16"""
+    m = multicast(b"", [1, 3, 7, 8, 9, 11, 15, 16])
+    assert m[9:11] == b"\xc5\xc5" and m[8] == 2
+
+def test_a_multicast_frame_is_transmitted_as_the_spec_draws_it():
+    h = rp.link.load("header/zwave_r2")
+    h.override = {"home_id": 0xC0FFEE42, "src": 1, "header_type": 2, "seq": 3, "offset": 0, "mask_bytes": 2, "mask": b"\xc5\xc5"}
+    payload = bytes(range(7))
+    tx = np.asarray((rp.Data(bits_of(payload).astype(bool))*h).data)
+    assert np.packbits(tx).tobytes() == multicast(payload, [1, 3, 7, 8, 9, 11, 15, 16])

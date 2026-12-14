@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "DMR short LC interleaver: the 4 x 17 BPTC matrix read down its columns into the 17 payload bits of four CACH",
+    "bursts: coded bit i (row by row) is sent at 4 (i mod 17) + i//17"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 B.2.3, figure B.5",
+  "tags": ["dmr"],
+  "map": "to",
+  "perm": {"n": 68, "each": "4*(i % 17) + i//17"}
+}

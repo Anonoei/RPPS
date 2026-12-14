@@ -11,7 +11,6 @@ import rpps as rp
 from rpps import cli
 from rpps.link.capture import Packet, linktype, exported_pdu
 from rpps.source.pcap import DISSECTOR
-from support.paths import ROOT
 
 TSHARK = shutil.which("tshark")
 needs_tshark = pytest.mark.skipif(TSHARK is None, reason="tshark is not installed")

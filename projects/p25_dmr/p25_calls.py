@@ -1,6 +1,6 @@
 """P25 phase 1 calls to audio, from the messages of the p25/tsdu profile: an extension of RPPS, outside the library
 
-    python projects/p25_dmr/p25_calls.py data/p25.cf32 --fs 4M --cf 852.7M --freq 853.575M --seconds 90 --wav out/ --pcap calls.pcap
+    python projects/p25_dmr/p25_calls.py data/p25.cf32 --fs 4M --cf 771.0M --freq 771.875M --seconds 90 --wav out/ --pcap calls.pcap
 
 The profile (`p25/tsdu`, or `p25/channel`) frames and checks what a voice channel sends and gives it as messages: `nid` (which data unit),
 `lc` (an LDU1's link control: talkgroup, source unit), `ess` (an LDU2's encryption sync: message indicator, algorithm, key; checked by its

@@ -22,7 +22,7 @@ the baseline's curves dashed behind this run's (needs matplotlib).
 The turbo product code (64,57)^2 with chase 5 and 8 iterations is drawn beside AFF3CT's error_rate_references (TURBO_PROD/AWGN/BPSK/BCH1, chase 5,
 8 iterations, alpha 0.5): BER 1.2e-2 / 1.2e-3 / 1.2e-5 at 2.5 / 2.75 / 3.0 dB; RPPS is about 0.1 dB from it. Pyndiah's alpha
 rising to 1.0 lets words that fail diverge past four iterations, and a bit with no competing candidate must not get an
-extrinsic that pushes against the channel (both found 2026-11-20).
+extrinsic that pushes against the channel.
 """
 import argparse
 import json

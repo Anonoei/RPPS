@@ -40,7 +40,7 @@ DEFINITIONS = {
             "fec": {"default": "hamming", "choices": ["hamming", "none"]}},
         "requires": {"baud": None, "Fs": "baud*sps", "bw": "(1 + rolloff)*baud", "min_samples": "sps*4096"},
         "steps": [
-            {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": {"param": "sps"}},
+            {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
             {"sync": "timing"},
             {"sync": "carrier", "order": 4, "shape": {"param": "modulation.shape"}},
             {"sync": "frame", "sequence": "variant_sync", "threshold": {"param": "modulation.threshold"}},

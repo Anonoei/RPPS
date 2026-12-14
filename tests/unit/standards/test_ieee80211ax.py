@@ -26,12 +26,12 @@ def scramble(bits, seed):
 POLARITY = 1 - 2.0*scramble(np.zeros(127, int), 127)
 
 def crc4(bits):
-    """x^4 + x + 1, all ones to start, sent inverted, c3 first"""
-    reg = 0xF
+    """The 4 most significant bits of HT-SIG's CRC-8 (x^8 + x^2 + x + 1, all ones to start, sent inverted), c7 first"""
+    reg = 0xFF
     for b in bits:
-        top = (reg >> 3) ^ int(b)
-        reg = ((reg << 1) & 0xF) ^ (0x3 if top else 0)
-    return [((reg ^ 0xF) >> i) & 1 for i in range(3, -1, -1)]
+        top = (reg >> 7) ^ int(b)
+        reg = ((reg << 1) & 0xFF) ^ (0x07 if top else 0)
+    return [((reg ^ 0xFF) >> i) & 1 for i in range(7, 3, -1)]
 
 def convolve(bits):
     x = np.concatenate((np.zeros(6, np.uint8), np.asarray(bits, np.uint8)))
@@ -106,7 +106,10 @@ def he(got):
 def test_the_crc_is_the_headers():
     m = he_sig_a_bits()[:42]
     assert list(rp.link.load("header/ieee80211ax_hesiga").crc.field(np.array(m, bool))) == crc4(m)
-    assert rp.link.load("crc/crc4_ieee80211ax").encoder.compute(b"123456789") == 0xB
+    # The standard's example of HT-SIG's CRC-8 (802.11n 20.3.9.4.4: c7..c0 = 10101000), of which these 4 are the first
+    example = [int(c) for c in "1111000100100110000000001110000000"]
+    assert crc4(example) == [1, 0, 1, 0]
+    assert list(rp.link.load("crc/crc4_ieee80211ax").encoder.field(np.array(example, bool))) == [1, 0, 1, 0]
 
 @pytest.mark.parametrize("fields", [
     {}, {"bw": 3, "mcs": 11, "bss_color": 63, "gi_ltf": 3, "nsts": 7}, {"mcs": 0, "dcm": 1, "coding": 0, "stbc": 1, "txop": 0},

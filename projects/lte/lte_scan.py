@@ -8,7 +8,7 @@
 Stages (each one prints what it found; every stage after the first needs the one before):
   1. sweep   : 20 MS/s tiles over each range, gain stepped down per tile until nothing clips; stitched power spectrum
   2. detect  : LTE carriers are flat plateaus of 4.5 / 9 / 13.5 / 18 MHz (occupied width of 5 / 10 / 15 / 20 MHz carriers) with steep edges; find them
-  3. capture : per carrier, the gain search of gain_search.py, then a capture at 20 MS/s resampled to the LTE rate
+  3. capture : per carrier, the gain with the best SNR (pysdrlib's find_gain over the carrier and an empty band), then a capture at 20 MS/s resampled to the LTE rate
                (1.92, 3.84, 7.68, 15.36, 23.04 or 30.72 MS/s), with the carrier 2 MHz off the HackRF's centre so its DC spike misses the sync signals
   4. identify: cell search, MIB and SIB1 of the strongest cell (lte_sib, over the profile lte/downlink): PCI, FDD or TDD, bandwidth, antenna ports, band, PLMN,
                tracking area, cell identity; the PCIs of any other cells on the carrier
@@ -24,17 +24,15 @@ import contextlib
 import io
 import json
 import sys
-import types
 from collections import Counter
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import fft, units
 from rpps.signal.sample import resample_poly
 
-import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
+from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
-import gain_search
 import radio_io
 import lte_sib
 import rpps as rp
@@ -47,10 +45,13 @@ CLASSES = [ # (name, occupied MHz, n_rb, LTE sample rate MHz, nominal bandwidth 
 CAPTURE_FS = 20e6
 
 # ---------------------------------------------------------------------------------------------------------------- the radio
-def open_radio():
-    return radio_io.open_radio(cf=100e6, fs=CAPTURE_FS)
+RADIO = {}       # the radio the options choose (radio_io.chosen)
+RX_CHANNELS = 1  # receive channels (--rx-channels)
 
-set_gain, grab, clipped = radio_io.set_gain, radio_io.grab, radio_io.clipped
+def open_radio():
+    return radio_io.open_radio(cf=100e6, fs=CAPTURE_FS, **RADIO)
+
+grab, clipped = radio_io.grab, radio_io.clipped
 
 def quick_gain(sdr):
     """Highest gain that does not clip (a detection setting; identification then runs the full search)"""
@@ -59,19 +60,22 @@ def quick_gain(sdr):
 def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
     """Stitched power spectrum (Hz, dB) of lo..hi [Hz]; the DC spike of every tile masked"""
     frs, dbs, gains = [], [], []
-    radio_io.start_rx(sdr)
+    radio_io.start_rx(sdr, RX_CHANNELS)
     cf = lo + step/2
     while cf - step/2 < hi:
-        sdr.set_rx_freq(cf, flush=True)
+        if not radio_io.tune(sdr, cf):
+            cf += step
+            continue
         g = quick_gain(sdr); gains.append(g)
         x = grab(sdr, 2**21)
-        seg = x[:len(x)//nfft*nfft].reshape(-1, nfft)*np.hanning(nfft)
-        P = np.mean(np.abs(np.fft.fftshift(np.fft.fft(seg, axis=1), axes=1))**2, 0)
+        P = fft.framed_psd(x, nfft, window=np.hanning(nfft)).mean(0)
         fr = np.fft.fftshift(np.fft.fftfreq(nfft, 1/CAPTURE_FS)) + cf
         keep = (np.abs(fr - cf) < step/2) & (np.abs(fr - cf) > 150e3)
         frs.append(fr[keep]); dbs.append(10*np.log10(P[keep] + 1e-20))
         cf += step
     sdr.stop_rx()
+    if not frs:
+        return np.zeros(0), np.zeros(0), gains
     return np.concatenate(frs), np.concatenate(dbs), gains
 
 # ---------------------------------------------------------------------------------------------------------------- detection
@@ -165,14 +169,15 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
     fs = cls[3]*1e6
     cf, vac = pick_geometry(carrier_mhz, cls, psd)
     sig = (carrier_mhz*1e6 - cls[1]*1e6/2*0.9, carrier_mhz*1e6 + cls[1]*1e6/2*0.9)
-    radio_io.start_rx(sdr)
+    radio_io.start_rx(sdr, RX_CHANNELS)
     try:
-        sdr.set_rx_freq(cf, flush=True)
+        if not radio_io.tune(sdr, cf):
+            return None
         if tune:
-            g, _ = gain_search.search(sdr, cf, CAPTURE_FS, sig, vac, verbose=False)
+            g = sdr.find_gain(signal=sig, empty=vac, count=2**21)
         else:
             g = quick_gain(sdr)
-        set_gain(sdr, g)
+        sdr.set_rx_gain(g, flush=True)
         x = grab(sdr, int(CAPTURE_FS*seconds))
     finally:
         sdr.stop_rx()
@@ -391,7 +396,10 @@ def main(argv=None):
     ap.add_argument("--json", help="write the results here")
     ap.add_argument("--file", help="analyse a saved capture (complex64) instead of using the radio; needs --fs, --cf and --carrier-nominal")
     ap.add_argument("--fs", type=mhz); ap.add_argument("--cf", type=mhz); ap.add_argument("--carrier-nominal", type=mhz)
+    radio_io.add_radio_args(ap, channels=True)
     a = ap.parse_args(argv)
+    global RX_CHANNELS
+    RADIO.update(radio_io.chosen(a)); RX_CHANNELS = a.rx_channels
     if a.file:
         info = identify(a.file, a.fs*1e6, a.cf*1e6, a.carrier_nominal, asn=a.asn)
         print(describe(a.carrier_nominal, info))
@@ -416,6 +424,8 @@ def main(argv=None):
             for lo, hi in (a.range or DEFAULT_RANGES):
                 print(f"sweeping {lo:.0f}-{hi:.0f} MHz ...", flush=True)
                 fr, db, gains = sweep(sdr, lo*1e6, hi*1e6)
+                if not gains: # none of the range is within the radio's
+                    continue
                 runs = detect(fr, db)
                 psds.append((fr, db))
                 print(f"  {len(gains)} tiles, gains used {sorted(set(gains))}; {len(runs)} plateau(s): "
@@ -427,7 +437,10 @@ def main(argv=None):
         results = []
         for carrier, cls, run in cands:
             print(f"\n=== {carrier:.1f} MHz, {cls[0]} MHz class ===", flush=True)
-            path, fs, cf, g, clip = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
+            got = capture(sdr, carrier, cls, a.seconds, tune=not a.no_tune, keep=a.keep, psd=psd)
+            if got is None:
+                continue
+            path, fs, cf, g, clip = got
             print(f"  gain {g:.2f}, clipped {clip:.0e}; capture {a.seconds:g} s at {units.format(fs, 'S/s')}, centre {units.format(cf, 'Hz', precision=2, prefix='M')}")
             info = identify(path, fs, cf, carrier, asn=a.asn)
             print("  " + describe(carrier, info))

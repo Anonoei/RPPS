@@ -12,5 +12,13 @@ class analog: # rpps.wave.analog
 class modulation: # rpps.wave.cpm.modulation
     GRID = 4096 # Points a symbol the phase pulse is integrated on
 
+class cpm_demod: # rpps.wave.cpm.stages.CPMDemod
+    ARRIVAL = 1.25 # A window this many times the power of the one last searched: the signal came part way through it
+                   # (what the search found from noise can be a false lock: ARTM's frequency, the symbol first of a
+                   # period), so it is searched again. CPM's envelope is constant: a steady signal's windows don't differ
+
 class trellis: # rpps.wave.cpm.trellis
     MAX_STATES = 1 << 14
+
+class shape: # rpps.wave.shape
+    TAIL = 1e-4 # Of a matched filter's energy that may be left off its ends (inter-symbol interference stays under -44 dB)

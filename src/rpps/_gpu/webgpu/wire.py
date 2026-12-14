@@ -29,5 +29,5 @@ class Wire:
         rb = self.upload("wire_raw", raw)
         scale = 1.0 if kind == "f" else float(full_scale)
         u = self.uniform(total, _KINDS[kind], bits, int(bool(big)), scale, scale if kind == "u" else 0.0)
-        step = self.step("wire", "convert", {0: u, 1: rb, 2: out}, self._groups(total))
+        step = self.step("wire", "convert", {0: u, 1: rb, 2: out}, self.groups(total))
         return DeviceArray(self, out, (rows, n), np.complex64, [step])

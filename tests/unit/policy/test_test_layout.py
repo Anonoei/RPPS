@@ -1,5 +1,6 @@
 """The test suite's own rules (docs/contributing.md, Testing): where a test goes, and what test files share"""
 import ast
+from collections import Counter
 from pathlib import Path
 
 import rpps as rp
@@ -29,3 +30,9 @@ def test_test_files_share_through_support_only():
 def test_test_files_are_in_a_folder():
     loose = [p.name for p in UNIT.glob("test_*.py")]
     assert not loose, f"put these in the folder of the package they test: {loose}"
+
+def test_test_file_names_are_unique():
+    """The test folders are not packages, so two files of one name stop the whole run at collection"""
+    names = Counter(p.name for p in FILES if p.name.startswith("test_"))
+    twice = sorted(n for n, count in names.items() if count > 1)
+    assert not twice, twice

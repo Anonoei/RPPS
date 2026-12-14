@@ -1,0 +1,57 @@
+{
+  "comment": [
+    "DECT-2020 NR (ETSI TS 103 636) packet's Physical Control Channel, the 27 kHz subcarrier spacing and 64-point DFT",
+    "(1.728 MS/s, 56 occupied carriers): each packet is a synchronization training field (7 signed repetitions of a",
+    "16-sample sequence: found by its waveform, which gives the timing and the carrier offset), then OFDM symbols",
+    "whose reference signal pilots every fourth carrier (shifted by two every second sending) give the channel, and",
+    "the 98 resource elements of symbols 1 and 2 that hold the control channel:",
+    "QPSK, scrambled by the Gold sequence of 0x44454354, a turbo code (the LTE code) rate matched to 196 bits, a",
+    "16-bit CRC. The control field is of Type 1 (40 bits) or Type 2 (80 bits):",
+    "a profile for each (control1 and control2), a receiver tries both.",
+    "Out come the fields of each packet whose CRC is right (the packet's data channel is not decoded:",
+    "its symbols' cells are reserved). Not validated against a real DECT-2020 signal:",
+    "written from the text of TS 103 636-3 and -4. Not made:",
+    "the CRC masks of closed loop and beamforming, more than one transmit stream, other numerologies"
+  ],
+  "ref": "ETSI TS 103 636-3 V1.5.1 (2024-03), ETSI TS 103 636-4 V1.5.1 6.2",
+  "tags": ["dect-2020"],
+  "receive_only": "the data channel (PDC), the DRS and symbols of a whole packet's length are not built: a transmission would be the control channel alone",
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {
+    "baud": "27e3",
+    "Fs": "1.728e6",
+    "bw": "1.512e6",
+    "min_bw": "bw/4",
+    "min_samples": "Fs*100e-6",
+    "comment": "baud: the subcarrier spacing"
+  },
+  "steps": [
+    {
+      "sync": "burst",
+      "factor": {"param": "factor"},
+      "win": 16,
+      "tail": 16,
+      "min_s": 0.00015,
+      "settle": 16,
+      "gap_s": 3e-05
+    },
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "map": "dect2020/pcc",
+      "symbols": [0],
+      "window": 112,
+      "search": 300,
+      "gate": 0.4,
+      "correct": true
+    },
+    {"wave": "ofdm", "map": "dect2020/pcc", "back": 2},
+    {"sync": "pilots", "map": "dect2020/pcc"},
+    {"symbol": "carriers", "map": "dect2020/pcc"},
+    {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+    {"code": "scramble", "id": "scr", "name": "additive/dect2020_pcc"},
+    {"code": "block", "id": "fec", "name": "chain/lte_turbo_block", "args": {"K": 56, "E": 196}},
+    {"link": "header", "id": "pcc", "name": "dect2020_pcc1"}
+  ]
+}
