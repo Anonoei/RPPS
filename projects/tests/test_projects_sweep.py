@@ -1,7 +1,6 @@
 """projects/spectrum/sweep_monitor.py: the pieces that keep level steps and artifacts out of the stitched spectrum, on synthetic data, and a whole sweep against a simulated radio"""
 import pathlib
 import sys
-import types
 
 import numpy as np
 import pytest
@@ -10,6 +9,8 @@ pytest.importorskip("pysdrlib")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import _paths  # noqa: E402,F401
 import sweep_monitor as sm  # noqa: E402
+from pysdrlib.base import convert  # noqa: E402
+from pysdrlib.sim.sim import Sim  # noqa: E402
 
 # ---------------------------------------------------------------------------------------------- pieces
 
@@ -38,26 +39,6 @@ def test_tile_shape_needs_history(rng):
     ts = sm.TileShape(400)
     ts.update(tile_db(rng))
     assert ts.template() is None
-
-def test_gain_hold_stays_put_and_steps():
-    ladder = [(1, 40, 32), (1, 40, 16), (1, 32, 16), (0, 32, 8), (0, 0, 4)]
-    limit = [3]                                                  # highest rung index the "tile" accepts
-    hold = sm.GainHold(ladder, up_every=3)
-    ok = lambda g: ladder.index(g) >= limit[0]
-    assert hold.pick(ok) == ladder[3]                            # walked down from the top
-    seen = [hold.pick(ok), hold.pick(ok)]
-    assert seen == [ladder[3]]*2                                 # held, no search
-    limit[0] = 1
-    assert hold.pick(ok) == ladder[2]                            # the periodic try one step up (not further)
-    limit[0] = 4
-    assert hold.pick(ok) == ladder[4]                            # a loud tile: down at once
-    limit[0] = 0
-    assert hold.pick(ok) == ladder[4]                            # no probing before the interval
-    assert hold.pick(ok) == ladder[3]                            # then one step up
-
-def test_gain_hold_gives_the_lowest_when_nothing_is_ok():
-    ladder = [(1, 40, 32), (0, 0, 4)]
-    assert sm.GainHold(ladder).pick(lambda g: False) == ladder[-1]
 
 def test_persistent_drops_what_only_one_sweep_saw():
     db = np.full(100, -90.0); other = db.copy()
@@ -98,39 +79,35 @@ def test_overlap():
 
 # ---------------------------------------------------------------------------------------------- whole sweeps against a simulated radio
 
-class FakeSdr:
-    """Complex noise (sigma 1 per component at the input), a tone at an absolute frequency, and a spur at a fixed offset from the tuned centre, all scaled by the gain; clips at +-1"""
-    def __init__(self, tone_mhz, tone_amp=3.0, spur_off=3.1e6, spur_amp=1.0, seed=3, blocker_mhz=183.0, blocker_amp=300.0, imd_mhz=160.7, imd_amp=2.0):
-        self.rng = np.random.default_rng(seed); self.fs = 20e6; self.cf = 100e6; self.g = 0.0; self.t0 = 0
+class FakeSdr(Sim):
+    """pysdrlib's simulator with a signal of its own: complex noise (sigma 1 per component at the input), a tone at an absolute frequency, and a spur at a fixed offset from the tuned centre,
+    all scaled by the gain; clips at +-1"""
+    def __init__(self, tone_mhz, tone_amp=3.0, spur_off=3.1e6, spur_amp=1.0, seed=3, blocker_mhz=183.0, blocker_amp=300.0, imd_mhz=160.7, imd_amp=0.5):
+        self.rng2 = np.random.default_rng(seed)
         self.tone, self.tone_amp, self.spur_off, self.spur_amp = tone_mhz*1e6, tone_amp, spur_off, spur_amp
         self.blocker, self.blocker_amp, self.imd, self.imd_amp = blocker_mhz*1e6, blocker_amp, imd_mhz*1e6, imd_amp
-    def set_rx_freq(self, f, flush=False): self.cf = f
-    def set_rx_sample_rate(self, fs, flush=False): self.fs = fs
-    RANGE_DB = 83.0
-    def set_rx_gain(self, v, channel=0, flush=False): self.g = v
-    def flush(self): return 0
-    def get_rx_gain_db(self, channel=0): return self.g*self.RANGE_DB
-    def get_rx_gain_actual_db(self, channel=0): return self.get_rx_gain_db(channel)
-    def get_rx_sample_rate(self): return self.fs
-    rx_channels = (0,)
-    caps = types.SimpleNamespace(rx_rates=[]) # no limit known
-    def read(self, n, timeout=None):
-        t = (self.t0 + np.arange(n))/self.fs; self.t0 += n
-        x = self.rng.normal(size=n) + 1j*self.rng.normal(size=n)
-        x = x + self.tone_amp*np.exp(2j*np.pi*(self.tone - self.cf)*t)*(abs(self.tone - self.cf) < self.fs*0.45)
+        super().__init__(realtime=False, block_samples=8192, gain_ref=0.0, sample_format=convert.FLOAT32)
+
+    def _synth(self, first, n):
+        cf, fs = self._center(first), self._rx_rate
+        t = (first + np.arange(n, dtype=np.float64))/fs
+        x = self.rng2.normal(size=n) + 1j*self.rng2.normal(size=n)
+        x = x + self.tone_amp*np.exp(2j*np.pi*(self.tone - cf)*t)*(abs(self.tone - cf) < fs*0.45)
         x = x + self.spur_amp*np.exp(2j*np.pi*self.spur_off*t)
-        db = self.g*self.RANGE_DB
+        db = sum(self._gains[0].values())
         for f, a in ((self.blocker, self.blocker_amp), (self.imd, self.imd_amp*10**((db - 72)/10))):   # a strong real signal; a front-end product whose input-referred level rises 2 dB per dB of gain
-            x = x + a*np.exp(2j*np.pi*(f - self.cf)*t)*(abs(f - self.cf) < self.fs*0.45)
+            x = x + a*np.exp(2j*np.pi*(f - cf)*t)*(abs(f - cf) < fs*0.45)
         err = 4.0 if db >= 55 else 0.0                    # the radio's true gain is not the nominal one
-        x = x*10**((db + err)/20)*1e-5
-        return np.clip(x.real, -1, 1) + 1j*np.clip(x.imag, -1, 1)
+        return (x*10**(err/20)*1e-5).astype(np.complex64)
 
 def run(sweeps, **params):
     sw = sm.Sweeper(100, 230, **dict(dict(dwell=dict(unit="samples", value=2**16), settle=0.0), **params))
-    sw.sdr = FakeSdr(147.3); sw.cur_fs = 20.0
-    for _ in range(sweeps):
-        sw.one_sweep()
+    sw.sdr = FakeSdr(147.3); sw.sdr.open(); sw.sdr.initialize(freq=100e6, rate=20e6); sw.sdr.start_rx(); sw.cur_fs = 20.0
+    try:
+        for _ in range(sweeps):
+            sw.one_sweep()
+    finally:
+        sw.sdr.close()
     return sw
 
 def lines(sw, f, tol=0.25):

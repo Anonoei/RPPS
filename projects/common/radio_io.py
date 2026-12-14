@@ -10,7 +10,7 @@ target, "host/": that server picks), `remote=`, `serial=`, `label=` (or a script
 tune and sample as asked; with no server named, $PYSDRLIB_SERVERS lists the ones to look on.
 
 Gain is a fraction of the radio's own range, as pysdrlib's `set_rx_gain` takes it: 0.0 the least, 1.0 the most (linear in dB). The same fraction is the same place in the range on a
-HackRF (which splits it over amp / LNA / VGA) and on a B210 (0-76 dB), so a ladder is a descent in gain on either. `describe(sdr)` prints what a fraction came to in dB.
+HackRF (which splits it over amp / LNA / VGA) and on a B210 (0-76 dB). `describe(sdr)` prints what a fraction came to in dB.
 
 A radio with two receive channels (B210) can use the second: `start_rx(sdr, 2)` (a script's `--rx-channels 2`) streams both, `capture_clean` finds each channel's gain, and `find_gain` with a list of channels does too.
 That needs the same signal on both inputs (a splitter from one antenna to both ports); pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
@@ -24,7 +24,6 @@ from pysdrlib import options, targets, units
 import pysdrlib
 from rpps.source.source import program_name
 
-LADDER = [round(1 - i/12, 4) for i in range(13)] # gain fractions, highest first: the descent the clipping searches take (about 7 dB a rung on a HackRF, 6 on a B210)
 GAINS_FINE = [round(0.1*i, 1) for i in range(11)] # the steps a gain search that tries each one takes (a fraction of the range; 8 dB on a HackRF)
 DEFAULT_GAIN = 0.4 # what a script that was not told a gain starts at (a HackRF: about 33 dB)
 

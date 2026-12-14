@@ -3,26 +3,26 @@
     python projects/spectrum/sweep_monitor.py --lo 30M --hi 2000M                          # then open http://127.0.0.1:8026/
     python projects/spectrum/sweep_monitor.py --remote tcp://HOST:5555 --lo 400M --hi 900M
 
-The HackRF steps through tiles (16 MHz wide at 20 MS/s by default, as wide_survey.py; the width, sample rate, dwell and settle time are settings): per tile the gain is stepped down its ladder until nothing clips, the spectrum is averaged into 50 kHz bins, the DC spike of
+The HackRF steps through tiles (16 MHz wide at 20 MS/s by default, as wide_survey.py; the width, sample rate, dwell and settle time are settings) with pysdrlib's `sweep`, which picks each tile's gain; the spectrum is averaged into 50 kHz bins, the DC spike of
 the tile masked, and the level is corrected by the gain used so tiles measured at different gains stitch together (units: dB relative to the antenna input at 0 dB gain, not calibrated). A sweep is one
 pass over the range; consecutive sweeps alternate the tile grid by 8 MHz so tile-edge artifacts do not stay on the same frequencies. The page shows the sweep in progress with the tile the radio is on, the
 last complete sweep, the average of the last 8 and the peak hold, a spectrogram of the completed sweeps (newest on top), the allocation bands, and a list of the strongest signals in the average (more than
 8 dB over the local floor). Drag on the spectrum to zoom, double-click to reset. The range can be changed or the sweep paused from the page. The server listens on 127.0.0.1 only (--host to change it).
 
 Keeping artifacts and level steps out of the display (each can be switched off, see --help):
-* gain is held from tile to tile: a tile starts at the previous tile's setting and goes down only when its peak amplitude passes --headroom of full scale (not only when it clips: intermodulation shows well before
-  clipping); every few tiles one step up is tried. Fewer changes means fewer steps in the floor.
+* each tile's gain is pysdrlib's (`sweep(gain="auto-clip")`): the highest at which the amplitude stays under --headroom of full scale (not only under clipping: intermodulation shows well before it).
 * each tile is flattened: the shape every tile has in common (the analog filter's roll-off at the edges, spurs at a fixed offset from the tile centre) is the median over recent tiles of the tile minus its own local floor,
   and is subtracted. A real signal sits at a different offset in each tile, so it does not enter the median.
 * the level error of each gain setting is learned from the joins between neighbouring tiles that were measured at different settings (the strip both measured beyond the kept width) and removed; a real slope of
   the floor along the band is left alone.
-* alternate sweeps use another sample rate (80 % of the first), another tile grid and half a rung lower gain: combs and images move with the first two, overload and intermodulation products of the front end (the same
+* alternate sweeps use another sample rate (80 % of the first), another tile grid and 6 dB less gain: combs and images move with the first two, overload and intermodulation products of the front end (the same
   frequencies whatever the tuning) fall with the gain, real signals stay put. The average, peak hold, spectrogram and signal list use a sweep
   only where it agrees with the neighbouring sweep (within 4 dB, else the lower value); the unconfirmed average stays on screen as a dim trace. The peak hold decays (--peak-decay) and can be reset.
 Still not removed: anything that is the same at every sample rate and tile position, and a signal that only the first of two consecutive sweeps saw (bursts). wide_survey.py's two-pass confirmation remains the
 tool for deciding what is real.
 """
 import argparse
+import contextlib
 import json
 import sys
 import threading
@@ -44,6 +44,7 @@ import wide_survey  # noqa: E402
 BIN = 50e3; D0, D1 = -130.0, -10.0          # 50 kHz bins whatever the sample rate; the dB range the quantised bytes cover
 DEFAULTS = dict(step=16.0, fs=0.0, dwell=dict(unit="samples", value=2**19), settle=0.0, gain=None, alt=True, alt_fs=True, alt_gain=True, flatten=True, match=True, headroom=0.5, peak_decay=0.25)   # fs 0 = automatic: the tile width / 0.8, at most 20 MS/s
 KEEP = 240                                  # sweeps kept for the spectrogram
+ALT_DB = 6.0                                # odd sweeps back off this far from the gain found: overload products move 3 dB per dB of gain, signals 1
 
 
 def q(db):
@@ -93,27 +94,6 @@ class TileShape:
         return t - np.median(t)
 
 
-class GainHold:
-    """Gain ladder position kept from tile to tile. `ok(gain)` says whether the tile is acceptable at that gain (no clipping, enough headroom). Start where the last tile ended, go down the ladder (lower gain)
-    until ok, and every `up_every` tiles try one step up first."""
-    def __init__(self, ladder, up_every=12):
-        self.ladder, self.up_every, self.i, self.since = list(ladder), up_every, 0, 0
-
-    def reset(self):
-        self.i, self.since = 0, 0
-
-    def pick(self, ok):
-        i = self.i
-        if self.since >= self.up_every and i > 0:
-            self.since = 0
-            if ok(self.ladder[i - 1]):
-                i -= 1
-        while i < len(self.ladder) - 1 and not ok(self.ladder[i]):
-            i += 1
-        self.i = i; self.since += 1
-        return self.ladder[i]
-
-
 def match_offset(prev_idx, prev_db, idx, db, limit=6.0, minimum=10):
     """dB that the tile (idx, db) lies below the previous tile over the bins both measured (median difference); None when there are too few bins or the difference is over `limit` (a signal, not a gain error)"""
     common, a, b = np.intersect1d(prev_idx, idx, return_indices=True)
@@ -121,9 +101,6 @@ def match_offset(prev_idx, prev_db, idx, db, limit=6.0, minimum=10):
         return None
     off = float(np.median(prev_db[a] - db[b]))
     return off if abs(off) <= limit else None
-
-
-LADDER_ALT = [round(g - 0.04, 3) for g in radio_io.LADDER if g >= 0.04]   # half a rung lower than the main ladder, for the sweeps that test for overload products: their products move 3 dB per dB of gain, signals 1
 
 
 class RungCal:
@@ -167,7 +144,7 @@ def overlap(fs, step):
 class Sweeper:
     def __init__(self, lo, hi, remote=None, gain=None, debug=False, driver=None, **params):
         self.params = dict(DEFAULTS, gain=gain, **params); self.cur_fs = None; self.tile_s = 0.0
-        self.debug = debug; self.shapes = {}; self.holders = (GainHold(radio_io.LADDER), GainHold(LADDER_ALT)); self.cal = RungCal(); self.flat = False
+        self.debug = debug; self.shapes = {}; self.cal = RungCal(); self.flat = False
         self.remote = remote; self.driver = driver; self.lock = threading.RLock(); self.stop = threading.Event(); self.pause = False
         self.sdr = None; self.error = None; self.set_range(lo, hi)
         self.rows = deque(maxlen=KEEP); self.sweeps = 0; self.t_sweep = 0.0
@@ -181,8 +158,6 @@ class Sweeper:
             self.peak_f = np.full(self.n, -np.inf, np.float32); self.prows = deque(maxlen=KEEP)
             self.rows = deque(maxlen=KEEP); self.sweeps = 0; self.tile = dict(cf=None, gain=None, i=0, n=0); self.emitters = []; self.changed = True
             self.restart = True
-            for h in self.holders:
-                h.reset()
 
     def hold(self, row, decay):
         """Peak hold (decaying) with a confirmed sweep"""
@@ -201,7 +176,7 @@ class Sweeper:
 
     def geometry(self, k):
         """(sample rate [MHz], tile width [MHz], grid shift [MHz]) of sweep number k. Odd sweeps change the grid (half a tile) and the sample rate (80 %), so what moves with them is not a signal; with `alt_gain` they
-        also run at a slightly lower gain (see `self.holders`): overload and intermodulation products of the front end stay at the same frequency whatever the tuning or the sample rate, and only the gain moves them."""
+        also run at a slightly lower gain (ALT_DB): overload and intermodulation products of the front end stay at the same frequency whatever the tuning or the sample rate, and only the gain moves them."""
         p = self.params; fs = self.fs_mhz(); step = p["step"]
         if p["alt_fs"] and k % 2:
             fs = max(self.rate_limits()[0], round(fs*0.8/0.05)*0.05); step = min(step, round(0.8*fs, 3))
@@ -258,14 +233,11 @@ class Sweeper:
                     pass
                 self.sdr = None; time.sleep(3)
 
-    def capture_psd(self, nsamp, nf):
-        """Power spectrum (nf bins, centred) averaged over nsamp samples, read a block at a time so a long dwell needs no memory. Three seconds with no samples raises pysdrlib's Timeout (run() reopens the radio)"""
-        win = np.hanning(nf); acc = np.zeros(nf); cnt = 0; got = 0
-        per = max(1, 2**17//nf)   # FFT frames per read
-        while got < nsamp:
-            m = max(1, min(per, (nsamp - got)//nf))
-            x = self.sdr.read(m*nf, timeout=3.0)
-            acc += np.sum(fft.framed_psd(x, nf, window=win), 0); cnt += m; got += m*nf
+    def psd(self, blocks, nf):
+        """Power spectrum (nf bins, centred) averaged over a tile's blocks: `sweep(reduce=)`, so a long dwell needs no memory"""
+        win = np.hanning(nf); acc = np.zeros(nf); cnt = 0
+        for x in blocks:
+            f = fft.framed_psd(x, nf, window=win); acc += f.sum(0); cnt += len(f)
         return acc/max(cnt, 1)
 
     def source_name(self):
@@ -278,13 +250,16 @@ class Sweeper:
             return f"no radio ({e})"
         return f"{name} " + (f"at {remote}" if remote else "(local)")
 
-    def ok_at(self, headroom):
-        """Predicate for GainHold: set the gain, look at 2**17 samples; acceptable when nothing clips and the peak is under `headroom` of full scale"""
-        def ok(g):
-            self.sdr.set_rx_gain(g, flush=True); self.last_gain = g
-            x = radio_io.grab(self.sdr, 2**17)
-            return radio_io.clipped(x) < 1e-4 and float(max(np.abs(x.real).max(), np.abs(x.imag).max())) < headroom
-        return ok
+    def tiles(self, freqs, nf, nsamp, p, fs, odd):
+        """pysdrlib's `sweep` over `freqs` Hz: (frequency, spectrum, meta) a tile, at the gain `p["gain"]`, else the one it
+        finds at each tile (odd: ALT_DB under it)"""
+        if p["gain"] is not None:
+            kw = dict(gain=p["gain"])
+        else:
+            kw = dict(gain="auto-clip", find=dict(clip_level=p["headroom"], max_clip=1e-4, headroom_db=ALT_DB if odd else 0.0))
+        block = max(1, 2**17//nf)*nf
+        return self.sdr.sweep(freqs, count=max(1, nsamp//nf)*nf, timeout=3.0, meta=True, skip=int(p["settle"]*fs*1e6),
+                              reduce=lambda blocks: self.psd(blocks, nf), block=block, **kw)
 
     def place(self, db_raw, cf, nf, step, ov, tmpl, state, gain, observe=True):
         """One tile into global bins: subtract the shape, add the level error of its gain setting (`self.cal`), keep the middle `step` MHz. `state` holds the previous tile's strip beyond the kept width; at a join
@@ -312,41 +287,35 @@ class Sweeper:
         while a < hi:
             tiles.append(a + step/2); a += step
         shape = self.shapes.setdefault(round(fs, 3), TileShape(nf)); flat = p["flatten"] and len(tiles) >= 8   # fewer tiles than that: a signal could pass for the shape
-        ov = overlap(fs, step) if p["match"] else 0.0; state = dict(prev=None); raw_tiles = []; odd = bool(k_sweep % 2 and p["alt_gain"]); holder = self.holders[1 if odd else 0]
+        ov = overlap(fs, step) if p["match"] else 0.0; state = dict(prev=None); raw_tiles = []; odd = bool(k_sweep % 2 and p["alt_gain"])
         t0 = time.time()
-        for k, cf in enumerate(tiles):
-            while self.pause and not self.stop.is_set() and not self.restart:
-                time.sleep(0.2)
-            if self.stop.is_set() or self.restart:
-                return
-            tt = time.time(); gain = p["gain"]
-            if not radio_io.tune(self.sdr, cf*1e6):   # the next read is at the new frequency, after its settling
-                continue
-            if p["settle"]:   # and the extra settle time asked for
-                self.sdr.read(int(p["settle"]*fs*1e6), timeout=3.0)
-            if gain is not None:
-                self.sdr.set_rx_gain(gain, flush=True)
-            else:
-                self.last_gain = None
-                gain = holder.pick(self.ok_at(p["headroom"]))
-                if self.last_gain != gain:
-                    self.sdr.set_rx_gain(gain, flush=True)
-            P = self.capture_psd(nsamp, nf)
-            db = 10*np.log10(P + 1e-20) - (self.sdr.get_rx_gain_actual_db() or 0.0)   # relative to the input at 0 dB gain
-            tmpl = shape.template() if flat else None
-            if flat:
-                shape.update(db)
-            self.cal.seen(gain); raw_tiles.append((cf, db, gain))
-            idx, vals, adj, d = self.place(db, cf, nf, step, ov, tmpl, state, gain)
-            if self.debug:
-                w = len(d)//4
-                print(f"sweep {k_sweep} tile {k + 1:3d}/{len(tiles)} {cf:9.3f} MHz fs {fs:g} gain {gain:.2f} floor {np.percentile(d, 30):6.1f} dB "
-                      f"edge-centre {np.median(np.r_[d[:w], d[-w:]]) - np.median(d[w:-w]):+5.1f} dB shape {'yes' if tmpl is not None else 'no '} level {adj:+5.1f} dB", file=sys.stderr, flush=True)
-            with self.lock:
-                if self.restart:
+        freqs = radio_io.reachable(self.sdr, [cf*1e6 for cf in tiles])
+        if not freqs:
+            raise RuntimeError(f"{lo:g}-{hi:g} MHz is out of the radio's range")
+        with contextlib.closing(self.tiles(freqs, nf, nsamp, p, fs, odd)) as sweep:
+            for k, f in enumerate(freqs):
+                while self.pause and not self.stop.is_set() and not self.restart:
+                    time.sleep(0.2)
+                if self.stop.is_set() or self.restart:
                     return
-                live[idx] = q(vals); self.tile = dict(cf=cf, gain=gain, i=k + 1, n=len(tiles)); self.changed = True
-                self.tile_s = 0.8*self.tile_s + 0.2*(time.time() - tt) if self.tile_s else time.time() - tt
+                tt = time.time(); cf = f/1e6
+                _, P, _ = next(sweep)   # (the radio stays on this tile until the next one is asked for)
+                gain = self.sdr.get_rx_gain()
+                db = 10*np.log10(P + 1e-20) - (self.sdr.get_rx_gain_actual_db() or 0.0)   # relative to the input at 0 dB gain
+                tmpl = shape.template() if flat else None
+                if flat:
+                    shape.update(db)
+                self.cal.seen(gain); raw_tiles.append((cf, db, gain))
+                idx, vals, adj, d = self.place(db, cf, nf, step, ov, tmpl, state, gain)
+                if self.debug:
+                    w = len(d)//4
+                    print(f"sweep {k_sweep} tile {k + 1:3d}/{len(freqs)} {cf:9.3f} MHz fs {fs:g} gain {gain:.2f} floor {np.percentile(d, 30):6.1f} dB "
+                          f"edge-centre {np.median(np.r_[d[:w], d[-w:]]) - np.median(d[w:-w]):+5.1f} dB shape {'yes' if tmpl is not None else 'no '} level {adj:+5.1f} dB", file=sys.stderr, flush=True)
+                with self.lock:
+                    if self.restart:
+                        return
+                    live[idx] = q(vals); self.tile = dict(cf=cf, gain=gain, i=k + 1, n=len(freqs)); self.changed = True
+                    self.tile_s = 0.8*self.tile_s + 0.2*(time.time() - tt) if self.tile_s else time.time() - tt
         tmpl = shape.template() if flat else None
         if ov:
             self.cal.solve()
