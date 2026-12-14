@@ -226,6 +226,7 @@ class capture: # rpps.analysis.survey.capture
                     # read finer (a 12.5 kHz LMR channel in a 96 kHz capture is 8 bins of 1.5 kHz: a line)
     FRAMES = 32 # ... and frames of it read at least (unless samples or nfft is given): a frame is 1/BIN_HZ (0.33 ms),
                 # short enough for a BLE advertisement over the burst detector
+    SHORT_NFFT = 256 # A capture too short for FRAMES frames keeps this many bins while 4 frames of them fit
     SAMPLES = 1 << 20 # ... and samples at least: 32 frames at 100 MS/s, longer at a lower rate (0.5 s at 2 MS/s), where
                       # reading is cheap and a few bursts between long silences are still caught
     THREADS = 4 # Signals' symbol rates estimated at once (fewer on a machine with fewer cores): more gains nothing

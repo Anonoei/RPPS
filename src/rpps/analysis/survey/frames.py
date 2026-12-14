@@ -60,11 +60,12 @@ def _smooth():
 def _nfft_at(Fs, bin_hz, N=None, frames=1):
     """The FFT size for bins of bin_hz at Fs: the 5-smooth size nearest Fs/bin_hz, settings.capture.MIN_BINS at least
     (a narrow capture is read finer), 64 to 2^18; at most N/frames, the 5-smooth size under it (a capture too short for
-    that width is read coarser)"""
+    that width is read coarser, but no coarser than 4 frames of it up to settings.capture.SHORT_NFFT bins:
+    under that a band is too few bins to be found)"""
     sm = _smooth()
     n = int(sm[np.argmin(np.abs(sm - max(Fs/bin_hz, settings.capture.MIN_BINS)))])
     if N is not None:
-        n = min(n, int(sm[sm <= max(64, N//frames)][-1]))
+        n = min(n, max(int(sm[sm <= max(64, N//frames)][-1]), min(_nfft_for(N, 4), settings.capture.SHORT_NFFT)))
     return int(np.clip(n, 64, 1 << 18))
 
 def _nfft_for(N, frames=16):
