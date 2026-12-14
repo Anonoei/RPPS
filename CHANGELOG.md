@@ -394,6 +394,8 @@ what to use instead.
 - `rpps check` on `gps/l2c` and `l5` asked for 126 GiB; `--air` lost the start of long transmissions.
 
 #### Analysis, survey and commands
+- The blind CRC and checksum searches counted copies of one frame as separate evidence, so a beacon's repeated packet
+  could pass as carrying a check it does not have.
 - `rpps build` kept stale C++ kernels when only pysdrlib's headers had changed.
 - Survey: repeated short bursts split into boxes, wrong burst SNR, the floor following wide carriers, long reads
   merging the band.

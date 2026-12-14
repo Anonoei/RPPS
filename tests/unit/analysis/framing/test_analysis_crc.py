@@ -94,3 +94,19 @@ def test_no_crc_in_random_frames():
     hits = sum(C.search([r.integers(0, 2, 160).astype(bool) for _ in range(30)]) is not None
                for r in (np.random.default_rng(100 + s) for s in range(40)))
     assert hits == 0
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_one_frame_sent_again_is_no_evidence_for_a_check(seed):
+    """A beacon: one payload over and over, the copies differing only in bit errors in what trails it, some cut at the
+    wrong start. No CRC and no checksum holds on what is, to them, one frame"""
+    from rpps.analysis.framing import checksum, crc
+    rng = np.random.default_rng(seed)
+    one = rng.integers(0, 2, 223).astype(bool)
+    frames = []
+    for k in range(28):
+        f = one.copy()
+        f[rng.integers(218, 223, 3)] ^= True
+        frames.append(np.concatenate((rng.integers(0, 2, 13).astype(bool), f)) if k % 7 == 3 else f)
+    for search in (crc.search, checksum.search):
+        fit = search(frames)
+        assert fit is None, fit

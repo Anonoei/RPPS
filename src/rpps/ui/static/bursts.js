@@ -137,6 +137,7 @@ function choose(k) {
     $("fold-ms").value = plan ? Number((plan.frame * 1e3).toPrecision(9)) : system?.period ? Number((system.period * 1e3).toPrecision(4)) : "";
     $("plan-name").value = "";
     redraw();
+    if (k !== null) $("system").scrollIntoView({block: "nearest"}); // (under the cards: its buttons were out of sight)
 }
 
 const SAID = {

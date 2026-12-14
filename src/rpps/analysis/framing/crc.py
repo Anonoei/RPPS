@@ -359,10 +359,22 @@ def _verify_end(F, B, P, L, e, used):
     if choice is None:
         return None
     _, a, init, xstar, names, refin, refout, ambiguous, hits, total = choice
-    free = hits - used
+    # (a frame sent again is no new evidence: the chance counts each different covered stretch once)
+    seen, passing = set(), set()
+    for n_len, fs in groups.items():
+        if n_len - tail - w <= a:
+            continue
+        rows = np.array(fs)
+        ok = _keys(rows, P, w, n_len - tail, np.array([a]))[:, 0] == np.uint64(_shifted(init, n_len - tail - w - a, P, w) ^ xstar)
+        for row, good in zip(rows[:, a:n_len - tail], ok):
+            span = (len(row), np.packbits(row).tobytes())
+            seen.add(span)
+            if good:
+                passing.add(span)
+    free = len(passing) - used
     if free < 2:
         return None
-    lc = _log10_binom_tail(total - used, free, w)
+    lc = _log10_binom_tail(len(seen) - used, free, w)
     xor = reflect(xstar, w) if refout else xstar
     return CRCFit(width=w, poly=p, init=init, xorout=xor, refin=refin, refout=refout, start=a, tail=tail,
                   names=names, ambiguous=ambiguous, hits=hits, frames=total, used=used, log10_chance=float(lc))

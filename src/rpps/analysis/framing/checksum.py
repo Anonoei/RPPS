@@ -257,6 +257,21 @@ def _digests(S, most=16, longest=256):
                     S.consider(every, algorithm="lfsr", width=8, start=a, tail=tail, order="msb",
                                relation="xor", poly=gen, key=k0)
 
+def _once(fit, frames):
+    """`fit`'s chance with each different covered stretch counted once: a frame sent again, whatever trails it, is no new
+    evidence"""
+    seen, passing = set(), set()
+    for f in frames:
+        end = len(f) - fit.tail
+        if end - fit.width <= fit.start:
+            continue
+        span = (end - fit.start, np.packbits(f[fit.start:end]).tobytes())
+        seen.add(span)
+        if fit.check(f):
+            passing.add(span)
+    lc = _log10_binom_tail(len(seen) - 1, len(passing) - 1, fit.width) if len(passing) > 1 else 0.0
+    object.__setattr__(fit, "log10_chance", float(lc))
+
 def search(frames, false_alarm=1e-3, digests=True):
     """The checksum the frames (bit arrays as sent; bytes are unpacked MSB first) carry, as a ChecksumFit, or None.
     digests: try LFSR digests too where no sum or XOR explains every frame"""
@@ -272,6 +287,8 @@ def search(frames, false_alarm=1e-3, digests=True):
     _sums(S)
     if digests and (S.best is None or S.best.hits < S.best.frames):
         _digests(S)
+    if S.best is not None:
+        _once(S.best, kept)
     if S.best is None or S.best.log10_chance > np.log10(false_alarm) - np.log10(max(S.tried, 1)):
         return None
     return S.best
