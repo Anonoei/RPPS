@@ -274,6 +274,8 @@ what to use instead.
 
 - `projects/common/gain_search.py`, `lte_scan` and `voice_scan` pick a band's gain with pysdrlib's
   `find_gain(signal=, empty=)`, in place of their own search.
+- `projects/spectrum/sweep_monitor.py` leaves each tile's gain to pysdrlib's `sweep(gain="auto-clip")` and reads its
+  dwell through `sweep(reduce=)`, in place of its own gain ladder.
 
 #### Radios
 - A radio without a clock of its own (all but a USRP) dates its blocks by the computer's clock (`time.time()`), not
