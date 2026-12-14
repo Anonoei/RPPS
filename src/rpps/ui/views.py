@@ -169,8 +169,6 @@ class Monitor:
         args = [f"--device={s['device']}"]
         args += [f"--{key.replace('_', '-')}={s[key]}" for key in ("fs", "cf", "gain", "lo_offset", "fmt")
                  if s[key] is not None]
-        if s["servers"]:
-            args.append(f"--servers={','.join(s['servers'])}")
         return args, s["device"]
 
     def _of_capture(self, msg):

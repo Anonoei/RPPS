@@ -96,20 +96,20 @@ def _not_a_server(device):
                          "nearest the frequency and sample rate")
 
 def _chosen_by(servers):
-    """-> (device, servers) that let the form's Server choose the radio, nearest the frequency and rate (pysdrlib does:
-    `open`'s `want`): `HOST/` for one, `*/` and their addresses for several. ValueError: none, or a bad address"""
+    """The target that lets the servers of the form's Server choose the radio, nearest the frequency and rate (pysdrlib
+    does: `open`'s `want`): `HOST/`, or `HOST,HOST/` for several. ValueError: none, or a bad address"""
     from ..source import formats
     formats.pysdrlib()
     from pysdrlib import targets
     named = targets.servers(str(servers))
     if not named:
         raise ValueError("server: host or host:port")
-    return (targets.format_target(named[0], None), None) if len(named) == 1 else ("*/", named)
+    return ",".join(targets.short(a) for a in named) + "/"
 
 def _radio(m):
-    device, servers = str(m.get("device") or "").strip(), None
+    device = str(m.get("device") or "").strip()
     if not device and str(m.get("servers") or "").strip():
-        device, servers = _chosen_by(m["servers"])
+        device = _chosen_by(m["servers"])
     if not device or device.startswith("-"):
         raise ValueError("a device: pick a radio below, or name a server to choose one")
     _not_a_server(device)
@@ -118,7 +118,7 @@ def _radio(m):
     lo = str(m.get("lo") or "").strip()
     if lo not in ("", "auto"):
         raise ValueError("DC leakage: auto, or left where it is")
-    return {"device": device, "servers": servers, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")),
+    return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")),
             "gain": gain or None, "lo_offset": lo or None, "fmt": None}
 
 def _raw(scheme):
@@ -136,14 +136,13 @@ def _raw(scheme):
             raise ValueError(f"samples: one of {', '.join(tcpiq.FORMATS)}")
         if (fs := rate(m.get("fs"))) is None:
             raise ValueError("sample rate: the sender's, which raw I/Q does not say")
-        return {"device": device, "servers": None, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
+        return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
     return of
 
 _STREAMS = {Via.RADIO: _radio, Via.TCP: _raw("tcpiq"), Via.UDP: _raw("udpiq")}
 
 def stream(m):
-    """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "servers" (those
-    `*/` picks from, or None), "fs", "cf" [Hz]
+    """A browser's stream (its frequency and rate as text with units): {"device" (a pysdrlib target), "fs", "cf" [Hz]
     (None: as the stream has it), "gain" (0-1,
     "30dB", "auto" or None), "lo_offset" ("auto" or None; sent as "lo"), "fmt" (a raw stream's samples, else None)}"""
     return _STREAMS[Via(m.get("via") or Via.RADIO)](m)
@@ -153,8 +152,7 @@ def device(s):
     from ..source import Device
     want = {k: v for k, v in (("freq", s["cf"]), ("rate", s["fs"])) if v is not None} # (where the target leaves the radio to pysdrlib)
     return Device(s["device"], cf=s["cf"], Fs=s["fs"], rx_gain=s["gain"], lo_offset=s["lo_offset"],
-                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}), **({"want": want} if want else {}),
-                  **({"servers": s["servers"]} if s["servers"] else {}))
+                  **({} if s["fmt"] is None else {"sample_format": s["fmt"]}), **({"want": want} if want else {}))
 
 class Finder:
     """The radios there are: pysdrlib's `RadioBrowser`, from the first look until `close`

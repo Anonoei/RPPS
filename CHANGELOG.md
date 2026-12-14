@@ -86,8 +86,8 @@ what to use instead.
 ### Added
 
 #### Radios and sources
-- `--device */ --servers HOST,HOST:PORT` picks the radio nearest the frequency and rate among those servers' (the
-  `rpps serve` page does this when several are named and Device is left empty).
+- `--device a,b/` (or `--device DRIVER --remote a --remote b`) picks the radio nearest the frequency and rate among
+  those servers' (the `rpps serve` page does this when several are named and Device is left empty).
 - `projects/reference/frequency.py --save FILE` and `power.py floor|tone --save FILE` write what they measured into a pysdrlib
   frontends file; `polarization.py --record` names its recordings `PREFIX-H.sigmf` (pysdrlib's names), not `PREFIX.H.sigmf`.
 - `rpps reply --delay SECONDS` sends the reply at a time (pysdrlib timed transmit); `DeviceSink(bursts=True).write(x, at=)` sends one burst at a time. `rpps monitor --device` writes the radio's `status()` (tuning, lock, temperature) into `status.jsonl` when it changes.

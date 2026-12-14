@@ -129,10 +129,8 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
     receive: --lo-offset and --notch too"""
     from pysdrlib import options
     options.add_device_args(p, flag="--device", help=f"{what}: a pysdrlib driver or target (hackrf, hackrf@SERIAL, "
-                            "HOST/DRIVER, HOST/: the server picks), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
+                            "HOST/DRIVER, HOST/: the server picks, HOST,HOST/: the best of theirs), tcpiq://HOST:PORT (a sender of raw I/Q to connect "
                             "to), tcpiq://:PORT (listen for one) or udpiq://:PORT (datagrams)")
-    p.add_argument("--servers", metavar="HOSTS", help="--device */ (or */DRIVER): the pysdrlib servers to pick the radio "
-                   "from, host or host:port, separated by commas (else those announcing themselves)")
     p.add_argument("--gain", type=_gain, default=None, help=f"--device: {gain}")
     if receive:
         p.add_argument("--lo-offset", type=_lo, default=None, help="--device: tune the LO this far off (Hz, or auto) "
@@ -142,8 +140,7 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
                        help="--device: take a strong signal at this frequency out of the stream (repeatable; Hz, width 10k)")
 
 def _radio(args, want=None):
-    """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --servers: where `*/` picks
-    it from; --fmt: a stream's sample format, and of nothing else. ValueError: what is wrong"""
+    """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample format, and of nothing else. ValueError: what is wrong"""
     from pysdrlib import err, options, targets
     from rpps.source.source import program_name
     req = options.request(args, args.device)
@@ -154,13 +151,8 @@ def _radio(args, want=None):
         else:
             raise ValueError(f"--fmt is not for {args.device} (only a file or a tcpiq:// or udpiq:// stream has a sample "
                              "format to say)")
-    more = {} if stream or not want else {"want": want}
-    if getattr(args, "servers", None):
-        if not str(args.device).startswith("*"):
-            raise ValueError("--servers: with --device */ (or */DRIVER), which picks among them")
-        more["servers"] = args.servers
     try:
-        return req.open(program=program_name(), **more)
+        return req.open(program=program_name(), **({} if stream or not want else {"want": want}))
     except (OSError, err.Error) as e: # (no such radio, busy, a server of another version...: said, not a traceback)
         raise ValueError(f"{args.device}: {e}") from None
 

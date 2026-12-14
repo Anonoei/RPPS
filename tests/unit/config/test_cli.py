@@ -324,18 +324,15 @@ def test_a_radio_that_cannot_be_opened_is_said(argv, capsys, monkeypatch):
     assert cli.main(argv) == 1
     assert capsys.readouterr().err.strip() == "host/hackrf: update the server"
 
-def test_servers_are_where_star_picks_its_radio(capsys, monkeypatch):
+def test_remote_given_twice_picks_between_the_servers(capsys, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     asked = []
     def refuse(self, **kw):
-        asked.append(kw.get("servers"))
+        asked.append(self.resolved)
         raise pysdrlib.err.NoDevice("none there")
     monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
-    run = ["survey", "--fs", "1M", "--servers", "a,b:5556", "--device"]
-    assert cli.main(run + ["*/"]) == 1 and asked == ["a,b:5556"]
-    assert capsys.readouterr().err.strip() == "*/: none there"
-    assert cli.main(run + ["sim"]) == 1 and len(asked) == 1
-    assert "--servers: with --device */" in capsys.readouterr().err
+    assert cli.main(["survey", "--fs", "1M", "--device", "hackrf", "--remote", "a", "--remote", "b:5556"]) == 1
+    assert asked == ["tcp://a:5555,tcp://b:5556/hackrf"] and capsys.readouterr().err.strip() == "hackrf: none there"
 
 def test_identify_refuses_what_its_input_does_not_take(tmp_path, capsys):
     np.save(tmp_path/"b.npy", np.zeros(100, np.uint8))

@@ -101,19 +101,9 @@ def test_a_server_named_with_no_device_chooses_the_radio():
     assert stream({"servers": "192.168.1.10", "fs": 1e6})["device"] == "192.168.1.10/"
     assert stream({"servers": "192.168.1.10:5556", "device": "sim", "fs": 1e6})["device"] == "sim"
     several = stream({"servers": "a, b:5556", "fs": 1e6})
-    assert several["device"] == "*/" and several["servers"] == ["tcp://a:5555", "tcp://b:5556"]
+    assert several["device"] == "a,b:5556/"
     with pytest.raises(ValueError, match="pick a radio"):
         stream({"fs": 1e6})
-
-def test_several_servers_go_to_pysdrlib_to_pick_among(monkeypatch):
-    asked = []
-    def refuse(self, **kw):
-        asked.append((self.resolved, kw.get("servers"), kw.get("want"), self.open_args))
-        raise pysdrlib.err.NoDevice("none there")
-    monkeypatch.setattr(pysdrlib.options.Request, "open", refuse)
-    with pytest.raises(pysdrlib.err.NoDevice):
-        device(stream({"servers": "a, b", "fs": 1e6}))
-    assert asked == [("*/", ["tcp://a:5555", "tcp://b:5555"], {"rate": 1e6}, {})]
 
 def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
     for bad in ("192.168.1.10:5555", "192.168.1.10", "radiohost.lan"):
@@ -231,7 +221,7 @@ def test_a_run_started_stopped_and_a_signal_taken(tmp_path):
     asyncio.run(run())
 
 def test_a_stream_is_read_and_checked():
-    plain = {"device": "sim", "servers": None, "fs": None, "cf": None, "gain": None, "lo_offset": None, "fmt": None}
+    plain = {"device": "sim", "fs": None, "cf": None, "gain": None, "lo_offset": None, "fmt": None}
     assert stream({"device": "sim", "fs": "", "cf": "", "gain": ""}) == plain
     assert stream({"via": "radio", "device": "sim", "fs": "1e6"}) == {**plain, "fs": 1e6}
     # as written, with units (pysdrlib.units)

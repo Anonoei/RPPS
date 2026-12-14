@@ -457,13 +457,10 @@ def open_device(device, open_args):
     if isinstance(device, (pysdrlib.Radio, pysdrlib.DeviceInfo)):
         return pysdrlib.open(device, program=program, **open_args), {}, True
     if isinstance(device, str):
-        # (of the choice, not of the radio: the one nearest `want`, among `servers` for a `*/`: pysdrlib.open's)
-        how = {k: v for k in ("want", "servers") if (v := open_args.pop(k, None))}
-        if pysdrlib.targets.is_stream(device):
-            how.pop("want", None)
+        want = open_args.pop("want", None) # (a server's or the machine's radio nearest it is chosen: pysdrlib.open's)
         req = pysdrlib.options.request({}, device)
         req.open_args.update(open_args)
-        return req.open(program=program, **how), {}, True
+        return req.open(program=program, **({} if not want or pysdrlib.targets.is_stream(device) else {"want": want})), {}, True
     return device, open_args, False
 
 class Device(Source):
@@ -491,7 +488,7 @@ class Device(Source):
         "radiohost/hackrf-0", "radiohost/": the server picks), a raw I/Q stream ("tcpiq://host:port" connects to a sender,
         "tcpiq://:port" listens for one; "udpiq://:port" takes datagrams; its layout is `sample_format=`, default cf32),
         all opened here (`open_args`: what the device's open takes; `want={"freq": Hz, "rate": S/s}`: where the target leaves the
-        choice of radio to pysdrlib, the one nearest it; `servers=`: those a `*/` picks from) and closed by `close()` or when
+        choice of radio to pysdrlib, the one nearest it) and closed by `close()` or when
         it is lost; a
         `pysdrlib.Radio` or `DeviceInfo`, or a device you made
         (rp.source.Device(pysdrlib.device("sim", realtime=False))). rx_gain: the receive gain as a fraction 0-1 of the

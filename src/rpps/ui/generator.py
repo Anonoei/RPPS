@@ -156,8 +156,7 @@ class Generator:
         repeat = int(work.number(repeat or 1, "repeat", 0))
         if repeat > settings.generator.SENDS:
             raise ValueError(f"repeat: {settings.generator.SENDS} at most")
-        with DeviceSink(radio["device"], cf=radio["cf"], Fs=Fs, tx_gain=radio["gain"], bursts=True,
-                        **({"servers": radio["servers"]} if radio.get("servers") else {})) as sink:
+        with DeviceSink(radio["device"], cf=radio["cf"], Fs=Fs, tx_gain=radio["gain"], bursts=True) as sink:
             for _ in range(repeat):
                 sink.write(Data(x, Fs=Fs))
         return f"sent {name} ×{repeat} on {radio['device']} at {radio['cf']/1e6:.6g} MHz"
