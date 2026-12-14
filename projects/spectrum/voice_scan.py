@@ -3,7 +3,7 @@
     python projects/spectrum/voice_scan.py --wav-dir data/voice                      # the default bands (30-88, 118-512, 758-776, 851-870 MHz), gain tuned per band
     python projects/spectrum/voice_scan.py --bands 450M-470M --seconds 20 --no-tune
 
-Per band the gain is tuned once with gain_search.search (the strongest line of a probe window is the signal, the quietest stretch the empty band); in a window where the tuned gain clips it backs off with
+Per band the gain is tuned once with pysdrlib's find_gain(signal=, empty=) (the strongest line of a probe window is the signal, the quietest stretch the empty band); in a window where the tuned gain clips it backs off with
 radio_io.capture_clean. Per window (8 MS/s, 7 MHz stepped): channel_watch.channels() lists the active 12.5 kHz channels (whole-MHz spurs dropped),
 and each of the strongest --max channels is classified:
   P25 / DMR   : the frame sync of p25_sync.py / dmr_sync.py matches (at least 3 times)
@@ -19,19 +19,19 @@ import sys
 import rpps as rp
 
 import numpy as np
-from pysdrlib import units
+from pysdrlib import fft, units
 
 from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 from quantities import db, mhz_range, seconds  # noqa: E402
 import channel_watch
 import dmr_sync
 import fm_audio
-import gain_search
 import radio_io
 import p25_sync
 
 FS = 8e6; STEP = 7e6
 
+NFFT = 2**14 # of the spectrum the empty band is picked from
 
 def digital(x, fs, cf, freq):
     """'P25', 'DMR' or None: frame-sync matches on the channel (at least 3 hits)"""
@@ -74,7 +74,7 @@ BANDS = [(30, 88), (118, 174), (174, 230), (230, 400), (400, 440), (440, 512), (
 
 
 def tune_band(sdr, lo, hi, seconds=2.0):
-    """The band's gain by gain_search.search: probe the middle of the band, take its strongest line as the signal and its quietest stretch as the empty band. None when the probe sees nothing"""
+    """The band's gain by pysdrlib's find_gain(signal=, empty=): probe the middle of the band, take its strongest line as the signal and its quietest stretch as the empty band. None when the probe sees nothing"""
     cf = (lo + hi)/2*1e6 if hi - lo < 8 else (lo + 4)*1e6 + (hi - lo - 8)/2*1e6
     if not radio_io.tune(sdr, cf):
         return None, "out of the radio's range"
@@ -84,7 +84,8 @@ def tune_band(sdr, lo, hi, seconds=2.0):
     if not chs:
         return None, f"no signal at {units.format(cf, 'Hz', precision=1, prefix='M')} to tune on"
     sig = max(chs, key=lambda c: c["peak"])["freq"]*1e6
-    fr, P = gain_search._spectrum(x, FS, cf); pw = 10**(P/10)
+    pw = np.fft.fftshift(fft.framed_psd(x, NFFT, window=np.hanning(NFFT)).mean(0))
+    fr = np.fft.fftshift(np.fft.fftfreq(NFFT, 1/FS)) + cf
     best = None
     for c0 in np.arange(cf - 3.4e6, cf + 3.0e6, 100e3): # quietest 400 kHz away from the DC spike, the signal and the other lines
         if abs(c0 + 200e3 - cf) < 400e3 or abs(c0 + 200e3 - sig) < 500e3 or any(abs(c0 + 200e3 - c["freq"]*1e6) < 400e3 for c in chs):
@@ -94,9 +95,8 @@ def tune_band(sdr, lo, hi, seconds=2.0):
             best = (m, c0)
     if best is None:
         return None, "no empty band"
-    gain, rows = gain_search.search(sdr, cf, FS, (sig - 15e3, sig + 15e3), (best[1], best[1] + 400e3), verbose=False)
-    r = max(rows, key=lambda r: r.score)
-    return gain, f"signal {units.format(sig, 'Hz', precision=4, prefix='M')}, empty {best[1]/1e6:.2f}-{(best[1] + 400e3)/1e6:.2f} MHz: SNR {r.snr:.1f} dB, clip {r.clip:.0e}, {len(r.artifacts)} artifact lines"
+    got = sdr.find_gain(signal=(sig - 15e3, sig + 15e3), empty=(best[1], best[1] + 400e3), count=2**21, report=True)
+    return got.gain, f"signal {units.format(sig, 'Hz', precision=4, prefix='M')}, empty {best[1]/1e6:.2f}-{(best[1] + 400e3)/1e6:.2f} MHz: {got.gain_db:.0f} dB (clips above {got.clip_db:.0f} dB)"
 
 
 def main(argv=None):

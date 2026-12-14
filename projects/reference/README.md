@@ -34,7 +34,7 @@ Then keep the result where the radio is described:
 a file (JSON; an LNB's LO is added by hand).
 
 or, to keep it across runs, in the server's pysdrlib frontends file (`pysdrlib server --frontends FILE`, JSON or TOML;
-pysdrlib 0.8 and newer; illustrative values):
+illustrative values):
 
     {"radio": [{"serial": "0123ABCD",                       # picked by driver (or family), serial or label
                 "ppm": -13.941, "ppm_accuracy": 0.066,     # the radio's reference, applied when it opens

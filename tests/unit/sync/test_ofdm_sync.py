@@ -108,3 +108,18 @@ def test_find_symbol_names_the_cell_and_where_it_is():
         assert h.params == {"n_id2": 1} and abs(h.offset - 1.002e6) <= 2.5e3
         assert abs(h.start - 1234/7.68e6) < 1/1.92e6 and h.score > 12
         assert rp.sync.find_symbol(_cell(seed, pss=False), 7.68e6, "lte/sync", 15e3, offs, **kw)[0].score < 8
+
+def test_a_fast_clock_in_short_blocks():
+    """A symbol start that moves a sample earlier across a block boundary is still held"""
+    rng = np.random.default_rng(0)
+    N, cp = 64, 16
+    symbols = [np.fft.ifft(np.exp(0.5j*np.pi*rng.integers(0, 4, N)))*8 for _ in range(600)]
+    x = np.concatenate([np.concatenate((t[-cp:], t)) for t in symbols]).astype(np.complex64)
+    x = np.delete(x, np.arange(5000, len(x), 2000))
+    stage, stream, got, i = rp.sync.CPSync(N, cp), rp.Stream(), 0, 0
+    while i < len(x):
+        n = int(rng.integers(1, 400))
+        y = rp.Data(x[i:i + n], Fs=1e6, stream=stream) + stage
+        assert len(y) % (N + cp) == 0
+        got, i = got + len(y), i + n
+    assert got > 0.97*len(x)

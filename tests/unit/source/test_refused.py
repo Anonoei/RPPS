@@ -1,4 +1,4 @@
-"""A setting a radio refuses (pysdrlib 0.10 raises, it no longer moves to the nearest) leaves nothing opened here open"""
+"""A setting a radio refuses (pysdrlib raises, it does not move to the nearest) leaves nothing opened here open"""
 import pytest
 
 import rpps as rp

@@ -26,7 +26,7 @@ Any radio pysdrlib supports works. Install RPPS and pysdrlib (and `pw-play` or `
 - **Which radio:** `--radio` (with `--remote`, `--serial`, `--label`: pysdrlib's options), else `PYSDRLIB_RADIO=<pysdrlib driver or target>`; unset uses the first radio pysdrlib finds.
 - **Remote radio:** `PYSDRLIB_RADIO=host/` (a `pysdrlib server` on the machine with the radio: it picks one that can tune and sample as asked; `host/b210` names one), or `PYSDRLIB_SERVERS` to look on several; every script that opens the radio through `common/radio_io.py` uses it.
 - **Gain** is one number everywhere (`--gain`, the ladders): a fraction 0-1 of the radio's own range (pysdrlib `set_rx_gain`), so the same fraction is the same place in the range on any radio.
-- **Two receive channels:** `--rx-channels 2` makes `wifi_scan`, `ble_scan`, `vhf_scan`, `voice_scan`, `lte_scan` and `gain_search.py` test two gains per capture on a radio with two receive channels; it needs the same signal on both inputs. pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
+- **Two receive channels:** `--rx-channels 2` makes `wifi_scan`, `ble_scan`, `vhf_scan`, `voice_scan` and `lte_scan` test two gains per capture on a radio with two receive channels; it needs the same signal on both inputs. pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
 
 ## common/
 
@@ -38,7 +38,7 @@ Any radio pysdrlib supports works. Install RPPS and pysdrlib (and `pw-play` or `
 
     python projects/common/gain_search.py 507M --sig 500.5M 505.5M --vac 508M 513M    # tune MHz, the signal's band, an empty band
 
-Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a large penalty for ADC clipping, minus a penalty for lines in the empty band that most settings don't show (overload and intermodulation the gain caused). A line present at nearly every setting is the band's own, or the radio's spur, and isn't counted. Prints the answer as a `--gain G` flag. Do this for each band: a gain that suits FM is not right for UHF.
+Prints what pysdrlib's `find_gain(signal=, empty=)` picks as a `--gain G` flag: of gains up to the highest that doesn't clip, the least of those that put the signal highest over the empty band, less a line there that only some gains show (overload and intermodulation). Do this for each band: a gain that suits FM is not right for UHF.
 
 ### Recording a capture
 
@@ -48,7 +48,7 @@ Tries gains from 0 to 1 in steps of 0.05 and scores each: in-band SNR, minus a l
 
 ## Conventions
 
-- **Gain:** tune it for the band to remove artifacts (clipping, the intermodulation lines overload makes), not just to maximise SNR. `gain_search.py` scores both.
+- **Gain:** tune it for the band to remove artifacts (clipping, the intermodulation lines overload makes), not just to maximise SNR. `gain_search.py` weighs both.
 - **Clock error:** a radio's reference is typically tens of ppm off and drifts, so every tool here estimates the carrier offset instead of assuming it.
 - **Captures** are complex64 (`.cf32`) at the stated sample rate, centred so the DC spike misses the signal. Keep them in an untracked `data/`.
 - **Standards:** each project's README says which parts of which standard were used; when a decode stalls, read the standard.

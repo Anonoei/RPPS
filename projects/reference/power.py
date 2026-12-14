@@ -6,7 +6,7 @@
 
 Prints the offset (dBm at the port = dBFS + offset) and the pysdrlib call that keeps it,
 `set_level_calibration(offset, accuracy=)`, or a `level` entry of the radio in the server's frontends file
-(`{"freq": 751e6, "span": 10e6, "gain_db": 40, "offset_db": -52.5, "accuracy": 1}`; pysdrlib 0.8). RPPS reads it back
+(`{"freq": 751e6, "span": 10e6, "gain_db": 40, "offset_db": -52.5, "accuracy": 1}`). RPPS reads it back
 from the receive context (`RxContext.level_offset`, `level_accuracy`, and `antenna_level_offset`, which takes off the
 chain's `gain_db` between the antenna and the radio): the signal profile's `level` step then gives each carrier in dBm. It holds only for the gains and
 frequency it was measured at.

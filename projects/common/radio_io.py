@@ -12,7 +12,7 @@ tune and sample as asked; with no server named, $PYSDRLIB_SERVERS lists the ones
 Gain is a fraction of the radio's own range, as pysdrlib's `set_rx_gain` takes it: 0.0 the least, 1.0 the most (linear in dB). The same fraction is the same place in the range on a
 HackRF (which splits it over amp / LNA / VGA) and on a B210 (0-76 dB), so a ladder is a descent in gain on either. `describe(sdr)` prints what a fraction came to in dB.
 
-A radio with two receive channels (B210) can use the second: `start_rx(sdr, 2)` (a script's `--rx-channels 2`) streams both, `capture_clean` finds each channel's gain, and gain_search.search tries two gains at once, one per channel.
+A radio with two receive channels (B210) can use the second: `start_rx(sdr, 2)` (a script's `--rx-channels 2`) streams both, `capture_clean` finds each channel's gain, and `find_gain` with a list of channels does too.
 That needs the same signal on both inputs (a splitter from one antenna to both ports); pysdrlib picks each channel's port by the frequency (its frontends file says which antenna is on which port).
 
 `capture_clean` implements the rule used for bursty signals: take the highest gain that does not clip (pysdrlib's `find_gain`), checked over a window long enough to contain bursts and over the capture.
@@ -95,11 +95,11 @@ def open_radio(cf=2437e6, fs=20e6, remote=None, driver=None, gain=DEFAULT_GAIN, 
     if not targets.is_stream(req.resolved): # (a radio that can't run at `fs` is never chosen; a stream has no choice)
         need = {"rate": fs, **(need or {})}
     sdr = req.open(need=need, want=want, program=program or program_name())
-    sdr.initialize(freq=cf, rate=fs, rx_gain=gain)
-    got = sdr.get_rx_sample_rate()
-    if got and abs(got - fs) > 1e-3*fs: # a radio that cannot make the rate (past its `rx_rates`) snaps to the nearest: the scripts' filters and timing are for `fs`, so a radio that cannot run at it is the wrong one
+    try: # (the scripts' filters and timing are for `fs`: a radio that only comes near it, over 0.1 %, is the wrong one)
+        sdr.initialize(freq=cf, rate=fs, rx_gain=gain, exact_rate=1e-3*fs)
+    except pysdrlib.err.InvalidValue as e:
         sdr.close()
-        raise RuntimeError(f"{sdr.label} runs at {units.format(got, 'S/s')}, not the {fs/1e6:g} requested: pick another radio (--radio DRIVER, --serial, --label)")
+        raise RuntimeError(f"{sdr.label}: {e}: pick another radio (--radio DRIVER, --serial, --label)") from e
     return sdr
 
 def start_rx(sdr, channels=1):

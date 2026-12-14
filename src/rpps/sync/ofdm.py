@@ -85,7 +85,7 @@ class CPSync(Stage):
                     track.miss(st.f, c)
             if st.t.started:
                 out.append(self._symbols(st, b, L))
-        keep = st.k*st.W if st.next is None else min(st.k*st.W, st.next)
+        keep = st.k*st.W if st.next is None else min(st.k*st.W, st.next - 1) # (the next symbol may start a sample earlier)
         track.keep(st, keep)
         meta.stream.est[self.name] = dict(timing=st.t.value % L if st.t.started else None,
                                           cfo=float(track.at(st.f, st.base)) if st.f.started else None,
@@ -103,7 +103,9 @@ class CPSync(Stage):
             th = track.at(st.t, st.next) % L # Where the tracked timing puts this symbol's start (modulo a symbol)
             d = (th - st.next) % L
             d = d - L if d > L/2 else d
-            if abs(d) >= 1: # The clock moved by a sample: start one later or earlier (inside the prefix: nothing lost)
+            # The clock moved by a sample: start one later or earlier (inside the prefix: nothing lost), not before
+            # the stream's first sample
+            if abs(d) >= 1 and st.next + int(np.sign(d)) >= st.base:
                 st.next += int(np.sign(d))
                 if st.next + L > end:
                     break

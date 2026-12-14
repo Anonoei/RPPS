@@ -170,8 +170,6 @@ def test_a_stall_in_the_stream_is_said_where_the_samples_stop():
 
 def test_a_sim_losing_its_reference_lock_is_said_then_said_again_when_it_returns(monkeypatch):
     sdr = pysdrlib.device("sim", block_samples=4096)
-    if not hasattr(sdr, "set_locked"):
-        pytest.skip("pysdrlib's sim cannot flip a lock")
     from pysdrlib.base import settings
     monkeypatch.setattr(settings.events, "LOCK_CHECK", 0.0)
     src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
@@ -190,8 +188,6 @@ def test_a_sim_losing_its_reference_lock_is_said_then_said_again_when_it_returns
 
 def test_a_recording_says_where_the_reference_lost_lock_and_where_samples_were_lost(tmp_path, monkeypatch):
     sdr = pysdrlib.device("sim", block_samples=4096)
-    if not hasattr(sdr, "set_locked"):
-        pytest.skip("pysdrlib's sim cannot flip a lock")
     from pysdrlib.base import settings
     monkeypatch.setattr(settings.events, "LOCK_CHECK", 0.0)
     src = rp.source.Device(sdr, cf=100e6, Fs=1e6)

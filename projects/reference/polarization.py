@@ -75,11 +75,10 @@ def spectra(xa, xb, Fs, nfft):
     frames that don't overlap (so the noise's cross term has exactly 1/M of S_aa S_bb), and each feed's noise floor
     (rp.analysis.survey')"""
     from rpps.analysis.survey import fit_floor
-    from rpps.analysis.survey.frames import _hann_win
     M = min(len(xa), len(xb))//nfft
     if M < 8:
         raise ValueError(f"{min(len(xa), len(xb))} samples make {M} frames of {nfft}: need 8 or more")
-    win = _hann_win(nfft)
+    win = np.hanning(nfft)
     k = 1/(np.sum(win**2)*Fs)
     X = [np.fft.fftshift(np.fft.fft(np.asarray(x[:M*nfft], np.complex128).reshape(M, nfft)*win, axis=1), axes=1)
          for x in (xa, xb)]

@@ -8,7 +8,7 @@
 Stages (each one prints what it found; every stage after the first needs the one before):
   1. sweep   : 20 MS/s tiles over each range, gain stepped down per tile until nothing clips; stitched power spectrum
   2. detect  : LTE carriers are flat plateaus of 4.5 / 9 / 13.5 / 18 MHz (occupied width of 5 / 10 / 15 / 20 MHz carriers) with steep edges; find them
-  3. capture : per carrier, the gain search of gain_search.py, then a capture at 20 MS/s resampled to the LTE rate
+  3. capture : per carrier, the gain with the best SNR (pysdrlib's find_gain over the carrier and an empty band), then a capture at 20 MS/s resampled to the LTE rate
                (1.92, 3.84, 7.68, 15.36, 23.04 or 30.72 MS/s), with the carrier 2 MHz off the HackRF's centre so its DC spike misses the sync signals
   4. identify: cell search, MIB and SIB1 of the strongest cell (lte_sib, over the profile lte/downlink): PCI, FDD or TDD, bandwidth, antenna ports, band, PLMN,
                tracking area, cell identity; the PCIs of any other cells on the carrier
@@ -33,7 +33,6 @@ from rpps.signal.sample import resample_poly
 from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
 import capture_file  # noqa: E402
 from quantities import mhz, seconds  # noqa: E402
-import gain_search
 import radio_io
 import lte_sib
 import rpps as rp
@@ -175,7 +174,7 @@ def capture(sdr, carrier_mhz, cls, seconds, tune=True, keep=None, psd=None):
         if not radio_io.tune(sdr, cf):
             return None
         if tune:
-            g, _ = gain_search.search(sdr, cf, CAPTURE_FS, sig, vac, verbose=False)
+            g = sdr.find_gain(signal=sig, empty=vac, count=2**21)
         else:
             g = quick_gain(sdr)
         sdr.set_rx_gain(g, flush=True)

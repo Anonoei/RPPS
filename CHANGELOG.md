@@ -272,6 +272,9 @@ what to use instead.
 
 ### Changed
 
+- `projects/common/gain_search.py`, `lte_scan` and `voice_scan` pick a band's gain with pysdrlib's
+  `find_gain(signal=, empty=)`, in place of their own search.
+
 #### Radios
 - A radio without a clock of its own (all but a USRP) dates its blocks by the computer's clock (`time.time()`), not
   `time.monotonic()`: `meta.time_of`, a message's `time`, and what `write(at=)` takes.
@@ -400,6 +403,11 @@ what to use instead.
 - The PSD of a silent block is -300 dB, not -inf.
 - `--tun NAME:ieee802_15_4_nofcs` on a kernel patched for CVE-2026-143197, which refuses it, says so (it was a bare
   "Invalid argument").
+- `rp.source.Pcap` (`rpps tx --from-pcap`) ends at the last whole packet of a capture cut short, and raises ValueError
+  on a damaged one (both were `struct.error`, `TypeError` or `IndexError`).
+- `rp.sync.CPSync` crashed (a broadcast ValueError) when its timing moved a sample earlier between two blocks, as a
+  fast transmitter clock makes it.
+- `projects/reference/polarization.py` failed to measure (it imported a function that had moved).
 - `rp.viz.plots.freq.psd_minmax` without a `cache` carried one call's lowest and highest levels into the next.
 - `python -m rpps build` on Windows; TypeErrors from steps with no `sps` and from `Profile.rx` with no steps.
 - `rpps info` no longer says a fresh kernel build is stale (it left out pysdrlib's headers when it compared).
