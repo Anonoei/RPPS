@@ -94,6 +94,7 @@ def test_commands_exist(path):
 
 
 GONE = {"rp.source.Socket"} # named to say it is no more
+BUILT = {"rpps._native"} # the kernels: not there to import until `rpps build`
 # rpps.lua's display filter fields: Wireshark's names, not Python's
 FILTERS = set(re.findall(r"""["'](rpps\.[\w.]+)""", (ROOT / "src/rpps/source/rpps.lua").read_text(encoding="utf-8")))
 
@@ -121,7 +122,7 @@ def test_python_names_exist(path):
     # not a path (rpps/source), a shared-memory stream (shm@rpps.ch3), a file (rpps.lua) or a key in quotes; a name
     # followed by * stands for several
     found = re.findall(r"(?<![\w./@\"-])((?:rp|rpps)(?:\.[A-Za-z_]\w*)+)(?![\w*]|\.\*)", text)
-    bad = sorted({n for n in found if not n.endswith((".lua", ".py", ".json", ".X", "._")) and n not in GONE | FILTERS
+    bad = sorted({n for n in found if not n.endswith((".lua", ".py", ".json", ".X", "._")) and n not in GONE | BUILT | FILTERS
                   and not resolves(n)})
     assert not bad, f"no such name: {', '.join(bad)}"
 

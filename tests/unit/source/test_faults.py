@@ -70,6 +70,7 @@ def test_a_rate_the_radio_does_not_carry_is_warned_of(monkeypatch):
         next(iter(rp.source.Device(sdr, cf=100e6, Fs=4e6)(1024)))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", "Simulated") # (the watchdog above: simplefilter went over the module's mark)
         next(iter(rp.source.Device(pysdrlib.device("sim", realtime=False), cf=100e6, Fs=1e6)(1024)))
 
 @pytest.mark.parametrize("how", ["close", "with", "error"])
@@ -158,15 +159,17 @@ def test_a_stall_in_the_stream_is_said_where_the_samples_stop():
     except TypeError:
         pytest.skip("pysdrlib's sim takes no stall_timeout")
     src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
-    said = []
+    said, end = [], 0
     with pytest.raises(pysdrlib.err.StreamStalled):
         for i, b in enumerate(src(4096, progress=said.append)):
+            end = b.meta.pos + len(b)
             if i == 5:
                 sdr.stall(1.0)
     stalled = [e for e in said if e.kind == "stalled"]
     if not stalled:
         pytest.skip("pysdrlib does not announce a stall inside `stream()` yet")
-    assert len(stalled) == 1 and 6*4096 <= stalled[0].sample <= 8*4096
+    # where the blocks end: how far the radio was ahead of the reader when it stopped is the machine's
+    assert len(stalled) == 1 and 6*4096 <= stalled[0].sample == end
 
 def test_a_sim_losing_its_reference_lock_is_said_then_said_again_when_it_returns(monkeypatch):
     sdr = pysdrlib.device("sim", block_samples=4096)
@@ -212,14 +215,17 @@ def test_a_recording_says_where_the_reference_lost_lock_and_where_samples_were_l
 def test_samples_a_radio_lost_are_said_where_they_began():
     sdr = pysdrlib.device("sim", block_samples=4096)
     src = rp.source.Device(sdr, cf=100e6, Fs=1e6)
-    said = []
+    said, spans = [], []
     for i, b in enumerate(src(4096, progress=said.append)):
+        spans.append((b.meta.pos, b.meta.pos + len(b)))
         if i == 6:
             sdr.stall(0.1)
-        if i >= 16:
+        if i >= 100:
             break
     lost = [e for e in said if e.kind == "dropped"]
-    assert lost and lost[0].done >= 0.05e6 and 6*4096 <= lost[0].sample <= 8*4096 # (the stall began after block 6)
+    gaps = [end for (_, end), (pos, _) in zip(spans, spans[1:]) if pos != end]
+    # said where the positions jump, after block 6 (how far the radio was ahead of the reader is the machine's)
+    assert lost and lost[0].done >= 0.05e6 and 6*4096 <= lost[0].sample == gaps[0]
 
 def test_a_radios_transmit_underrun_and_stall_are_stream_events():
     from pysdrlib.base.stream import RxEvent
