@@ -352,6 +352,11 @@ class read: # rpps.analysis.survey.read
     LONG = 0.33        # and its long side this much of its width or more, and no more than all of it (802.11b's
                        # sidelobes 0.57, 802.15.4's outer lobes 0.4; carriers in a row 0.05 to 0.2 of theirs)
     MIRROR = 2.0       # a piece's sides' slopes and its width alike to its mirror's to this ratio
+    REPEAT_SCALE = 0.5 # a bursty region's odd and even bursts differ by their variance [times that of noise] x this:
+    # 0 the same packet each time (the step of one burst's frames), 1 or more different data (of all frames), between
+    REPEAT_VARY = 40.0 # ... over this the content itself changes (the step of one burst's frames again)
+    REPEAT_BURSTS = 16 # ... and over this many bursts too
+    REPEAT_FRAMES = 32 # ... as under this many on-frames (too few to compare)
     MIRROR_DB = 9.0    # ... and its top to its mirror's to this [dB]
     CUT_K = 8.0        # a thing is cut at a valley of its line (CUT_NEAR_HZ and CUT_FAR_HZ) that this many noise deviations
                        # of the smoothed spectrum deep or more (carriers side by side with a notch between; lower cuts

@@ -392,6 +392,7 @@ what to use instead.
 - `rpps check` on `gps/l2c` and `l5` asked for 126 GiB; `--air` lost the start of long transmissions.
 
 #### Analysis, survey and commands
+- `rpps build` kept stale C++ kernels when only pysdrlib's headers had changed.
 - Survey: repeated short bursts split into boxes, wrong burst SNR, the floor following wide carriers, long reads
   merging the band.
 - `identify` results depending on `jobs`; missed scramblers, constant words and frame lengths.

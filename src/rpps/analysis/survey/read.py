@@ -26,10 +26,11 @@ its width and has an SNR of settings.read.MIN_SNR or more. One as narrow as a li
 a tone, an unmodulated carrier, a spur), is marked a line (Signal.line): seen, not a signal to process (find puts it in
 Survey.lines, not among the signals). The tones of a weak FSK signal, apart over a floor their skirts raise, are joined after (`join.join_tones`).
 
-A bursty region is read on its on-frames, its step and cuts sized by one burst's of them (frames over bursts): what
-repeats in each burst (a packet sent again, a preamble) repeats its spectrum's ripple, which more bursts do not lower; a
-Bluetooth advertisement was cut into nine. One with nothing found so is read again with the step of all its frames (a
-weak one).
+A bursty region is read on its on-frames, its cuts sized by one burst's of them (frames over bursts): what repeats in
+each burst (a packet sent again, a preamble) repeats its spectrum's ripple, which more bursts do not lower; a Bluetooth
+advertisement was cut into nine. Its step goes from one burst's frames to all of them as the odd bursts' spectrum
+differs from the even bursts' (`_step_frames`): bursts that carry different data average their ripple away, and a weak
+carrier shows on the finer step. One with nothing found so is read again with the step of all its frames (a weak one).
 
 In a Finder each region's reading is kept from step to step: one whose span and level hold keeps its things, measured
 again, and is read again when they move or once a window (see boxes).
@@ -504,6 +505,38 @@ def _copies(sigs):
             s.over = new.get(id(s.over), s.over)
     return [None if s is None else new[id(s)] for s in sigs]
 
+def _step_frames(c, on, bursts, y, r0, r1):
+    """The frames a bursty region's step is sized by. The ripple of packets sent again (one, or a few in turn) is in the
+    odd and even bursts alike: one burst's frames. Different data each burst makes the two differ as their noise does: all frames. One burst's
+    also with few frames to compare, many bursts, or with halves that differ far more than noise would: their content changes (a wide carrier's
+    allocations), and a fine step would cut it into slivers. y: the region's spectrum [dB]"""
+    S = settings.read
+    Mon, n = int(on.sum()), len(bursts or ())
+    one = max(1, Mon//max(1, n))
+    if n < 2 or n > S.REPEAT_BURSTS or Mon < S.REPEAT_FRAMES:
+        return one
+    run = np.cumsum(np.diff(on.astype(np.int8), prepend=0) == 1)
+    halves = [on & (run % 2 == k) for k in (1, 0)]
+    frames = [int(m.sum()) for m in halves]
+    if not all(frames):
+        return one
+    h = S.LINE_BINS
+    def line(m): # (read as y is)
+        s = c.Pw[m, r0:r1].mean(axis=0, dtype=np.float64)
+        pad = np.concatenate((np.full(h, s[0]), s, np.full(h, s[-1])))
+        return 10*np.log10(np.maximum(_median(np.lib.stride_tricks.sliding_window_view(pad, 2*h + 1)), 1e-30))
+    d = line(halves[0]) - line(halves[1])
+    top = y >= y.max() - c.drop_db # (where the signal is: the noise beside it differs whatever is sent)
+    if top.sum() >= 2*h + 1:
+        d = d[top]
+    var = (1.4826*np.median(np.abs(d - np.median(d))))**2 # (the difference's deviation, robust to a few bins)
+    noise = sum((1.15*4.343)**2/periodogram_dof(c.nfft, c.hop, m, 2*h + 1) for m in frames)
+    ratio = S.REPEAT_SCALE*var/noise
+    if ratio > S.REPEAT_VARY:
+        return one
+    q = min(1.0, ratio)
+    return max(1, int(round(1/(q/Mon + (1 - q)/one))))
+
 def _region(c, a, b, r0, r1, min_snr, alone=True):
     """The Signals of one region (the detector's span a..b, read over r0..r1)"""
     if r1 - r0 < settings.read.LINE_BINS:
@@ -520,7 +553,8 @@ def _region(c, a, b, r0, r1, min_snr, alone=True):
     y = 10*np.log10(np.maximum(ys, 1e-30))
     # (a point's deviation: the median of 2 settings.read.LINE_BINS + 1 is 1.15 times a mean of as many, measured on
     # noise)
-    sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, c.M if on is None else max(1, Mon//max(1, len(bursts))) if alone else Mon, 2*settings.read.LINE_BINS + 1))
+    M = c.M if on is None else _step_frames(c, on, bursts, y, r0, r1) if alone else Mon
+    sd1 = 1.15*4.343/np.sqrt(periodogram_dof(c.nfft, c.hop, M, 2*settings.read.LINE_BINS + 1))
     step = max(settings.read.STEP_DB, settings.read.STEP_K*sd1)
     ends = (r0 <= c.cut[0], r1 >= c.cut[1])
     things = _spread(y, _cut(c, y, _read(y, step, c.drop_db, ends), r0, r1, on, bursts), step)

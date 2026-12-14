@@ -66,7 +66,7 @@ def cmd_build(args):
     print("Running", " ".join(pip), flush=True)
     if subprocess.run(pip, cwd=root).returncode:
         return 1
-    build = [sys.executable, "setup.py", "build_ext", "-i"]
+    build = [sys.executable, "setup.py", "build_ext", "-i", "--force"] # (--force: setup.py does not see pysdrlib's headers change, and would copy the old build back)
     print("Running", " ".join(build), flush=True)
     with _set_aside(root / "src" / "rpps") as built:
         _env.put("RPPS_REQUIRE_NATIVE", 1) # (asked for: a build that fails is an error here, not setup.py's warning)
