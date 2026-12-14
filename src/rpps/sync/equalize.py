@@ -40,6 +40,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .. import events
+from . import settings
 from ..base import Pipe, Stage, dtype
 from ..base.control import anchor
 from ..base.data import Mod
@@ -211,15 +212,19 @@ class BlockLS(Stage):
         return w, good
 
     def _cma(self, X, XH, R, w):
-        """Least squares constant modulus from w, `blind_iters` times, turned to the constellation's phase and to the
-        rotation (of its symmetry) nearest w"""
+        """Least squares constant modulus from w, `blind_iters` times, turned to the constellation's phase (where the
+        symbols' moment stands clear of its own noise) and to the rotation (of its symmetry) nearest w"""
         w0 = w
         for _ in range(self.blind_iters):
             y = X @ w
             w = self._solve(X, R, XH, self.modulus*y/np.maximum(np.abs(y), 1e-30))
         y = X @ w
         if self.moment != 0: # the M-th power phase: E[y^M] = E[a^M] e^{jM phi}
-            w = w*np.exp(-1j*np.angle(np.mean(y**self.order)/self.moment)/self.order)
+            z = y**self.order
+            line = np.mean(z)
+            # (a moment lost in the noise of the estimate gives an angle at random: 32APSK's is 6e-4 of its power)
+            if abs(line) > settings.equalize.PHASE_LINE*np.std(z)/np.sqrt(len(z)):
+                w = w*np.exp(-1j*np.angle(line/self.moment)/self.order)
         return self._align(w, w0)
 
     def _align(self, w, ref):

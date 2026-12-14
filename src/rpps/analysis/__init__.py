@@ -117,5 +117,5 @@ from . import catalogue
 from .identify import SignalID, SignalEvent
 from .signalfile import SignalFile
 from .monitor import Monitor
-from .survey import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch, noise_floor
+from .survey import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch
 from .spectrum.psd import psd, vbw, vbw_calc

@@ -49,16 +49,13 @@ def test_packets_onto_interfaces_of_their_link_type():
         [Packet(linktype("ipv4"), IP)] >> t
         d, a = recv(s)
         print(d == IP, a[3])
-    mac = bytes.fromhex("41c8001234ffff3412") + b"hi"
-    with rp.source.Tun("rpps1", linktype="ieee802_15_4_nofcs") as t:    # another link type (TUNSETLINK)
+    ui = bytes.fromhex("8282a6a64040609c60869a98406103f0") + b"hi"
+    with rp.source.Tun("rpps1", linktype="ax25_kiss") as t:             # another link type (TUNSETLINK)
         s = sniff("rpps1")
-        fcs = bytes(2) # (802.15.4 with FCS: converted, its FCS checked and taken off; a wrong one is skipped)
-        crc = rp.link.load("crc/crc16_kermit").encoder.compute(mac).to_bytes(2, "little")
-        t.write([Packet(linktype("ieee802_15_4_nofcs"), mac), Packet(linktype("ipv4"), IP),
-                 Packet(linktype("ieee802_15_4"), mac + crc), Packet(linktype("ieee802_15_4"), mac + fcs)])
+        t.write([Packet(linktype("ax25_kiss"), b"\\x00" + ui), Packet(linktype("ipv4"), IP), Packet(linktype("ax25"), ui)])
         d, a = recv(s)
         d2, _ = recv(s)
-        print(d == mac == d2, a[3], a[1], t.skipped)
+        print(d == b"\\x00" + ui == d2, a[3], a[1], t.skipped)          # (AX.25 is given its KISS byte)
     eth = bytes.fromhex("ffffffffffff020000000001") + b"\\x08\\x00" + IP
     with rp.source.Tun("rpps2", mode="tap") as t:                        # Ethernet
         s = sniff("rpps2")
@@ -66,7 +63,31 @@ def test_packets_onto_interfaces_of_their_link_type():
         d, a = recv(s)
         print(d == eth, a[3])
     """.replace("\n    ", "\n"))
-    assert out.split("\n")[:3] == ["True 65534", "True 804 246 {'ipv4': 1, 'ieee802_15_4': 1}", "True 1"] # ARPHRD_NONE, _IEEE802154, _ETHER
+    assert out.split("\n")[:3] == ["True 65534", "True 3 2 {'ipv4': 1}", "True 1"] # ARPHRD_NONE, _AX25, _ETHER
+
+@needs_namespace
+def test_802_15_4_packets_onto_an_interface_where_the_kernel_allows_one():
+    out = in_namespace(SNIFF + """
+    mac = bytes.fromhex("41c8001234ffff3412") + b"hi"
+    try:
+        t = rp.source.Tun("rpps4", linktype="ieee802_15_4_nofcs")
+    except OSError as e:
+        print("refused:", e)
+    else:
+        with t:
+            s = sniff("rpps4")
+            fcs = bytes(2) # (802.15.4 with FCS: converted, its FCS checked and taken off; a wrong one is skipped)
+            crc = rp.link.load("crc/crc16_kermit").encoder.compute(mac).to_bytes(2, "little")
+            t.write([Packet(linktype("ieee802_15_4_nofcs"), mac), Packet(linktype("ieee802_15_4"), mac + crc),
+                     Packet(linktype("ieee802_15_4"), mac + fcs)])
+            d, a = recv(s)
+            d2, _ = recv(s)
+            print(d == mac == d2, a[3], a[1], t.skipped)
+    """.replace("\n    ", "\n"))
+    if out.startswith("refused:"):
+        assert "CVE-2026-143197" in out # (said, not a bare "Invalid argument")
+        pytest.skip("this kernel refuses an 802.15.4 TUN")
+    assert out.strip() == "True 804 246 {'ieee802_15_4': 1}" # ARPHRD_IEEE802154
 
 @needs_namespace
 def test_the_systems_packets_off_a_tun():

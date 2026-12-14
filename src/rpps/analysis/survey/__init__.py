@@ -27,7 +27,7 @@ from .types import Signal, Burst, Survey, Channel
 from ...math.spectral import spectrogram
 from .floor import FloorFit, fit_floor
 from .finder import find, Finder
-from .capture import measure_band, survey, welch, noise_floor, reject_spur_bauds
+from .capture import measure_band, survey, welch, reject_spur_bauds
 from .fit import centre_band, refit_boxes
 from .join import join_boxes
 from .part import carriers_in, split_at_rate

@@ -9,10 +9,10 @@ too: written to an interface (or a capture), they are sent through the profile's
 rpps rx ble/adv capture.cf32 --fs 4e6 --pcap - | wireshark -k -i -          # live, from a file
 rpps rx ble/adv --device hackrf --cf 2.402e9 --fs 4e6 --pcap - | wireshark -k -i -    # live, from a radio
 rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --pcap pipe:rpps                 # Windows: wireshark -k -i \\.\pipe\rpps
-rpps rx ieee802154/frames zigbee.cf32 --fs 8e6 --tun rpps0:ieee802_15_4_nofcs   # Linux: onto an interface
+rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --tun rpps0:ax25_kiss            # Linux: onto an interface
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcap - | wireshark -k -i -   # every signal it finds, an interface each
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcaps                  # or a packets.pcapng in each signal's folder, as well
-rpps tx ieee802154/frames --from-tun rpps1:ieee802_15_4_nofcs --device hackrf --cf 2.405e9 --rate 250e3
+rpps tx ax25/afsk1200 ax25.cf32 --from-tun rpps1:ax25_kiss --rate 48e3   # what the system sends on it
 tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcapng   # one signal out of the stream
 ```
 
@@ -140,7 +140,7 @@ Each (profile, kind) is an interface of its own (`rpps:<profile>:<kind>`). Filte
 ## Interfaces (Linux)
 
 `rp.source.Tun` is a TUN or TAP interface both ways ([`rpps.source`](../api/source.md)). A TUN is raw IP, or on Linux
-another link type it is set to (802.11, 802.15.4 without FCS, AX.25 with its KISS byte); a TAP is Ethernet. A packet
+another link type it is set to (AX.25 with its KISS byte, or 802.15.4 without FCS); a TAP is Ethernet. A packet
 of a link type that is the interface's with transforms is converted (a link type's `"from"` in config/linktype: 802.15.4
 with its FCS checked and taken off, AX.25 given its KISS byte), and back when transmitting; other packets are skipped
 and counted: the pcapng stream carries any. Make the interface once, owned by you, and
@@ -151,7 +151,8 @@ sudo ip tuntap add dev rpps0 mode tun user $USER
 sudo ip link set rpps0 up          # (after RPPS set its link type: it is set while the interface is down)
 ```
 
-Windows and macOS have the pcapng stream (a named pipe, a FIFO, stdout) instead.
+Linux kernels patched for [CVE-2026-143197](https://nvd.nist.gov/vuln/detail/CVE-2026-143197) no longer let a TUN
+take 802.15.4: use the pcapng stream there, as on Windows and macOS (a named pipe, a FIFO, stdout).
 
 ## Transmitting
 

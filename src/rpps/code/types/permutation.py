@@ -309,14 +309,6 @@ def rowcol(length, cols, col_perm=None, fill="front", row_perm=None):
     from .interleave import rowcol as make
     return make(int(length), int(cols), col_perm, fill, row_perm)
 
-def _primes_over(lo, count):
-    out, c = [], lo
-    while len(out) < count:
-        c += 1
-        if c > 1 and all(c % f for f in range(2, int(c**0.5) + 1)):
-            out.append(c)
-    return out
-
 def prime_matrix(n, rows, primes, patterns, fixed=()):
     n = int(n)
     R = next((int(r) for top, r in rows if top is None or n <= top), None)

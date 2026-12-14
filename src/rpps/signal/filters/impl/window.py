@@ -68,10 +68,6 @@ def _rc(N, a0):
     n = np.arange(0, N)
     return a0 - (1 - a0) * np.cos( (2*np.pi*n)/N )
 
-def _rc_0p(N, a0): # zero phase
-    n = np.arange(0, N) - N/2
-    return a0 + (1-a0)*np.cos( (2*np.pi*n)/N )
-
 def hann(N): # eq to power-of-sine 2
     # return _rc(N, 0.5)
     return np.hanning(N)

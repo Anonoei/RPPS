@@ -5,12 +5,6 @@ def _delta(taps, amp=1, shift=0):
     f[taps//2+shift] = amp
     return f
 
-def _first_dif(taps):
-    f = np.zeros(taps)
-    f[taps//2] = 1
-    f[taps//2+1] = -1
-    return f
-
 def _exp(taps):
     f = _delta(taps, amp=1)
     for i in range(taps//2+1, taps, 1):

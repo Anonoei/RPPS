@@ -124,3 +124,10 @@ def test_a_search_is_stopped_between_events(rng):
         with pytest.raises(Stop), events.stopping(stop):
             c.search()
         assert not c.searching and len(calls) == 51
+
+def test_a_step_that_gives_nothing_says_so(rng):
+    """Rectangular pulses have no symbol-rate line in |x|^2: timing recovery gives no symbols, and the layer says why"""
+    s = np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, 4000)))
+    with Chain(np.repeat(s, 4).astype(np.complex64), "samples", Fs=1e6, sps=4) as c:
+        c.add({"sync": "timing"})
+        assert not len(c.layers[1]["data"]) and "no symbol timing" in c.layers[1]["note"]

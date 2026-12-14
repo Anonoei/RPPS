@@ -45,7 +45,8 @@ what to use instead.
 - `rpps.analysis.spectrum.boxes` is `rpps.analysis.survey` (the box finder and survey are not a spectrum tool). The one
   spectrogram, which the burst inventory and `hopping.track` share, is `rpps.math.spectral.spectrogram` (still
   `rp.analysis.survey.spectrogram`); `rpps.math.mask` has `held_runs`, `runs_2d` and `clusters`, and
-  `rpps.math.rolling.box_mean` is the one centred box mean (three copies are gone).
+  `rpps.math.rolling.box_mean` is the one centred box mean (three copies are gone). `rp.analysis.noise_floor`,
+  which nothing used, is gone.
 - `rp.sync.equalize.symmetry` is `phase_moment`: it gives the moment the phase is read from, which is not the rotational
   symmetry (`rp.sync.acquire.symmetry`) for some APSK sets.
 - One copy where there were two or three: `rpps.profile.branch.select_holds`, `rpps.profile.batch.alone` (search's
@@ -394,6 +395,11 @@ what to use instead.
 - `rpps identify --out` on SigMF stems; `rpps trace` assuming 1 sample a symbol.
 - `rpps trace` reads a capture as `rpps rx` does: `--fs 2.4M`, every sample format and SigMF recordings (it took
   cf32, ci16 or f32, and a rate in plain Hz).
+- `BlockLS` blind with dense APSK sets turned its taps by a phase read from noise.
+- A chain layer a step left empty says so (timing recovery with no symbol-rate line gave no symbols in silence).
+- The PSD of a silent block is -300 dB, not -inf.
+- `--tun NAME:ieee802_15_4_nofcs` on a kernel patched for CVE-2026-143197, which refuses it, says so (it was a bare
+  "Invalid argument").
 - `rp.viz.plots.freq.psd_minmax` without a `cache` carried one call's lowest and highest levels into the next.
 - `python -m rpps build` on Windows; TypeErrors from steps with no `sps` and from `Profile.rx` with no steps.
 - `rpps info` no longer says a fresh kernel build is stale (it left out pysdrlib's headers when it compared).

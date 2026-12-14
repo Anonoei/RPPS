@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -156,7 +157,8 @@ def test_rx_stops_the_least_when_memory_is_nearly_gone(two, tmp_path, capsys, mo
     told = iter([True]) # (once)
     monkeypatch.setattr(rp.profile.Receiver, "short", lambda self: len(self) > 1 and next(told, False))
     clock = itertools.count(0, 2) # (a second and more between any two looks; never runs out, however often a slow machine's threads look)
-    monkeypatch.setattr(time, "monotonic", lambda: float(next(clock)))
+    monkeypatch.setattr(rp.cli.streams, "time", SimpleNamespace( # (rx's clock only: every wait reads time.monotonic)
+        monotonic=lambda: float(next(clock)), perf_counter=time.perf_counter))
     assert main(["rx", str(tmp_path/"s.json"), "--out", str(tmp_path/"out")]) == 0
     said = capsys.readouterr().err
     assert "- 1 " in said and "1: waiting" in said

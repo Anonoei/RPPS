@@ -6,7 +6,7 @@ def psd(samps, Fs: float = 1, vbw_hz=None):
     """Perform Power Spectral Density"""
     N = len(samps)
     y = np.abs(fft(samps))**2 / (N*Fs)
-    y = np.fft.fftshift(10.0*np.log10(y))
+    y = np.fft.fftshift(10.0*np.log10(y + 1e-30)) # (a silent block: -300 dB, not -inf)
     if vbw_hz is not None:
         smooth = vbw_calc(N, Fs, vbw_hz)
         y = vbw(y, smooth)

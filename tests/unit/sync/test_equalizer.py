@@ -87,3 +87,15 @@ def test_block_ls_with_half_symbol_taps_is_the_same_for_any_block_cut():
         st = d.stream
         parts.append(np.asarray((d + op).data))
     assert np.allclose(np.concatenate(parts), whole, atol=1e-5)
+
+@pytest.mark.parametrize("name, turned", [("qpsk", False), ("32apsk", True)])
+def test_blind_taps_are_turned_by_a_moment_only_when_it_shows(rng, name, turned):
+    """32APSK's fourth moment is 6e-4 of its power, far under its own noise here: turned by it, the taps took a random
+    phase. QPSK's puts a turned signal back"""
+    op = rp.sync.equalize.BlockLS(rp.symbol.load_or_generate(name), sps=1, taps=1, blind=True)
+    pts = op.points/np.sqrt(np.mean(np.abs(op.points)**2))
+    angle = 0.2
+    X = (pts[rng.integers(0, len(pts), 2000)]*np.exp(1j*angle)).astype(np.complex128)[:, None]
+    XH = X.conj().T
+    w = op._cma(X, XH, XH @ X, np.ones(1, np.complex128))
+    assert np.angle(w[0]) == pytest.approx(0.0 if turned else -angle, abs=0.02)

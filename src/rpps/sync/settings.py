@@ -47,6 +47,9 @@ class acquire_fec: # rpps.sync.acquire_fec
                         # unless every one asks for less (then a half of it, down to analysis.settings.streams.FLOOR_SYMBOLS); False: always WINDOW
     REDECIDED = 0.01 # A rate this far (a fraction) from the one the held symbols were taken at is another lock
 
+class equalize: # rpps.sync.equalize
+    PHASE_LINE = 3.0 # BlockLS blind: the M-th power's mean this many of its standard errors, or the phase is not read
+
 class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
     PILOT_PIECE = 1 << 22 # Samples a transmitted pilot is added to at a time (its chip indices held for a piece only)

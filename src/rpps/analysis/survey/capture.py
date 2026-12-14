@@ -20,18 +20,6 @@ def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
     P, _ = spectrogram(samps, Fs, nfft, overlap)
     return P.mean(axis=0, dtype=np.float64), len(P)
 
-def noise_floor(db, iters=4, margin=3.0, start=None):
-    """Robust noise floor [dB]: median, then median of what is within `margin` dB above it (signals drop out)
-
-    start: where to begin instead of the median. A band mostly full of signal has a median inside the signals; starting
-    from a low level makes the floor the quiet part, wherever the signals are
-    """
-    floor = np.median(db) if start is None else start
-    for _ in range(iters):
-        sel = db < floor + margin
-        floor = np.median(db[sel])
-    return floor
-
 def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
     """A band given by hand (a channel plan, a band a user typed) measured as survey measures what it finds: a
     Signal with power, SNR, height, peak and duty filled in, so typed and found signals compare alike

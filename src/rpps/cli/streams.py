@@ -166,7 +166,6 @@ def _rx_signals(args):
     skipped stops. The source is the file's, unless a capture or --device is given.
     A signal memory has no room for waits (a capture is then read again for it); when memory is nearly gone the least
     by priority stops."""
-    import time
     import rpps as rp
     given = [d for d in ONE_PROFILE if getattr(args, d) not in (None, False, [], 0.0)]
     if given:
