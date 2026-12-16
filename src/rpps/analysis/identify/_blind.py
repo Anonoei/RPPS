@@ -4,7 +4,8 @@ import copy
 import numpy as np
 
 from .. import settings
-from ...code.coding import puncture_period
+from ...code.coding import puncture_period, cached
+from ..code.conv.mother import scan_defined_conv
 from ... import events
 from ... import _work
 from ...math.prob import z_critical
@@ -62,6 +63,20 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
 
     events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
     x = np.asarray(x, dtype=np.uint8)
+    # HDLC as the bits are: its frames' own checks outweigh a code or scrambler guessed from the constant flags
+    hyps, trials = scan_hdlc({"bits": x})
+    if (hd := Report(hyps, trials, None).verdict) is not None:
+        plain = [h for h in hyps if h.name == "hdlc" and h.z >= hd.z] # (what names no more than the frames show)
+        return [(plain[0] if plain else hd, None)]
+    # The convolutional codes there are definitions of, each by how well re-encoding what it decodes gives the bits back:
+    # ahead of the block searches, which name such a code by its short parity checks
+    hyps, _ = scan_defined_conv({"bits": x}) if codes else ([], 0)
+    if fits := [h for h in hyps if h.z > z_critical(max(len(hyps), 1))]:
+        cv = min(fits, key=lambda h: h.params["mismatch"]/h.params["baseline"])
+        code = cached("/".join(cv.coding))
+        coded = x[cv.params["offset"]:]
+        m = puncture_period(code)
+        return [(cv, None)] + bits(code.decoder.decode(coded[:len(coded)//m*m]).astype(np.uint8))
     found = code_layer(x) if codes else []
     taken = None # The feedthrough search, where it was made already
     if found:

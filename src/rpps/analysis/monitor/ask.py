@@ -11,7 +11,7 @@ from ... import _config, _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..signalfile import SignalFile
-from .channels import narrow, channel_bytes, length
+from .channels import narrow, channel_bytes, length, trimmed
 from .tracks import ranked
 
 NOTHING = "not found in the samples taken" # (an answer of identify's that read nothing)
@@ -178,6 +178,18 @@ class Identifier:
                     found.append((d, width, cut))
         return found
 
+    def retry(self, key):
+        """Identify a signal again at the next chance, though it was asked before and nothing new has come: one the Monitor
+        read nothing of (a user's "try again"). -> whether it will be (False: it is being read, has an answer, or is unknown)"""
+        track = self.tracks.get(key)
+        if track is None or track.job is not None or track.demod is not None and track.demod.get("profile"):
+            return False
+        track.answered = track.tried_at = -(1 << 60)
+        track.answers = min(1, max(settings.monitor.TRIES - 1, 0)) if track.made else track.answers
+        track.unread = True
+        track.trials = track.tried = 0
+        return True
+
     def _unnamed(self, track, e):
         """Whether the signal has no demod, or no profile was found for it here"""
         return e.get("demod") is None or (track.made and not e["demod"].get("profile"))
@@ -211,6 +223,11 @@ class Identifier:
         size = settings.monitor.IDENTIFY_BYTES
         return _memory.holds(size, used=running*size, coming=running*size, spare=size//4)
 
+    def _holds_burst(self, track, position):
+        """Whether a whole burst of it is in the last `capture` seconds: one that comes and goes is read from that, being
+        in few looks (`_present`)"""
+        return track.burst is not None and position - self.capture*self.Fs <= track.burst[0] and track.burst[1] <= position
+
     def _present(self, track):
         """Whether the survey found it in most looks of late (one the stream just split off has none: it is)"""
         looks = track.looks
@@ -236,7 +253,8 @@ class Identifier:
             todo = self._to_try(track, position)
             if not todo and not self._due(track, e, position):
                 continue
-            if not settled or (position - track.since >= self.capture*self.Fs and self._present(track)):
+            if not settled or self._holds_burst(track, position) \
+                    or (position - track.since >= self.capture*self.Fs and self._present(track)):
                 want[key] = todo
         if not want:
             return
@@ -251,7 +269,8 @@ class Identifier:
             e = entry(k)
             lo, hi = e["offset"] - 0.5*e["width"], e["offset"] + 0.5*e["width"]
             return any(min(hi, b) - max(lo, a) >= 0.5*min(hi - lo, b - a) for a, b in unnamed)
-        order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, again(k), self.tracks[k].trials)) # (the untried first)
+        order = sorted(ranked(want, entry), key=lambda k: (self.tracks[k].answers, again(k), self.tracks[k].trials, self.tracks[k].since)) # (the untried first, the longest there first:
+                                                                                                       # a burst's SNR in its narrow box says nothing of what it is worth)
         for key in order:
             track, e, todo = self.tracks[key], entry(key), want[key]
             if todo and trying:
@@ -351,7 +370,7 @@ class Identifier:
             cut = self._cut(items, blocks, later, stamp)
             for key, todo, e, future in items:
                 Fs, y = cut[key]
-                cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y)
+                cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(trimmed(y, Fs))
                 if key not in self._channel_jobs:
                     self._keep(key, y, Fs, cf, shift)
                 elif self.keep is not None: # (a fixed channel's: no signal yet)

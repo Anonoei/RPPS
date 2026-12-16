@@ -280,7 +280,7 @@ def test_the_whole_chain_is_searched_for(tmp_path):
         good = sum(m["crc_ok"] is True for m in w.messages(len(w.steps)))
         assert good >= 190
         assert w.state()["layers"][-1]["messages"] >= len(frames) - 3
-        assert w.build() == "nothing more was found"
+        assert w.build().startswith("nothing more was found")
 
 def test_symbols_are_turned_and_what_follows_goes_with_them(tmp_path):
     y = np.array([1, 1j, -1, -1j]*8, np.complex64)*np.exp(1j*np.pi/4)
@@ -333,7 +333,7 @@ def test_an_inverted_spectrum_is_found(tmp_path):
     np.conj(qpsk(bits, np.random.default_rng(1))).tofile(tmp_path/"a.cf32")
     with Workbench(tmp_path/"a.cf32", fs=4e6) as w:
         w.build()
-        assert {"signal": "conjugate"} in w.steps
+        assert any(s.get("signal") == "conjugate" for s in w.steps)
         assert w.state()["layers"][-1]["messages"] >= len(frames) - 3
         assert sum(m["crc_ok"] is True for m in w.messages(len(w.steps))) >= 70
 
@@ -419,3 +419,71 @@ def test_a_survey_of_a_layer(tmp_path):
         assert abs(best["from"] - 0.25) < 0.05 and abs(best["to"] - 0.5) < 0.05, best
         w.add({"signal": "resample", "up": 1, "down": 2})
         assert w.survey(1) and w.survey(0, start=n//2 + 4096) == []
+
+
+def test_every_step_is_named_and_said():
+    """The picker names each step and says what it does: a name of its own (no kind capitalised), told apart from every
+    other, and a sentence"""
+    from rpps.analysis import chain_steps
+    f = forms()
+    verbs = {}
+    for category, kinds in f.items():
+        for kind, form in kinds.items():
+            assert (category, kind) in chain_steps.VERBS, f"{category} {kind} has no name"
+            assert form["about"], f"{category} {kind} says nothing of what it does"
+            assert form["about"].endswith("."), f"{category} {kind}: a sentence"
+            assert verbs.setdefault(form["verb"], (category, kind)) == (category, kind), \
+                f"{form['verb']!r} names {verbs[form['verb']]} and {(category, kind)}"
+
+
+def test_what_usually_comes_next_is_counted_from_the_profiles():
+    """The picker's "Usually next": every step it names is one the picker has, and FM demodulation is followed by
+    what the shipped profiles follow it with"""
+    from rpps.ui.workbench import usually
+    usually.cache_clear() # (counted over the profiles of the config in force: another test's layer may have been counted)
+    u, f = usually(), forms()
+    usually.cache_clear()
+    assert u[""], "no profile starts a chain"
+    for before, follows in u.items():
+        for key, n in [[before, 1]] * bool(before) + follows:
+            category, kind = key.split(" ")
+            assert kind in f[category], key
+            assert n > 0
+    assert {"sync preamble", "wave shape"} & {k for k, _ in u["wave fm"]}
+
+
+def test_steps_a_search_adds_say_so(rs_file, config_layer):
+    """What a search adds carries a comment that it was found (saved with the profile); a step added by hand, or one with a
+    comment of the user's own, is left as it is"""
+    from rpps.ui.workbench import FOUND
+    with Workbench(rs_file) as w:
+        w.search()
+        w.apply(0)
+        assert w.steps[0]["comment"].startswith(FOUND)
+        w.add({"code": "line", "name": "invert"}, {"code": "line", "name": "nrzi", "comment": "mine"})
+        w._found_by_search(1)           # (what `apply` and `build` do after they add: a comment already there stays)
+        assert w.steps[1]["comment"] == FOUND and w.steps[2]["comment"] == "mine"
+        by_hand = Workbench(rs_file)
+        by_hand.add({"code": "line", "name": "invert"})
+        assert "comment" not in by_hand.steps[0]
+
+
+def test_a_step_only_a_transmitter_takes_is_not_offered_to_a_receiver():
+    f = forms()
+    assert f["code"]["surround"]["receive"] is False
+    assert f["code"]["block"]["receive"] is True
+
+
+def test_the_samples_a_symbol_are_assumed_until_something_says_them(tmp_path):
+    """The default is shown as assumed; a value given (even one equal to it) or a step a search found takes that off"""
+    from rpps.ui import settings
+    rs_file = tmp_path/"x.cf32"
+    (np.random.default_rng(1).normal(size=40000) + 0j).astype(np.complex64).tofile(rs_file)
+    with Workbench(rs_file, fs=1e6) as w:
+        assert w.state()["assumed_sps"]
+        w.set_source(sps=8)
+        assert not w.state()["assumed_sps"]
+        w.set_source(sps=settings.workbench.SPS)
+        assert not w.state()["assumed_sps"]
+    with Workbench(rs_file, fs=1e6, sps=settings.workbench.SPS) as w:
+        assert not w.state()["assumed_sps"]

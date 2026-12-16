@@ -563,3 +563,44 @@ def test_channels_cut_ahead_are_those_cut_when_asked(tmp_path):
         ids._cut([item(1)], blocks, {2: picks[2]}, (0, 1))
         ids._cut([item(1)], blocks, {}, (0, 2)) # (other samples: what was held goes)
         assert not ids._ahead
+
+def test_each_burst_is_told_with_when_it_was_on(tmp_path):
+    """"burst": the stretches themselves, where "appeared" and "gone" are when they were noticed and given up. One longer
+    than the finder's window (0.13 s here) is one burst still"""
+    rng = np.random.default_rng(0)
+    on = [(0.4, 0.46), (0.9, 1.2), (1.6, 1.62)]
+    y = (0.005*(rng.standard_normal((int(2.2*Fs), 2)) @ [1, 1j])).astype(np.complex64)
+    for t0, t1 in on:
+        a, n = int(t0*Fs), int((t1 - t0)*Fs)
+        noise = np.fft.fft(rng.standard_normal((n, 2)) @ [1, 1j])
+        noise[np.abs(np.fft.fftfreq(n, 1/Fs)) > 1e5] = 0
+        x = np.fft.ifft(noise)
+        y[a:a + n] += (0.2*x/np.std(x)*np.exp(2j*np.pi*A/Fs*np.arange(n))).astype(np.complex64)
+    mon, events = follow(y, tmp_path, answers={"profile": None})
+    told = {}
+    for e, k, i in events:
+        if e == "burst":
+            told[k, i["from"]] = i
+    got = sorted((i["from"], i["to"], i["offset"], i["width"]) for i in told.values())
+    assert len(got) == len(on), got
+    for (t0, t1), (start, end, offset, width) in zip(on, got):
+        assert abs(start - t0) < 0.05 and abs(end - t1) < 0.05, got # (a look reads 65 ms of each 106 here)
+        assert abs(offset - A) < 1e4 and 1.8e5 < width < 2.3e5, got
+
+def test_a_steady_signal_is_told_of_no_bursts(tmp_path):
+    mon, events = follow(capture(1.0, [(burst("ccsds/tm_rs", 1.0, 0), A, 0.0)]), tmp_path, answers={"profile": None})
+    assert any(e == "appeared" for e, _, _ in events) and not any(e == "burst" for e, _, _ in events)
+
+def test_one_that_comes_and_goes_is_identified_from_a_burst(tmp_path):
+    """A burst of 20 ms every 0.4 s is in too few looks to count as there"""
+    rng = np.random.default_rng(0)
+    y = (0.005*(rng.standard_normal((int(3.0*Fs), 2)) @ [1, 1j])).astype(np.complex64)
+    n = int(0.02*Fs)
+    for t0 in np.arange(0.3, 2.9, 0.4):
+        noise = np.fft.fft(rng.standard_normal((n, 2)) @ [1, 1j])
+        noise[np.abs(np.fft.fftfreq(n, 1/Fs)) > 1e5] = 0
+        x = np.fft.ifft(noise)
+        a = int(t0*Fs)
+        y[a:a + n] += (0.2*x/np.std(x)*np.exp(2j*np.pi*A/Fs*np.arange(n))).astype(np.complex64)
+    mon, events = follow(y, tmp_path, answers={"profile": None, "unsolved": "at fec"})
+    assert [i["unsolved"] for e, _, i in events if e == "identified"] == ["at fec"]

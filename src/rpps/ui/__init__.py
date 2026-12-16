@@ -3,7 +3,7 @@
     rpps serve run/                              # a folder `rpps monitor --out run/` writes, as it runs or after
     rpps serve capture.cf32 --fs 4M --dest my_config    # a file taken apart into a profile (the workbench)
     rpps serve demod.bin                         # of samples, symbols or bits
-    rpps serve                                   # the workbench: open a file in the page, or a stream
+    rpps serve                                   # the workbench (open a file in the page), the monitor on a stream
     rpps serve --work DIR                        # where the page's recordings and monitor runs go
 
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
@@ -22,7 +22,11 @@ Monitor: {"type": "update"} follows as the folder grows (the monitor's, the sign
 spectrum's new rows);
 {"type": "select", "id"} asks for a signal's {"type": "messages"}, the newest and then what follows. "start" {"from":
 "stream" | "capture" | "file", a stream's | "name", "blind"} runs a monitor, which is then followed;
-"halt" stops it; "run" {"name"} follows an earlier one; "take" {"id"} opens a signal's kept samples in the workbench
+"halt" stops it; "pause" {"on"} holds it (the radio
+stays open) and goes on with it; "retry" {"id"} has the run identify a signal it read nothing of again; "tune" {"key", "value"} sets a control of
+its radio (pysdrlib.controls; the monitor's "controls" lists them); "record" {a stream's, "seconds"} records it into the work folder ({"type": "recorded", "name", "text"});
+"run" {"name"} follows an earlier one; "rename" {"name", "label"}
+"delete" {"names"} (runs) and "reopen" {"name"} (the file it was of, in the workbench) are of runs; "take" {"id"} opens a signal's kept samples in the workbench, "take" {"recording"} a recording
 ({"type": "show"}); "devices" {"servers"} gives {"type": "devices", "radios", "problems"} (`work.Finder`). A stream is
 {"via": "radio", "device", "gain", "lo"} or {"via": "tcp" | "udp", "host", "port", "fmt"}, with "fs" and "cf" as text with units, "2.4M" (`work.stream`).
 Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the file holds, null: by name and content;
@@ -34,21 +38,25 @@ Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the
 "offset", "threshold"}, the trace as float32 then a byte a bit; "table": the bits as "raster" gives them);
 "demodulate" {"layer", "mode"}, "slice" {"layer", "sps", "offset", "threshold"}, "erase" {"layer", "spans", "delete"}
 and "label" {"layer", "fields", "length"} add the steps they say (`Workbench.demodulate`, `slice`, `erase`, `label`); "suggest" {"layer", "length"} gives {"type": "fields", "fields", "check", "length"} (`Workbench.suggest`); "check" {"layer", "start", "bits", "length"} gives {"type": "checked", "found", "text", "covers"} (`Workbench.check`); "messages" {"pane", "layer"};
-"save" {"name"} gives {"type": "saved"}. "preview" {"step" | "found"} adds a last layer marked "preview" until
-"discard" or a change; "open_found" {"layer"} opens the profile a search named; "record" {a stream's,
-"seconds"}, "again" and "open" {"name"} (a recording) change the file. "live" (as "record"; seconds: the window)
-watches a stream: a state with "live", then {"type": "live", "layers", "tick"} as the layers are made of newer samples,
-until "freeze" keeps what is shown, or a change that needs samples that stay. "survey" {"layer", "start"} gives
+"save" {"name"} gives {"type": "saved"}. "open" {"name"} opens a recording of the work folder's. "preview" {"step" | "found"} adds a last layer marked "preview" until
+"discard" or a change; "open_found" {"layer"} opens the profile a search named; "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). "spectrum" and "waterfall" take
 opts {"band": [low, high]}, shares of the band zoomed to (the answer says the band it spans), and a waterfall's "count"
 is the samples it shows (0: all). "trace" {"layer", "first", "stop"} or {"layer", "message"} gives {"type": "traced",
 "spans": {layer: [first, stop]}} (`Chain.trace`, `trace_message`). A refusal is {"type": "error",
 "text"}.
-Generator (its own view): "gen_form" {"profile"} gives {"type": "form", "rate", "fields", "bursts"}; "gen_make" {"profile",
-"rate", "kind": "hex" | "text" | "random", "data", "fields", "repeat", "gap", "sweeps", "fuzz"} gives {"type": "made",
+Generator (its own view): "gen_form" {"profile"} gives {"type": "form", "rate", "fields", "bursts", "branches"}; "gen_make"
+{"profile", "rate", "kind": "hex" | "text" | "random" | "test" (the profile's test data), "data", "fields", "repeat", "gap", "sweeps", "fuzz"} gives {"type": "made",
 "name", "text"}, a recording of the work folder that "open" takes into the workbench; "gen_send" {"name", a stream's
 "device", "cf", and "gain": the transmit gain, "repeat"} gives {"type": "sent"}, and a refusal unless the server was
 begun with `--allow-tx`. The state says whether it was ("tx").
+"gen_steps" {"profile"} gives {"type": "steps", "steps" (as transmitted), "forms"}; "gen_form", "gen_make" and "gen_tap"
+take "steps" in place of the profile's. "gen_tap" {"interface", a stream's, "profile", "rate", "fields", "carry":
+"whole" | "rule"} and "gen_untap" start and stop what a TAP interface's packets are sent by; {"type": "tap", "tap"} says
+how it is doing.
+"browse" {"root", "path"} lists a folder of the server's (--files) as {"type": "files", "dirs", "files"} and "pick"
+{"root", "path", "kind", "format", "fmt"} opens a file of it; the "work" state says what folders there are ("roots")
+and what file is open ("opened"). A "start" of symbols or bits searches them in the workbench.
 Bursts (a part of the workbench page: its burst map and systems): "bursts_find" looks through the workbench's file (a new state: its bursts and systems); "bursts_plan"
 {"group"} gives {"type": "plan"}, "bursts_try" {"group"} {"type": "trial"}, "bursts_save" {"group", "name"} writes the
 plan learned into `--dest`, "bursts_demod" {"group"} puts that system's receive steps in the workbench's chain, and
@@ -61,8 +69,7 @@ No message carries a path of the server's: recordings and runs go by the names "
 
 **Who may look.** There is no password: whoever reaches the port sees what is decoded off the air, can record from the
 radios this machine reaches and run monitors on them, have it connect out or listen for raw samples, and can save profiles into `--dest` (never a "class" step, which
-runs code of its own). It transmits only if begun with `--allow-tx`, which the command line refuses with any address but the
-loopback one (a click would transmit for anyone who could reach it). So the server listens on the loopback address unless
+runs code of its own). It transmits only if begun with `--allow-tx` (on an address other machines reach, anyone who reaches it can). So the server listens on the loopback address unless
 told otherwise, and answers only its own page, by an address of its own (`server.Server`): another web page open in the
 same browser can't use it.
 """

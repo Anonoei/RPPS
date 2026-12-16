@@ -10,6 +10,7 @@ class Track:
     since: int = None       # where this appearance began (None: not here)
     seen: int = None        # where it was last there
     looks: list = field(default_factory=list) # (position, whether the survey found it) of the last `capture` seconds
+    burst: tuple = None     # (from, to) of its newest burst that can be read, of one that comes and goes
     # What it is
     made: bool = False      # its demod was made here (not written by hand, or by an earlier run)
     job: Future = None      # identify, under way

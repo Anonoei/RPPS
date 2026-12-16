@@ -9,8 +9,10 @@ monitor runs it starts, each run `rpps monitor` in a process of its own
 
 A browser picks recordings and runs by the names `captures` and `runs` give: no path of its own is taken."""
 import contextlib
+import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -147,6 +149,15 @@ def stream(m):
     "30dB", "auto" or None), "lo_offset" ("auto" or None; sent as "lo"), "fmt" (a raw stream's samples, else None)}"""
     return _STREAMS[Via(m.get("via") or Via.RADIO)](m)
 
+def _tail(path, size):
+    """The lines of the last `size` bytes of a text file, []: it can't be read"""
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, f.seek(0, 2) - size))
+            return f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+
 def device(s):
     """The source of a `stream`"""
     from ..source import Device
@@ -224,6 +235,8 @@ class Work:
         self.code = None    # what it ended with
         self._process = None
         self._killing = None # when a run asked to stop is killed
+        self._about = {}     # run -> what its run.json says, once read
+        self._summaries = {} # run -> (its files' times, what it came to)
 
     def _new(self, folder, name, suffix=""):
         """A name not taken in `folder`: when it is, and what it is of"""
@@ -240,6 +253,19 @@ class Work:
     def new_capture(self, name):
         return self._new("captures", name, ".sigmf")
 
+    def record(self, radio, seconds):
+        """Record a radio (`stream`'s) into a new capture -> (its path, what to say of it)"""
+        path = self.new_capture(radio["device"])
+        src = device(radio)
+        try:
+            got = src.record(path, seconds)
+        finally:
+            src.close()
+        if not got:
+            raise ValueError(f"{radio['device']} gave no samples" + (f": {src.lost}" if src.lost else ""))
+        lost = src.stream.dropped
+        return path, f"recorded {got/src.Fs:.3g} s of {radio['device']}" + (f", {lost:,} samples lost" if lost else "")
+
     def captures(self):
         """The recordings' names, the newest first"""
         return sorted((p.with_suffix(".sigmf").name for p in (self.path/"captures").glob("*.sigmf-meta")), reverse=True)
@@ -253,26 +279,106 @@ class Work:
         """The runs with something to show, the newest first"""
         return sorted((p.name for p in (self.path/"runs").glob("*") if (p/"status.jsonl").exists()), reverse=True)
 
+    def unread(self):
+        """The runs that wrote nothing (stopped, or failed, before their source gave a sample), the newest first: each
+        start of a run is listed"""
+        return sorted((p.name for p in (self.path/"runs").glob("*") if p.is_dir() and not (p/"status.jsonl").exists()
+                       and p.name != self.running), reverse=True)
+
     def run(self, name):
-        if name not in self.runs():
+        if name not in self.runs() and name not in self.unread():
             raise ValueError(f"no run {name!r}")
         return self.path/"runs"/name
 
-    def start(self, args, name):
+    def about(self, name):
+        """What is kept of run `name` besides what the monitor writes (its run.json): {"settings" (what it was started
+        with, as the page said it, and its gain since), "label" (the name it was given), "file" (the {"path", "fs", "fmt"}
+        of one run on the file a workbench had open)}, {}: nothing"""
+        if name not in self._about:
+            try:
+                said = json.loads((self.path/"runs"/name/"run.json").read_text(encoding="utf-8"))
+                self._about[name] = said if isinstance(said, dict) else {}
+            except (OSError, ValueError):
+                self._about[name] = {}
+        return self._about[name]
+
+    def _keep(self, folder, said):
+        (folder/"run.json").write_text(json.dumps(said), encoding="utf-8")
+        self._about[folder.name] = said
+
+    def summary(self, name):
+        """What run `name` came to, for a list of them: {"cf" [Hz], "seconds" of the stream it read, "signals" it
+        found}, what is not known left out"""
+        folder = self.path/"runs"/name
+        files = folder/"signals.json", folder/"status.jsonl"
+        stamp = tuple(p.stat().st_mtime_ns if p.exists() else None for p in files)
+        if (was := self._summaries.get(name)) is not None and was[0] == stamp:
+            return was[1]
+        got = {}
+        try:
+            said = json.loads(files[0].read_text(encoding="utf-8"))
+            got["signals"] = len(said["signals"])
+            if cf := said["source"].get("cf"):
+                got["cf"] = cf
+        except (OSError, ValueError, KeyError, TypeError, AttributeError): # (none written yet, or it was stopped early)
+            pass
+        for line in reversed(_tail(files[1], settings.work.LOG_BYTES)):
+            try:
+                got["seconds"] = float(json.loads(line)["time"])
+                break
+            except (ValueError, KeyError, TypeError):
+                continue
+        self._summaries[name] = stamp, got
+        return got
+
+    def rename(self, name, label):
+        """Give run `name` a name of its own ("": the one it had). Its folder keeps its own, which links and copies go by"""
+        folder = self.run(name)
+        label = " ".join(str(label or "").split())[:settings.work.LABEL]
+        self._keep(folder, {**self.about(name), "label": label})
+
+    def settings_are(self, name, said):
+        """Keep `said` as what run `name` is set to"""
+        if (self.path/"runs"/name).is_dir():
+            self._keep(self.path/"runs"/name, {**self.about(name), "settings": said})
+
+    def delete(self, name):
+        """Take run `name` and all it holds away. ValueError: there is none, or it is going"""
+        self.poll()
+        if name == self.running:
+            raise ValueError(f"{name} is running: stop it first")
+        shutil.rmtree(self.run(name))
+        self._about.pop(name, None)
+        self._summaries.pop(name, None)
+        if name == self.last:
+            self.last = self.code = None
+        log.info("run %s: deleted", name)
+
+    def start(self, args, name, started=None, file=None):
         """`rpps monitor` of `args` (what to read, and any options) into a new run, keeping each signal's samples.
-        -> the run's name. ValueError: one is running"""
+        started, file: kept with it (`about`). -> the run's name. ValueError: one is running"""
         self.poll()
         if self._process is not None:
             raise ValueError(f"{self.running} is running: stop it first")
         out = self._new("runs", name)
         out.mkdir()
+        self._keep(out, {"settings": started or {}, "label": "", **({"file": file} if file else {})})
         with open(out/"monitor.log", "wb") as words:
-            self._process = subprocess.Popen([sys.executable, "-m", "rpps", "monitor", *args, "--out", str(out), "--keep", "--spectrum"],
-                                             stdin=subprocess.DEVNULL, stdout=words, stderr=words, start_new_session=True)
+            self._process = subprocess.Popen([sys.executable, "-m", "rpps", "monitor", *args, "--out", str(out), "--keep", "--spectrum",
+                                              "--control"], stdin=subprocess.PIPE, stdout=words, stderr=words, start_new_session=True)
         self.running = self.last = out.name
         self.code = self._killing = None
         log.info("run %s started: rpps monitor %s (its words: %s)", out.name, " ".join(args), out/"monitor.log")
         return out.name
+
+    def tell(self, said):
+        """A command to the run (`rpps monitor --control`). ValueError: none is running"""
+        self.poll()
+        if self._process is None:
+            raise ValueError("no run is going")
+        with contextlib.suppress(OSError): # (it is ending: `poll` says so)
+            self._process.stdin.write((json.dumps(said) + "\n").encode())
+            self._process.stdin.flush()
 
     def stop(self):
         """Ask the run to end (it writes what it has); `poll` kills it when it has not in settings.work.STOP seconds"""
@@ -290,6 +396,8 @@ class Work:
                 self._kill()
             return
         name = self.running
+        with contextlib.suppress(OSError):
+            self._process.stdin.close()
         self.code, self._process, self.running = self._process.returncode, None, None
         if self.code in (0, 130, -2, -15):
             log.info("run %s ended (%s)", name, self.code)
@@ -300,13 +408,7 @@ class Work:
         """The last lines the newest run said"""
         if self.last is None:
             return []
-        try:
-            with open(self.path/"runs"/self.last/"monitor.log", "rb") as f:
-                f.seek(max(0, f.seek(0, 2) - settings.work.LOG_BYTES))
-                text = f.read().decode("utf-8", "replace")
-        except OSError:
-            return []
-        return list(deque(text.splitlines(), settings.work.LOG_LINES))
+        return list(deque(_tail(self.path/"runs"/self.last/"monitor.log", settings.work.LOG_BYTES), settings.work.LOG_LINES))
 
     def _kill(self):
         """A run that did not end when asked, and the processes it started (it has a session of its own)"""

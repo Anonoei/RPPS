@@ -1,8 +1,8 @@
 # In a browser
 
-`rpps serve` does two things in a browser: the **Monitor** view runs `rpps monitor` or shows what one writes, while it
-runs or after, and the **Workbench** takes I/Q samples, symbols or bits apart into a profile, from a file, a stream or a
-signal a monitor found. It is **experimental**: the page and what it takes
+`rpps serve` does two things in a browser: the **Monitor** view is where the radios are: it runs `rpps monitor` or shows
+what one writes, while it runs or after, and records a stream. The **Workbench** takes I/Q samples, symbols or bits apart
+into a profile, from a file, a recording or a signal a monitor found. It is **experimental**: the page and what it takes
 may change, and it is not part of the stable API. It needs one more package:
 
 ```
@@ -20,7 +20,11 @@ rpps serve run/                                                 # in another
 
 ![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
 
-Open the address it prints. It also says what it shows and logs what happens (browsers, runs, radios looked for, refusals, faults with their traceback); `--log DEBUG` says more, `--log-file FILE` keeps it. **▾ Source** folds the source and runs away, leaving Start and Stop. The page has:
+Open the address it prints. It also says what it shows and logs what happens (browsers, runs, radios looked for, refusals, faults with their traceback); `--log DEBUG` says more, `--log-file FILE` keeps it.
+
+The column on the left is the run and what it can be told: its state with **Start**, **Pause** and **Stop**, then the
+radio's own controls while it runs, the **Source** a run is started from, and the **Runs** there are. The rest of the
+page is the run you are looking at, named at its top:
 
 - the **spectrum** now (mean, and peaks faint), about ten times a second, the signals there boxed and numbered on it.
   It needs `rpps monitor --spectrum`, which a run started from the page has. **max hold** and **min hold** keep the
@@ -36,7 +40,16 @@ Open the address it prints. It also says what it shows and logs what happens (br
 The wheel over the spectrum or map zooms the frequencies (shift: along them; double click: all of them), and both say
 what is under the pointer. The table takes the keyboard: arrows to move, Enter to choose.
 
-**Keeping what was received.** Under **Show run**: every signal's packets as one **pcap** for Wireshark (an interface a
+**A file.** Under **Source**, **File**: **Choose a file…** sends one from your computer (a large one only in part), and,
+where the server was started with `--files DIR` (repeatable), **Open from server…** takes one from those folders, whole.
+**Holds** says what is in it, or is left to the name and content. **Start** monitors a file of I/Q samples; of symbols or
+bits (before or after FEC, HDLC or other framing) it searches for the codes and frames, in the Workbench.
+
+```
+rpps serve --files ~/captures
+```
+
+**Keeping what was received.** Under **Runs**, for the one looked at: every signal's packets as one **pcap** for Wireshark (an interface a
 signal), all **messages** (a JSON object a line) and `signals.json`. Beside a chosen signal: its own pcap, messages and,
 where they were kept, **samples** (a SigMF recording, zipped). Packets are made from the run's `messages.jsonl` by each
 profile's capture rules, so an earlier run gives them too.
@@ -47,42 +60,27 @@ It only reads the folder, so it can be a copy from another machine.
 `cf`, `rate`, `gain`), so a reload or a bookmark shows them again. Opening a link starts nothing: no radio, no run. In
 the workbench the recording and the steps on it are kept too, and offered back with **Restore**.
 
-**Running one from the page.** Above the map, under **New run**, choose what to monitor with the same **Source** card as the workbench (a **Stream**, a **Recording**
-made here, or the **File** open in the workbench; the choice and the stream's settings are shared by both views), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
-`rpps_work`); the line under the controls is what it says, and **Stop** ends it in order. It keeps running when the page
-is closed, and ends with `rpps serve`. **Show run** brings up an earlier one.
+**Running one from the page.** Under **Source**, choose what to monitor (a **Stream**, a **Recording** made here, or a
+**File**, which the workbench opens too), then **Start**. It runs as `rpps monitor` in a process of its own, into `--work` (default
+`rpps_work`). It keeps running when the page is closed, and ends with `rpps serve`.
 
-**Taking a signal apart.** A run started here keeps each signal's own samples (`rpps monitor --keep`, in
-`captures/` of its folder: the newest 4 million, of 500 signals at most). Choose a signal and press **Open in
-workbench**. A monitor started in a shell does the same with `--keep`.
+While it runs:
 
-## Taking samples apart (the workbench)
+- **Pause** holds it with the radio still open, so **Resume** goes on at once; what the radio hears meanwhile is not
+  taken in. **Stop** ends it in order.
+- **Radio** lists what the radio can be set to (gain and its stages, gain tracking, filter, antenna, reference error,
+  clock, bias tee, DC correction: what `pysdrlib` says it has), and a change applies at once.
+- A change under **Source** that needs a new run (another radio, frequency or rate) is said, with **Restart with
+  these** and **Revert**. A gain changed there applies at once.
+- **Runs** lists the one going and the earlier ones: each **Start** makes one, saved as it goes, listed with its
+  frequency, how long it read and how many signals it found (one stopped before it read anything says so). Click one, then **Load** shows it (**Back to the running run**
+  returns), **Copy settings** puts what it read, and how (the radio and its tuning, the file or the recording), into
+  **Source**, **Rename** gives it a name (its folder keeps the dated one), and ticking the boxes beside runs (shift-click: a range, **all**) lets one **Delete** take them and all they hold
+  away (not the one running). A run from a shell has no settings kept, and a file sent from a browser is there to copy only
+  while it stays open.
 
-```
-rpps serve                                          # then "Choose a file…", or drop a file on the page
-rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
-```
-
-![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
-
-The file may hold:
-
-| It holds | Taken so when | |
-|---|---|---|
-| I/Q samples | a SigMF recording, a name that says a sample format (`.cf32`, `.cs16`, `.cu8` ...), or `--fs`, `--fmt` | raw, `.npy` or SigMF (choose both its files) |
-| symbols, one complex value a symbol | a complex `.npy` | or `--as symbols` for a raw file |
-| bits | anything else | one a byte, packed (first bit the most significant) or `.npy` |
-
-The first card, **Source**, is where the signal comes from: a **File**, a **Stream** or a **Recording**, each with its
-own settings (✎ opens them again). For a file, say what it holds yourself with **Holds** (or `--as`). Up to 2^21 samples or symbols are looked
-at a time, from the start of the file until you pick another part (below); of bits, the first 2^23.
-
-The card is one: the monitor shows the same File, Stream and Recording choice and the same stream form, so what you set in
-one view is there in the other. The stream form reads top to bottom: **Type**, **Server**, **Device** and the radios found,
-then **Tuning** (frequency, sample rate), **Receiver** (gain, level, decibels, DC leakage), and, in the workbench, **Watch
-or record**.
-
-**From a stream.** Choose **Stream** and what kind it is:
+**From a stream.** The form reads top to bottom: **Type**, **Server**, **Device** and the radios found, then **Tuning**
+(frequency, sample rate) and **Receiver** (gain, level, decibels, DC leakage). Choose what kind it is:
 
 - **Radio or server**: a pysdrlib radio or stream. The list holds what is attached to the serving machine, the streams
   published in its shared memory (`shm@NAME`), and the radios of pysdrlib servers on the network that announce
@@ -94,7 +92,7 @@ or record**.
 - **UDP I/Q**: raw samples in datagrams sent to a port.
 
 Frequency and sample rate are written with their units: `433.92M`, `1.09 GHz`, `250k`, `2.4 MS/s`. Left empty they are
-the radio's own. Any sample rate will do: pysdrlib's DDC makes those the radio has not. Press Enter to watch.
+the radio's own, but a run needs the sample rate. Any will do: pysdrlib's DDC makes those the radio has not.
 
 **Gain** is yours to choose; a radio picked from the page starts on `auto`. `rpps monitor --gain` takes the same words.
 
@@ -116,24 +114,53 @@ Where signals come and go, a search stays 6 dB under clipping. A search skips a 
 `track-clip`, after one strong burst the gain stays low until the floor moves or you retune. When the gain does change,
 the monitor starts its noise floor again.
 
-Then:
+**Recording a stream.** **Record** (**Record length**) writes what the stream gives to a SigMF file in `--work`, without
+monitoring it. It is then listed under **Recording**: **Start** monitors it, and **Open in Workbench** takes it apart.
 
-- **Watch live**: the newest samples (**Live window**, 0.5 s unless you say) run through your steps, again and again,
-  and the views follow. A setting changed is taken up at once, and a double-click on the spectrum or waterfall tunes a
-  radio there. **❚❚ Freeze** stops on what is shown and keeps it as a
-  recording; a search, a cut or a change of rate freezes by itself, as they need samples that stay.
-- **Record** (**Record length**): a SigMF file in `--work`, which opens as any file does. **↻ Again** takes a new
-  stretch of the same stream and runs the steps you have on it, to see whether they hold on what comes next.
+**Taking a signal apart.** A run started here keeps each signal's own samples (`rpps monitor --keep`, in
+`captures/` of its folder: the newest 4 million, of 500 signals at most). Choose a signal and press **Open in
+Workbench**; it opens with a note of what the Monitor made of it (and **Back to the Monitor**). A monitor started in a shell does the same with `--keep`.
 
-**Recording** opens an earlier one.
+**Right-click** a signal in the table for open in the Workbench, try again and copy the frequency; a step of the Workbench's chain for edit, move and remove; a box for cut out, cut out and search, measure and delete.
+
+**The signal table** numbers each signal as its box on the map is, and can be sorted by any column (click its head: again
+reverses it, a third time goes back to the best first), filtered by what you type (number, frequency, answer) and by
+**Show**, including **identified or received**; signals nothing was read from are dimmed. A chosen signal's panel shows the spectrum round it and says
+in words what the Monitor made of it, or why not and what to try; on a run going, **Try again** has the Monitor identify a
+signal it read nothing of once more now (`rpps monitor --control`: `{"retry": id}`).
+
+A run just started says so and how long it has been (a radio can take 20 s to open). As it goes, a row of chips gives
+the source's state: samples read and the rate they come at, the peak level, the gain, samples lost, and overload or an
+unlocked radio where there is one. A run that fails, or gives nothing new for a few seconds, says so.
+
+## Taking samples apart (the workbench)
+
+```
+rpps serve                                          # then "Choose a file…", or drop a file on the page
+rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
+```
+
+![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+
+The file may hold:
+
+| It holds | Taken so when | |
+|---|---|---|
+| I/Q samples | a SigMF recording, a name that says a sample format (`.cf32`, `.cs16`, `.cu8` ...), or `--fs`, `--fmt` | raw, `.npy` or SigMF (choose both its files) |
+| symbols, one complex value a symbol | a complex `.npy` | or `--as symbols` for a raw file |
+| bits | anything else | one a byte, packed (first bit the most significant) or `.npy` |
+
+The first card, **Source**, is where the signal comes from: a **File** or a **Recording** (✎ opens it again). For a
+file, say what it holds yourself with **Holds** (or `--as`). Up to 2^21 samples or symbols are looked at a time, from the
+start of the file until you pick another part (below); of bits, the first 2^23. The workbench opens no radio: what comes
+off one reaches it as a recording, or as a signal's samples (**Open in Workbench**, in the Monitor).
 
 **Boxing the signals.** A box marks a signal: its band and, on a waterfall, its time. There are two ways to get them:
 
 - **Draw one.** Drag across a signal on a spectrum (the band), or round it on a waterfall or the **whole file** view
   (the band and the time; a box as tall as the plot keeps all of the time).
 - **Survey**, above the views, boxes every signal in the spectra and waterfalls shown (what `rp.analysis.survey` finds:
-  on a waterfall, over the time each is on). **keep surveying** does it again each time what is shown changes, as a live
-  view does. The sidelobes of a strong signal can come out as signals of their own.
+  on a waterfall, over the time each is on). **keep surveying** does it again each time what is shown changes. The sidelobes of a strong signal can come out as signals of their own.
 
 The boxes are numbered, drawn on every view of those samples and listed under the views with their frequency, width,
 time, SNR and symbol rate. A new survey takes the place of the last one's boxes and leaves the ones you drew. **✕** (or a
@@ -150,13 +177,19 @@ Behind a low-pass or channelize step, **Survey** and **Search** look only inside
 before it got here there is no step to tell by: cut the band out first, or in a script pass
 `rp.analysis.survey(x, Fs, band=(-100e3, 100e3))`.
 
-The left pane is the profile being made: the source, then a card a step, each saying what it gave: samples, symbols,
+The left pane is the profile being made, in a band for each stage it goes through, each its own colour: **Samples**
+(filter, shift, demodulate), **Symbols** (timing, carrier, demap), **Bits** (decode, descramble, deframe) and **Messages**
+(fields, checks, packets), with the stages still to come dimmed under the last. The strip over the next-step panel shows the
+same stages with how many steps each has; a click goes to its band. The profile being made: the source, then a card a step, each saying what it gave: samples, symbols,
 bits or messages (a decoder also how many of its words it could read, the check that a step is right). Click a card to
-see its layer, ✎ to change its settings (on the source: also the sample rate and the samples a symbol), ✕ to take it out, and
-drag one onto another to reorder.
+see its layer, **Edit** to change its settings (on the source: ✎, also the sample rate and the samples a symbol), **Remove** to take it out,
+and drag one onto another to reorder. Older steps shrink to a line. A badge says how a step came: **auto** (a search added it, with a
+`comment` saying so that a saved profile keeps; a comment of your own is left), **picked**, **profile** or **edited** (these
+last three for as long as the page is open).
 
-A step's settings (✎) are named in words, with what each is for beneath it, and apply as you change them. **↶ Undo**
-and **↷ Redo** (Ctrl+Z, Ctrl+Shift+Z) take back any change of the chain, a whole **Search all** at once.
+A step's settings (**Edit**) are named in words, with its unit beside it (a frequency is said in kHz or MHz), what each is for
+beneath it and **default** to take a setting back; the rest are under **More settings**. They apply as you change them. **↶ Undo**
+and **↷ Redo** (Ctrl+Z, Ctrl+Shift+Z) take back any change of the chain, a whole **Search and add** at once.
 
 **Start from a profile** (under **Profile**, below the chain) puts a shipped profile's chain (or one of yours) on the file, to see how far it gets: the first
 card that gives nothing is where to look. A capture at another rate than the profile expects is resampled first;
@@ -181,13 +214,13 @@ raster, hex and messages for bits. **Add view** puts several up at once, stacked
 layer you choose or kept on one (the file against what a step made of it). A raster's row is as many bits as you set:
 set it to a frame's length and the constant columns line up, which the strip above marks.
 
-**Search all** builds the chain for you: it searches the last layer, adds what it finds, and searches again until there
+**Search and add** (under **✦ Automatic**) builds the chain for you: it searches the last layer, adds what it finds, and searches again until there
 is nothing more. Where there are several readings (several signals, several turns of the symbols) it tries them and keeps
 the chain whose checks pass, else the one that got furthest. It takes up to a minute; check what it added, a search can
 be wrong.
 
 While a search or any other slow change runs, the page says what it is trying and for how long, with **Cancel**. A
-cancelled **Search all** keeps what it had found (**Undo** takes it back); any other cancelled change is not made. The
+cancelled **Search and add** keeps what it had found (**Undo** takes it back); any other cancelled change is not made. The
 footer says which RPPS is serving and whether the page is connected; when it is not, a banner says so and the page
 tries again by itself. Meanwhile what is on it can still be looked through (signals and their messages, layers and views
 you had opened); what needs the server is greyed.
@@ -200,22 +233,29 @@ demap step ahead (any turn before it counted in) or the constellation you choose
 **Invert spectrum**, on the plots of samples and symbols, conjugates them (I and Q swapped, as a lower-sideband mixer
 gives them), again as a step. A search of symbols tries inverted turns when no upright one shows a code or framing.
 
-**+ Add next step** has both ways of finding one step:
+**+ Add next step** opens one panel under the chain (it stays in view, and open as steps are added), with the layers a
+chain goes through above it (Samples → Symbols → Bits → Messages, the one the chain is at marked) and three blocks, by who
+does the work:
 
-- **A search** of what the last layer is (`rpps.analysis.identify`), each result with the steps it adds:
-    - of samples, **Identify signals** (set the sample rate first): FSK of two or four tones and on-off keyed signals,
+- **✦ Automatic**: **Search and add** (above).
+- **☰ Options**: **Look for options** searches what the last layer is (`rpps.analysis.identify`) and lists the results,
+  each with the steps it adds and **Add**, **Preview**; nothing is added until you choose:
+    - of samples, it looks for the signals here and the steps to their symbols (set the sample rate first): FSK of two or four tones and on-off keyed signals,
       continuous, in bursts or hopping, with the steps to their bits; else each linear modulation's rate, and the shift,
       matched filter, timing and carrier recovery that give its symbols; and OFDM, to the values of its carriers (found
       when the samples are at about the signal's own rate). Bursts come out one message each; **Line up** starts each at
       the word they all hold, so **Read the messages** can compare them;
-    - of symbols, **Look for a code**: a known code and its steps, or, where there is none, what the bits show when the
+    - of symbols, a known code and its steps, or, where there is none, what the bits show when the
       symbols are demapped at each turn the constellation can't tell apart;
-    - of bits, **Search these bits**: Reed-Solomon, block codes, scramblers, HDLC, each "strong" or "weak", and, where
+    - of bits, Reed-Solomon, block codes, scramblers, HDLC, each "strong" or "weak", and, where
       none of those explains them, fixed-length frames (**Cut into frames**);
-    - of messages, **Read the messages**: their types, fields and check, shown as a report (see Packets below).
-- **Pick one**: type to filter every step and definition that works on the layer (`rs 204`, `hdlc`, `timing`).
+    - of messages, their types, fields and check, shown as a report (see Packets below).
+- **✎ Pick a step**: **Usually next** lists the steps the shipped profiles most often put after the last one, then every
+  step and definition that works on the layer by stage; each has a sentence on what it does. Type to filter (`rs 204`,
+  `hdlc`, `timing`; the sentences are searched too). A step that takes settings opens its form. **Not for this layer**
+  lists the steps that need another kind of layer, and which (steps only a transmitter takes are left out).
 
-**Preview** (on a search's result, in a step's settings, or **try** beside a step in the list) runs it without adding
+**Preview** (on a search's result, in a step's settings, or **Preview** beside a step in the list) runs it without adding
 it: the views show what it gives, and its dashed card has **Add** and **Discard**. Where a search names a shipped
 profile, **Open** *profile* puts that profile's whole chain on the signal.
 
@@ -223,10 +263,10 @@ profile, **Open** *profile* puts that profile's whole chain on the signal.
 and which CRC or checksum they carry. Where a check ends them, **Check** adds a header step that verifies it and names
 the leading fields; both definitions are saved with the profile. The sync word found is the longest constant stretch,
 which a payload's constant text can be: if no check turns up, **Cut here** offers the other constant fields as the
-frame's start (**Search all** tries them), or edit the word with ✎.
+frame's start (**Search and add** tries them), or edit the word with **Edit**.
 
 All of the looking and searching is the library's: `rpps.analysis.chain.Chain` does the same from a script (`search`,
-`apply`, `build` for **Search all**, `save`).
+`apply`, `build` for **Search and add**, `save`).
 
 **Save**, under **Profile**, writes an ordinary profile into `--dest` (default: the first of `$RPPS_CONFIG`, else `my_config`),
 with any definition a search guessed, and says how to run it with `rpps rx`:
@@ -252,7 +292,7 @@ python examples/workbench_files.py practice/
 rpps serve practice/qpsk_hdlc.cf32 --fs 4M --dest my_config
 ```
 
-1. Press **Search all**. The chain it builds goes from the samples to the messages: a shift, a matched filter, timing
+1. Press **Search and add**. The chain it builds goes from the samples to the messages: a shift, a matched filter, timing
    and carrier recovery, a turn of the constellation, the demapper, the descrambler and the HDLC deframer. The line
    under it says how many messages have a good check.
 2. Click a card to look at its layer. **Add view** and the list beside each view's kind keep one view on a layer: the
@@ -314,14 +354,33 @@ bits (their value in every row is shown beside it).
 
 ## The generator
 
-The **Generator** tab makes the samples of a message as a profile's transmitter sends it, what `rpps tx` does: the
-profile, the data (text, hex or random bytes), and the header fields to set, the rest being the profile's own. Under
+The **Generator** tab makes the samples of a message as a transmitter sends it, what `rpps tx` does.
+
+**Chain.** Name a profile and its steps are listed as transmitted: data goes in at the first, samples come out of the
+last. Change their settings, move them, take them out or add others (**Revert** puts the profile's back), or leave the
+profile empty and build a chain of your own.
+
+**Message.** The data (text, hex or random bytes) and the header fields to set, the rest being the profile's own. Under
 **Several frames**: the frame repeated, a gap, **Sweep a field** (`src=edges`, `seq=0..15`, `payload_bytes=1..8`: a frame
 for each value, `rp.profile.fuzz`; separated by `;`), and frames made wrong at random. **Make** writes a recording into the
-work folder; **Open in workbench** looks at it there (spectrum, waterfall, constellation) and runs a receive chain on it, to
-check the profile receives what it sends.
+work folder; **Open in Workbench** looks at it there (spectrum, waterfall, constellation) and runs a receive chain on it, to
+check the chain receives what it sends.
 
-It does not transmit unless started so, on this machine's own address (`--allow-tx` with `--host 0.0.0.0` is refused):
+Some profiles take more than one message: several kinds of frame (DMR, M17, P25), a plan of channels, whole packets or
+a fixed number of bits. Data **the profile's test data** makes the transmission its definition checks itself with (what
+`rpps check --loopback` receives), for any profile that transmits; a long one is cut to what the page keeps.
+
+**Packets from a TAP interface** (Linux): **Start** makes the interface (or opens one made before: `ip tuntap add dev
+rpps0 mode tap user $USER`) and sends each Ethernet frame the system puts on it, through the chain, as a burst of its
+own. It runs as `rpps tx --from-tap` in a process of its own until **Stop**. A frame carries the whole packet as its
+data, or what the profile's capture rule takes of it; one too long for a frame is left out, and counted. Everything the
+system sends on the interface goes on air, its own chatter too, and nothing is received.
+
+```
+ip addr add 10.99.0.1/24 dev rpps0      # then whatever sends to 10.99.0.0/24 is transmitted
+```
+
+It does not transmit unless started so. With `--host 0.0.0.0` too, anyone who reaches the page can transmit:
 
 ```
 rpps serve --allow-tx
@@ -337,9 +396,9 @@ checked into a cable or a dummy load first.
 A monitor says what it can of a signal it has no profile for ("unknown: demodulate: FM, FSK or CPM"). To go on from
 there:
 
-1. Choose it in the table and press **Open in workbench** (its samples are kept by a run started from the page, or by
+1. Choose it in the table and press **Open in Workbench** (its samples are kept by a run started from the page, or by
    `rpps monitor --keep`).
-2. Press **Search all**. For a keyed remote this finds the shift, a low-pass, the bursts, the demodulator, the symbol
+2. Press **Search and add**. For a keyed remote this finds the shift, a low-pass, the bursts, the demodulator, the symbol
    timing and the demapper: the bits of each burst.
 3. In a **raster** view, set the row to one burst's length (here 492 bits in 3 bursts: 164). The preamble, the sync
    word and whatever else repeats line up; the strip above the rows marks the constant columns.
@@ -347,7 +406,7 @@ there:
 ![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
 
 From there **Read the messages** compares the bursts for fields, counters and checks; it has more to go on the more
-bursts there are, so **Record** or keep a longer stretch if three are not enough.
+bursts there are, so record (in the Monitor) or keep a longer stretch if three are not enough.
 
 ## Bursts, time plans and frequency plans
 
@@ -369,7 +428,7 @@ systems they make above the steps. It is for what comes and goes: TDMA, hoppers,
    explains: check it. Type another length (or **÷2**, **×2**) to see for yourself whether the bursts line up.
 4. **Demodulate** puts the system's receive steps in place of the chain's. For FSK and on-off keying that is all the way
    to bits. For anything else it is one step, **Find bursts**, which cuts every burst out of every channel of the system:
-   then **Search** (or **+ Add next step**) as on any file, and each step runs on each burst. At the end of the chain a
+   then **Look for options** (or **+ Add next step**) as on any file, and each step runs on each burst. At the end of the chain a
    burst is a message. **↶ Undo** takes it back.
 5. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
    them.
@@ -423,5 +482,5 @@ work = "/var/lib/rpps"
 rpps serve --config /etc/rpps/serve.toml --install-service
 ```
 
-The page has no password (see above): `--host 0.0.0.0` is for a network you trust, and `--allow-tx` is refused there, in a
-service as on the command line.
+The page has no password (see above): `--host 0.0.0.0` is for a network you trust, and with `--allow-tx` anyone on it can
+transmit.

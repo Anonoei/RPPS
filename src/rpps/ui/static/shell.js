@@ -2,6 +2,57 @@
 // The shell every view stands in: the socket, the tabs, and the file the user opens
 
 const $ = id => document.getElementById(id);
+// an element with its text (never as HTML) and class, and a button that runs `go` and stops the click there
+// a frequency or rate in words, as 37.2 kHz (the Monitor and the Workbench say them alike)
+const freq = (v, unit = "Hz") => {
+    const [scale, prefix] = Math.abs(v) >= 1e9 ? [1e9, "G"] : Math.abs(v) >= 1e6 ? [1e6, "M"] : Math.abs(v) >= 1e3 ? [1e3, "k"] : [1, ""];
+    return `${Number((v / scale).toPrecision(5))} ${prefix}${unit}`;
+};
+const el = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+};
+const button = (text, go) => {
+    const b = el("button", text);
+    b.type = "button";
+    b.addEventListener("click", e => { e.stopPropagation(); go(); });
+    return b;
+};
+
+// a menu at the pointer (a right-click): items are [text, what to do, whether it is off]; gone at the next click, key or scroll
+const context = (event, items) => {
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelectorAll(".context").forEach(m => m.remove());
+    const menu = el("div", undefined, "context");
+    menu.setAttribute("role", "menu");
+    const close = () => { menu.remove(); for (const k of ["pointerdown", "keydown", "wheel"]) removeEventListener(k, away, true); };
+    const away = e => {
+        if (e.type === "keydown") { // (Escape closes it; the arrows move along it, Enter takes the item)
+            const items = [...menu.querySelectorAll("button:not(:disabled)")], at = items.indexOf(document.activeElement);
+            if (e.key === "Escape") close();
+            else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
+            return;
+        }
+        if (!menu.contains(e.target) || e.type !== "pointerdown") close();
+    };
+    for (const [text, act, off] of items) {
+        const b = el("button", text);
+        b.type = "button";
+        b.disabled = !!off;
+        b.setAttribute("role", "menuitem");
+        b.addEventListener("click", () => { close(); act(); });
+        menu.append(b);
+    }
+    document.body.append(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - r.width - 4))}px`;
+    menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - r.height - 4))}px`;
+    for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, away, true);
+    menu.firstElementChild?.focus();
+};
 
 const shell = (() => {
     const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown(), link()}
@@ -142,14 +193,66 @@ const shell = (() => {
             $("note").textContent = `${file.name} is too large to send: give it to rpps serve instead`;
             return;
         }
-        $("note").textContent = "";
+        $("note").textContent = file.size > limit ? `only the first ${Math.round(limit / 2 ** 20)} MiB of ${file.name} were sent: ` +
+            "open it from a folder of the server's (rpps serve --files) for the whole" : "";
         const data = await file.slice(0, limit).arrayBuffer();
         const [kind, format, fmt] = ($("format").value || "::").split(":");
         send({type: "upload", name: file.name, kind, format, fmt, meta: meta ? await meta.text() : null});
         ws.send(data);
-        if (active !== "workbench") show("workbench");
+        if (active === "generator") show("workbench"); // (the Monitor has the file too: its Start takes it)
     }
 
+    // ---- a file of a folder of the server's
+    let at = null; // the folder listed: {root, path}
+    let roots = [];
+    const browse = (root, path) => send({type: "browse", root, path});
+    function entry(text, about, act) {
+        const li = document.createElement("li"), b = document.createElement("button");
+        b.type = "button";
+        for (const [t, cls] of [[text, "what"], [about, "muted"]]) {
+            const part = document.createElement("span");
+            part.textContent = t;
+            part.className = cls;
+            b.append(part);
+        }
+        b.addEventListener("click", act);
+        li.append(b);
+        return li;
+    }
+    const bytes = n => n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(0)} KiB` : n < 2 ** 30 ? `${(n / 2 ** 20).toFixed(1)} MiB` : `${(n / 2 ** 30).toFixed(1)} GiB`;
+    function listed(msg) {
+        if (msg.root === null) { // the folders themselves
+            at = null;
+            $("files-at").textContent = "folders of the server's";
+            $("files-list").replaceChildren(...roots.map((name, i) => entry(name, "folder", () => browse(i, ""))));
+        } else {
+            at = {root: msg.root, path: msg.path};
+            const under = name => at.path ? `${at.path}/${name}` : name;
+            $("files-at").textContent = `${roots[at.root]}${at.path ? `/${at.path}` : ""}` + (msg.more ? ` (${msg.more} more not shown)` : "");
+            const up = at.path ? [entry("..", "up", () => browse(at.root, at.path.split("/").slice(0, -1).join("/")))]
+                : roots.length > 1 ? [entry("..", "up", () => listed({root: null}))] : [];
+            $("files-list").replaceChildren(...up,
+                ...msg.dirs.map(name => entry(name, "folder", () => browse(at.root, under(name)))),
+                ...msg.files.map(f => entry(f.name, bytes(f.size), () => {
+                    const [kind, format, fmt] = ($("format").value || "::").split(":");
+                    $("note").textContent = "";
+                    $("files").hidden = true;
+                    send({type: "pick", root: at.root, path: under(f.name), kind, format, fmt});
+                })));
+        }
+        $("files").hidden = false;
+    }
+    function folders(names) {
+        roots = names;
+        $("browse").hidden = !names.length;
+        if (!names.length) $("files").hidden = true;
+    }
+    $("browse").addEventListener("click", () => {
+        if (!$("files").hidden) { $("files").hidden = true; return; }
+        if (at) browse(at.root, at.path);
+        else if (roots.length === 1) browse(0, "");
+        else listed({root: null});
+    });
     $("open").addEventListener("click", () => $("file").click());
     $("file").addEventListener("change", e => { open(e.target.files); e.target.value = ""; });
     // a file dropped on the page (a layer being dragged carries no file)
@@ -329,6 +432,22 @@ const shell = (() => {
         };
         // whether the sample rate must be said (a monitor run needs it; a workbench stream has the radio's)
         settings.needRate = need => { rate = need; shape(); };
+        // those of `values` (as `settings()` gives them) put into the fields
+        settings.set = values => {
+            const put = (name, value) => { if (value !== undefined) inputs[name].value = value ?? ""; };
+            for (const name of ["via", "device", "servers", "host", "port", "fmt", "cf", "lo"]) put(name, values[name]);
+            put("rate", values.fs);
+            if (values.gain !== undefined) {
+                const text = values.gain ?? "", db = /^(.*)db$/i.exec(text);
+                const level = !db && text !== "" && !Number.isNaN(Number(text));
+                put("gain", db ? "db" : level ? "set" : text);
+                if (db) put("db", db[1]);
+                if (level) put("level", text);
+            }
+            shape();
+            mark();
+            kept();
+        };
         // another centre frequency [Hz], as if typed
         settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
         return settings;
@@ -368,9 +487,11 @@ const shell = (() => {
         const asked = opened.query.source;
         return [asked, kept].find(k => KINDS.includes(k)) ?? "file";
     })();
+    let mounted = null; // the view the card is in: only the Monitor has streams
     function paint() {
-        for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === kind);
-        for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== kind;
+        const at = mounted === "workbench" && kind === "stream" ? "file" : kind;
+        for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === at);
+        for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== at;
     }
     function choose(k) {
         if (!KINDS.includes(k)) return;
@@ -381,14 +502,15 @@ const shell = (() => {
     }
     $("kinds").addEventListener("click", e => { if (e.target.dataset.kind) choose(e.target.dataset.kind); });
     sourcebox.addEventListener("click", e => e.stopPropagation()); // (not a click on the card the workbench keeps it in)
-    const tuned = stream($("tune-stream"), {view: ["monitor", "workbench"]});
+    const tuned = stream($("tune-stream"), {view: "monitor"});
     function mount(view) {
+        mounted = view;
         for (const part of sourcebox.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== view;
         if (view === "monitor") { $("run-source").append(sourcebox); sourcebox.hidden = false; } // (the workbench puts it in its own card)
         tuned.needRate(view === "monitor");
         paint();
     }
 
-    return {download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
+    return {listed, folders, download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

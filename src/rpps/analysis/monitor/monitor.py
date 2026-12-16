@@ -1,6 +1,8 @@
 """The stream: its survey into the signals file, and the file itself"""
+import copy
 import math
 import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -44,6 +46,26 @@ def _clicks(boxes, Fs, rise):
             out += [b for b in group if not any(b is o for o in out)]
     return out
 
+def _sides(boxes):
+    """`boxes` with a strong burst's side lines in it: one whose spectrum is lines with deep gaps (a periodic burst, in
+    fine bins) comes as several boxes, the far weaker beside the strong one and on just when it is. That one then spans
+    them all"""
+    s = settings.monitor
+    out, gone = list(boxes), set()
+    bursts = sorted((b for b in boxes if b.bursts), key=lambda b: -b.snr)
+    for a in bursts:
+        if id(a) in gone:
+            continue
+        sides = [b for b in bursts if b is not a and id(b) not in gone and a.snr - b.snr >= s.SIDE_DB
+                 and max(a.lo, b.lo) - min(a.hi, b.hi) <= a.width and together(a.bursts, b.bursts)]
+        if sides:
+            wide = copy.copy(a) # (the finder keeps its own)
+            wide.lo, wide.hi = min(b.lo for b in (a, *sides)), max(b.hi for b in (a, *sides))
+            wide.mid, wide.width = 0.5*(wide.lo + wide.hi), wide.hi - wide.lo
+            out[next(i for i, b in enumerate(out) if b is a)] = wide
+            gone.update(map(id, sides))
+    return [b for b in out if id(b) not in gone]
+
 def survey_nfft(Fs):
     """The FFT size of a live survey of a stream at `Fs`: `settings.monitor.NFFT`, or more where the bins would be wider than BIN_HZ,
     as many as MAX_NFFT (what `rpps monitor` and `rpps survey --watch` use)"""
@@ -61,10 +83,12 @@ def _channels(cf, Fs, identify):
 class Monitor:
     """Follow a stream (see rpps.analysis.monitor)
 
-    Fs, cf: the stream's; out: the directory written; live: a radio; jobs: signals identified at once; max_signals: most
+    Fs, cf: the stream's; out: the directory written; live: a radio; jobs: signals identified at once (None: 2, a
+    radio's 1: each more takes samples from a radio that runs near what the host reads); max_signals: most
     received at once (None: no limit); hold, capture, stale: seconds (None: settings.monitor); backlog: seconds of
     samples held (None: capture, LEAD and a margin, more when live); packets: `feed` gives the signals' capture packets;
-    report(event, id, info): as things happen ("appeared", "identified", "receiving", "stopped", "gone", "stalled",
+    report(event, id, info): as things happen ("appeared", "burst": a stretch a signal that comes and goes was on, "from",
+    "to" [s], "offset", "width", "identified", "receiving", "stopped", "gone", "stalled",
     "failed", "waiting", "pruned"); identify: more of rp.analysis.identify.signals' arguments (blind: False unless
     given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
     signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
@@ -73,7 +97,7 @@ class Monitor:
     open at that side], the survey's signals kept to those centred in it (what the survey finds beside it still counts as
     a neighbour; a Region's time is not used: the finder's seconds are of the frames it made, which a gap in the stream
     leaves behind the stream's)"""
-    def __init__(self, Fs, out, cf=0.0, live=False, jobs=2, max_signals=None, hold=None, capture=None, stale=None,
+    def __init__(self, Fs, out, cf=0.0, live=False, jobs=None, max_signals=None, hold=None, capture=None, stale=None,
                  backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False, band=None):
         from ...profile import Receiver
         from ..survey import Finder, Region
@@ -95,6 +119,9 @@ class Monitor:
         self._broken = False                    # (it can't be read: being edited)
         self._index = (None, 0, {})             # `_entry`'s
         nfft = survey_nfft(self.Fs)
+        self._bursts = {}    # id -> its newest stretches on
+        self._bursty = set() # ids seen to come and go
+        self._seen = 0.0     # where the last look for bursts ended [s]
         self.finder = Finder(self.Fs, nfft=nfft, cf=self.cf, frames=max(32, min(256, int(self.Fs/nfft/2))),
                              hold=0.0) # (signals are held here, by id)
         self._need = min(self.finder.need(), max(s.SURVEY_SAMPLES, nfft)) # (a look reads this much: the window is filled over several)
@@ -105,6 +132,7 @@ class Monitor:
         self.clock = time.monotonic
         self.tracks = Tracks()
         self.backlog = Backlog(seconds*self.Fs, fill=s.FILL*self.Fs)
+        jobs = (1 if live else 2) if jobs is None else jobs
         self.identifier = Identifier(self.file, self.tracks, self._tell, self.Fs, self.cf, self.capture, jobs,
                                      {"blind": False, **(identify or {})}, # (the blind tools: only when asked for)
                                      nice=s.NICE if live else 0, live=self.live,
@@ -114,6 +142,7 @@ class Monitor:
         self.receivers = Receivers(self.receiver, self.file, self.tracks, self._tell, self.identifier.learn,
                                    max_signals=max_signals, stale=stale*self.Fs, live=self.live)
         self._updated = -np.inf # where the survey was last looked at
+        self._reached = 0         # where the samples it last saw end
         self._unseen = []       # blocks the survey has not had
         self._unseen_n, self._skipped = 0, False
         self._regained = False  # (`regain`)
@@ -172,6 +201,7 @@ class Monitor:
         if self._skipped or len(seen) > self._need:
             seen = seen[-self._need:]
             self.finder.gap()
+        self._reached = self.position + len(self._unseen[-1]) # (where the samples seen end: the last is of the block being fed)
         self._unseen, self._unseen_n, self._skipped = [], 0, False
         if self._regained: # (here, no step is running)
             self.finder.refloor()
@@ -242,12 +272,12 @@ class Monitor:
         if self._spectrum is not None and now - self._drawn >= s.SPECTRUM_EVERY*self.Fs:
             self._drawn = now
             # (a row is of the frames since the last one: a waterfall of them is not smeared over the survey's window)
-            self._spectrum.add(now/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS, last=self.finder.made - self._framed))
+            self._spectrum.add(self._reached/self.Fs, *self.finder.spectrum(s.SPECTRUM_BINS, last=self.finder.made - self._framed))
             self._framed = self.finder.made
         remember = max(s.REMEMBER, self.hold)*self.Fs
         keep = {k for k, t in self.tracks.items() if t.seen is not None and now - t.seen <= remember}
         clicks = {id(b) for b in _clicks(sv, self.Fs, self.finder.band_rise)}
-        boxes = join_halves([b for b in sv if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))])
+        boxes = join_halves([b for b in _sides(sv) if not (id(b) in clicks or b.holds and any(_skirt(b, o) for o in sv))])
         if self.band is not None:
             boxes = self.band.of(boxes)
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
@@ -273,9 +303,64 @@ class Monitor:
                 self.tracks[key].since = now
                 e = self._entry(key)
                 self._tell("appeared", key, offset=e["offset"], width=e["width"], snr=e.get("snr"))
+        self._report_bursts(boxes)
         for key in sorted(k for k, _ in self.tracks.here() if k not in here):
             self.tracks[key].gone()
             self._tell("gone", key)
+
+    def _report_bursts(self, boxes):
+        """"burst" for each stretch a signal was on, "from" and "to" [s of the stream] and its band then ("offset",
+        "width"): what "appeared" and "gone" (when it was noticed, and given up) do not say. One still on, or seen by
+        more than one look, is told again with the same "from" as it grows"""
+        finder = self.finder
+        if not finder.made:
+            return
+        entries = [e for e in self.file.signals if e["id"] in self.file.found]
+        # (the finder's seconds are of the frames it made: the newest ends where the samples the look took do)
+        ahead = self._reached/self.Fs - finder.made*finder.hop/self.Fs
+        same = 2*finder.nfft/self.Fs # (stretches this near are one)
+        newest = self._reached/self.Fs
+        start_of_look = max(newest - min(finder.made, finder.frames)*finder.hop/self.Fs, 0.0)
+        before, self._seen = self._seen, newest # (the stream between two looks may not have been read)
+        for box in boxes:
+            if not entries:
+                continue
+            of = max(entries, key=lambda e: min(box.mid + box.width/2, e["offset"] + e["width"]/2)
+                                            - max(box.mid - box.width/2, e["offset"] - e["width"]/2))
+            if abs(of["offset"] - box.mid) > 0.5*(of["width"] + box.width):
+                continue
+            key = of["id"]
+            kept = self._bursts.setdefault(key, deque(maxlen=settings.monitor.BURSTS))
+            if box.bursts:
+                stretches = [(max(t0 + ahead, 0.0), max(t1 + ahead, 0.0)) for t0, t1 in box.bursts]
+            else: # on all the look
+                stretches = [(start_of_look, newest)]
+            grown = []
+            for start, end in stretches:
+                was = next((b for b in kept if (start <= b["to"] + same and end >= b["from"] - same)
+                            or (start <= start_of_look + same and b["to"] >= before - same)), None) # (on across what was not read)
+                if was is None:
+                    was = {"from": start, "to": end, "offset": box.mid, "width": box.width}
+                    kept.append(was)
+                elif end > was["to"] + same or box.width > 1.1*was["width"]:
+                    was["to"] = max(was["to"], end)
+                    if box.width > was["width"]:
+                        was.update(offset=box.mid, width=box.width)
+                else:
+                    continue
+                grown.append(was)
+            if box.bursts and len(kept) >= 2 and box.snr >= settings.monitor.BURST_SNR \
+                    and (track := self.tracks.get(key)) is not None: # (twice: a single blip is not asked about)
+                start, end = stretches[-1]
+                if end - start >= settings.monitor.BURST_LEAST:
+                    track.burst = (int(start*self.Fs), int(end*self.Fs))
+            # Only one that comes and goes is told of: its stretches until then, then each as it grows
+            if box.bursts and key not in self._bursty:
+                self._bursty.add(key)
+                grown = list(kept)
+            if key in self._bursty:
+                for was in grown:
+                    self._tell("burst", key, **was)
 
     def _on_channel(self, demod, width, cut=None):
         """A profile read its fixed channel: that channel is one signal. It takes the id of what the survey had there

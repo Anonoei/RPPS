@@ -1,7 +1,9 @@
 """rx, tx, wireshark: a profile run on samples (rpps.cli)"""
 import contextlib
+import functools
 import json
 import os
+import queue
 import shutil
 import signal
 import sys
@@ -430,7 +432,10 @@ def cmd_tx(args):
     NAME=VALUE sets the fields of every frame's header (the profile's schedule or defaults otherwise).
 
     A profile that ends in branches sends each packet, or --packet bytes, as a frame of --kind's branch; its other
-    fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data)."""
+    fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data).
+
+    From an interface (--from-tun, --from-tap) each packet goes out as it comes, as a burst of its own; one the profile
+    can't send is left out (and said), and Ctrl-C ends it."""
     import numpy as np
     import rpps as rp
     try:
@@ -449,12 +454,22 @@ def cmd_tx(args):
     if not enc.bursts and not (args.packet or packets):
         enc.gap = None # (one stream: no silence after it)
     sink, n_out, n_in = None, 0, 0
+    live = bool(args.from_tun or args.from_tap) # (packets as the system sends them: each its own burst)
+    def opened(Fs):
+        try:
+            if args.device:
+                return rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=Fs, tx_gain=args.gain, bursts=live)
+            return rp.source.Sink(args.fmt, args.out)
+        except ValueError as e: # (the radio's fault, not a packet's: it ends the run)
+            raise RuntimeError(str(e)) from e
+    def report(**said):
+        if args.report:
+            print(json.dumps(said), flush=True)
     status = TxStatus() if args.status else None
     def put(o):
         nonlocal sink, n_out
         if sink is None:
-            sink = (rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=o.meta.Fs, tx_gain=args.gain) if args.device
-                    else rp.source.Sink(args.fmt, args.out))
+            sink = opened(o.meta.Fs)
         sink.write(o)
         n_out += len(o)
         if status is not None:
@@ -480,12 +495,37 @@ def cmd_tx(args):
                 name, _, lt = (args.from_tun or args.from_tap).partition(":")
                 tun = rp.source.Tun(name, mode="tun" if args.from_tun else "tap", linktype=lt or None)
                 items = ((pkt, None) for pkt in tun.packets(timeout=args.timeout))
-            for pkt, lt in items:
-                if status is not None:
-                    status.bytes, status.packets = status.bytes + len(pkt), status.packets + 1
-                put(enc.packet(pkt, linktype=lt))
-                n_in += len(pkt)
-            put(enc.flush())
+            if live and not enc.branches: # (the radio open before the first packet: what is wrong with it is said at once)
+                probe = None
+                with contextlib.suppress(ValueError): # (a frame of one byte it can't make: opened with the first packet)
+                    probe = enc.single(b"\0")
+                if probe is not None:
+                    sink = opened(probe.meta.Fs)
+            report(ready=True)
+            sent, left = 0, 0
+            try:
+                for pkt, lt in items:
+                    if status is not None:
+                        status.bytes, status.packets = status.bytes + len(pkt), status.packets + 1
+                    try:
+                        data, fields = (pkt, None) if args.raw_packets else enc.unpacket(pkt, lt)
+                        if live and not enc.branches:
+                            put(enc.single(data, fields))
+                        else:
+                            put(enc.bits(data, fields, last=live))
+                    except ValueError as e: # (a packet too long for a frame, of another link type...)
+                        if not live:
+                            raise
+                        left += 1
+                        report(packets=sent, bytes=n_in, samples=n_out, left=left, why=str(e))
+                        continue
+                    sent, n_in = sent + 1, n_in + len(pkt)
+                    report(packets=sent, bytes=n_in, samples=n_out, left=left)
+            except KeyboardInterrupt:
+                if not live:
+                    raise
+            if not live:
+                put(enc.flush())
         else:
             if args.input:
                 data = np.frombuffer(Path(args.input).read_bytes(), np.uint8)
@@ -499,7 +539,7 @@ def cmd_tx(args):
                     status.bytes = min(a + size, len(bits))//8
                 put(enc.bits(bits[a:a + size], last=k == len(starts) - 1))
             n_in = len(data)
-    except ValueError as e: # (a radio that can't be opened or tuned, a value the profile refuses)
+    except (ValueError, RuntimeError) as e: # (a radio that can't be opened or tuned, a value the profile refuses)
         print(e, file=sys.stderr)
         return 1
     finally:
@@ -508,7 +548,7 @@ def cmd_tx(args):
         if status is not None:
             status.close()
     print(f"{args.out or args.device}: {n_out} samples at {_units().format(enc.Fs, 'Hz')} ({n_in} bytes"
-          + (f" in {enc.count} packets" if packets else "") + f" through {args.profile})")
+          + (f" in {sent} packets" if packets else "") + f" through {args.profile})")
     return 0
 
 def _tx_variants(rp, args, enc, payload, put):
@@ -750,18 +790,44 @@ def cmd_monitor(args):
             print("stopped", file=sys.stderr)
             return 130
 
+def _controls(stream):
+    """What is told to a run through `stream` (`monitor --control`), a JSON object a line -> the queue they arrive in"""
+    said = queue.SimpleQueue()
+    def read():
+        with contextlib.suppress(OSError, ValueError): # (closed under us: nothing more to hear)
+            for line in stream:
+                with contextlib.suppress(ValueError):
+                    if isinstance(told := json.loads(line), dict):
+                        said.put(told)
+    threading.Thread(target=read, daemon=True).start()
+    return said
+
+def _radio_controls(sdr):
+    """What can be set on the radio being read (pysdrlib.controls), as plain data; []: it says none (not a radio)"""
+    from pysdrlib import controls
+    try:
+        return [c.json() for c in controls.controls(sdr)]
+    except Exception: # (a network stream, or a radio that went away: its events say so)
+        return []
+
 def _monitor(args):
+    import math
     import time
+    import numpy as np
     import rpps as rp
     from rpps.analysis import settings
     try:
         _configured(rp, args)
         if (args.file is None) == (args.device is None):
             raise ValueError("a capture file or --device, one of them")
+        if args.device: # (some radios take tens of seconds)
+            print(f"monitor: opening {args.device}", file=sys.stderr, flush=True)
         src = _device(rp, args) if args.device else _capture(rp, args)[0]
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
+    if args.device:
+        print(f"monitor: {args.device} is open", file=sys.stderr, flush=True)
     band = None
     if args.band is not None:
         band = tuple(f - src.cf for f in args.band)
@@ -779,6 +845,8 @@ def _monitor(args):
     def report(event, key, info):
         log.write(json.dumps({"event": event, "id": key, **info}, default=str) + "\n")
         log.flush()
+        if event == "burst": # (several a second: for the display, not for a person)
+            return
         name = mon.names.get(key, f"signal {key}") if key is not None else "monitor"
         words = {"appeared": lambda: f"appeared at {_units().format((src.cf + info['offset']), 'Hz', precision=4, prefix='M')}, {info['width']/1e3:.4g} kHz wide",
                  "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
@@ -799,7 +867,10 @@ def _monitor(args):
         if each is not None:
             each.write(found, mon.status, mon.names)
 
-    stopped, t0, reported = False, time.monotonic(), time.monotonic()
+    stopped, t0, reported = False, time.monotonic(), -math.inf
+    controls = _controls(sys.stdin) if args.control else None
+    paused = False
+    peak, had = 0.0, None # the strongest sample since the last "health" line, and (when, samples) of that line
     radio_last = None # (the radio's own status, pysdrlib's Device.status(): written when it changes)
     clock_at = 0.0 # the stream's second of the last "clock" line
     logged = {} # id: the status last written (one that has ended says the same for the rest of the run)
@@ -813,15 +884,84 @@ def _monitor(args):
     except ValueError as e:
         print(e, file=sys.stderr)
         return 1
+    unlocked = False # (as the radio says it: a reference it is not using reads as not locked in its status)
     def radio_said(ev): # (the radio's own report: its lock, a stall; its lost samples and overload are said below)
+        nonlocal unlocked
+        if ev.kind in ("unlocked", "relocked"):
+            unlocked = ev.kind == "unlocked"
         if ev.kind in ("unlocked", "relocked", "stalled", "reconnected"):
             say(f"monitor: {ev.what} (sample {ev.sample})")
+    def health(rate=None):
+        said = {"event": "health", "time": mon.position/mon.Fs, "samples": mon.position, "lost": src.stream.dropped, "rate": rate,
+                "peak_dbfs": round(20*math.log10(peak), 1) if peak > 0 else None, "overload": overloaded, "gain_db": None,
+                "unlocked": unlocked, "paused": paused}
+        if args.device and hasattr(src.sdr, "get_rx_gain_db"):
+            with contextlib.suppress(Exception): # (as the status: a radio that went away says so itself)
+                said["gain_db"] = src.sdr.get_rx_gain_db()
+        log.write(json.dumps(said, default=str) + "\n")
+        log.flush()
+
+    revision, listed = None, None
+    def controls_now(again=False):
+        """The radio's controls into the log, where they are not what was last written"""
+        nonlocal revision, listed
+        if not args.device:
+            return
+        with contextlib.suppress(Exception):
+            now = src.sdr.get_controls_revision()
+            if not again and now == revision:
+                return
+            revision = now
+        found = _radio_controls(src.sdr)
+        if found != listed:
+            listed = found
+            log.write(json.dumps({"event": "controls", "controls": found, "time": mon.position/mon.Fs}, default=str) + "\n")
+            log.flush()
+
+    applied = queue.SimpleQueue() # (ok, what came of it), from the thread that reads
+    def apply(key, value): # (on that thread: a gain searched for reads the radio itself)
+        try:
+            from pysdrlib import controls as radio
+            got, note = radio.apply_noted(src.sdr, key, value)
+            applied.put((True, f"{key}: {note or (f'{got:.4g}' if isinstance(got, float) else radio.show(got))}"))
+        except Exception as e: # (what the radio refuses: any of pysdrlib's errors)
+            applied.put((False, f"{key} is as it was: {e}"))
+
+    def heard():
+        nonlocal paused, had
+        while not applied.empty():
+            ok, text = applied.get()
+            mon.regain() # (what was heard before is at another level)
+            say(f"monitor: {text}")
+            log.write(json.dumps({"event": "control", "ok": ok, "text": text, "time": mon.position/mon.Fs}) + "\n")
+            controls_now(again=True)
+            health()
+        while controls is not None and not controls.empty():
+            told = controls.get()
+            if "set" in told and args.device:
+                src.between_blocks(functools.partial(apply, str(told["set"]), told.get("value")))
+            if "retry" in told:
+                ok = mon.identifier.retry(int(told["retry"]))
+                say(f"monitor: signal {told['retry']} " + ("will be identified again" if ok else "cannot be tried again now"))
+            if "pause" in told and bool(told["pause"]) != paused:
+                paused, had = bool(told["pause"]), None
+                if not paused:
+                    mon.regain() # (what was held from before the pause is not one stretch with what comes now)
+                say("monitor: paused" if paused else "monitor: going on")
+                health()
+
     watching = contextlib.ExitStack()
     watching.enter_context(rp.events.watching(radio_said, rp.events.StreamEvent))
     try:
         on_block = getattr(args, "on_block", None) # (what `rpps extcap` sets: the spectrum)
         regained, overloaded = None, 0.0
         for block in _read(src, args.block, mon):
+            heard()
+            while paused and not args.device: # (a file waits where it is: a radio's samples are let by)
+                time.sleep(0.1)
+                heard()
+            if paused:
+                continue
             if (share := block.meta.stream.overload) > 2*overloaded: # (said again only when much worse)
                 overloaded = share
                 say(f"monitor: the radio's converter is overloaded ({share:.2%} at full scale): lower the gain, or --notch")
@@ -829,6 +969,8 @@ def _monitor(args):
             if at is not None and at != regained and block.meta.pos >= at: # (the blocks queued before it are the old gain's)
                 mon.regain()
                 regained = at
+            if len(block.data):
+                peak = max(peak, float(np.abs(block.data[::7]).max())) # (one in 7: a level, not a measurement)
             found = mon.feed(block.data, start=block.meta.pos)
             if on_block is not None:
                 on_block(block, sink, mon.present)
@@ -849,6 +991,9 @@ def _monitor(args):
                     if shown is not None and shown != radio_last:
                         radio_last = shown
                         log.write(json.dumps({"event": "radio", **radio, "time": mon.position/mon.Fs}, default=str) + "\n") # (the stream's seconds: not the radio's own clock)
+                controls_now()
+                health(None if had is None else (mon.position - had[1])/(now - had[0]))
+                peak, had = 0.0, (now, mon.position)
                 for key, st in mon.status.items():
                     if logged.get(key) != st:
                         logged[key] = dict(st)
@@ -893,7 +1038,9 @@ def add_monitor(sub):
     p.add_argument("--pcap", metavar="TARGET", help="every frame as a packet, as `rx --pcap`")
     p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help="as `rx --pcap-clock`")
     p.add_argument("--pcaps", action="store_true", help="also a packets.pcapng in each signal's folder (its own frames as packets)")
-    p.add_argument("--jobs", type=int, default=2, help="signals identified at once (default: 2)")
+    p.add_argument("--jobs", type=int, help="signals identified at once (default: 2, a radio's 1)")
+    p.add_argument("--control", action="store_true", help='take commands from stdin as it runs, a JSON object a line: '
+                   '{"pause": true}, {"set": "gain", "value": "30dB"} (a control of the radio, as pysdrlib.controls names them)')
     p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
     p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2)")
     p.add_argument("--capture", type=_time, help="seconds of a signal it is identified from (default: 1)")
@@ -929,6 +1076,9 @@ def add_tx(sub):
     src.add_argument("--from-tun", metavar="NAME[:LINKTYPE]", help="packets the system sends on a Linux TUN interface")
     src.add_argument("--from-tap", metavar="NAME", help="Ethernet frames the system sends on a Linux TAP interface")
     src.add_argument("--from-pcap", metavar="FILE", help="the packets of a pcap or pcapng capture (a FIFO is read as written)")
+    p_tx.add_argument("--raw-packets", action="store_true",
+                      help="packets: each packet's bytes are a frame's data, whatever the profile's capture rule says")
+    p_tx.add_argument("--report", action="store_true", help="packets: a JSON line when ready, then one a packet, on stdout")
     p_tx.add_argument("--kind", help="packets: the message kind whose capture rule they follow (default: the profile's one)")
     p_tx.add_argument("--timeout", type=_time, default=None, help="--from-tun/tap: stop after this many seconds with no packet")
     p_tx.add_argument("--seed", type=int, default=0, help="seed of --random")

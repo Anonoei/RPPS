@@ -87,6 +87,8 @@ def _steps(h, ref):
         return ([{"code": "scramble", "name": f"feedthrough/guess/{ref}"}], None) if ref else (None, "no definition guessed")
     if h.kind == "hdlc":
         return _invert(p) + [{"link": "frame", "name": "hdlc"}], None
+    if h.kind == "conv-config": # (a code there is a definition of)
+        return _skip(p.get("offset", 0)) + [{"code": h.coding[0], "name": h.coding[1]}], None
     if h.kind not in ("rs", "rs-blind", "block-blind"):
         return None, "no profile step does it as found"
     block = [{"code": h.coding[0], "name": h.coding[1]}] if h.coding else (

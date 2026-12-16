@@ -84,9 +84,9 @@ def test_installing_a_user_service_writes_the_unit(systemd, tmp_path, capsys, mo
     said = capsys.readouterr().out
     assert "systemctl --user daemon-reload && systemctl --user enable --now rpps" in said and "enable-linger" in said
 
-def test_a_service_does_not_transmit_for_the_network(systemd, capsys):
-    assert main(["serve", "--host", "0.0.0.0", "--allow-tx", "--install-service", "--user"]) == 1
-    assert not systemd.exists() and "own address" in capsys.readouterr().err
+def test_a_service_told_to_transmit_on_the_network_does(systemd):
+    assert main(["serve", "--host", "0.0.0.0", "--allow-tx", "--install-service", "--user"]) == 0
+    assert "--host 0.0.0.0 --allow-tx" in systemd.read_text()
 
 def test_install_options_alone_are_refused(capsys):
     assert main(["serve", "--user"]) == 1 and "--install-service" in capsys.readouterr().err

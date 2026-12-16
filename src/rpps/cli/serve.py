@@ -9,9 +9,6 @@ def cmd_serve(args):
     from rpps import _config
     from rpps.ui.server import serve
     own = [p for p in _config.roots() if p != _config.PATH_CONFIG]
-    if args.allow_tx and args.host not in ("127.0.0.1", "localhost", "::1"):
-        print("--allow-tx: the page transmits for whoever reaches it, with no password: only on this machine's own address", file=sys.stderr)
-        return 1
     if not args.install_service and (args.user or args.memory_max):
         print("--user and --memory-max go with --install-service", file=sys.stderr)
         return 1
@@ -27,7 +24,8 @@ def cmd_serve(args):
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
-              work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps, allow_tx=args.allow_tx)
+              work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps, allow_tx=args.allow_tx,
+              files=args.files)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError) as e:
@@ -53,8 +51,10 @@ def add_serve(sub):
                    "runs it starts (default: rpps_work)")
     p.add_argument("--host", default="127.0.0.1", help="the address to listen on (default: this machine only; 0.0.0.0: "
                    "all, to anyone on the network)")
+    p.add_argument("--files", action="append", metavar="DIR",
+                   help="a folder of this machine the page may open files from, its folders too (repeatable)")
     p.add_argument("--allow-tx", action="store_true", help="let the Generator tab transmit what it makes, out of a radio you "
-                   "name (off: it only makes recordings); only with the default address. Transmit where you may")
+                   "name (off: it only makes recordings); with --host 0.0.0.0, anyone who reaches the page can. Transmit where you may")
     p.add_argument("--log", default="INFO", metavar="LEVEL", help="what is said here as it goes: TRACE, DEBUG, INFO (browsers "
                    "coming and going, runs, radios looked for, what is refused), WARNING or ERROR (default: INFO)")
     p.add_argument("--log-file", metavar="FILE", help="also write the log to this file")

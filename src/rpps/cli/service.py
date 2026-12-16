@@ -18,8 +18,8 @@ installing user's home (where the default `rpps_work` then is), restarting on fa
 memory (`--memory-max 4G`; `infinity` for no limit). A system service runs as the user who ran sudo, so it opens the radios
 that user may open (pysdrlib's `udev --install`).
 
-**The page has no password** (`rpps.ui`): a service on `0.0.0.0` is for a network you trust, and transmitting
-(`--allow-tx`) is refused there as it is on the command line. systemd only: on Windows start `rpps serve` from a
+**The page has no password** (`rpps.ui`): a service on `0.0.0.0` is for a network you trust, and with `--allow-tx`
+anyone on it can transmit. systemd only: on Windows start `rpps serve` from a
 scheduled task of your own.
 """
 import getpass
@@ -32,7 +32,7 @@ from pathlib import Path
 
 SYSTEM_UNIT = Path("/etc/systemd/system/rpps.service")
 OWN = ("--install-service", "--user")   # the options that install, not the server's own
-PATHS = ("--config", "--dest", "--work") # the options whose paths a service needs in full
+PATHS = ("--config", "--dest", "--work", "--files") # the options whose paths a service needs in full
 MEMINFO = Path("/proc/meminfo")
 
 def user_unit():
@@ -55,9 +55,11 @@ def config_args(path, positional=True):
         key = key.replace("_", "-")
         if key in ("config", "install-service", "user", "memory-max"):
             raise ValueError(f"--config {path}: {key!r} doesn't go in the file")
-        if isinstance(value, (dict, list)):
+        if key == "files" and isinstance(value, list): # (repeatable, as on the command line)
+            out += [f"--files={v}" for v in value]
+        elif isinstance(value, (dict, list)):
             raise ValueError(f"--config {path}: {key!r} takes one value")
-        if key == "path":
+        elif key == "path":
             if positional:
                 out.append(str(value))
         elif isinstance(value, bool):

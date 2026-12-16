@@ -170,6 +170,9 @@ class monitor: # rpps.analysis.monitor
     BLOCK = 0.02       # Seconds of samples a block of the stream holds, at least (a block of 65536 is 0.7 ms at 100 MS/s)
     QUEUE = 2.0        # Seconds of the stream the reader may be ahead of the processing (a radio is read whatever the processing does)
     PERIOD = 0.1       # Seconds of the stream between looks at the survey
+    BURST_SNR = 6.0    # A burst this strong [dB in its band]
+    BURST_LEAST = 0.002 # ... and this long [s] is identified from, though its signal is in too few looks to be there
+    BURSTS = 32        # A signal's newest stretches on kept, to tell one seen again from a new one
     CLOCK = 5.0        # Seconds of the stream between the "clock" lines of status.jsonl (the page's clock when nothing else changes)
     HOLD = 2.0         # Seconds a signal not found again stays
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
@@ -201,6 +204,11 @@ class monitor: # rpps.analysis.monitor
     BEHIND = 5         # Checks in a row with a receiver losing LOSS of the stream before a signal is pruned
     LOSS = 0.1         # ... that much of it: less, and receiving one signal fewer would lose more than it saves
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
+    TRIM_WINDOW = 2e-4 # A signal's channel is cut short of its quiet: power over windows this long [s],
+    TRIM_RISE = 2.0    # ... on where this many times the median window's (the noise: a signal is on less than half),
+    TRIM_LEAST = 16    # ... or this many samples if that is more,
+    TRIM_MARGIN = 2e-3 # ... with this much [s] of quiet kept each side of a burst, and no more between bursts than two of them
+    SIDE_DB = 15.0     # A box this far under a neighbour [dB of SNR] and on just when it is, is a line of its spectrum
     SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
     CLICK_SPAN = 0.9   # Bursty boxes spanning this much of the sample rate, end to end,
     CLICK_FILL = 0.5   # ... this much of it theirs,

@@ -13,13 +13,16 @@ const SEARCH = {samples: ["Identify signals", "the signals here, and the steps t
                 bits: ["Search these bits", "codes, scramblers, HDLC and frames in what the last step gave"],
                 messages: ["Read the messages", "the fields these messages share, and the check they carry"]};
 const TABLE_ROWS = 200; // rows of the table asked for
+const FOUND = "found by search"; // what the comment of a step a search added begins with (rpps.ui.workbench.FOUND)
+const USUAL = 5; // the steps said to usually come next
 const SHOWN = 40; // entries of the picker drawn: more are found by typing
-const LIST = 12; // choices past this are typed with a list; settings past this have a finder
 const opened = new Set(); // the kinds whose "more settings" are open
 const FIRST = ["Shift frequency", "Resample", "Low-pass", "Matched filter", "Recover timing", "Recover carrier", "Demap",
-               "Turn symbols", "Descramble", "Decode", "Deinterleave", "Line code", "Deframe", "Check CRC", "Read header"];
-let state = null, forms = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
-let adding = false, editing = null; // the panel under the chain is open; the layer whose settings are (0: the input's)
+               "Turn symbols", "Descramble", "Block decode", "Convolutional decode", "Deinterleave", "Line code", "Deframe", "Check CRC", "Read header"];
+let state = null, forms = {}, usually = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
+let adding = false, added = false, editing = null, searched = false, cut_search = 0; // searched: a Search and add is running (the panel closes when it has added); cut_search: a Cut out and search was asked: 1 asked, 2 cut (the search follows)
+const origins = new Map(); // a step as JSON -> how it came to the chain: "picked", "profile" or "edited" (a search's say so in their comment)
+let pending = null; // what the step now being made is, once it comes // the panel under the chain is open; the layer whose settings are (0: the input's)
 let traced = null; // the selection: {pane, layer, message, spans: {layer: [first, stop]}}
 let moved = null; // symbols just turned: where they are in the state to come
 // what the server last sent of each view of each layer, to look through once it is gone: "layer plot" -> it
@@ -44,8 +47,10 @@ const asked = new Map(); // layer -> the survey asked for and not yet answered
 function saved(key, otherwise) {
     try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; }
 }
+// how views are laid out, as kept and as the address says it
+const layout = views => JSON.stringify(views.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})));
 function keep() {
-    localStorage.setItem("views", JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits}))));
+    localStorage.setItem("views", layout(panes));
     localStorage.setItem("side_by_side", JSON.stringify(side_by_side));
 }
 // a view of one layer: pin null follows the layer chosen on the left. prefer: the view chosen for each kind of layer
@@ -58,18 +63,6 @@ function pane({prefer = {}, pin = null, width = 256, spans = {iq: 400, constella
             band: [0, 1], tfrom: 0, tspan: 0, waiting: 0, dirty: false, sent: 0, msgs: null};
 }
 
-const el = (tag, text, cls) => {
-    const e = document.createElement(tag);
-    if (text !== undefined) e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-};
-const button = (text, go) => {
-    const b = el("button", text);
-    b.type = "button";
-    b.addEventListener("click", e => { e.stopPropagation(); go(); });
-    return b;
-};
 // a step's category and what its form says
 function kindOf(step) {
     // (a profile's branch step is shown, not edited)
@@ -84,12 +77,13 @@ function parts(step) {
     if (turned !== null && turned !== undefined) return ["Rotate", `${turned}°`];
     if (step.signal === "conjugate") return ["Invert spectrum", ""];
     if ("branch" in step) return ["Branches", Object.keys(step.branches || {}).join(", ")];
-    const detail = Object.entries(step).filter(([k]) => ![category, "id", "message"].includes(k)).map(([k, v]) => {
+    const detail = Object.entries(step).filter(([k]) => ![category, "id", "message", "comment"].includes(k)).map(([k, v]) => {
         if (k === form.pick) return String(v).replace(/\/guess\/\S+/, " (guessed)");
-        const t = form.keys[k]?.title ?? k, title = /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+        const key = form.keys[k], unit = stepform.unit_of(key);
+        const t = key ? stepform.name_of(key) : k, title = /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
         if (typeof v === "boolean") return v ? title : `${title}: no`;
         // (a long list, a burst step's carriers: how many; ✎ shows them)
-        const told = typeof v === "string" ? v : JSON.stringify(v);
+        const told = typeof v === "string" ? v : typeof v === "number" ? stepform.with_unit(v, unit) : JSON.stringify(v);
         return `${title} ${Array.isArray(v) && told.length > 40 ? `(${v.length})` : told}`;
     });
     return [form.verb, detail.join(", ")];
@@ -97,10 +91,7 @@ function parts(step) {
 const named = step => parts(step).join(" ").trim();
 const chained = layers => layers.filter(l => !l.preview); // (without the one being tried, which comes after them)
 const last = () => chained(state.layers).at(-1);
-const hz = (v, unit = "Hz") => {
-    const [scale, prefix] = Math.abs(v) >= 1e9 ? [1e9, "G"] : Math.abs(v) >= 1e6 ? [1e6, "M"] : Math.abs(v) >= 1e3 ? [1e3, "k"] : [1, ""];
-    return `${Number((v / scale).toPrecision(5))} ${prefix}${unit}`;
-};
+const hz = freq;
 // "2.4M", "48k", "4e6" -> a number, NaN otherwise
 const number = text => {
     const m = /^\s*([-+0-9.eE]+)\s*([kMG]?)\s*$/.exec(text);
@@ -136,21 +127,33 @@ const undoable = () => {
 
 function stated(msg) {
     if (msg.upload) shell.limit(msg.upload);
+    if (msg.usually) usually = msg.usually;
     if (msg.forms) { forms = msg.forms; constellations(); busy(null); } // (joined: "busy" follows if it is)
     if (msg.profiles) $("profiles").replaceChildren(...msg.profiles.map(p => el("option", p)));
-    // (a live view frozen is the same file under its recording's name)
-    const another = !state || (msg.file !== state.file && !(state.live && !msg.live && msg.stream));
+    document.body.classList.toggle("has-file", !!msg.layers?.length);
+    const another = !state || msg.file !== state.file;
     const changed = another || JSON.stringify(msg.layers) !== JSON.stringify(state.layers);
-    const carded = changed || msg.cf !== state.cf || msg.live !== state.live || !msg.stream !== !state.stream || msg.file !== state.file;
+    const carded = changed || msg.cf !== state.cf;
     const grew = another || msg.layers.length > state.layers.length;
     const steps = state && !another ? state.layers.length : 0;
     const before = state && !another ? chained(state.layers).length : 0;
     const mod = state?.mod;
     const edited = !another && editing !== null ? state.layers[editing]?.step : null;
     state = msg;
-    // (a radio starting to be watched keeps its settings open, to retune)
-    if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
-    else if (chained(state.layers).length > before) { adding = false; editing = null; }
+    if (another) { origins.clear(); cut_search = 0; searched = false; }
+    for (const step of steps_of(state.layers)) { // (a step new to the chain is marked by what asked for it)
+        const key = JSON.stringify(step);
+        if (pending && !origins.has(key)) origins.set(key, pending);
+    }
+    if (changed) pending = null;
+    if (another) { // (opened from a signal of the Monitor: what it made of it, and the way back)
+        const from = shell.handoff && Date.now() - shell.handoff.at < 20000 ? shell.handoff.text : "";
+        shell.handoff = null;
+        $("origin").firstElementChild.textContent = from;
+        $("origin").hidden = !from;
+    }
+    if (another) { adding = state.layers.length === 1; editing = null; $("saved").replaceChildren(); $("filter").value = ""; }
+    else if (chained(state.layers).length > before) { editing = null; $("filter").value = ""; added = true; if (searched) adding = false; }
     if (another) kept.clear();
     if (changed) {
         asked.clear();
@@ -185,8 +188,6 @@ function stated(msg) {
     if (another) $("start").value = 0;
     header();
     selection_said();
-    if (state.live) shell.choose("stream");
-    sources();
     if (carded || msg.forms) { chain(); picker(); }
     adder();
     if (changed) {
@@ -205,7 +206,7 @@ const steps_of = layers => chained(layers).slice(1).map(l => l.step);
 function held() {
     const first = state?.layers[0];
     if (!first) return null;
-    const source = state.kind === "bits" || state.live ? null : {
+    const source = state.kind === "bits" ? null : {
         fs: first.Fs, sps: state.kind === "samples" ? first.sps : null, start: state.start ? state.start / first.Fs : null,
         seconds: first.count < state.total ? first.count / first.Fs : null};
     const captures = [...$("captures").options].map(o => o.value);
@@ -225,7 +226,7 @@ function offered() {
     const can = open || [...$("captures").options].some(o => o.value === offer.capture);
     const steps = offer.steps.length ? `${offer.steps.length} step${offer.steps.length > 1 ? "s" : ""} on ` : "";
     $("restore-what").textContent = `This page had ${steps}${offer.file}.` +
-        (can ? "" : offer.file.startsWith("live ") ? " Watch that stream, then restore." : " Open that file, then restore.");
+        (can ? "" : " Open that file, then restore.");
     $("restore-go").disabled = !can || restoring;
 }
 
@@ -255,9 +256,8 @@ function link() {
     const at = offer ?? held();
     const query = {source: shell.kind() === "file" ? "" : shell.kind(), side: side_by_side ? 1 : "",
                    survey: $("surveying").checked ? 1 : ""};
-    if (shell.kind() === "stream") Object.assign(query, tuned.link(), {window: $("tune").elements.namedItem("window").value,
-                                                                     seconds: $("tune").elements.namedItem("seconds").value});
-    const hash = {panes: JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})))};
+    const hash = {};
+    if (layout(panes) !== layout([pane(), pane()])) hash.panes = layout(panes); // (an address says only what was changed)
     if (at) {
         Object.assign(query, {capture: at.capture, file: at.file === at.capture ? "" : at.file, from: at.from});
         if (at.steps.length) hash.steps = JSON.stringify(at.steps);
@@ -270,20 +270,6 @@ function link() {
 const HEARD = {
     state: stated,
     moved: msg => { moved = msg; },
-    // newer samples through the same steps: what each gave and the views, with the cards and their buttons left alone
-    live: msg => {
-        if (!state?.live || msg.layers.length !== state.layers.length) return;
-        state.layers = msg.layers;
-        [...document.querySelectorAll("#chain .layer")].forEach((card, i) => {
-            const l = state.layers[i], said = card.querySelector(".gave");
-            said.textContent = l.error ?? l.note ?? gave(l);
-            said.className = `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`;
-            card.classList.toggle("failed", !!l.error);
-        });
-        $("clock").textContent = here() ? `live, ${msg.tick}` : $("clock").textContent;
-        look();
-        if ($("surveying").checked) survey();
-    },
     boxes: msg => {
         if (!asked.has(msg.layer)) return; // (of what was shown before)
         surveyed(msg.layer, asked.get(msg.layer), msg.items);
@@ -295,8 +281,19 @@ const HEARD = {
         if (msg.total) $("busy-bar").value = msg.done / msg.total;
         else $("busy-bar").removeAttribute("value"); // (how much is left is not known)
     },
-    idle: () => { busy(null); restored(); },
-    said: msg => { $("built").textContent = msg.text; },
+    idle: () => {
+        busy(null);
+        restored();
+        searched = false; // (however the search ended)
+        if (cut_search === 2) { // (the cut is done: now the search)
+            cut_search = 0;
+            searched = true;
+            $("note").textContent = "";
+            shell.send({type: "build", mod: null});
+        } else cut_search = 0;
+    },
+    said: msg => { $("built").textContent = msg.text; if (cut_search === 1) cut_search = 2; },
+    files: msg => shell.listed(msg),
     checked: msg => {
         if (!checking) return;
         const {key, pane, a, b} = checking;
@@ -336,6 +333,8 @@ const HEARD = {
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
     error: msg => {
+        cut_search = 0;
+        searched = false;
         asked.clear();
         for (const p of panes) p.waiting = 0;
         queue = [];
@@ -364,7 +363,7 @@ function header() {
     if (!here()) return;
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
-    $("clock").textContent = state.live ? "live" : "";
+    $("clock").textContent = "";
     $("counts").textContent = state.dest ? `saves to ${state.dest}` : "";
 }
 
@@ -376,10 +375,10 @@ function constellations() {
 // ---- the chain: the file, then a card a step
 
 // what a layer holds, in words
-function gave(l) {
+function gave(l, assumed = false) {
     let text = l.rep === "messages" || l.messages ? `${l.messages.toLocaleString()} ${l.bursts ? "bursts" : "messages"}`
         : `${l.count.toLocaleString()} ${l.rep}`;
-    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} a symbol`;
+    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} a symbol${assumed ? " (assumed)" : ""}`;
     if (l.rep === "symbols") text += ` · ${hz(l.Fs, "Bd")}`;
     if (l.words) {
         const good = l.words.words - l.words.failed;
@@ -390,7 +389,7 @@ function gave(l) {
 
 // the sample rate of the file, and for samples the samples a symbol
 function source_fields() {
-    const first = state.layers[0], box = el("form", undefined, "fields");
+    const first = state.layers[0], box = el("form", undefined, "fields rows");
     const field = (label, value, help) => {
         const row = el("label"), input = el("input");
         input.defaultValue = value;
@@ -403,7 +402,7 @@ function source_fields() {
     const fs = field(state.kind === "symbols" ? "Symbol rate [Hz]" : "Sample rate [Hz]", first.Fs, "in Hz: 2.4M, 48k");
     const sps = state.kind === "samples" ? field("Samples a symbol", first.sps, "a search of samples finds it") : null;
     // the part of a recording that is read: left as it is unless typed over
-    const part = state.kind === "bits" || state.live ? [] : [["From [s]", state.start], ["Length [s]", first.count]].map(([label, n]) =>
+    const part = state.kind === "bits" ? [] : [["From [s]", state.start], ["Length [s]", first.count]].map(([label, n]) =>
         field(label, Number((n / first.Fs).toPrecision(6)), `of the file's ${Number((state.total / first.Fs).toPrecision(4))} s`));
     box.append(el("button", "Change"));
     box.addEventListener("submit", e => {
@@ -420,11 +419,6 @@ function source_fields() {
     return box;
 }
 
-// the source's controls: those of the kind chosen
-function sources() {
-    $("live").textContent = state?.live ? "Retune" : "Watch live";
-}
-
 // the first card: where the signal comes from. Open while nothing is, and to change it
 function source_card() {
     const l = state.layers[0], open = !l || editing === 0;
@@ -432,28 +426,18 @@ function source_card() {
     const top = el("div", undefined, "title");
     const at = state.cf ? ` · ${Number((state.cf / 1e6).toFixed(4))} MHz` : "";
     top.append(el("strong", "Source"), el("span", `${state.file ?? "nothing open"}${at}`, "detail"));
-    const send = type => () => { $("note").textContent = ""; shell.send({type}); };
-    if (state.live) {
-        const freeze = button("❚❚ Freeze", send("freeze"));
-        freeze.id = "freeze";
-        freeze.title = "stop on what is shown, and keep it as a recording";
-        top.append(freeze);
-    } else if (state.stream) {
-        const again = button("↻ Again", send("again"));
-        again.id = "again";
-        again.title = "record the same stream again, and run the steps on what comes";
-        top.append(again);
-    }
     if (l) {
         const edit = button("✎", () => { editing = open ? null : 0; chain(); });
         edit.title = "another source, or its settings";
         top.append(edit);
     }
     row.append(top);
-    if (l) row.append(el("div", l.error ?? l.note ?? gave(l), `gave ${l.error ? "warning" : "muted"}`));
-    sourcebox.hidden = !open;
-    rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
-    row.append(sourcebox);
+    if (l) row.append(el("div", l.error ?? l.note ?? gave(l, state.assumed_sps), `gave ${l.error ? "warning" : "muted"}`));
+    if (!shell.is("monitor")) { // (the Monitor has the card there, and keeps it)
+        sourcebox.hidden = !open;
+        rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
+        row.append(sourcebox);
+    }
     if (l) {
         if (layer === 0) row.append(downloads(l, 0));
         plotting.keys(row);
@@ -462,22 +446,70 @@ function source_card() {
     return row;
 }
 
+// the layers a chain goes through, in the order it goes: what a step gives is its stage (a step that turns samples to symbols
+// is where the symbols begin)
+const STAGES = [["samples", "Samples", "filter, shift, demodulate"], ["symbols", "Symbols", "timing, carrier, demap"],
+                ["bits", "Bits", "decode, descramble, deframe"], ["messages", "Messages", "fields, checks, packets"]];
+const stage_of = l => l.messages ? "messages" : l.rep;
+// the source and the step cards in a band for each stage reached, then the stages still to come
+function bands(source, cards) {
+    const l = state.layers[0];
+    if (!l) return [source];
+    const out = [];
+    const put = (stage, node) => {
+        let band = out.at(-1);
+        if (band?.stage !== stage) out.push(band = {stage, nodes: []});
+        band.nodes.push(node);
+    };
+    put(stage_of(l), source);
+    cards.forEach((c, k) => put(state.layers[k + 1].preview ? out.at(-1).stage : stage_of(state.layers[k + 1]), c));
+    const rows = out.map(({stage, nodes}) => {
+        const [, name, hint] = STAGES.find(([k]) => k === stage) ?? [stage, stage, ""];
+        const band = el("section", undefined, "band"), steps = nodes.length - (stage === out[0].stage && nodes[0] === source ? 1 : 0);
+        band.dataset.stage = stage;
+        const head = el("div", undefined, "band-head");
+        head.append(el("strong", name), el("span", `${steps} step${steps === 1 ? "" : "s"}`, "muted"), el("small", hint, "muted"));
+        band.append(head, ...nodes.flatMap((n, i) => i ? [el("div", "↓", "arrow muted"), n] : [n]));
+        return band;
+    });
+    const reached = STAGES.findIndex(([k]) => k === out.at(-1).stage);
+    for (const [stage, name, hint] of STAGES.slice(reached + 1)) {
+        const next = el("div", undefined, "band band-next");
+        next.dataset.stage = stage;
+        next.append(el("strong", name), el("small", hint, "muted"));
+        rows.push(next);
+    }
+    return rows;
+}
+
 function chain() {
     const at = document.activeElement?.closest?.("#chain .fields") ? document.activeElement.name : null;
     const held = sourcebox.contains(document.activeElement) && !at ? document.activeElement : null;
     const cards = state.layers.slice(1).map((l, k) => {
         const i = k + 1;
         if (l.preview) return tried(l, i);
-        const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""}`);
+        const near = i >= state.layers.length - 2 || i === layer || editing === i || l.error; // (the older steps are one line each)
+        const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""} ${near ? "" : "compact"}`);
         const top = el("div", undefined, "title");
         const [verb, detail] = parts(l.step);
-        top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), el("span", detail, "detail"),
-            "branch" in l.step ? el("span") : button("✎", () => { editing = editing === i ? null : i; chain(); }),
-            button("✕", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); }));
-        top.children[3].title = "change its settings";
-        top.children[4].title = "take it out";
+        const change = "branch" in l.step ? el("span") : button("Edit", () => { editing = editing === i ? null : i; chain(); });
+        const take = button("Remove", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); });
+        change.title = "change its settings";
+        take.title = "take it out of the chain";
+        const found = String(l.step.comment ?? "").startsWith(FOUND); // (a search added it: the comment says so)
+        const by = found ? "auto" : origins.get(JSON.stringify(l.step));
+        const BY = {auto: "a search added it", picked: "picked by hand", profile: "from a profile", edited: "its settings were changed"};
+        top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), ...(by ? [Object.assign(el("span", by, `badge ${by}`), {title: found ? l.step.comment : BY[by]})] : []),
+            Object.assign(el("span", detail, "detail"), {title: detail}), change, take);
         row.append(top, el("div", l.error ?? l.note ?? gave(l), `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`));
         drag(row, i - 1);
+        row.addEventListener("contextmenu", e => {
+            const n = chained(state.layers).length - 1, at = i - 1;
+            context(e, [["Edit", () => { editing = editing === i ? null : i; chain(); }, "branch" in l.step],
+                        ["Move up", () => shell.send({type: "move", step: at, to: at - 1}), at < 1],
+                        ["Move down", () => shell.send({type: "move", step: at, to: at + 1}), at > n - 2],
+                        ["Remove", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: at}); }]]);
+        });
         if (i === layer) row.append(downloads(l, i));
         plotting.keys(row);
         row.addEventListener("keydown", e => { // (Alt and an arrow moves the step)
@@ -488,7 +520,7 @@ function chain() {
             shell.send({type: "move", step: i - 1, to});
         }, true);
         if (editing === i) {
-            const settings = fields(l.step, step => shell.send({type: "replace", step: i - 1, value: step}));
+            const settings = fields(l.step, step => { pending = "edited"; shell.send({type: "replace", step: i - 1, value: step}); });
             settings.addEventListener("click", e => e.stopPropagation());
             row.draggable = false;
             row.append(settings);
@@ -496,7 +528,12 @@ function chain() {
         row.addEventListener("click", () => { layer = i; chain(); look(); });
         return row;
     });
-    $("chain").replaceChildren(source_card(), ...cards.flatMap(c => [el("div", "↓", "arrow muted"), c]));
+    $("chain").replaceChildren(...bands(source_card(), cards));
+    if (added) { // (the end of the chain: scrolled there, not the panel)
+        added = false;
+        $("next-panel").scrollTop = 0;
+        $("side-scroll").scrollTop = $("chain").offsetTop + $("chain").offsetHeight - $("side-scroll").clientHeight + 16;
+    }
     held?.focus();
     if (at) $("chain").querySelector(`.fields [name="${CSS.escape(at)}"]`)?.focus(); // (a change redraws the chain)
     $("nexts").hidden = !state.layers.length;
@@ -512,8 +549,9 @@ function tried(l, i) {
     const row = el("div", undefined, `layer preview ${i === layer ? "chosen" : ""}`), top = el("div", undefined, "title");
     const [verb, detail] = parts(l.step), more = l.preview.steps.length - 1;
     const accept = l.preview.found === null ? {type: "add", step: l.step} : {type: "apply", layer: l.preview.found};
+    const accepted = () => { if (l.preview.found === null) pending = "picked"; shell.send(accept); };
     top.append(el("em", "Preview"), el("strong", verb), el("span", detail + (more ? ` (and ${more} before it)` : ""), "detail"),
-        button("Add", () => { $("note").textContent = ""; shell.send(accept); }),
+        button("Add", () => { $("note").textContent = ""; accepted(); }),
         button("Discard", () => shell.send({type: "discard"})));
     row.append(top, el("div", gave(l), "gave muted"));
     row.addEventListener("click", () => { layer = i; chain(); look(); });
@@ -562,20 +600,35 @@ function drag(row, step) {
 
 // ---- the next step: what a search suggests, or one picked
 
+// the strip over the panel: the stages, the one the chain is at marked, and how many steps each has (a click goes to its band)
+function stages() {
+    const end = last(), at = STAGES.findIndex(([k]) => k === stage_of(end)), count = {};
+    for (const l of chained(state.layers).slice(1)) count[stage_of(l)] = (count[stage_of(l)] ?? 0) + 1;
+    $("stages").replaceChildren(...STAGES.flatMap(([stage, name, hint], i) => {
+        const pill = button(count[stage] ? `${name} ${count[stage]}` : name, () => $("chain").querySelector(`.band[data-stage="${stage}"]`)?.scrollIntoView({block: "nearest"}));
+        pill.className = `stage ${i < at ? "done" : i === at ? "now" : ""}`;
+        pill.dataset.stage = stage;
+        pill.title = `${name}: ${hint}`;
+        return i ? [el("span", "›", "muted"), pill] : [pill];
+    }));
+}
+
 function adder() {
     const open = adding && state.layers.length > 0;
     $("adder").hidden = !open;
+    if (state.layers.length) stages();
     $("next").textContent = open ? "Close" : "+ Add next step";
     if (!state.layers.length) return;
     // (a layer that gives messages is read as messages, whatever else it holds)
-    const end = last(), reads = end.messages ? "messages" : end.rep, [label, help] = SEARCH[reads] ?? SEARCH.bits;
+    const end = last(), reads = end.messages ? "messages" : end.rep, [, help] = SEARCH[reads] ?? SEARCH.bits;
     const searching = state.searching || working?.what.startsWith("Search");
     const nothing = searching || !!working || !(end.count || end.messages) || !(reads in SEARCH);
     $("build").disabled = $("search").disabled = nothing;
-    $("search").textContent = searching ? "searching…" : label;
+    $("search").textContent = searching ? "searching…" : "Look for options";
+    $("options-about").textContent = `looks for ${help}`;
     $("mod").hidden = end.rep !== "symbols";
     const found = state.found;
-    $("found").replaceChildren(...(found === null ? [el("div", help, "muted")] :
+    $("found").replaceChildren(...(found === null ? [el("div", "not run yet", "muted")] :
         found.length === 0 ? [el("div", "nothing found: pick a step below", "muted")] :
         found.map((f, i) => {
             const row = el("div", undefined, "hit"), what = el("span", f.what);
@@ -589,7 +642,7 @@ function adder() {
                 button("Preview", () => { $("note").textContent = ""; shell.send({type: "preview", found: i}); }));
             else row.title = f.why || "";
             if (f.profile) {
-                const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; shell.send({type: "open_found", layer: i}); });
+                const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; pending = "profile"; shell.send({type: "open_found", layer: i}); });
                 open.title = "that profile's chain, on this signal";
                 row.append(open);
             }
@@ -612,7 +665,7 @@ function entries() {
         for (const [kind, form] of Object.entries(kinds)) verbs.set(form.verb, (verbs.get(form.verb) ?? new Set()).add(kind));
     for (const [category, kinds] of Object.entries(forms)) {
         for (const [kind, form] of Object.entries(kinds)) {
-            if (!form.on.includes(rep)) continue;
+            if (!form.on.includes(rep) || form.receive === false) continue; // (a step only a transmitter takes is not for a receiver)
             const step = {[category]: kind};
             if (form.names.length) for (const name of form.names) out.push({category, form, kind, step: {...step, [form.pick]: name}, detail: name});
             // (the kind's own name only tells apart steps that do the same in words)
@@ -629,139 +682,103 @@ function entries() {
 const GROUPS = {signal: "Signal", sync: "Synchronize", wave: "Demodulate", symbol: "Symbols", code: "Code", link: "Frames and packets"};
 const loose = text => text.toLowerCase().replace(/[_/.,()-]+/g, " ");
 
+// the steps that work on another kind of layer than the last (what they need), those matching the words typed
+function other_layers(words) {
+    const rep = state?.layers.length ? last().rep : "bits", seen = new Set(), out = [];
+    for (const [category, kinds] of Object.entries(forms))
+        for (const [kind, form] of Object.entries(kinds)) {
+            if (form.on.includes(rep) || form.receive === false || seen.has(form.verb)) continue;
+            if (!words.every(w => loose(`${form.verb} ${kind} ${form.about}`).includes(w))) continue;
+            seen.add(form.verb);
+            out.push({verb: form.verb, needs: form.on.join(" or ")});
+        }
+    return out.sort((a, b) => a.verb.localeCompare(b.verb));
+}
+function elsewhere_row(list, open) {
+    const box = el("details", undefined, "elsewhere");
+    box.open = open;
+    box.append(el("summary", `Not for this layer (${list.length})`, "muted"),
+        ...list.map(({verb, needs}) => { const r = el("div", undefined, "entry off"); r.append(el("span", verb), el("span", `needs ${needs}`, "muted")); return r; }));
+    return box;
+}
+
+// a step as a row of the picker. `grouped`: it stands for the several definitions of its kind (a click lists them)
+function entry_row(e, grouped, n) {
+    const row = el("div", undefined, "entry");
+    plotting.keys(row);
+    if (grouped) {
+        row.append(el("span", e.form.verb), el("span", `${n} to choose from…`, "muted"), about(e.form));
+        row.addEventListener("click", () => { $("filter").value = `${e.form.verb} ${e.kind}`; picker(); $("filter").focus(); });
+        return row;
+    }
+    row.append(el("span", e.form.verb), el("span", e.detail, "muted"));
+    const asks = !e.form.pick && Object.keys(e.form.keys).length > 0; // (settings it must be asked for: its form has a Preview)
+    row.addEventListener("click", () => {
+        $("note").textContent = "";
+        // a definition picked is a step already; anything else with settings is asked for them (a step's builder can
+        // need one the schema does not mark: a low-pass its cutoff)
+        const needs = Object.entries(e.form.keys).some(([name, key]) => key.required && !(name in e.step));
+        if (!needs && !asks) { pick(e.step); return; }
+        if (row.nextElementSibling?.tagName === "FORM") { row.nextElementSibling.remove(); return; }
+        row.after(fields(e.step, pick, "Add", try_step));
+    });
+    const look_ = button("Preview", () => asks ? row.click() : try_step(e.step));
+    look_.title = "see what it gives without adding it";
+    row.append(look_, about(e.form));
+    return row;
+}
+
+// what the chain's last step is usually followed by (counted over the shipped profiles), as picker entries
+function usual(all) {
+    const end = last(), at = chained(state.layers).length > 1 ? kindOf(end.step) : null;
+    const key = at ? `${at.category} ${at.kind}` : "";
+    const wanted = (usually[key] ?? []).map(([k]) => k);
+    const seen = new Set(), out = [];
+    for (const k of wanted) {
+        const [category, kind] = k.split(" ");
+        const e = all.find(x => x.category === category && x.kind === kind);
+        if (e && !seen.has(k)) { seen.add(k); out.push(e); }
+        if (out.length === USUAL) break;
+    }
+    return out;
+}
+
+const pick = step => { pending = "picked"; shell.send({type: "add", step}); };
+
 function picker() {
     const words = loose($("filter").value).split(" ").filter(Boolean);
     const all = entries().filter(e => {
-        const text = loose(`${e.form.verb} ${e.kind} ${e.detail}`);
+        const text = loose(`${e.form.verb} ${e.kind} ${e.detail} ${e.form.about}`);
         return words.every(w => text.includes(w));
     });
     // before anything is typed, a kind of step with several definitions is one row: a click lists them
     const many = new Map();
     for (const e of all) many.set(`${e.form.verb} ${e.kind}`, (many.get(`${e.form.verb} ${e.kind}`) || 0) + 1);
     const listed = words.length ? all : [...new Map(all.map(e => [`${e.form.verb} ${e.kind}`, e])).values()];
-    const rows = listed.slice(0, words.length ? SHOWN : listed.length).map(e => {
-        const row = el("div", undefined, "entry");
+    const row_of = e => {
         const n = many.get(`${e.form.verb} ${e.kind}`);
-        plotting.keys(row);
-        if (!words.length && n > 1) {
-            row.append(el("span", e.form.verb), el("span", `${n} to choose from…`, "muted"));
-            row.addEventListener("click", () => { $("filter").value = `${e.form.verb} ${e.kind}`; picker(); $("filter").focus(); });
-            return row;
-        }
-        row.append(el("span", e.form.verb), el("span", e.detail, "muted"));
-        row.addEventListener("click", () => {
-            $("note").textContent = "";
-            // a definition picked is a step already; anything else with settings is asked for them
-            const needs = Object.entries(e.form.keys).some(([name, key]) => key.required && !(name in e.step));
-            if (!needs && (e.form.pick || !Object.keys(e.form.keys).length)) { shell.send({type: "add", step: e.step}); return; }
-            if (row.nextElementSibling?.tagName === "FORM") { row.nextElementSibling.remove(); return; }
-            row.after(fields(e.step, step => shell.send({type: "add", step}), "Add", try_step));
-        });
-        if (!(!words.length && n > 1)) { // (a step that can be added as it is can be tried as it is)
-            const look_ = button("try", () => try_step(e.step));
-            look_.title = "see what it gives without adding it";
-            row.append(look_);
-        }
-        return row;
-    });
+        return entry_row(e, !words.length && n > 1, n);
+    };
+    const rows = listed.slice(0, words.length ? SHOWN : listed.length).map(row_of);
     for (let i = rows.length - 1; i >= 0; i--) // a heading over each category's first
         if (i === 0 || listed[i].category !== listed[i - 1].category) rows.splice(i, 0, el("div", GROUPS[listed[i].category], "group-name"));
+    const likely = words.length ? [] : usual(listed);
+    const elsewhere = other_layers(words);
+    if (elsewhere.length) rows.push(elsewhere_row(elsewhere, words.length > 0));
+    if (likely.length) rows.unshift(el("div", "Usually next", "group-name"), ...likely.map(row_of));
     if (words.length && all.length > SHOWN) rows.push(el("div", `${all.length - SHOWN} more: type to narrow`, "muted"));
     if (!all.length) rows.push(el("div", "no step matches", "muted"));
     $("picker").replaceChildren(...rows);
 }
 
-const value = text => { try { return JSON.parse(text); } catch { return text; } };
-
-// a setting's control, by what it takes: -> [element, read() giving its value, undefined: left unset]
-function control(key, now, id) {
-    const text = now === undefined ? "" : typeof now === "string" ? now : JSON.stringify(now);
-    const only = (...t) => key.types.every(x => t.includes(x));
-    if (key.choices.length > LIST) { // many (definitions): typed, with the list to pick from
-        const input = el("input"), list = el("datalist");
-        list.id = id;
-        list.append(...key.choices.map(c => el("option", c)));
-        input.setAttribute("list", id);
-        input.placeholder = "default: type to find";
-        input.value = text;
-        const wrap = el("span", undefined, "control");
-        wrap.append(input, list);
-        return [wrap, input, () => input.value === "" ? undefined : input.value];
-    }
-    if (key.choices.length || only("boolean")) {
-        const select = el("select");
-        const options = key.choices.length ? key.choices.map(c => [c, c]) : [["true", "yes"], ["false", "no"]];
-        if (text && !options.some(o => o[0] === text)) options.push([text, text]); // (a definition a search guessed)
-        select.append(...[["", "default"], ...options].map(([v, shown]) => {
-            const o = el("option", shown);
-            o.value = v;
-            return o;
-        }));
-        select.value = text;
-        return [select, select, () => select.value === "" ? undefined : key.choices.length ? select.value : select.value === "true"];
-    }
-    const input = el("input");
-    if (only("integer", "number")) {
-        input.type = "number";
-        input.step = only("integer") ? "1" : "any";
-    }
-    input.placeholder = key.types.includes("array") ? "default, e.g. [1, 2]" : key.types.includes("object") ? "default, JSON" : "default";
-    input.value = text;
-    const plain = only("string");
-    return [input, input, () => input.value === "" ? undefined : plain ? input.value : value(input.value)];
+// the sentence under a step in the picker (the whole of it as the title)
+function about(form) {
+    const d = el("div", form.about, "about muted");
+    d.title = form.about;
+    return d;
 }
-// the settings of a step. label: the button that gives them to `go`; without one, each change is applied as it is made
-function fields(step, go, label, trying) {
-    const {category, kind, form} = kindOf(step);
-    const box = el("form", undefined, "fields"), read = new Map(), rest = el("details");
-    const filter = el("input");
-    filter.placeholder = "find a setting";
-    filter.type = "search";
-    rest.append(el("summary", "more settings", "muted"));
-    rest.open = opened.has(`${category} ${kind}`);
-    rest.addEventListener("toggle", () => rest.open ? opened.add(`${category} ${kind}`) : opened.delete(`${category} ${kind}`));
-    const give = (to = go) => {
-        $("note").textContent = "";
-        const out = {...step};
-        for (const [name, get] of read) {
-            const v = get();
-            if (v === undefined) delete out[name];
-            else out[name] = v;
-        }
-        out[category] = kind;
-        to(out);
-    };
-    for (const [name, key] of Object.entries(form.keys)) {
-        const [shown, input, get] = control(key, step[name], `choices-${name}`);
-        const row = el("label", undefined, name in step ? "set" : "");
-        const head = el("span", key.title + (key.required ? " *" : ""));
-        head.title = `"${name}" in the profile`;
-        row.append(head, shown);
-        if (key.help) row.append(el("small", key.help, "muted"));
-        row.dataset.find = `${name} ${key.title} ${key.help}`.toLowerCase();
-        input.name = name;
-        input.required = key.required;
-        read.set(name, get);
-        if (!label) input.addEventListener("change", () => { if (box.reportValidity()) give(); });
-        (key.required || name in step || name === "name" || name === form.pick || name === "method" ? box : rest).append(row);
-    }
-    const more = rest.querySelectorAll("label");
-    if (more.length > LIST) {
-        filter.addEventListener("input", () => {
-            for (const row of more) row.hidden = !row.dataset.find.includes(filter.value.toLowerCase());
-        });
-        rest.firstChild.after(filter);
-    }
-    if (more.length) box.append(rest);
-    if (!read.size) box.append(el("div", "this step has no settings", "muted"));
-    if (label) box.append(el("button", label));
-    if (trying) box.append(button("Preview", () => { if (box.reportValidity()) give(trying); }));
-    box.addEventListener("submit", e => {
-        e.preventDefault();
-        if (label) give();
-    });
-    return box;
-}
+// the settings of a step (see stepform.js). label: the button that gives them to `go`; without one, each change is applied as it is made
+const fields = (step, go, label, trying) => stepform.form(step, kindOf(step), {go, label, trying, opened});
 
 // ---- the views of the layers
 
@@ -863,7 +880,7 @@ function frame(p, rep, type) {
     body.className = `content ${type}${turns ? " turns" : ""}${picks ? " picks" : ""}`;
     body.replaceChildren();
     body.title = "";
-    body.ondblclick = type in BOXED ? e => tunable(p) ? retune(p, e) : p.unzoom.click() : null;
+    body.ondblclick = type in BOXED ? e => p.unzoom.click() : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
     if (type in BOXED) body.onwheel = e => zoom(e, p);
     if (type === "table") body.title = "click a bit to start a field, shift-click to end it; click a row's number to compare the others with it";
@@ -971,7 +988,7 @@ function drag_box(p, body) {
     const span = to => [[Math.min(from[0], to[0]), Math.max(from[0], to[0])],
                         from[1] === null ? [0, 1] : [Math.min(from[1], to[1]), Math.max(from[1], to[1])]];
     body.onpointerdown = e => {
-        if (!shell.online() || !p.shown?.Fs) return;
+        if (e.button !== 0 || !shell.online() || !p.shown?.Fs) return;
         from = at(e);
         box = el("div", undefined, "box");
         body.append(box);
@@ -992,7 +1009,7 @@ function drag_box(p, body) {
         if ((right - left) * body.clientWidth < 4 || (p.type !== "spectrum" && (bottom - top) * body.clientHeight < 4)) return;
         const set = boxes_of(box_layer(p));
         const all_time = bottom - top >= 0.97 && !p.tfrom && !p.tspan;
-        const time = p.type === "spectrum" || state.live || all_time ? null : [seconds_at(p, top), seconds_at(p, bottom)];
+        const time = p.type === "spectrum" || all_time ? null : [seconds_at(p, top), seconds_at(p, bottom)];
         set.items.push({low: offset(left), high: offset(right), time, drawn: true});
         list_boxes();
     };
@@ -1006,7 +1023,7 @@ function look_at(p) {
     if (!state || !p.box) return;
     const body = p.box.children[1];
     if (!state.layers.length) {
-        body.replaceChildren(el("div", "Choose a source on the left, or drop a file of I/Q samples, symbols or bits on the page.", "muted"));
+        body.replaceChildren(el("div", "Choose a source, or drop a file of I/Q samples, symbols or bits on the page.", "muted"));
         p.type = null;
         return;
     }
@@ -1132,16 +1149,7 @@ const across = (p, k) => { // and as words
     return centre(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
 };
 
-// a radio watched is tuned to where its spectrum or waterfall is double-clicked
-const tunable = p => !!state.live && state.stream?.fmt === null && !!state.cf && p.shown?.layer === 0 && p.type in BOXED;
 const ANSWER = 5000; // ms a view asked for is waited on before it is asked again
-function retune(p, e) {
-    if (!shell.online() || !tunable(p)) return;
-    const box = p.box.children[1].getBoundingClientRect();
-    tuned.tune(state.cf + offset_at(p, (e.clientX - box.left) / box.width));
-    watch();
-}
-
 // ---- the boxes: round the signals, drawn by hand or found by a survey
 
 // A box is a band [Hz from the centre] and a time [seconds of the file; null: all of it] of a layer's samples. They are
@@ -1203,14 +1211,15 @@ function surveyed(layer, {start, from, length}, found) {
     const seconds = share => from + (top + share * (1 - top)) * length;
     set.items = [...set.items.filter(box => box.drawn), ...found.map(s => ({
         low: s.low, high: s.high, snr: s.snr, baud: s.baud,
-        time: state.live || (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
+        time: (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
     $("surveyed").textContent = `${found.length} signal${found.length === 1 ? "" : "s"} found`;
     list_boxes();
 }
 
 // a box taken out as steps (the server's `cut`). One a survey found is given some room round it
-function cut_out({set, box}) {
+function cut_out({set, box}, search = false) {
     if (!shell.online()) return;
+    cut_search = search ? 1 : 0; // (the search follows once the cut is done: said, then idle)
     const whole = set.layer === 0, room = box.drawn ? 0 : 0.1;
     const wider = ([low, high]) => [low - room * (high - low), high + room * (high - low)];
     const [f_low, f_high] = wider([box.low, box.high]);
@@ -1242,7 +1251,8 @@ function told({set, box}) {
 
 function list_boxes() {
     const all = state?.layers.length ? listed() : [];
-    $("marked").hidden = !all.length;
+    const drawn = panes.some(p => p.box && (p.type in BOXED || p.type === "file") && p.rep === "samples");
+    $("marked").hidden = !all.length || !drawn; // (a raster or a hex dump has no boxes to draw)
     $("marked-count").textContent = `${all.length} box${all.length === 1 ? "" : "es"}`;
     $("marked-list").replaceChildren(...all.map((entry, i) => {
         const row = el("li");
@@ -1253,6 +1263,35 @@ function list_boxes() {
         return row;
     }));
     panes.forEach(p => p.box && boxed(p));
+}
+
+const box_actions = entry => [
+    ["Cut out", "make the box the start of the chain: its band, and its time", () => cut_out(entry)],
+    ["Cut out and search", "cut it out, then search for what comes next", () => cut_out(entry, true)],
+    ["Measure", "say where it is and how wide", () => { $("note").textContent = told(entry); }],
+    ["Delete", "take the box away", () => drop_box(entry)]];
+
+// what to do with a box, beside it
+function menu(frame, entry) {
+    const was = frame.querySelector(".boxmenu");
+    document.querySelectorAll(".boxmenu").forEach(m => m.remove());
+    if (was) return;
+    const gone = e => {
+        if (e.type === "keydown" ? e.key !== "Escape" : e.target.closest?.(".boxmenu, .signal > button")) return; // (a label toggles it itself)
+        document.querySelectorAll(".boxmenu").forEach(m => m.remove());
+        for (const k of ["pointerdown", "keydown"]) removeEventListener(k, gone, true);
+    };
+    setTimeout(() => { for (const k of ["pointerdown", "keydown"]) addEventListener(k, gone, true); });
+    const close = act => () => { document.querySelectorAll(".boxmenu").forEach(m => m.remove()); removeEventListener("pointerdown", gone, true); removeEventListener("keydown", gone, true); act(); };
+    const list = el("div", undefined, "boxmenu");
+    for (const [text, title, act] of box_actions(entry)) {
+        const b = button(text, close(act));
+        b.title = title;
+        b.addEventListener("pointerdown", e => e.stopPropagation());
+        list.append(b);
+    }
+    list.addEventListener("pointerdown", e => e.stopPropagation());
+    frame.append(list);
 }
 
 function boxed(p) {
@@ -1270,10 +1309,10 @@ function boxed(p) {
         const left = percent(x(box.low));
         Object.assign(frame.style, {left: `${left}%`, width: `${percent(x(box.high)) - left}%`,
                                     top: `${percent(top)}%`, height: `${percent(bottom) - percent(top)}%`});
-        const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => cut_out(entry));
-        name.title = `${told(entry)}: click to cut it out, right-click to remove it`;
+        const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => menu(frame, entry));
+        name.title = `${told(entry)}: click for what to do with it (right-click: the same)`;
         name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
-        name.addEventListener("contextmenu", e => { e.preventDefault(); drop_box(entry); });
+        frame.addEventListener("contextmenu", e => context(e, box_actions(entry).map(([text, , act]) => [text, act])));
         if (left > 75) name.classList.add("leftward"); // (its words stay within the plot)
         frame.append(name);
         body.append(frame);
@@ -1861,8 +1900,7 @@ const PLOTS = {
     waterfall(p, g, w, h, buffer) {
         const {rows, bins} = p.shown;
         plotting.image(g, new Uint8Array(buffer), bins, rows, w, h);
-        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards` +
-            (tunable(p) ? ", double-click to tune" : "");
+        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards`;
     },
     // the whole file, however long, with the part being looked at marked
     file(p, g, w, h, buffer, colour) {
@@ -2083,6 +2121,7 @@ $("from").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
     editing = null;
+    pending = "profile";
     shell.send({type: "profile", name: $("profile").value});
 });
 const history_ = kind => { $("note").textContent = ""; editing = null; shell.send({type: kind}); };
@@ -2099,6 +2138,7 @@ document.addEventListener("keydown", e => {
 $("next").addEventListener("click", () => { adding = !adding; adder(); if (adding) $("filter").focus(); });
 $("build").addEventListener("click", () => {
     $("note").textContent = "";
+    searched = true;
     shell.send({type: "build", mod: last().rep === "symbols" && !$("mod").hidden ? $("mod").value : null});
 });
 $("filter").addEventListener("input", picker);
@@ -2127,37 +2167,10 @@ $("marked-clear").addEventListener("click", () => {
     $("surveyed").textContent = "";
     list_boxes();
 });
-const tuned = shell.tuned;
-const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
-for (const name of ["window", "seconds"]) {
-    const input = $("tune").elements.namedItem(name);
-    input.value = asked_of.query[name] ?? saved(`stream-${name}`, "");
-    input.addEventListener("change", () => localStorage.setItem(`stream-${name}`, JSON.stringify(input.value)));
-}
 if (asked_of.query.survey) $("surveying").checked = true;
 $("restore-go").addEventListener("click", restore);
 document.addEventListener("captures", () => { offered(); shell.save(); });
 $("restore-no").addEventListener("click", () => { offer = null; queue = []; restoring = false; offered(); });
-shell.hold(() => state?.live || !!working); // (the radios are not looked through under one in use)
-$("record").addEventListener("click", () => {
-    if (!$("tune").reportValidity()) return;
-    $("note").textContent = "";
-    shell.send({type: "record", ...recorded()});
-});
-// the stream watched, as the form says it now
-let sent = "", when = 0;
-function watch() {
-    if (!$("tune").reportValidity()) return;
-    const ask = {type: "live", ...recorded(), seconds: $("tune").elements.namedItem("window").value};
-    // (Enter in a field is a change and a submit: one ask of the two)
-    if (JSON.stringify(ask) === sent && performance.now() - when < 500) return;
-    [sent, when] = [JSON.stringify(ask), performance.now()];
-    $("note").textContent = "";
-    shell.send(ask);
-}
-$("tune").addEventListener("submit", e => { if (shell.is("workbench")) { e.preventDefault(); watch(); } });
-// (watching: a setting changed is taken up at once)
-$("tune").addEventListener("change", e => { if (shell.is("workbench") && state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
 $("kept").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -2171,8 +2184,6 @@ $("add-pane").addEventListener("click", () => {
 });
 $("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
 
-document.addEventListener("source-kind", sources);
-sources();
 build();
 shell.view("workbench", {
     handle,
@@ -2184,8 +2195,9 @@ shell.view("workbench", {
         asked.clear();
         awaiting = null;
         for (const p of panes) p.waiting = 0;
-        if (state?.live) $("clock").textContent = "was live";
     },
     shown() { if (state) { chain(); header(); look(); } },
 });
 }
+
+$("origin-back").addEventListener("click", () => $("tabs").querySelector('[data-tab="monitor"]').click());

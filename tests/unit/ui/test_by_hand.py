@@ -377,3 +377,24 @@ def test_the_socket_makes_and_refuses(tmp_path):
             await say(type="gen_make", profile="zwave/r2", kind="hex", data="xyz")
             assert (await read("generator"))["type"] == "error"
     asyncio.run(run())
+
+def test_a_profile_of_several_kinds_of_frame_makes_its_test_data(made):
+    """No one message fills DMR's branches: the transmission its "loopback" says, which its receiver reads"""
+    g, work = made
+    assert g.form("dmr/burst")["branches"]
+    with pytest.raises(ValueError, match="test data"):
+        g.make("dmr/burst", "", "text", "hello")
+    name, said = g.make("dmr/burst", "", "test", "", repeat=2)
+    x, Fs = g.made[name]
+    assert "test data of dmr/burst" in said and "×2" in said
+    decoder = rp.profile.Decoder("dmr/burst", Fs)
+    got = decoder.feed(x, flush=True)
+    assert any(m.kind == "slot_type" and m.crc_ok is not False for m in got)
+    with pytest.raises(ValueError, match="vary a message"):
+        g.sweep("dmr/burst", "", "test", "", {"cc": "all"})
+
+def test_test_data_over_the_pages_samples_is_cut_and_said(made, monkeypatch):
+    g, _ = made
+    monkeypatch.setattr(settings.generator, "SAMPLES", 4000)
+    name, said = g.make("dmr/burst", "", "test", "")
+    assert len(g.made[name][0]) <= 4000 and "the start of it" in said

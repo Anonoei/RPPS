@@ -4,6 +4,74 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## Unreleased
+
+### Changed
+- Right-click opens a menu in the Monitor's signal table (open in the Workbench, try again, copy the frequency), on the Workbench's chain steps (edit, move, remove) and on a box (cut out, cut out and search, measure, delete); the scrollbars are thin and in the page's colours. **Cut out and search** searches once the cut is done, and not when it fails; the samples a symbol are called assumed only until something sets or finds them; the box menu closes on Esc or a click elsewhere; the search that is running is called **Search and add**; the Generator's Make stays off while it is making; a phone's plots-first order waits for a file.
+- The Monitor opens a signal of a run of one of the server's files in the Workbench even when no samples were kept: the file, cut to the signal's band and time. A drawn or found box has a menu (**Cut out**, **Cut out and search**, **Measure**, **Delete**), and the box list shows only where boxes are drawn. The Monitor and the Workbench say frequencies and rates alike (37.2 kHz), and a signal's box on the waterfall no longer reaches above the newest row.
+- The workbench's **Search and add** says where it stopped and what to try ("Got as far as bits. No code, scrambler or framing was found. …"); older steps' Edit and Remove buttons show on hover so their settings are not cut off; the Generator's Make waits, and says why, until there is a profile or a step.
+- The Monitor says what it read of a signal it could not finish ("modulation read at 1.00 MBd, code not known"), no longer says a Workbench search is possible when no samples are kept, and says what keeps them (`--keep`, or a run started from the page). The workbench marks its source's samples a symbol as assumed when it is the default, closes the next-step panel after a **Search and add** (the chain and Save stay in view), and on a narrow window puts its plots before the chain.
+- The workbench's chain is in a band for each stage (Samples, Symbols, Bits, Messages), one colour each, with the stages still to come dimmed; steps are badged **auto**, **picked**, **profile** or **edited**; the picker lists **Not for this layer** and leaves out steps only a transmitter takes; the Generator's step list names steps in words with their sentence.
+- The workbench's next-step panel is three blocks by who does the work: **✦ Automatic** (**Search and add**, was Search all), **☰ Options** (**Look for options**: one name for the search of each layer, with what it looks for beneath, and results that are added only when chosen) and **✎ Pick a step**, which opens with **Usually next** (what the shipped profiles most often put after the last step), a Samples → Symbols → Bits → Messages strip showing where the chain is, and a sentence for every step. Steps a search added carry an **auto** badge and a `comment` ("found by search: …") that a saved profile keeps.
+- The Monitor's signal table numbers signals as their boxes are, sorts by any column, filters by text and by identified, and dims what nothing was read from; a chosen signal's panel says in words what became of it and what to try; the page says what to do before a run is shown; **Open in Workbench** opens with a note of what the Monitor made of the signal and a way back.
+- The workbench's next-step panel stays in view under the chain (the chain scrolls above it), stays open after a step is added with its filter cleared, and older steps shrink to one line.
+- The workbench says what each step is: all 96 kinds have a name of their own (62 were their kind capitalised, as "Qdelay" or "Startstop"; no two share one, so "Decode" is "Block decode" and "Convolutional decode") and a sentence the picker shows under it and the filter reads. A step's card puts its settings on their own line with frequencies and times in units (782.25 kHz, 128 µs), and has Edit and Remove in words. A step with settings opens its form from its Preview too, not an error.
+- The Monitor cuts the quiet out of a signal's channel before identify reads it (the stretches between its bursts, a couple of milliseconds kept each side): a signal that comes and goes is named from its bursts alone, in a fraction of the time. `tools/bench_gaps.py` measures it on burst profiles at several duty cycles.
+- A radio's monitor identifies one signal at a time unless `--jobs` says more (it was two): on a fast stream the second
+  process made the radio overflow more often.
+- `rpps serve`'s Workbench opens no radio: it takes files, recordings and signals the Monitor kept. **Record** is in the
+  Monitor, under **Source**, **Stream**, and a recording has **Open in workbench** there. The Workbench's **Watch live**,
+  **Again** and **Pause** are gone.
+- `rpps serve --allow-tx` is taken with any `--host`, not only the loopback address. The page has no password: with
+  `--host 0.0.0.0` anyone who reaches it can then transmit.
+
+### Added
+- The Monitor's **Try again** (a signal it read nothing of is identified once more now; `{"retry": id}` to `rpps monitor --control`, `Identifier.retry`) and the spectrum round a chosen signal on its panel.
+- The Monitor's **Runs** have a box each (shift-click: a range; **all**), and one **Delete** takes all that are ticked, after one question.
+- The Monitor's **Runs** say what each came to (frequency, length, signals found), and that each is saved by itself. One stopped or failed before it read
+  anything is listed too.
+- `rpps serve`'s Monitor: **Pause** and **Resume** (the radio stays open), and the radio's own controls (gain and its
+  stages, tracking, filter, antenna, reference error, clock, bias tee, DC correction) changed as a run goes.
+  `rpps monitor --control` takes the same from stdin, and `rpps.source.Device.between_blocks` runs a call on the
+  thread that reads.
+- The Monitor page is laid out by what comes first: the run's state with its buttons, the radio, the source, then the
+  runs; a setting changed under a run going offers to restart it.
+- The Monitor page shows the source's state as a run goes: samples read, the rate they come at, peak level, gain,
+  samples lost, overload and an unlocked radio. `rpps monitor` writes it to `status.jsonl` each second (`"health"`).
+- The Monitor's runs are picked from their list, then loaded, renamed or deleted, or the settings they read with
+  (radio, file or recording) copied back into **Source**.
+- The Monitor's **File** source takes a file: sent from the browser, or picked from a folder of the server's named with
+  `rpps serve --files DIR`. Start monitors I/Q samples, and searches symbols or bits for codes and frames.
+- The web Generator builds the transmit chain: a profile's steps changed, moved, taken out or added to, or a chain of
+  your own.
+- The web Generator sends what the system puts on a TAP interface as frames through the chain (RF out only, with
+  `--allow-tx`). `rpps tx` takes `--raw-packets` and `--report` for it.
+- The web Generator makes a profile's test data (the transmission `rpps check --loopback` receives): profiles whose
+  frames take more than one message (DMR, D-STAR, M17, P25, TETRA, ADS-B and others) make a recording too.
+
+### Fixed
+- The monitor identifies a signal that comes and goes, from a whole burst of it: in too few looks to count as there, it
+  was never asked about, and a band of short bursts had nothing identified however long it ran.
+- The monitor's bursts and spectrum rows are stamped where their samples are: each was a block early (26 ms at 10 MS/s
+  in blocks of 2^18).
+- The monitor takes a strong burst's side lines into its box, where they came out as signals of their own.
+- The Monitor's waterfall boxes a signal that comes and goes burst by burst, over the time and band each was on: a box
+  started when the signal was noticed and ran on for seconds past it. `rpps monitor`'s `status.jsonl` has a `"burst"`
+  line for each.
+- The Workbench's address no longer carries the layout of its views unless it was changed.
+- Searching a file of bits (`rpps identify --as bits`, the workbench's Search all) reads HDLC frames as they are, where
+  it guessed a scrambler from their flags, and finds the shipped convolutional codes on coded bits, where it named a block
+  code.
+- `rpps tx --from-tun/--from-tap` into a radio sends each packet as it comes, as a burst of its own; one the profile
+  can't send is left out and said, instead of ending the run, and Ctrl-C ends it in order.
+
+- `rpps serve`: settings changed while the Monitor ran did nothing, and the source card went missing from the Monitor
+  when the Workbench changed.
+- `rpps serve`: a run started on the Monitor is shown at once, with how long it has been starting and what it last said,
+  in place of the run shown before (which stayed until the new one had written something: tens of seconds where a radio
+  is slow to open, and for good where it failed to). A run that fails, or gives nothing new for 8 s, says so on the page.
+  `rpps monitor` says when it opens its radio and when it has.
+
 ## 0.11.0 (2026-12-13)
 
 ### Highlights

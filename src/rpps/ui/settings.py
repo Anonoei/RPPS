@@ -18,14 +18,14 @@ class work: # rpps.ui.work
     LOG_BYTES = 1 << 14 # read back from the end of its log for them
     RECORD = 60.0 # Seconds a recording made from the page holds at most
     SECONDS = 2.0 # and where the browser says none
-    WINDOW = 0.5 # Seconds a live view holds, where the browser says none
-    FIRST = 10.0 # Seconds a radio has to give its first window
+    LABEL = 80         # characters of the name a run is given
     LOWEST = 1e4 # A frequency under this [Hz] is taken for a unit left off
 
 class server: # rpps.ui.server
     PORT = 8350
     POLL = 0.1 # Seconds between looks at the folder
     UPLOAD = 1 << 25 # Bytes of a file a browser may send
+    LISTED = 500     # Folders, and files, of one of the server's folders shown
     PROGRESS = 0.1 # Seconds between the progress of a change that is sent
     DOWNLOAD = 1 << 29 # Bytes of a file the page is given, at most
 
@@ -47,11 +47,13 @@ class plots: # rpps.ui.plots
 class generator: # rpps.ui.generator
     SECONDS = 30.0 # Of samples a recording made holds, at most
     BYTES = 1 << 16 # Random bytes asked for, at most
+    SAMPLES = 1 << 25 # Samples of a profile's test data, at most (some are hundreds of millions: a satellite's ranging code)
     REPEAT = 1000 # Frames one after another in a recording, at most
     VARIANTS = 2000 # Frames a sweep or fuzz makes, at most
     GAP = 0.01 # Seconds of quiet after a frame where the profile does not say
     KEPT = 8 # Recordings made that can still be sent
     SENDS = 100 # Times a recording is sent at once, at most
+    SAID = 8    # Lines a TAP sender's process says, kept to show
 
 class workbench: # rpps.ui.workbench (and source)
     BITS = 1 << 23 # Bits of a file looked at, from its start

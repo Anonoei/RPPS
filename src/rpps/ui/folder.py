@@ -16,6 +16,7 @@ from pathlib import Path
 from . import settings
 
 COUNTS = ("messages", "good", "failed", "bits", "dropped")
+HEALTH = ("samples", "rate", "lost", "peak_dbfs", "overload", "gain_db", "unlocked", "paused") # of a "health" line
 
 def plain(v):
     """`v` as JSON a browser can read: no NaN or infinity"""
@@ -87,7 +88,10 @@ class Tail:
 class Folder:
     """A monitor's folder. `poll` takes up what was written; `state` and what `poll` returns are plain data:
 
-        {"monitor": {"folder", "Fs", "cf", "time" (the stream's seconds), "ended", "written" (when, epoch seconds)},
+        {"monitor": {"folder", "Fs", "cf", "time" (the stream's seconds), "ended", "written" (when, epoch seconds),
+                     "health" (None until said: "samples" read, "rate" [S/s] of late, "lost", "peak_dbfs", "overload" (the
+                     share at full scale), "gain_db", "unlocked", "paused"),
+                     "controls" (the radio's, pysdrlib.controls' as data), "control" (what came of the last one set)},
          "signals": [{"id", "offset", "width", "snr", "baud", "duty", "present", "state", "profile", "unsolved",
                       "why", "folder", "capture" (its samples are kept), "messages", "good", "failed", "bits",
                       "dropped"}],
@@ -106,19 +110,22 @@ class Folder:
     def _clear(self):
         self.signals = {}
         self.spans = deque() # oldest first
+        self._bursts = {}    # (id, from) -> the span of that burst
         self.spectrum = deque(maxlen=settings.folder.ROWS) # its newest rows
         self._rows = Lines(self.path/"spectrum.jsonl")
         self._open = {}      # id -> its span still running
         self._captures = {}  # id -> the file of its samples, as signals.json names it
+        self._source = None  # the file the run read, as signals.json names it (None: a radio)
         self._n = 0
         self._stamp = None   # signals.json's time and size when last read
-        self.monitor = {"folder": self.path.resolve().name, "Fs": None, "cf": 0.0, "time": 0.0, "ended": False, "written": None}
+        self.monitor = {"folder": self.path.resolve().name, "Fs": None, "cf": 0.0, "time": 0.0, "ended": False, "written": None,
+                        "health": None, "controls": None, "control": None}
 
     def _signal(self, key):
         if key not in self.signals:
             self.signals[key] = {"id": key, "offset": None, "width": None, "snr": None, "baud": None, "duty": None,
                                  "present": False, "state": None, "profile": None, "unsolved": None, "why": None,
-                                 "folder": None, "capture": False, **dict.fromkeys(COUNTS, 0)}
+                                 "folder": None, "capture": False, "source": False, **dict.fromkeys(COUNTS, 0)}
         return self.signals[key]
 
     def capture(self, key):
@@ -131,6 +138,23 @@ class Folder:
         if path.resolve().parent != (self.path/"captures").resolve() or not path.with_suffix(".sigmf-meta").is_file():
             raise ValueError(f"signal {key}: no recording {name}")
         return path
+
+    def source_cut(self, key):
+        """Where signal `key` is in the file the run read, for a run with no samples kept: -> (the file, low, high [Hz
+        from the centre], from, to [s of the file]). ValueError: a radio's run, or a signal never seen"""
+        s = self.signals.get(key)
+        if self._source is None or s is None or s["offset"] is None or s["width"] is None:
+            raise ValueError(f"signal {key} has no samples kept (rpps monitor --keep)")
+        path = Path(self._source)
+        if not path.is_absolute():
+            path = self.path/path
+        if path.suffix == ".sigmf-data":
+            path = path.with_suffix(".sigmf-meta")
+        times = [(e["from"], e["to"]) for e in self.spans if e["id"] == key and e["from"] is not None]
+        first = min((a for a, _ in times), default=None)
+        last = max((self.monitor["time"] if b is None else b for _, b in times), default=None)
+        room = s["width"]*0.1 # (some round it, as a box a survey found is given)
+        return path, s["offset"] - s["width"]/2 - room, s["offset"] + s["width"]/2 + room, first, last
 
     def poll(self):
         """-> what changed, as `state` gives it (only the signals and spans that did), or None; "reset": all of it, the
@@ -184,9 +208,11 @@ class Folder:
             return
         self._stamp = (st.st_mtime_ns, st.st_size)
         self.monitor.update(Fs=source.get("Fs"), cf=source.get("cf") or 0.0)
+        self._source = source.get("file") if isinstance(source.get("file"), str) else None
         for entry in entries:
             s = self._signal(entry["id"])
             was = dict(s)
+            s["source"] = self._source is not None
             s.update({k: entry.get(k) for k in ("offset", "width", "snr", "baud", "duty")})
             if kept := entry.get("capture"):
                 self._captures[entry["id"]] = kept.get("file") if isinstance(kept, dict) else None
@@ -205,12 +231,18 @@ class Folder:
             self.monitor["time"] = max(self.monitor["time"], t)
         if kind == "end":
             self.monitor["ended"] = True
+        elif kind == "controls":
+            self.monitor["controls"] = e.get("controls")
+        elif kind == "control":
+            self.monitor["control"] = {"ok": e.get("ok"), "text": e.get("text"), "time": t}
+        elif kind == "health":
+            self.monitor["health"] = {k: e.get(k) for k in HEALTH}
         if key is None:
             return
         s = self._signal(key)
         changed.add(key)
         received, state = self._received, self._state_of
-        said = {"appeared": self._appeared, "gone": self._gone, "identified": self._identified,
+        said = {"appeared": self._appeared, "burst": self._burst, "gone": self._gone, "identified": self._identified,
                 "receiving": received, "status": received, "stopped": received, "end": received,
                 "waiting": state, "pruned": state, "failed": state, "stalled": state}
         if kind in said:
@@ -226,6 +258,22 @@ class Folder:
         self._open[key] = spans[span["n"]] = span
         while len(self.spans) > settings.folder.SPANS:
             self.spans.popleft()
+
+    def _burst(self, s, key, e, spans):
+        """A stretch it was on, as measured (told again as it grows): from then on these are its boxes"""
+        s["bursty"] = True
+        span = self._bursts.get((key, e.get("from")))
+        if span is None:
+            self._n += 1
+            span = {"n": self._n, "id": key, "burst": True, "from": e.get("from")}
+            self.spans.append(span)
+            self._bursts[key, e.get("from")] = span
+            while len(self.spans) > settings.folder.SPANS:
+                old = self.spans.popleft()
+                if old.get("burst"):
+                    self._bursts.pop((old["id"], old["from"]), None)
+        span.update(to=e.get("to"), offset=e.get("offset"), width=e.get("width"))
+        spans[span["n"]] = span
 
     def _gone(self, s, key, e, spans):
         s["present"] = False

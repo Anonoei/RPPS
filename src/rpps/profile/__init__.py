@@ -83,7 +83,7 @@ from .receive import Receiver
 from .supervise import Supervisor
 from .runner import Runner
 from .detect import DetectRunner
-from ._check import Check, check
+from ._check import Check, check, send as loopback_blocks
 from ._trace import Trace, trace
 from ._schema import schema, keys_text, title
 from .parallel import Region

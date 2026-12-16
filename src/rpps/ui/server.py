@@ -14,7 +14,7 @@ from .views import App
 STATIC = Path(__file__).parent/"static"
 FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
          "/workbench.js": ("workbench.js", "text/javascript"), "/bursts.js": ("bursts.js", "text/javascript"), "/generator.js": ("generator.js", "text/javascript"),
-         "/plots.js": ("plots.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+         "/plots.js": ("plots.js", "text/javascript"), "/stepform.js": ("stepform.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
          "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 # What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
 HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
@@ -180,6 +180,7 @@ def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="
             for line in s.describe():
                 print(f"  {line}", flush=True)
             if host not in ("127.0.0.1", "localhost", "::1"):
-                print("reachable from other machines, with no password and not encrypted: for a network you trust", flush=True)
+                print("reachable from other machines, with no password and not encrypted: for a network you trust"
+                      + (", any of which can transmit (--allow-tx)" if source.get("allow_tx") else ""), flush=True)
             await s.forever()
     asyncio.run(run())

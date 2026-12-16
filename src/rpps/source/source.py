@@ -506,6 +506,7 @@ class Device(Source):
         self._said = collections.deque()   # what the radio reported, placed in the stream: (kind, what, sample)
         self._lost_at = collections.deque() # where samples were lost (the first of those a "dropped" event says)
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
+        self._asked = collections.deque()  # to run on the reading thread (`between_blocks`)
         device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
@@ -531,6 +532,11 @@ class Device(Source):
         got = next((at for at in self._lost_at if at is not None), None)
         self._lost_at.clear()
         return got
+
+    def between_blocks(self, what):
+        """Run `what()` on the thread that reads the blocks, before the next one: for what may only be done there, as a
+        change of the radio that reads it itself (a gain searched for, "auto"). From any thread; while blocks are read"""
+        self._asked.append(what)
 
     def _radio_said(self):
         said = self._said
@@ -630,6 +636,8 @@ class Device(Source):
                         if any(e.kind == "gain" for e in moved): # (tracking, or another program, moved it: from here)
                             self.set_context(sdr.get_rx_context())
                             s.gain_at = s.pos
+                        while self._asked:
+                            self._asked.popleft()()
                         yield self._block(x)
                 self._place(base, rx.heard) # (what no block carried)
                 rx = None

@@ -53,6 +53,7 @@ const plotting = (() => {
     // said(x, y, event): x and y as shares of the element -> the words, or null
     function readout(element, said) {
         element.addEventListener("pointermove", e => {
+            if (e.target.closest?.(".boxmenu, .context")) { hide(); return; } // (not over a menu)
             const r = element.getBoundingClientRect();
             show(said((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e), e.clientX, e.clientY);
         });

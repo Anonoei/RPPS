@@ -19,7 +19,8 @@ is tried on each the stream holds, from its first CHANNEL_CAPTURE seconds and ev
 received there, whatever the survey has boxed: a check that passes there makes the channel one signal, received.
 
 **Identified.** One there for `capture` seconds, found in most looks of the last `capture` (PRESENT: not one only held
-since a momentary box), is identified from the samples held, in processes of their own (`jobs`). One no profile was found for is identified
+since a momentary box), is identified from the samples held, in processes of their own (`jobs`). So is one that comes
+and goes, from its second burst on, once a whole one (BURST_SNR, BURST_LEAST) is held. One no profile was found for is identified
 again (RETRY apart, TRIES times) only with something new to see: the last read nothing of it, or it is RETRY_DB
 stronger now. What overlaps a signal left unnamed waits for what does not. Profiles already received are tried on it first, and each one learned later, in
 one more process, a signal at a time: one that reads it takes it (TRIAL_GOOD). A failed trial is repeated (the signal
