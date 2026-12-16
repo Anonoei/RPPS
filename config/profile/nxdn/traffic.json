@@ -18,7 +18,7 @@
     "symbol_rate": {"default": 2400, "choices": [2400, 4800], "comment": "symbols a second"}
   },
   "requires": {"baud": "symbol_rate", "Fs": "baud*sps", "bw": "2.6*symbol_rate", "min_samples": "Fs*0.4"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "loopback": {
     "branches": {"sacch": 18, "voice": 144, "voice_2": 144},
     "frames": 4,
@@ -40,7 +40,7 @@
     },
     {"wave": "shape", "pulse": "rrc/0p20", "held": true, "tx_pulse": "rrc/0p20_inverse_sinc"},
     {"sync": "timing"},
-    {"sync": "frame", "id": "fs", "sequence": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
+    {"sync": "find_word", "id": "fs", "sequence": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
     {"symbol": "constellation", "name": "ask/4level"},
     {"code": "scramble", "id": "descramble", "name": "additive/nxdn"},
     {

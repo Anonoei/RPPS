@@ -17,13 +17,13 @@ from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
 from . import plots, settings, source
 
-TRANSMIT_ONLY = {("code", "surround")} # steps that only a transmitter takes (the receiving picker leaves them out)
+TRANSMIT_ONLY = set() # steps that only a transmitter takes (the receiving picker leaves them out)
 FOUND = "found by search" # what the comment of a step a search added begins with
-SYNC = ("align", "delimit", "skip") # the sync kinds that work on bits
+SYNC = ("find_period", "find_word") # the sync kinds that work on bits
 ON = {"signal": (Kind.SAMPLES, Kind.SYMBOLS), "wave": (Kind.SAMPLES,), "symbol": (Kind.SYMBOLS,), "code": (Kind.BITS,),
       "link": (Kind.BITS,), "sync": (Kind.SAMPLES, Kind.SYMBOLS)} # the layers a category's steps work on (sync: `_on`)
 DEFINITIONS = {("code", "block"): ("fec", "block"), ("code", "conv"): ("fec", "conv"), ("code", "scramble"): ("scramble", None),
-               ("code", "interleave"): ("interleave", None), ("link", "crc"): ("crc", None), ("link", "frame"): ("frame", None),
+               ("code", "interleave"): ("interleave", None), ("link", "crc"): ("crc", None), ("link", "framing"): ("frame", None),
                ("link", "header"): ("header", None), ("link", "compression"): ("compression", None),
                ("link", "encapsulation"): ("encapsulation", None),
                ("symbol", "constellation"): ("constellation", None)} # step -> (resource, folder) its "name" is looked up in
@@ -64,7 +64,7 @@ def _refuse(step):
 
 def _on(category, kind):
     if category == "sync" and kind in SYNC:
-        return (Kind.SAMPLES, Kind.SYMBOLS, Kind.BITS) if kind == "skip" else (Kind.BITS,)
+        return (Kind.SAMPLES, Kind.SYMBOLS, Kind.BITS) if kind == "drop" else (Kind.BITS,)
     return ON[category]
 
 def _settings():
@@ -92,7 +92,7 @@ def _settings():
                 elif "pattern" not in alt and alt.get("type") != "null" and "anyOf" not in alt: # (not "filled in at load")
                     types.append(alt.get("type", "any"))
             keys[name] = {"title": v["title"], "help": v.get("description", ""), "types": types or ["any"],
-                          "choices": choices, "required": name in required}
+                          "choices": choices, "required": name in required, "tune": v.get("x-tune", False)}
     return out
 
 def forms():
@@ -431,7 +431,7 @@ class Workbench(chain.Chain):
             return None, []
         ahead = self.steps[layer:]
         between = 0
-        while between < len(ahead) and (ahead[between].get("symbol") == "turn" or ahead[between].get("signal") == "conjugate"):
+        while between < len(ahead) and (ahead[between].get("symbol") == "rotate" or ahead[between].get("signal") == "conjugate"):
             between += 1
         demap = ahead[between] if between < len(ahead) and ahead[between].get("symbol") == "constellation" else None
         if mod or demap is None:

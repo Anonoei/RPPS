@@ -286,7 +286,7 @@ def test_transmit_checks_the_fields_tx():
 def test_in_a_profile(tmp_path, config_layer):
     """Frames found by their word; the fragments joined; a header step reads each joined message; captured"""
     prof = {"comment": "t", "steps": [
-        {"sync": "delimit", "id": "word", "word": "0x1acffc1d", "bits": 32, "length": 40},
+        {"sync": "find_word", "id": "word", "word": "0x1acffc1d", "bits": 32, "length": 40, "insert": False},
         {"code": "uncoded"},
         {"link": "reassemble", "id": "join", "fields": FLAGS["fields"], "channel": "ch", "count": "n", "modulo": 16,
          "first": "f", "last": "l"},

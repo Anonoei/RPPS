@@ -69,7 +69,7 @@ def _wave_am(kind, spec, rep, ctx):
 
 def _wave_ssb(kind, spec, rep, ctx):
     from ... import wave
-    return [(STAGE, wave.SSBDemod(spec.get("bw", 2800.0), spec.get("sideband", "usb"), spec.get("taps", 201)))], [], Rep.SAMPLES
+    return [(STAGE, wave.SSBDemod(spec.get("bw_hz", 2800.0), spec.get("sideband", "usb"), spec.get("taps", 201)))], [], Rep.SAMPLES
 
 def _wave_ofdm(kind, spec, rep, ctx):
     # {"wave": "ofdm", "n_fft", "n_cp"}, or a resource map's time structure: {"map", "args"}
@@ -101,17 +101,17 @@ def _symbol_constellation(kind, spec, rep, ctx):
     ctx["objects"]["constellation"] = pair[0][0][1] # (the decoder's: a puncture sync turns its labels, rp.sync.Puncture)
     return pair
 
-def _symbol_interleave(kind, spec, rep, ctx):
-    # Cells moved: {"symbol": "interleave", "name": "block/dvbt_symbol", "args": {...}}
+def _symbol_interleave(spec):
+    # Cells moved: {"code": "interleave", "name": "block/dvbt_symbol", "args": {...}} on symbols
     from ... import symbol
-    ref = _need(spec, "name", "symbol interleave")
+    ref = _need(spec, "name", "code interleave")
     make = lambda: symbol.Interleave(ref, **(spec.get("args") or {}))
     return _pair(make(), make(), Rep.SYMBOLS)
 
-def _symbol_take(kind, spec, rep, ctx):
-    # {"symbol": "take", "every": 13, "first": 1, "count": 12, "unit": 96}: rpps.symbol.Take
+def _symbol_take(spec):
+    # {"code": "take", "every": 13, "first": 1, "count": 12, "unit": 96} on symbols: rpps.symbol.Take
     from ... import symbol
-    every = _need(spec, "every", "symbol take")
+    every = _need(spec, "every", "code take")
     make = lambda: symbol.Take(every, **_given(spec, ("first", "count", "unit")))
     return _pair(make(), make(), Rep.SYMBOLS)
 
@@ -142,10 +142,10 @@ def _symbol_differential(kind, spec, rep, ctx):
     make = lambda: symbol.Differential(**_given(spec, ("lag", "on")))
     return _pair(make(), make(), Rep.SYMBOLS)
 
-def _symbol_turn(kind, spec, rep, ctx):
-    # {"symbol": "turn", "degrees": [45, 0], "offset": 0}
+def _symbol_rotate(kind, spec, rep, ctx):
+    """Symbol k turned by degrees[k % len], repeating from `offset` (rpps.symbol.Turn)"""
     from ... import symbol
-    degrees = _need(spec, "degrees", "symbol turn")
+    degrees = _need(spec, "degrees", "symbol rotate")
     make = lambda: symbol.Turn(degrees, **_given(spec, ("offset",)))
     return _pair(make(), make(), Rep.SYMBOLS)
 
@@ -191,7 +191,7 @@ def _symbol_puncture(kind, spec, rep, ctx):
                                    _complex(spec.get("value", 0)), spec.get("id", "puncture"))
     return _pair(make(), make(), Rep.SYMBOLS)
 
-def _symbol_marker(kind, spec, rep, ctx):
+def _symbol_marker(spec):
     # Known symbols before each frame: a sequence with symbols, or a Zadoff-Chu length + root (controlled)
     from ... import symbol, sequence
     def make():
@@ -199,16 +199,16 @@ def _symbol_marker(kind, spec, rep, ctx):
         if "sequence" in spec:
             s = sequence.load(spec["sequence"])
             if not hasattr(s, "symbols"):
-                raise ConfigError(f"symbol marker: sequence {spec['sequence']!r} has no symbols (a bit word is `code marker`)")
+                raise ConfigError(f"code insert: sequence {spec['sequence']!r} has no symbols (a bit word is inserted among bits)")
             syms = s.symbols
         z = spec.get("zc") or {}
         return symbol.Marker(syms, spec.get("length"), z.get("length"), z.get("root"), z.get("shift", 0),
-                             spec.get("id", "marker"))
+                             spec.get("id", "insert"))
     return _pair(make(), make(), Rep.SYMBOLS)
 
-def _symbol_scramble(kind, spec, rep, ctx):
+def _symbol_scramble(spec):
     from ... import symbol, sequence
-    ref = spec.get("sequence") if "phases" in spec else _need(spec, "sequence", "symbol scramble")
+    ref = spec.get("sequence") if "phases" in spec else _need(spec, "sequence", "code scramble")
     def make():
         seq = None if ref is None else sequence.load(ref, **spec.get("args", {}))
         return symbol.PhaseScramble(seq, spec.get("offsets", [0]), spec.get("step", 90), spec.get("length"),
@@ -216,8 +216,16 @@ def _symbol_scramble(kind, spec, rep, ctx):
                                     **_given(spec, ("phases", "layout", "known_step", "data")))
     return _pair(make(), make(), Rep.SYMBOLS)
 
+def _on_symbols(rep, ctx, says):
+    """Whether a step that takes bits or symbols is given symbols: from what it receives, or, first in a chain whose input
+    may be either, from whether its settings are ones only symbols have"""
+    known = ctx.get("known", rep)
+    return says if known is None else known == Rep.SYMBOLS
+
 def _code_block(kind, spec, rep, ctx):
     # {"code": "conv", "name": "k7_171_133/3_4"}; a null name: a header names it
+    if kind == "interleave" and _on_symbols(rep, ctx, False):
+        return _symbol_interleave(spec)
     from ... import code
     folder, name = kind, _need(spec, "name", f"code {kind}")
     def make():
@@ -238,6 +246,10 @@ def _code_block(kind, spec, rep, ctx):
     return _pair(op, op.fresh_copy(), Rep.DATA)
 
 def _code_scramble(kind, spec, rep, ctx):
+    """A scrambler taken off (and put on, transmitting): among bits a scrambler definition ("name"), among symbols the
+    turns of a phase sequence ("sequence" or "phases")"""
+    if _on_symbols(rep, ctx, bool({"sequence", "phases"} & set(spec))):
+        return _symbol_scramble(spec)
     from ... import code
     ref = _need(spec, "name", "code scramble")
     def make():
@@ -278,7 +290,10 @@ def _code_diversity(kind, spec, rep, ctx):
     return _pair(make(), make(), Rep.DATA)
 
 def _code_take(kind, spec, rep, ctx):
-    # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler, "start": bits, "flag": {"at": i, "is": 1}}: rpps.code.Take
+    """Some items of every block, bits or symbols: `count` of every `every` from `first` (symbols in units of `unit`).
+    On bits, `fill` (a scrambler) fills the rest on transmit and `flag` takes only the blocks whose bit `at` is `is`"""
+    if _on_symbols(rep, ctx, "unit" in spec):
+        return _symbol_take(spec)
     from ... import code
     _need(spec, "every", "code take"), _need(spec, "count", "code take")
     make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill", "start", "flag")))
@@ -293,27 +308,44 @@ def _code_line(kind, spec, rep, ctx):
     make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"), spec.get("check", True))
     return _pair(make(), make(), Rep.DATA)
 
-def _code_marker(kind, spec, rep, ctx):
+def _code_marker(spec):
     from ... import code
-    word, bits, order = _word(spec, "code marker")
+    word, bits, order = _word(spec, "code insert")
     tail = None
     if spec.get("tail") is not None:
         from ...sequence.word import word_bits
-        tail = word_bits(*_word(spec["tail"], "code marker tail"))
+        tail = word_bits(*_word(spec["tail"], "code insert tail"))
     make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False), tail)
     return _pair(make(), make(), Rep.DATA)
 
-def _code_surround(kind, spec, rep, ctx):
-    # Transmit only: a preamble before the first frame, an end word after the last (rpps.code.surround)
+def _code_insert(kind, spec, rep, ctx):
+    """What a transmitter puts in that is not data. A word before each frame (`sequence`, or `word` + `bits`; `length` a
+    frame, `tail` a word after it) or, among symbols, known symbols (`sequence`, or `zc`): taken off again on receive. A
+    word before the first frame and after the last (`lead`, `tail`): transmit only. Or `length` alone: the soft bits
+    received are part of a word of that many, placed at `offset` among erasures (receive only)"""
+    if _on_symbols(rep, ctx, "zc" in spec):
+        return _symbol_marker(spec)
+    if {"sequence", "word"} & set(spec):
+        return _code_marker(spec)
     from ... import code
+    if "lead" not in spec and "tail" not in spec:
+        if not spec.get("length"):
+            raise ConfigError(f"code insert {spec.get('id', 'insert')!r}: needs a word (`sequence`, or `word` and `bits`), "
+                              "`lead` or `tail`, or the `length` of the word the soft bits are part of")
+        return [(DECODE, code.Place(spec["length"], spec.get("offset", 0)))], [], Rep.CHANNEL
     from ...sequence.word import word_bits
     def ends(key):
         m = spec.get(key)
         if m is None:
             return None
-        word, bits, order = _word(m, f"code surround {key}")
+        word, bits, order = _word(m, f"code insert {key}")
         return np.tile(word_bits(word, bits, order), int(m.get("repeat", 1)))
     return [], [(ENCODE, code.Surround(ends("lead"), ends("tail")))], Rep.CHANNEL
+
+def _code_drop(kind, spec, rep, ctx):
+    """The first `count` items left out: where a code's words start, when known (rpps.sync.Skip)"""
+    from ... import sync
+    return [(STAGE, sync.Skip(_need(spec, "count", "code drop")))], [], rep
 
 def _link_encapsulation(kind, spec, rep, ctx):
     # {"link": "encapsulation", "name": "gse"}: PDUs in packets that fill frames
@@ -328,10 +360,10 @@ def _link_packets(kind, spec, rep, ctx):
     make = lambda: Packets({k: v for k, v in spec.items() if k != "link"}, spec.get("id", "packets"))
     return _pair(make(), make(), Rep.PACKETS)
 
-def _link_delimited(kind, spec, rep, ctx):
+def _link_split(kind, spec, rep, ctx):
     # Records behind checked delimiters: rpps.link.delimited
     from ...link.delimited import Delimited
-    make = lambda: Delimited(spec, spec.get("id", "delimited"))
+    make = lambda: Delimited(spec, spec.get("id", "split"))
     return _pair(make(), make(), Rep.PACKETS)
 
 def _link_text(kind, spec, rep, ctx):
@@ -353,7 +385,7 @@ def _link_crc(kind, spec, rep, ctx):
     from ... import link
     name = _need(spec, "name", f"link {kind}")
     def make():
-        op = link.load(f"{kind}/{name}", **spec.get("args", {}))
+        op = link.load(f"{'frame' if kind == 'framing' else kind}/{name}", **spec.get("args", {}))
         if kind == "crc" and spec.get("scramble"): # Scrambled before the check: taken off after it
             from ... import code
             op.scramble = code.scram.load(spec["scramble"])
@@ -367,7 +399,7 @@ def _link_crc(kind, spec, rep, ctx):
             op.length = int(spec["length"])
         if kind == "header" and spec.get("pad_to") is not None: # Transmitting, each frame padded to a multiple
             op.pad_to = int(spec["pad_to"])
-        if kind == "frame" and spec.get("lead"): # Transmitting, flags before the first frame
+        if kind == "framing" and spec.get("lead"): # Transmitting, flags before the first frame
             op.lead = int(np.ceil(float(spec["lead"])))
         if kind == "header" and spec.get("publish"): # (what more it publishes: rpps.link.header)
             op.publish_also(spec["publish"])
@@ -382,24 +414,32 @@ def _source(resource, spec, key="name"):
         ref = ref.get("name")
     return None if not isinstance(ref, str) else _config.find(resource, ref)
 
+def _interleave_source(spec):
+    name = spec.get("name")
+    if not isinstance(name, str):
+        return None
+    return _config.find("fec", f"interleave/{name}") or _config.find("interleave", name)
+
+def _scramble_source(spec):
+    return _source("sequence", spec, "sequence") if "sequence" in spec else _source("scramble", spec)
+
 def _code_source(folder):
     return lambda spec: None if not isinstance(spec.get("name"), str) else _config.find("fec", f"{folder}/{spec['name']}")
 
 def _link_source(kind):
     return lambda spec: (None if not isinstance(spec.get("name"), str)
-                         else _config.find(kind, spec["name"], "link" if kind == "header" else None))
+                         else _config.find("frame" if kind == "framing" else kind, spec["name"], "link" if kind == "header" else None))
 
 _LOADING = {("wave", "ofdm"): ("args", lambda spec: _source("ofdm", spec, "map")),
             ("symbol", "constellation"): ("params", lambda spec: _source("constellation", spec)),
             ("symbol", "spread"): ("args", lambda spec: _source("sequence", spec, "sequence")),
             ("symbol", "keying"): ("args", lambda spec: _source("sequence", spec)),
-            ("symbol", "scramble"): ("args", lambda spec: _source("sequence", spec, "sequence")),
-            ("symbol", "interleave"): ("args", lambda spec: _source("interleave", spec)),
             ("symbol", "carriers"): ("args", lambda spec: _source("ofdm", spec, "map")),
             ("symbol", "multilevel"): ("args", lambda spec: _source("multilevel", spec)),
-            ("code", "scramble"): ("args", lambda spec: _source("scramble", spec)),
-            **{("code", k): ("args", _code_source(k)) for k in ("block", "conv", "interleave")},
-            **{("link", k): ("args", _link_source(k)) for k in ("crc", "frame", "header", "compression")}}
+            ("code", "scramble"): ("args", _scramble_source),
+            ("code", "interleave"): ("args", _interleave_source),
+            **{("code", k): ("args", _code_source(k)) for k in ("block", "conv")},
+            **{("link", k): ("args", _link_source(k)) for k in ("crc", "framing", "header", "compression")}}
 
 # What builds each kind (a builder's `kind` says which, where one serves several)
 _BUILDERS = {
@@ -410,20 +450,16 @@ _BUILDERS = {
     ("wave", "ssb"): _wave_ssb,
     ("wave", "ofdm"): _wave_ofdm,
     ("symbol", "constellation"): _symbol_constellation,
-    ("symbol", "take"): _symbol_take,
     ("symbol", "qdelay"): _symbol_qdelay,
     ("symbol", "dft"): _symbol_dft,
     ("symbol", "multilevel"): _symbol_multilevel,
     ("symbol", "differential"): _symbol_differential,
-    ("symbol", "turn"): _symbol_turn,
-    ("symbol", "interleave"): _symbol_interleave,
+    ("symbol", "rotate"): _symbol_rotate,
     ("symbol", "spread"): _symbol_spread,
     ("symbol", "keying"): _symbol_keying,
     ("symbol", "carriers"): _symbol_carriers,
     ("symbol", "header"): _symbol_header,
     ("symbol", "pilots"): _symbol_pilots,
-    ("symbol", "scramble"): _symbol_scramble,
-    ("symbol", "marker"): _symbol_marker,
     ("symbol", "puncture"): _symbol_puncture,
     ("code", "block"): _code_block,
     ("code", "conv"): _code_block,
@@ -431,17 +467,17 @@ _BUILDERS = {
     ("code", "scramble"): _code_scramble,
     ("code", "uncoded"): _code_uncoded,
     ("code", "line"): _code_line,
-    ("code", "marker"): _code_marker,
+    ("code", "insert"): _code_insert,
+    ("code", "drop"): _code_drop,
     ("code", "words"): _code_words,
     ("code", "diversity"): _code_diversity,
     ("code", "take"): _code_take,
-    ("code", "surround"): _code_surround,
     ("link", "crc"): _link_crc,
-    ("link", "frame"): _link_crc,
+    ("link", "framing"): _link_crc,
     ("link", "header"): _link_crc,
     ("link", "encapsulation"): _link_encapsulation,
     ("link", "packets"): _link_packets,
-    ("link", "delimited"): _link_delimited,
+    ("link", "split"): _link_split,
     ("link", "reassemble"): _link_reassemble,
     ("link", "text"): _link_text,
     ("link", "compression"): _link_crc,
@@ -468,7 +504,7 @@ declare_steps("wave",
     "deviation": "float analog FM's deviation [Hz]",
     "squelch": "bool|dict receive: zeros while the discriminator gives noise (rpps.sync.NoiseSquelch; its settings)"},
     am={"alpha": "float the carrier mean's tracking rate (null keeps the mean)"},
-    ssb={"bw": "float audio bandwidth [Hz]", "sideband": "str{usb,lsb} which", "taps": "int the filter's length"},
+    ssb={"bw_hz": "float audio bandwidth [Hz]", "sideband": "str{usb,lsb} which", "taps": "int the filter's length"},
     ofdm={"map": "str|dict a resource map's time structure", "args": ARGS, "n_fft": "int FFT size (without a map)",
     "n_cp": "int cyclic prefix", "cps": "list prefix of each symbol of a slot",
     "covers": "list [block, signs] a sign each block of a first symbol (null: none)", "frame": "int|list symbols a frame",
@@ -479,14 +515,11 @@ declare_steps("wave",
 declare_steps("symbol",
     constellation={"name": "str the definition (or shape)", "shape": "str a generated shape (\"16QAM\")",
     "mapping": "any which bit map: an index or a word of its comment", "params": ARGS},
-    interleave={"name": "str! the interleaver", "args": ARGS},
-    take={"every": "int! out of every this many units", "first": "int from this one", "count": "int this many",
-    "unit": "int symbols a unit"},
     qdelay={"length": "int! symbols a block", "delay": "int Q's cyclic delay"},
     dft={"size": "int! data symbols a block: the data cells of an OFDM symbol"},
     multilevel={"name": "str! the multilevel definition", "args": ARGS},
     differential={"lag": "int symbols apart", "on": "bool off: passes through"},
-    turn={"degrees": "list! degrees symbol k is turned by (k % length), repeating", "offset": "int symbols before the pattern starts"},
+    rotate={"degrees": "list! degrees symbol k is turned by (k % length), repeating", "offset": "int symbols before the pattern starts"},
     spread={"sequence": "str! the chip sequence", "args": ARGS},
     keying={"name": "str! the waveform set", "args": ARGS, "phase": "any a constellation the sign is keyed with",
     "coherent": "bool coherent detection", "noise": "float|str noise variance for soft output, or \"estimate\"",
@@ -496,26 +529,25 @@ declare_steps("symbol",
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the pilots are sent",
     "repeat": "bool the layout repeats"},
     puncture={"every": "int! out of every this many symbols", "at": "list! these are dropped",
-    "value": "float|list the symbol sent there"},
-    marker={"sequence": "str symbols before each frame", "zc": "dict a Zadoff-Chu word: length, root, shift",
-    "length": "int symbols a frame"},
-    scramble={"sequence": "str the scrambling sequence (or phases)", "phases": "list the turns, written out", "args": ARGS,
-    "offsets": "list where the sequence is read", "step": "float degrees a step", "length": "int symbols a frame",
-    "layout": "str|dict known symbols turned apart", "known_step": "float their degrees a step",
-    "data": "int data symbols a frame"})
+    "value": "float|list the symbol sent there"})
 
 declare_steps("code",
     block=_CODE,
     conv=_CODE,
     interleave=_CODE,
-    scramble={"name": "str! the scrambler", "args": ARGS, "seed_component": "int which sequence `seed` seeds",
-    "recover": "any recover the seed from known bits", "length": "int bits a frame",
+    scramble={"name": "str bits: the scrambler", "args": ARGS, "seed_component": "int which sequence `seed` seeds",
+    "sequence": "str symbols: the phase sequence (or phases)", "phases": "list symbols: the turns, written out",
+    "offsets": "list symbols: where the sequence is read", "step": "float symbols: degrees a step",
+    "layout": "str|dict symbols: known symbols turned apart", "known_step": "float their degrees a step",
+    "data": "int data symbols a frame",
+    "recover": "any recover the seed from known bits", "length": "int bits or symbols a frame",
     "offset": "int the sequence's start", "seed": "any its seed",
     "clear": "int bits zeroed on transmit after scrambling, from where a control's `clear` says"},
     words={"name": "str! the check words (config/fec/words)"},
     diversity={"unit": "int! bits a unit", "step": "int! units an item moves on", "copies": "list! each copy's offset in units",
     "weight": "any each copy's weight", "fill": "any what fills in", "lead": "int units before the first"},
-    take={"every": "int! out of every this many", "count": "int! this many", "first": "int from this one",
+    take={"every": "int! out of every this many", "count": "int this many", "first": "int from this one",
+    "unit": "int symbols a unit",
     "fill": "str a scrambler filling the rest on transmit",
     "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)",
     "flag": "dict only the blocks whose bit `at` is `is`"},
@@ -523,15 +555,18 @@ declare_steps("code",
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..., prefix",
     "words": "list prefix: the channel bits of a 0 and of a 1, as strings",
     "check": "bool manchester, thomas: a pair of two equal halves fails its frame (default true)"},
-    marker={"sequence": "str the word (or word, bits)", "word": "int|str the word inline", "bits": "int its length",
-    "order": "str{msb,lsb} bit order", "length": "int bits a frame", "restore": "any put back the word not sent",
-    "tail": "dict transmitting, a word after each frame ({\"word\", \"bits\"}: the CLTU tail sequence)"},
-    surround={"lead": "dict transmit: a word before the first frame (word, bits or sequence; repeat)",
-    "tail": "dict transmit: a word after the last (word, bits or sequence; repeat)"})
+    insert={"sequence": "str the word before each frame, or the known symbols (or word + bits; zc)",
+    "word": "int|str the word inline", "bits": "int its length",
+    "order": "str{msb,lsb} bit order", "zc": "dict symbols: a Zadoff-Chu word: length, root, shift",
+    "length": "int bits or symbols a frame; alone: the length of the word the soft bits are part of",
+    "restore": "any put back the word not sent", "offset": "int where in that word the soft bits start",
+    "lead": "dict transmit: a word before the first frame (word, bits or sequence; repeat)",
+    "tail": "dict transmit: a word after each frame, or with no word of its own after the last"},
+    drop={"count": "int! items left out at the start"})
 
 declare_steps("link",
     crc={**_LINK, "scramble": "str a scrambler taken off after the check"},
-    frame={**_LINK, "lead": "int|float transmit: flags before a stream's first frame (a TNC's TXDELAY; rounded up)"},
+    framing={**_LINK, "lead": "int|float transmit: flags before a stream's first frame (a TNC's TXDELAY; rounded up)"},
     compression=_LINK,
     header={**_LINK, "select": "dict only frames with these field values", "where": "str only frames this holds for",
     "values": "dict constants `where` names", "length": "int a framed header's frame length",
@@ -539,7 +574,7 @@ declare_steps("link",
     "pad_to": "int transmit: each frame padded with zeros to a multiple of this many bits (a superframe)"},
     encapsulation={"name": "str! the packets' definition (config/encapsulation)", "keep": "dict only the PDUs with these field values"},
     packets=_whole("packets", packets.KEYS),
-    delimited=_whole("delimited", delimited.KEYS),
+    split=_whole("delimited", delimited.KEYS),
     reassemble=_whole("reassemble", reassemble.KEYS),
     text={"name": "str! the alphabet (config/alphabet)", "end": "str ends a message", "max": "int the most characters",
     "error": "str shown for an unknown one", "unshift": "any space returns to letters", "lead": "int transmit",

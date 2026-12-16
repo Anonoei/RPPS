@@ -156,7 +156,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
     for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
         try: # (the definition alone says the preamble: a profile is built only where its own is found)
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
-            header = next((s.get("header") for s in obj["steps"] if s.get("sync") == "frame"), None)
+            header = (_symbol_sync(obj["steps"]) or {}).get("header")
             if header is None: # No frame sync, or one by a word (no header to read)
                 continue
             pre = symbol.load_header(header).preamble
@@ -202,7 +202,7 @@ def worded(z, det, period, measured=None):
     for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
         try:
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
-            step = next((s for s in obj["steps"] if s.get("sync") == "frame"), None)
+            step = _symbol_sync(obj["steps"])
             if step is None or "header" in step or not ("word" in step or "sequence" in step or "sequences" in step):
                 continue
             length = step.get("length")
@@ -317,7 +317,16 @@ def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None, quiet=N
                 chk.chance[k] = chk.chance.get(k, 0.0) + e["chance"]
     return heads, chk, produced(msgs, heads, est)
 
-SYNC_KINDS = ("preamble", "frame", "delimit")
+SYNC_KINDS = ("preamble", "find_word")
+
+def _symbol_sync(steps):
+    """A definition's word search among symbols: its first find_word step, if that comes before the symbols become bits"""
+    for s in steps:
+        if s.get("sync") == "find_word":
+            return s
+        if s.get("symbol") == "constellation":
+            return None
+    return None
 
 def _head(name, params):
     """(key, (lo, hi)) of what the run of profile `name` loaded with `params` up to its last sync word depends on, for `shipped` to run no profile that
@@ -356,12 +365,13 @@ def _sync_words(steps):
     """The estimate names of the steps that find a sync word of at least settings.framed.SYNC_BITS: its being found again and again
     says the signal is there, where nothing it carries can be checked"""
     from ....sequence import load
-    out = []
+    out, bits = [], False
     for s in steps:
+        bits = bits or s.get("symbol") == "constellation"
         br = s.get("branches")
         for b in (br.values() if isinstance(br, dict) else br or ()):
             out += _sync_words(b.get("steps", []) if isinstance(b, dict) else b)
-        if s.get("sync") not in ("frame", "delimit"):
+        if s.get("sync") != "find_word":
             continue
         words = s.get("sequences") or s.get("sequence") or ([s] if "word" in s else None)
         words = list(words.values()) if isinstance(words, dict) and "word" not in words and "sequence" not in words \
@@ -372,8 +382,10 @@ def _sync_words(steps):
             continue
         if all(v is not None and v >= settings.framed.SYNC_BITS for v in bits):
             # (the name its estimates go under: the step's defaults, rpps.profile.steps)
-            out.append(s.get("name", "frame") if s["sync"] == "frame" else s.get("name", s.get("id", "delimiter")))
+            out.append(s.get("name", s.get("id", "delimiter") if bits and not _SYMBOL_KEYS & set(s) else "frame"))
     return out
+
+_SYMBOL_KEYS = frozenset(("threshold", "sequences", "zc", "period", "before", "segments", "unaligned", "cpm", "layout"))
 
 def _word_length(w, load):
     """Bits of a frame sync's word: a sequence's name, or inline ({"word", "bits"} or {"sequence"}); None unknown"""

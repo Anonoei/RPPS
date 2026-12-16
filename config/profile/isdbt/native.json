@@ -78,14 +78,14 @@
       {"symbol": "carriers", "id": "cells_{x}", "$use": "grid"},
       {"symbol": "differential", "id": "dqpsk_{x}", "lag": {"expr": "13*mode.nc"}, "on": false},
       {
-        "symbol": "interleave",
+        "code": "interleave",
         "id": "frequency_{x}",
         "name": "block/isdbt_frequency",
         "args": {"mode": {"param": "mode.num"}, "partial": {"param": "partial"}, "nd": {"param": "differential"}}
       },
-      {"symbol": "take", "id": "segments_{x}", "every": 13, "unit": {"param": "mode.nc"}},
+      {"code": "take", "id": "segments_{x}", "every": 13, "unit": {"param": "mode.nc"}},
       {
-        "symbol": "interleave",
+        "code": "interleave",
         "id": "time_{x}",
         "name": "forney/isdbt_time",
         "args": {"nc": {"param": "mode.nc"}, "mode": {"param": "mode.num"}}
@@ -147,18 +147,17 @@
       "id": "symbols",
       "n_fft": {"param": "mode.n"},
       "n_cp": {"expr": "mode.n//guard.d"},
-      "window": 0.008
+      "window_s": 0.008
     },
     {"wave": "ofdm", "back": {"expr": "mode.q*4"}, "$use": "grid"},
     {
       "sync": "ofdm",
       "id": "carrier",
       "method": "pilots",
-      "shifts": {"param": "shifts"},
-      "window": 24,
       "name": "carrier_offset",
       "map": {"param": "mode.map"},
-      "args": {"$use": "grid_args", "use": "carrier"}
+      "args": {"$use": "grid_args", "use": "carrier"},
+      "tune": {"shifts": {"param": "shifts"}, "window_symbols": 24}
     },
     {"sync": "ofdm", "id": "pattern", "method": "pilots", "shifts": 0, "$use": "grid"},
     {
@@ -169,7 +168,7 @@
       "map": {"param": "mode.map"},
       "args": {"$use": "grid_args", "use": "tmcc"}
     },
-    {"sync": "pilots", "$use": "grid"},
+    {"sync": "equalize", "method": "pilots", "id": "pilots", "$use": "grid"},
     {
       "branch": "layers",
       "order": ["tmcc", "a", "b", "c"],

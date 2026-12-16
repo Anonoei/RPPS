@@ -92,15 +92,19 @@
       "id": "burst",
       "plan": {"param": "plan"},
       "sps": {"param": "sps"},
-      "factor": 4,
-      "win": 16,
       "min_s": 0.0002,
       "lock": 6,
       "Fs": {"param": "Fs"},
-      "carriers": {"param": "carriers"}
+      "carriers": {"param": "carriers"},
+      "tune": {"factor": 4, "window_samples": 16}
     },
     {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0, "clock": false},
+    {
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.05, "min_symbols": 96, "gate": 0}
+    },
     {
       "signal": "shift",
       "id": "derotate",
@@ -113,13 +117,11 @@
       "method": "mpower",
       "constellation": {"$use": "constellation"},
       "order": {"expr": "2 if modulation == 'pi2bpsk' else 8 if modulation == '8psk' else 4"},
-      "window": 0,
-      "min_symbols": 4096,
-      "gate": 0,
-      "when": "period == 0"
+      "when": "period == 0",
+      "tune": {"window_s": 0, "min_symbols": 4096, "gate": 0}
     },
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "layout": "dvbrcs2/burst",
       "args": {"$use": "burst_args"},

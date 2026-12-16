@@ -17,7 +17,7 @@
   "identify": false,
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 8)"}},
   "requires": {"baud": "6000", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [{"$use": {"$use": "tdma", "$with": {"sps": {"param": "sps"}, "frame_id": "fs"}}}],
   "controls": {"fs": {"drive": {"slots": {"frame": "frame"}}}}
 }

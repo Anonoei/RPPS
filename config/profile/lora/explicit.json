@@ -44,7 +44,8 @@
   "requires": {"baud": "bw/2**sf", "Fs": "bw", "bw": "bw", "min_bw": "bw/4", "min_samples": "20*2**sf"},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/lora",
       "args": {
         "sf": {"param": "sf"},

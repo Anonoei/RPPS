@@ -339,7 +339,7 @@ def test_a_profile_reads_both_slots_of_overlapping_frames(rng):
     """The frame sync's `word` selects the branch that reads each slot's frames, three bursts long, through the runner's
     position maps"""
     x, pre = tdma(rng)
-    obj = {"steps": [{"sync": "frame", "id": "fs", "zc": {"length": 23, "roots": [5, 7]}, "length": 180, "overlap": True,
+    obj = {"steps": [{"sync": "find_word", "id": "fs", "zc": {"length": 23, "roots": [5, 7]}, "length": 180, "overlap": True,
                       "threshold": 0.8},
                      {"branch": "slots", "take": {"one": [[0, None]], "two": [[0, None]]},
                       "select": {"one": {"step": "fs", "when": "root == 5"}, "two": {"step": "fs", "when": "root == 7"}},
@@ -376,7 +376,7 @@ def test_a_header_with_a_repeated_group_publishes(defs):
     frames = [[{"a": 1, "ext": 0}, {"a": 2, "ext": 1}], [{"a": 3, "ext": 1}]]
     sent = np.concatenate([np.concatenate((word, h.build({"addr": f}), np.zeros(8, bool))) for f in frames])
     p = rp.profile.Profile("t", {"steps": [{"code": "uncoded", "id": "u"},
-                                           {"sync": "delimit", "id": "sfd", "word": "0xf0f5", "bits": 16},
+                                           {"sync": "find_word", "id": "sfd", "word": "0xf0f5", "bits": 16, "insert": False},
                                            {"link": "header", "id": "hdr", "name": "test_ctl_group"}],
                                  "controls": {"sfd": {"drive": {"hdr": {"frame": "frame"}}}}})
     for blocks in ([len(sent)], [1]*len(sent)):

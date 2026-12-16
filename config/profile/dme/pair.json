@@ -37,13 +37,12 @@
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {"symbol": "constellation", "shape": "OOK"},
-    {"sync": "delimit", "id": "preamble", "sequence": {"param": "pair"}, "errors": 3, "keep": true},
-    {"code": "marker", "id": "marker", "sequence": {"param": "pair"}},
+    {"sync": "find_word", "id": "preamble", "sequence": {"param": "pair"}, "errors": 3},
     {"link": "header", "id": "frame", "name": "dme"}
   ],
   "controls": {
-    "preamble": {"drive": {"marker": {"frame": "frame"}, "frame": {"frame": "frame"}}},
-    "frame": {"on": "tx", "default": {}, "drive": {"marker": {"frame": "frame_bits"}}}
+    "preamble": {"drive": {"frame": {"frame": "frame"}}},
+    "frame": {"on": "tx", "default": {}, "drive": {"preamble": {"frame": "frame_bits"}}}
   },
   "variants": {
     "columns": ["name", "params.pair", "comment"],

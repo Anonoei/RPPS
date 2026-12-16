@@ -24,7 +24,8 @@
   "loopback": {"bits": 77},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/ft8",
       "args": {"sps": {"param": "sps"}},
       "freq": {"param": "freq"},

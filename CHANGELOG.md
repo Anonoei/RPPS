@@ -6,18 +6,68 @@ what to use instead.
 
 ## Unreleased
 
+### Breaking
+Profile steps have fewer kinds, clearer names and arguments that say their unit. Old names are not read; a profile of
+your own needs these changes (the Python operators and their arguments are unchanged).
+
+| Was | Now |
+|---|---|
+| `sync frame`, `sync delimit` | `sync find_word`: among symbols or among bits, by what the step is given |
+| `sync delimit` with `"keep": true`, then `code marker` with the same word | `sync find_word` alone: the word is taken off, and inserted on transmit |
+| `sync delimit` without `keep` | `sync find_word` with `"insert": false` (without it the word is transmitted too) |
+| `sync align` | `sync find_period` |
+| `sync search`, `sync follow` | `sync find_pattern`, `sync track_code` |
+| `sync puncture` | `sync puncture_phase` |
+| `sync pilots` | `sync equalize` with `"method": "pilots"` |
+| `sync runs` | `sync timing` with `"method": "runs"` |
+| `sync skip` | `code drop` |
+| `code marker`, `symbol marker`, `code surround`, `code place` | `code insert` |
+| `symbol take`, `symbol interleave`, `symbol scramble` | `code take`, `code interleave`, `code scramble`, which take symbols too |
+| `symbol turn` | `symbol rotate` |
+| `link frame`, `link delimited` | `link framing`, `link split` |
+
+A step's id is its kind unless it has an `id`, so controls, patches and message kinds that used an old kind as the id need
+the new one, or an `"id"` with the old name.
+
+| Argument was | Now |
+|---|---|
+| `window` in seconds (timing, carrier, equalize ls, agc, ofdm cp, `wave cpm`) | `window_s` |
+| `window` in symbols, samples, periods, bits, words | `window_symbols`, `window_samples`, `window_periods`, `window_bits`, `window_words` |
+| `win` (burst, cancel_tones, tone) | `window_samples` |
+| `relock`, `lose` | `misses` |
+| `acquire` | `acquire_s`, `acquire_symbols`, `acquire_periods`, `acquire_samples` or `acquire_words` |
+| `hold` | `hold_symbols`, `hold_samples` or `hold_windows` |
+| `history` | `history_samples`, `history_symbols` or `history_runs` |
+| `track` (ofdm) | `track_samples` |
+| `bw` of the `costas` and `tll` loops | `loop_bw` |
+| `bw` of `wave ssb` | `bw_hz` |
+
 ### Changed
 - `rpps identify` tries the profiles that sync on a unique word: where the frames found are a whole number of a profile's own
   frame length, the profile is run on the symbols and names the signal when its checks pass. Only profiles whose frame sync
   has a header were tried before. Where nothing else is found, one whose long unique word is in the symbols again and again
   is named as a guess (frames that are all the same show no period, and a product code alone has no check to pass).
+- A step's tuning settings (gates, windows, iterations: how it works, not what the signal is) can be grouped under
+  `"tune": {...}`. `rpps steps` and the Workbench list them apart, and the shipped profiles write them there.
+- Every step kind and sync method says what it does in `rpps steps` and the reference page.
+- A profile step `{"profile": name, "args": {...}}` puts another profile's steps and controls there, so a deframer can
+  follow any profile that decodes its bits.
+- A profile step `{"framed": {...}}` is a sync word every so many symbols said once (word, symbols a frame, constellation):
+  the two word searches and the constellation, with their lengths worked out.
+- The timing step takes `"out"`: samples given a symbol on the tracked clock. With `"out": 2` a block equalizer's
+  `"sps": 2` (T/2 taps) runs in a profile on a continuous carrier; its fractionally spaced solve is loaded, so it holds
+  where the roll-off leaves most of the band empty.
+- A feedthrough scrambler takes `"invert"` and `"adverse"`, and `feedthrough/v35_itu` is V.35 as the Recommendation's
+  Appendix I has it, odd parity and adverse-state detector included. `feedthrough/v35` is the polynomial alone.
+- A context compression's `"tx"` takes `"refresh"`: a context's full packet sent again every so many packets, or once a
+  given clock value has moved on so far.
 - `rp.analysis.code.block.linear.solve_block` solves a long systematic code (an LDPC code of hundreds of bits) from error-free words
   at a known block length, where the rank search found no code or a wrong dimension.
 - New constellation `qam/8qam` (8QAM on every other point of a 16QAM grid). `identify` reads a signal as it where a 16QAM
   reading's symbols sit on half the points, and no longer takes the rule that says which points are used for a code.
 - `identify` no longer names a profile on check passes its own search would give on noise (a `try` step's hypotheses
   against a short CRC: Bluetooth EDR eSCO tries 3904 a frame against a CRC-16).
-- `rp.sync.solve_word` and `rpps syncword`: how many bits of a sync word to require, over the whole word, in a row, or both (a `delimit` step's new `run`),
+- `rp.sync.solve_word` and `rpps syncword`: how many bits of a sync word to require, over the whole word, in a row, or both (a `find_word` step's new `run`),
   from the chance noise matches against the chance the word is missed at a bit error rate (independent or in bursts).
 - `rpps identify` looks for a product code in framed symbols before it judges the decisions or counts frames for a rank search,
   again at a lower share of checking rows when the frames have bit errors, and at half the period when two frames were
@@ -109,6 +159,8 @@ what to use instead.
   frames take more than one message (DMR, D-STAR, M17, P25, TETRA, ADS-B and others) make a recording too.
 
 ### Fixed
+- `rp.sync.time.OerderMeyr` gave slightly different symbols depending on where the input was cut into blocks: the last
+  symbols of a window that ended with a block were read with the next window's timing.
 - `rpps identify`: a frequency picks the signal that holds it, not the first one near it (`--table` too); a signal that carries no data is said to carry none; symbols that only repeat (idle data) under a candidate inner code are reported as not solved, with what would settle it, and a product code in frames is tried before other blind codes.
 - `rpps identify`: idle data through a scrambler and then differentially encoded is reported as a recurrence after differential decoding, not as a sparse (LDPC) code.
 - `rpps.analysis.framing.frames.find`: the period of a scrambler over idle data, broken here and there, is not a frame with a unique word nearly the length of it.

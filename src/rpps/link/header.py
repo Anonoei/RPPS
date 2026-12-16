@@ -257,7 +257,7 @@ class Header(Pipe):
         return f"Header:{self.name}"
 
     def takes(self, encode):
-        # Receiving packets too: a header inside a frame's payload (an HDLC frame's own header, after `{"link": "frame"}`)
+        # Receiving packets too: a header inside a frame's payload (an HDLC frame's own header, after `{"link": "framing"}`)
         return {Rep.DATA, Rep.PACKETS}
 
     def pos_rate(self, decode):

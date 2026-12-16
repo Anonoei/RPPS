@@ -19,7 +19,15 @@
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
   "steps": [
     {"signal": "lowpass", "cutoff": 20000.0, "transition": 8000.0, "atten_db": 40},
-    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.003, "max_s": 0.009, "gap_s": 0.002, "lead": 160, "tail": 4},
+    {
+      "sync": "burst",
+      "min_s": 0.003,
+      "max_s": 0.009,
+      "gap_s": 0.002,
+      "lead": 160,
+      "tail": 4,
+      "tune": {"factor": 5.0, "window_samples": 8}
+    },
     {
       "sync": "preamble",
       "id": "train_wave",
@@ -31,7 +39,14 @@
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
-    {"sync": "frame", "id": "fs", "sequence": "tetra_extended_training", "before": 44, "length": 103, "threshold": 0.6},
+    {
+      "sync": "find_word",
+      "id": "fs",
+      "sequence": "tetra_extended_training",
+      "before": 44,
+      "length": 103,
+      "threshold": 0.6
+    },
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk"},
     {

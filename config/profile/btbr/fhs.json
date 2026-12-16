@@ -51,7 +51,14 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "lead": 32, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
+    {
+      "sync": "burst",
+      "lead": 32,
+      "min_s": 6e-05,
+      "max_s": 0.0035,
+      "gap_s": 0.0003,
+      "tune": {"factor": 6.0, "window_samples": 8}
+    },
     {"wave": "fm", "h": 0.32},
     {
       "sync": "preamble",
@@ -66,8 +73,8 @@
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
-    {"code": "marker", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
+    {"sync": "find_word", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
+    {"code": "insert", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
     {
       "code": "try",
       "id": "fhs",

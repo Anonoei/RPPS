@@ -12,6 +12,7 @@ import threading
 import copy
 
 from .. import _config
+from . import _compose as _compose # (registers the steps that stand for other steps)
 from .. import _work
 from ..base.types import Rep
 from ..errors import ConfigError
@@ -88,7 +89,7 @@ class Profile:
         except _StepErrors as e:
             _raise_steps(e)
         branch = [self.steps[-1]] if self.steps and self.steps[-1].category == "branch" else [] # (its `frame` can be driven)
-        self.controls = _control.parse(obj.get("controls"), self.flat(self.steps) + branch, f"profile {name}")
+        self.controls = _control.parse(self._word_controls(obj.get("controls")), self.flat(self.steps) + branch, f"profile {name}")
         if self.steps[-1].category == "branch" and obj.get("parallel"):
             raise ConfigError(f"profile {name}: a parallel region and branches together are not supported")
         for header, e in self.controls.items():
@@ -189,7 +190,7 @@ class Profile:
     def _built_steps(self):
         _work.count("profile_builds")
         ctx = _steps.context(self.params, self.obj.get("defaults", {}), self._sync)
-        self._ctx = ctx
+        self._ctx, self._words = ctx, {}
         specs = list(self.obj["steps"])
         at = [i for i, s in enumerate(specs) if "branch" in s]
         if at and (len(at) > 1 or at[0] != len(specs) - 1):
@@ -198,6 +199,34 @@ class Profile:
         if at:
             built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx, known))
         return built
+
+    def _word_controls(self, controls):
+        """The controls as the built steps take them: a frame driven into a find_word step goes to the step that inserts its
+        word, and a word of no fixed length is taken off where the search says a frame starts"""
+        if not self._words or not isinstance(controls, dict) and controls is not None:
+            return controls
+        out = {}
+        for header, entry in dict.items(controls or {}):
+            if isinstance(entry, dict) and isinstance(entry.get("drive"), dict):
+                drive = {}
+                for sid, ps in dict.items(entry["drive"]):
+                    word = self._words.get(sid)
+                    moved = {p: v for p, v in dict.items(ps) if p in ("frame", "sequence")} if word else {}
+                    if moved:
+                        drive.setdefault(word[0], {}).update(moved)
+                    kept = {p: v for p, v in dict.items(ps) if p not in moved}
+                    if kept or not moved:
+                        drive.setdefault(sid, {}).update(kept)
+                entry = {**entry, "drive": drive}
+            out[header] = entry
+        for sid, (word, open_) in self._words.items():
+            if not open_:
+                continue
+            entry = out.get(sid) or {"drive": {}}
+            drive = dict(entry.get("drive") or {})
+            drive[word] = {"frame": "frame", **drive.get(word, {})}
+            out[sid] = {**entry, "drive": {word: drive.pop(word), **drive}}
+        return out
 
     def _branch(self, spec, rep, ctx, known=None):
         """The branch step: each branch's steps built as a chain from the trunk's output (rpps.profile.branch)"""
@@ -236,17 +265,35 @@ class Profile:
         fails to build, or can't take what the steps before it give, is reported together. where: what the steps are in
         ("branch 'x' "). known: the representation of the input where a step before made it, None: the source's, which may
         be any (a demodulator's symbols), until a step changes it"""
-        failed = []
-        def build(i, spec, rep):
+        failed, given = [], list(specs)
+        specs = []
+        for i, spec in enumerate(given):
+            try:
+                specs.append(_steps.tuned(spec))
+            except ConfigError as e:
+                failed.append((_label(where, i, spec), e))
+        if failed:
+            raise _StepErrors(self.name, failed)
+        def build(i, spec, rep, known=None):
+            ctx["known_next"] = known
             try:
                 return _steps.build(spec, rep, ctx)
             except (ConfigError, FileNotFoundError, ValueError, TypeError, KeyError) as e:
                 failed.append((_label(where, i, spec), e))
         # A step can refer to one after it (a pilot equalizer to its carriers): build those first
-        early = {i: build(i, s, None) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
-        built = []
-        for i, spec in enumerate(specs):
-            st = early[i] if i in early else build(i, spec, rep)
+        early = {id(s): build(i, s, None) for i, s in enumerate(specs) if s.get("symbol") == "carriers"}
+        built, specs, i = [], list(specs), -1
+        while i + 1 < len(specs):
+            i += 1
+            split = _steps.split_word(specs[i], known)
+            if split is not None:
+                if isinstance(specs[i], _config.Keys): # (its keys are read by the two it becomes)
+                    for k in specs[i]:
+                        specs[i][k]
+                specs[i:i + 1] = split
+                self._words[split[0]["id"]] = (split[1]["id"], "length" not in split[0])
+            spec = specs[i]
+            st = early[id(spec)] if id(spec) in early else build(i, spec, rep, known)
             if st is None:
                 rep = known = None # (what it would give is unknown: the next step is built, its input unchecked)
                 continue
@@ -265,7 +312,7 @@ class Profile:
         for i, st in enumerate(built):
             if st.category == "sync" and st.kind == "preamble" and ("sequence" in st.spec or "word" in st.spec):
                 self._template(i, specs, built)
-            elif st.category == "sync" and st.kind == "frame" and getattr(st.obj, "preamble", 0) is None:
+            elif st.category == "sync" and st.kind == "find_word" and getattr(st.obj, "preamble", 0) is None:
                 self._frame_template(i, specs, built)
         return built, known
 
@@ -531,7 +578,7 @@ class Profile:
     @staticmethod
     def _cuts(step):
         """Whether a step cuts the stream into blocks the steps after it run on one by one"""
-        return step.category == "sync" and step.kind in ("burst", "search")
+        return step.category == "sync" and step.kind in ("burst", "find_pattern")
 
     def _burst_rx(self, steps, k, build, parallel, how=None):
         """The receive side of a profile with a burst step (rpps.profile.burst): the steps after it built anew per burst"""

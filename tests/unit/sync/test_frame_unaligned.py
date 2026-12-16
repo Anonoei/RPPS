@@ -33,9 +33,9 @@ def test_receives_wherever_it_starts(lead, tmp_path):
     (tmp_path/"profile/t").mkdir(parents=True)
     import json
     (tmp_path/"profile/t/uw.json").write_text(json.dumps({"requires": {"baud": None, "Fs": "baud"}, "steps": [
-        {"sync": "frame", "unaligned": 2, "word": WORD, "bits": 32, "threshold": 0.95, "before": 1, "length": (body + 32)//2},
+        {"sync": "find_word", "unaligned": 2, "word": WORD, "bits": 32, "threshold": 0.95, "before": 1, "length": (body + 32)//2},
         {"symbol": "constellation", "shape": "QPSK"},
-        {"sync": "delimit", "word": WORD, "bits": 32, "length": body}]}))
+        {"sync": "find_word", "word": WORD, "bits": 32, "length": body, "insert": False}]}))
     rng = np.random.default_rng(5)
     word = np.array([int(c) for c in f"{WORD:032b}"], bool)
     data = rng.integers(0, 2, (12, body)).astype(bool)

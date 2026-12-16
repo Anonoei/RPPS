@@ -98,10 +98,10 @@
       "select": {"s1": {"param": "s1"}}
     },
     {"wave": "ofdm", "map": "dvbt2/frame", "args": {"$use": "frame_args"}, "back": {"expr": "fft.n//512"}},
-    {"sync": "pilots", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
     {"symbol": "carriers", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
     {
-      "symbol": "interleave",
+      "code": "interleave",
       "id": "frequency",
       "name": {"param": "fft.interleaver"},
       "args": {
@@ -163,7 +163,7 @@
       "branches": {
         "l1pre": [
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "pre_zigzag",
             "name": "block/dvbt2_l1_zigzag",
             "args": {"n": 1840, "n_p2": {"expr": "fft.np2"}}
@@ -175,7 +175,7 @@
         ],
         "l1post": [
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "post_zigzag",
             "name": "block/dvbt2_l1_zigzag",
             "args": {"n_p2": {"expr": "fft.np2"}}
@@ -189,8 +189,8 @@
           {"link": "header", "id": "l1post", "name": "dvbt2_l1_post", "args": {"plp": {"param": "plp"}}}
         ],
         "plp": [
-          {"symbol": "interleave", "id": "time", "name": "block/dvbt2_time_frame"},
-          {"symbol": "interleave", "id": "cell", "name": "block/dvbt2_cell_frame"},
+          {"code": "interleave", "id": "time", "name": "block/dvbt2_time_frame"},
+          {"code": "interleave", "id": "cell", "name": "block/dvbt2_cell_frame"},
           {"symbol": "qdelay", "id": "qdelay", "length": 8100, "delay": 0},
           {"symbol": "constellation", "id": "map", "name": "qam/dvbt2_qpsk"},
           {"code": "interleave", "id": "demux", "name": null},

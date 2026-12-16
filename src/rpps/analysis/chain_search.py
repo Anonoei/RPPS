@@ -221,7 +221,7 @@ class Searching:
                                f.z, f.marker)]
         if found := messages.cut(bits):
             period, word, k = found
-            step = {"sync": "delimit", "word": word, "bits": k, "length": period - k, "errors": k//16}
+            step = {"sync": "find_word", "word": word, "bits": k, "length": period - k, "errors": k//16, "insert": False}
             return [self._item(f"frames of {period} bits, each starting {word} ({k} bits)",
                                cut_into([step], period - k), Button.FRAMES, "strong", name="frames")]
         return []
@@ -229,7 +229,7 @@ class Searching:
     def _search_align(self, layer, steps):
         """Bursts not yet lined up: the step that starts each at the word they hold (framing.messages.common_word)"""
         from .framing import messages
-        if any(s.get("sync") == "delimit" for s in steps):
+        if any(s.get("sync") == "find_word" for s in steps):
             return []
         rows = [np.unpackbits(np.frombuffer(bytes.fromhex(m["payload"]), np.uint8), count=m["bits"])
                 for m in layer["messages"][:settings.chain.FRAMES]]
@@ -237,7 +237,7 @@ class Searching:
             return []
         value = int("".join("1" if b else "0" for b in word), 2)
         text = f"0x{value:0{-(-len(word)//4)}x}"
-        step = {"sync": "delimit", "word": text, "bits": len(word), "errors": len(word)//16, "keep": True, "polarity": True}
+        step = {"sync": "find_word", "word": text, "bits": len(word), "errors": len(word)//16, "keep": True, "polarity": True}
         return [self._item(f"start each burst at {text} ({len(word)} bits), which they all hold", [step], Button.ALIGN, "strong")]
 
     def _search_messages(self, layer, steps):
@@ -257,7 +257,7 @@ class Searching:
                             report=str(m))]
         name = f"wb{secrets.token_hex(4)}"
         step = steps[-1] if steps else {}
-        if fit is None and "message" in step and step.get("sync") == "delimit" and "word" in step and len(m.types) == 1 and m.types[0].fields:
+        if fit is None and "message" in step and step.get("sync") == "find_word" and "word" in step and len(m.types) == 1 and m.types[0].fields:
             found += self._recuts(step, m.types[0], np.array(rows))
         if "message" in step and (header := m.header(f"guess/{name}")) is not None:
             fit.guess.save(name, self.scratch)

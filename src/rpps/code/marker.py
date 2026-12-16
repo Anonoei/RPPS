@@ -5,8 +5,8 @@
 
 Attaching the marker is a code transform (known structure among channel bits); finding it in an unaligned stream is sync:
 `rp.sync.Delimiter(word, bits, length=..., keep=True)` gives each frame from its word on, aligned, which this then strips.
-In a profile: {"sync": "delimit", "word": "0x1ACFFC1D", "bits": 32, "length": 8160, "keep": true} then
-{"code": "marker", "word": "0x1ACFFC1D", "bits": 32, "length": 8160}; or both name a `sequence` of type "word".
+In a profile {"sync": "find_word", "word": "0x1ACFFC1D", "bits": 32, "length": 8160} is both: the search with the word kept,
+then this as the step {"code": "insert", "word": "0x1ACFFC1D", "bits": 32, "length": 8160}, which can also be written alone.
 Without `length` the frames are whatever a profile's control delimits (`frame`, from a header on transmit, a delimiter on
 receive): the word goes before each, and is stripped from the start of each (Mode S: a preamble before frames of 56 or 112
 bits). Soft values pass through; the decoded data's `errors` holds the word's mismatched bits per frame stripped.

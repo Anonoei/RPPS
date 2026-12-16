@@ -21,7 +21,7 @@ def _sps(m, ctx, where):
 @register_sync_method("timing", "preamble")
 def _preamble_timing(m, rep, ctx):
     """Frames sent whenever there is one: the symbol grid placed anew at every preamble found (a `sequence` word, or
-    `word` + `bits`: its bits are the symbols' levels) and the frame's start published, as sync delimit does
+    `word` + `bits`: its bits are the symbols' levels) and the frame's start published, as sync find_word does
     (rpps.sync.time.PreambleTiming). `pairs`: pulse position bits follow (one of each two symbols on), decided as a
     sequence over the `hold` symbols of a frame. `above`: of an on-off envelope, a find's pulses are this many times the
     receiver's quiet level, or it is noise"""
@@ -31,7 +31,7 @@ def _preamble_timing(m, rep, ctx):
         value = int(word, 0) if isinstance(word, str) else int(word)
         word = [value >> k & 1 for k in (range(bits - 1, -1, -1) if order == "msb" else range(bits))]
     return sync.time.PreambleTiming(word, m.get("sps", ctx["params"].get("sps")), name=m.get("name", m.get("id", "preamble")),
-                                     **_given(m, ("gate", "hold", "pairs", "above")))
+                                     **_given(m, ("gate", "hold_symbols:hold", "pairs", "above")))
 
 @register_sync_method("timing", "fixed")
 def _fixed(m, rep, ctx):
@@ -64,7 +64,7 @@ def _mpower(m, rep, ctx):
         c = (symbol.load(m["constellation"]) if "constellation" in m else symbol.generate(m["shape"]) if "shape" in m
              else None) # A definition, or a generated shape, as the constellation step names them
         offset = sync.phase.offset_of(c, order) if c is not None else 0.0
-    return sync.phase.MPower(order, offset, **_given(m, ("window", "min_symbols", "bw", "gate", "relock", "name", "acquire",
+    return sync.phase.MPower(order, offset, **_given(m, ("window_s:window", "min_symbols", "bw", "gate", "misses:relock", "name", "acquire_symbols:acquire",
                                                          "group", "max_frequency")))
 
 @register_sync_method("carrier", "staggered")
@@ -82,7 +82,7 @@ def _dd(m, rep, ctx):
     "window" (symbols)"""
     from ... import sync, symbol
     _need(m, "constellation", "carrier dd")
-    return sync.phase.DDCarrier(symbol.load(m["constellation"]).points, **_given(m, ("window", "bw", "name")))
+    return sync.phase.DDCarrier(symbol.load(m["constellation"]).points, **_given(m, ("window_symbols:window", "bw", "name")))
 
 register_sync_method("carrier", "none")(lambda m, rep, ctx: None) # The carrier is already off, or no estimator fits yet
 
@@ -94,7 +94,7 @@ def _ls(m, rep, ctx):
     from ... import sync, symbol
     try:
         return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), scramble=_scramble(m),
-                                     **_given(m, ("taps", "window", "min_symbols", "iters", "blend", "gate", "name",
+                                     **_given(m, ("taps", "window_s:window", "min_symbols", "iters", "blend", "gate", "name",
                                                   "blind", "blind_iters", "layout", "feedback", "data", "repeat", "sps")))
     except ValueError as e:
         raise ConfigError(f"equalize ls: {e}") from None
@@ -192,7 +192,7 @@ def _sync_one(kind, tx=None):
 @register_step("sync", "burst")
 def _burst(kind, spec, rep, ctx):
     """Per-burst demodulation (rpps.profile.burst): the stream cut into its bursts, the steps after this one built anew for
-    each. {"sync": "burst", "factor": 6, "win": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0, "lead": 0} (rpps.sync.Burst's settings).
+    each. {"sync": "burst", "factor": 6, "window_samples": 8, "min_s": 60e-6, "max_s": 3e-3, "tail": 0, "lead": 0} (rpps.sync.Burst's settings).
     Transmitting (rpps.profile.burst.BurstTxRunner, rpps.sync.BurstTx): "gap_s" between bursts, "ramp_s" power ramps,
     "Fs" the output rate (null: the bursts' own), "hop" carrier offsets [Hz] cycled burst by burst"""
     from ... import sync
@@ -210,7 +210,7 @@ def _burst(kind, spec, rep, ctx):
         raise ConfigError(f"sync burst: {e}") from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
 
-_BURST_KEYS = ("factor", "win", "min_s", "max_s", "percentile", "history", "settle", "quiet", "tail")
+_BURST_KEYS = ("factor", "window_samples:win", "min_s", "max_s", "percentile", "history_samples:history", "settle", "quiet", "tail")
 
 def _bursts(spec):
     """{"sync": "burst", "carriers": [{"freq", "width"}, ...] | "plan": "<plan>", "origin": ticks, "gate": "energy" |
@@ -225,7 +225,7 @@ def _bursts(spec):
     try:
         op = sync.Bursts(carriers, p, spec.get("origin"), spec.get("gate", "energy"), spec.get("tol"), spec.get("lock", 8),
                          spec.get("margin"), spec.get("oversample", 3.0), sps=spec.get("sps"), pad=spec.get("pad"),
-                         **{k: spec[k] for k in _BURST_KEYS if k in spec})
+                         **_given(spec, _BURST_KEYS))
         if p is not None:
             tx = sync.PlanTx(p, spec.get("origin") or 0.0, spec.get("cf", 0.0), spec.get("Fs"), spec.get("ramp_s", 0.0))
         else:
@@ -242,7 +242,7 @@ def _preamble(kind, spec, rep, ctx):
     steps after this one down to the symbol mapping (the profile builds it: rpps.profile.Profile._template). Timing
     {"method": "known", "anchor": <its name>} then places the symbols on what it found.
     "attach": true transmits it (Preamble.attach_tx) before every stream (burst): for a preamble no later step sends
-    (a marker step sends a word of its own)"""
+    (a code insert step sends a word of its own)"""
     from ... import sync
     m = spec
     named = "sequence" in m or "word" in m
@@ -255,29 +255,31 @@ def _preamble(kind, spec, rep, ctx):
         parts = [r.waveform(j) for j in l]
         parts[0] = parts[0][r.cp_of(l[0]):]
         offset = m.get("offset", -(r.offset(l[0]) + r.cp_of(l[0]))) # (from the stream's first symbol, symbol 0)
-        op = sync.Preamble(np.concatenate(parts), m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
+        op = sync.Preamble(np.concatenate(parts), m.get("repeat"), m.get("window_samples"), m.get("search"), m.get("gate", 0.5),
                            offset, m.get("correct", False), m.get("name", "preamble"))
         return [(STAGE, op)], [], rep # (the map's own transmit side sends them: symbol carriers)
     if not named and "repeat" not in m:
         raise ConfigError("sync preamble: needs a `sequence` (or `word` and `bits`), a `map`, or a `repeat`")
     if m.get("attach") and not named:
         raise ConfigError("sync preamble: attach sends its waveform, made from a `sequence` or `word` (a repeat alone has none)")
-    op = sync.Preamble(None, m.get("repeat"), m.get("window"), m.get("search"), m.get("gate", 0.5),
+    op = sync.Preamble(None, m.get("repeat"), m.get("window_samples"), m.get("search"), m.get("gate", 0.5),
                        m.get("offset", 0), m.get("correct", False), m.get("name", "preamble"), pending=named)
     return [(STAGE, op)], [(STAGE, op.attach_tx())] if m.get("attach") else [], rep
 
-@_sync_one("align")
-def _align(m, ctx):
+@_sync_one("find_period")
+def _find_period(m, ctx):
+    """Frames by markers that repeat every `period` items: their values (`markers`), a pattern over several periods
+    (`pattern`), or a check that only holds in place (`check`) (rpps.sync.Align)"""
     from ... import sync
     pattern = m.get("pattern")
     if isinstance(pattern, dict): # {"sequence": a word}: its bits, `unit` of them at each period
         from ... import sequence
-        w, u = sequence.load(_need(pattern, "sequence", "align pattern")), m.get("unit", 8)
+        w, u = sequence.load(_need(pattern, "sequence", "find_period pattern")), m.get("unit", 8)
         if len(w.bits) % u:
-            raise ConfigError(f"sync align: the word {pattern['sequence']!r} is {len(w.bits)} bits, not whole units of {u}")
+            raise ConfigError(f"sync find_period: the word {pattern['sequence']!r} is {len(w.bits)} bits, not whole units of {u}")
         pattern = [int("".join("1" if b else "0" for b in w.bits[i:i + u]), 2) for i in range(0, len(w.bits), u)]
-    return sync.Align(_need(m, "period", "align"), markers=m.get("markers"), pattern=pattern, unit=m.get("unit", 8),
-                      **_given(m, ("polarity", "name", "start", "publish", "check", "ok", "acquire", "threshold", "misses",
+    return sync.Align(_need(m, "period", "find_period"), markers=m.get("markers"), pattern=pattern, unit=m.get("unit", 8),
+                      **_given(m, ("polarity", "name", "start", "publish", "check", "ok", "acquire_periods:acquire", "threshold", "misses",
                                    "stride")))
 
 def _confirm(steps, beacon):
@@ -329,15 +331,8 @@ def _beacon(kind, spec, rep, ctx):
     beacon = sync.load_beacon(_need(spec, "name", "sync beacon"), **params)
     confirm = _confirm(spec["confirm"], beacon) if "confirm" in spec else None
     return [(STAGE, sync.Beacon(beacon, name=spec.get("id", "cell"),
-                                confirm=confirm, **_given(spec, ("offset", "span", "resolution", "acquire", "lose", "gate", "ident",
+                                confirm=confirm, **_given(spec, ("offset", "span", "resolution", "acquire_s:acquire", "misses:lose", "gate", "ident",
                                                                   "variant", "fc", "pattern"))))], [], Rep.SAMPLES
-
-@register_step("sync", "skip")
-@_one
-def _skip(spec, ctx):
-    """The first "count" bits left out: where a code's words start, when known (rpps.sync.Skip)"""
-    from ... import sync
-    return sync.Skip(_need(spec, "count", "sync skip"))
 
 @register_step("sync", "cancel_tones")
 @_one
@@ -345,7 +340,7 @@ def _cancel_tones(spec, ctx):
     """Tones estimated and subtracted, window by window (rpps.sync.CancelTones): a jammer, a carrier leaking, a spur.
     {"sync": "cancel_tones"}, or {"count": 1, "band": [-5e3, 5e3]}"""
     from ... import sync
-    return sync.CancelTones(**_given(spec, ("count", "win", "strength", "band")), name=spec.get("id", "tones"))
+    return sync.CancelTones(**_given(spec, ("count", "window_samples:win", "strength", "band")), name=spec.get("id", "tones"))
 
 @register_step("sync", "spread")
 @_one
@@ -353,9 +348,9 @@ def _spread(spec, ctx):
     """Chips aligned to a spreading code's symbols (rpps.sync.SpreadSync): {"sync": "spread", "sequence", "window", "pair",
     "hold", "lock"}"""
     from ... import sync
-    return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window"),
+    return sync.SpreadSync(_need(spec, "sequence", "sync spread"), window=spec.get("window_symbols"),
                            name=spec.get("id", "spread_sync"), pair=bool(spec.get("pair", False)),
-                           hold=spec.get("hold"), lock=spec.get("lock"))
+                           hold=spec.get("hold_windows"), lock=spec.get("lock"))
 
 @register_step("sync", "startstop")
 def _startstop(kind, spec, rep, ctx):
@@ -372,22 +367,23 @@ def _startstop(kind, spec, rep, ctx):
         raise ConfigError(f"sync startstop: {e}") from None
     return [(STAGE, rx)], [(STAGE, tx)], Rep.SYMBOLS
 
-@register_step("sync", "runs")
-def _runs(kind, spec, rep, ctx):
-    """Run-length timing of on-off keying (rpps.sync.RunTiming): {"sync": "runs", "unit": [shortest, longest] dot in
+@register_sync_method("timing", "runs")
+def _runs(m, rep, ctx):
+    """Run-length timing of on-off keying (rpps.sync.RunTiming): {"sync": "timing", "method": "runs", "unit": [shortest, longest] dot in
     seconds, "on", "off", "smooth", "window", "gate", "group", "history"}. Transmits (RunTimingTx) with "sps", samples a
     unit, and "ramp"."""
     from ... import sync
-    m = _sync_method(kind, spec, ctx)
     try:
-        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "smooth", "window", "gate", "group", "history", "name")))
-        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync runs"), **_given(m, ("ramp",))))]
+        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "smooth", "window_s:window", "gate", "group", "history_runs:history", "name")))
+        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync timing runs"), **_given(m, ("ramp",))))]
     except ValueError as e:
-        raise ConfigError(f"sync runs: {e}") from None
+        raise ConfigError(f"sync timing runs: {e}") from None
     return [(STAGE, rx)], tx, Rep.SYMBOLS
 
-@_sync_one("puncture")
-def _puncture(m, ctx):
+@_sync_one("puncture_phase")
+def _puncture_phase(m, ctx):
+    """Where a punctured convolutional code's pattern starts, and the constellation's turn, found by re-encoding
+    (rpps.sync.Puncture); the depuncturing itself is the code"""
     from ... import sync, code
     c = ctx["objects"].get("constellation") # The constellation step's: its turns tried with the offsets (an M-th power
     rot = None                               # carrier leaves the M-fold phase)
@@ -397,20 +393,20 @@ def _puncture(m, ctx):
             rot = bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol)
         except Exception:
             rot = None
-    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture")}'), rotations=rot,
-                         **_given(m, ("window", "rails"))) # {"sync": "puncture", "conv": "k7_171_133/3_4"}
+    return sync.Puncture(code.load(f'conv/{_need(m, "conv", "puncture_phase")}'), rotations=rot,
+                         **_given(m, ("window_bits:window", "rails"))) # {"sync": "puncture_phase", "conv": "k7_171_133/3_4"}
 
 def _map(m, where):
     """The resource map a step names ("map", with "args"; rpps.symbol.resource)"""
     from ... import symbol
     return symbol.load_map(_need(m, "map", where), **(m.get("args") or {}))
 
-@_sync_one("pilots")
-def _pilot_eq(m, ctx):
+@register_sync_method("equalize", "pilots")
+def _pilot_eq(m, rep, ctx):
     """The channel from a resource map's pilot and training cells, taken off, with weights (rpps.sync.PilotEqualizer):
-    {"sync": "pilots", "map": "dvbt/2k", "args": {...}, "span": [early, late], "snr": dB, "neighbors": n}"""
+    {"sync": "equalize", "method": "pilots", "map": "dvbt/2k", "args": {...}, "span": [early, late], "snr": dB, "neighbors": n}"""
     from ... import sync
-    return sync.PilotEqualizer(_map(m, "sync pilots"), **_given(m, ("span", "snr", "neighbors", "name")))
+    return sync.PilotEqualizer(_map(m, "sync equalize pilots"), **_given(m, ("span", "snr", "neighbors", "name")))
 
 @register_sync_method("agc", "agc")
 def _agc(m, rep, ctx):
@@ -419,7 +415,7 @@ def _agc(m, rep, ctx):
     if "mu" in m:
         raise ConfigError('agc: `mu` is the loop\'s rate; the AGC is block estimation: give `window` (seconds), or name '
                           'the loop ("method": "loop")')
-    return sync.AGC(**_given(m, ("target", "window", "log", "min_gain", "max_gain")))
+    return sync.AGC(**_given(m, ("target", "window_s:window", "log", "min_gain", "max_gain")))
 
 @_sync_one("quality")
 def _quality(m, ctx):
@@ -428,7 +424,7 @@ def _quality(m, ctx):
     from ... import sync, symbol
     pts = m.get("constellation")
     pts = None if pts is None else symbol.load(pts).points
-    return sync.quality.Monitor(pts, **_given(m, ("bits", "rate", "history", "minimum", "name")))
+    return sync.quality.Monitor(pts, **_given(m, ("bits", "rate", "history_symbols:history", "minimum", "name")))
 
 register_step("sync", "ofdm")(_by_method("ofdm"))
 
@@ -442,21 +438,21 @@ def _ofdm_cp(m, rep, ctx):
         n_fft, n_cp = r.n_fft, r.cp
     else:
         n_fft, n_cp = m.get("n_fft", 64), m.get("n_cp", 16)
-    return sync.CPSync(n_fft, n_cp, **_given(m, ("window", "min_symbols", "snr", "bw", "gate", "name")))
+    return sync.CPSync(n_fft, n_cp, **_given(m, ("window_s:window", "min_symbols", "snr", "bw", "gate", "name")))
 
 @register_sync_method("ofdm", "pilots")
 def _ofdm_pilots(m, rep, ctx):
     """The offset in whole subcarriers and the pilot pattern's phase from a map's pilot cells (sync.PilotAlign), after a
     wave ofdm step: "map", "args", "shifts", "window", "gate" """
     from ... import sync
-    return sync.PilotAlign(_map(m, "sync ofdm"), **_given(m, ("shifts", "window", "gate", "name")))
+    return sync.PilotAlign(_map(m, "sync ofdm"), **_given(m, ("shifts", "window_symbols:window", "gate", "name")))
 
 @register_sync_method("ofdm", "frame")
 def _ofdm_frame(m, rep, ctx):
     """Frames found by a map's reference symbol, the carrier offset taken off (sync.OFDMFrameSync), before a wave ofdm
     step: "map", "args", "symbol", "shifts", "gate", "track", "bw", "misses" """
     from ... import sync
-    return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track", "bw", "misses", "name")))
+    return sync.OFDMFrameSync(_map(m, "sync ofdm"), **_given(m, ("symbol", "shifts", "gate", "track_samples:track", "bw", "misses", "name")))
 
 @register_sync_method("ofdm", "word")
 def _ofdm_word(m, rep, ctx):
@@ -471,12 +467,12 @@ def _ofdm_preamble(m, rep, ctx):
     """Frames found by the preamble a map's "gap" holds, its signalling published (sync.RepeatedPreambleSync), before a
     wave ofdm step: "map", "args", "shifts", "gate", "match", "track", "misses", "select" """
     from ... import sync
-    return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track", "misses", "select", "name")))
+    return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track_samples:track", "misses", "select", "name")))
 
 _FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
                "search", "confirm")
 
-def frame_words(m, where="sync frame"):
+def frame_words(m, where="sync find_word"):
     """The preambles of a frame step: [(name, kind, value, fields)], kind "symbols" (a complex sequence: a Zadoff-Chu
     definition, the "zc" set) or "bits" (a word the profile maps to symbols through its transmit side). name None: the
     one preamble of `sequence` / `word`"""
@@ -542,15 +538,15 @@ def _modulated(m, words):
     """The words of a frame step as the samples of a continuous-phase modulation (`cpm`, `sps`, `trim`)"""
     from ... import wave
     mod = wave.cpm.load(m["cpm"])
-    sps, trim = int(_need(m, "sps", "sync frame with cpm")), int(m.get("trim", 2))
+    sps, trim = int(_need(m, "sps", "sync find_word with cpm")), int(m.get("trim", 2))
     out = []
     for name, kind, bits, fields in words:
         if kind != "bits" or len(bits) <= 2*trim*mod.bits_per_symbol:
-            raise ConfigError(f"sync frame: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
+            raise ConfigError(f"sync find_word: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
         y = mod.modulate(bits, sps)
         out.append((name, "symbols", y[trim*sps:(len(bits)//mod.bits_per_symbol - trim)*sps], fields))
     if not out:
-        raise ConfigError("sync frame: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
+        raise ConfigError("sync find_word: `cpm` modulates a word (`sequence`, `word` and `bits`, `sequences`)")
     return out
 
 def _frame_tx(m):
@@ -559,9 +555,8 @@ def _frame_tx(m):
         return []
     from ... import sync
     from ._search import _pilot
-    return [(STAGE, sync.PilotTx(_pilot(m["pilot"], "sync frame"), m.get("id", "frame")))]
+    return [(STAGE, sync.PilotTx(_pilot(m["pilot"], "sync find_word"), m.get("id", "frame")))]
 
-@_sync_one("frame", tx=_frame_tx)
 def _frame(m, ctx):
     """Frames by a known preamble among symbols: the one a physical header definition starts with ("header"); a
     `sequence` (a word, or complex symbols: a Zadoff-Chu definition) or a `word` given as bits; or alternatives, named
@@ -583,17 +578,17 @@ def _frame(m, ctx):
     Transmitting, the step sends nothing of its own, or with `pilot` ({"sequence", "args", "sps", "level_db", "turn"}) the
     pilot its frames are found by, added beside the channel from the stream's start (rpps.sync.PilotTx: cdma2000's).
     `unaligned` (the bits a symbol): a word of bits that may start on any bit of a symbol (framing laid over a bit stream
-    that the modulator pairs up as it comes), looked for from each; a delimit step on the bits then finds the frame's
+    that the modulator pairs up as it comes), looked for from each; a find_word step on the bits then finds the frame's
     first bit (`before`: 1 keeps the symbol it may start in)"""
     from ... import sync, symbol
     if "layout" in m:
         if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
-            raise ConfigError("sync frame: a `layout` gives the preamble itself, not with a header, word or sequence")
+            raise ConfigError("sync find_word: a `layout` gives the preamble itself, not with a header, word or sequence")
         from ...symbol.layout import load_layout
-        f = load_layout(_layout(m, "sync frame")).frame(0)
+        f = load_layout(_layout(m, "sync find_word")).frame(0)
         template = m.get("template", "preamble")
         if template not in ("preamble", "frame") or ("scramble" in m and template != "frame"):
-            raise ConfigError('sync frame: a layout\'s "template" is "preamble" or "frame" (which takes a "scramble")')
+            raise ConfigError('sync find_word: a layout\'s "template" is "preamble" or "frame" (which takes a "scramble")')
         values = f.values
         if template == "frame":
             n = f.total
@@ -605,13 +600,13 @@ def _frame(m, ctx):
         else:
             n = f.total if f.known.all() else int(f.known.argmin())
         if not n or not np.any(values[:n]):
-            raise ConfigError("sync frame: the layout's frame does not start with known symbols")
+            raise ConfigError("sync find_word: the layout's frame does not start with known symbols")
         kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
                   **{k: m[k] for k in _FRAME_KEYS if k in m})
         return sync.FrameSync(values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
-        raise ConfigError("sync frame: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")
+        raise ConfigError("sync find_word: a `header`, or a word / sequence (`sequence`, `word` and `bits`, `sequences`, `zc`), one of the two")
     kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("name", "frame"),
               **{k: m[k] for k in _FRAME_KEYS if k in m})
     if words and "segments" not in m: # A word's length says how many parts it is correlated in (rpps.sync.FrameSync)
@@ -640,14 +635,11 @@ def _inversion(m, ctx):
         (_, kind, known, _), = frame_words({"sequence": m["sequence"]}, "sync inversion")
         if kind != "symbols":
             raise ConfigError(f"sync inversion: {m['sequence']!r} is a word of bits; it needs complex symbols")
-    return sync.Inversion(known, **{k: m[k] for k in ("window", "threshold", "evidence", "hold") if k in m},
+    return sync.Inversion(known, **_given(m, ("window_symbols:window", "threshold", "evidence", "hold_symbols:hold")),
                           name=m.get("name", m.get("id", "inversion")))
 
-@_sync_one("delimit")
-def _delimit(m, ctx):
-    """Frames by the word before them among bits: a link header's preamble word, a word sequence, or one given inline;
-    `length` (bits per frame after the word, else until the next word or a header's control), `keep` (give the word too,
-    for a code marker step to strip), `polarity` (match the inverted word too and put the frame's sense right)"""
+def _delimiter(m):
+    """The operator that finds a word of bits: a link header's preamble word, a word sequence, or one given inline"""
     from ... import sync
     if "header" in m:
         from ... import link
@@ -655,13 +647,67 @@ def _delimit(m, ctx):
         h = link.load(f"header/{m['header']}")
         word, bits, order = pre.get("word"), pre.get("bits"), h.order
         if "sequence" in pre: # (a word as sent: the bits)
-            word, bits, order = _word(pre, "sync delimit")
+            word, bits, order = _word(pre, "sync find_word")
         if word is None:
-            raise ConfigError(f"sync delimit: {m.get('header')} has no preamble word")
+            raise ConfigError(f"sync find_word: {m.get('header')} has no preamble word")
     else:
-        word, bits, order = _word(m, "sync delimit")
+        word, bits, order = _word(m, "sync find_word")
     return sync.Delimiter(word, bits, order, name=m.get("name", m.get("id", "delimiter")),
                           **_given(m, ("errors", "run", "length", "keep", "polarity", "stride")))
+
+_ON_SYMBOLS = frozenset(("header", "layout", "args", "template", "scramble", "sequence", "word", "bits", "order", "sequences",
+    "unaligned", "zc", "cpm", "sps", "trim", "words", "gpu", "name", "pilot", "threshold", "max_length", *_FRAME_KEYS))
+_ON_BITS = frozenset(("header", "sequence", "word", "bits", "order", "errors", "run", "name", "length", "keep", "insert",
+    "restore", "tail", "polarity", "stride"))
+
+@register_step("sync", "find_word")
+def _find_word(kind, spec, rep, ctx):
+    """Frames found by a known word, among symbols or among bits: what the step is given says which.
+    On symbols: a physical header's preamble ("header"), a `sequence` (a word, or complex symbols), a `word` given as
+    bits, alternatives (`sequences`, `zc`) or a `layout`'s known symbols; words given as bits become symbols through the
+    profile's own transmit side, so the word also resolves the constellation's rotation. `length` (symbols a frame),
+    `period`, `before`, `polarity`, `classify`, `search` for a carrier offset, `cpm` to search oversampled samples,
+    `unaligned` for a word that may start on any bit of a symbol (rpps.sync.FrameSync).
+    On bits: the word is found (`errors` allowed, `polarity` for an inverted stream) and taken off, `length` bits a frame
+    or up to the next word; transmitting, it is put before each frame (rpps.sync.Delimiter, rpps.code.Marker; `restore`,
+    `tail` as `code insert`). `keep`: the word stays in the frame and nothing is inserted; "insert": false: taken off, and
+    transmitted by some other step. A `header`'s preamble word is only found, the header sends it"""
+    m = _sync_method(kind, spec, ctx)
+    bits = _among_bits(spec, ctx.get("known", rep))
+    bad = sorted(k for k in spec if k in (_ON_SYMBOLS | _ON_BITS) - (_ON_BITS if bits else _ON_SYMBOLS))
+    if bad:
+        raise ConfigError(f"sync find_word: {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} for a word among "
+                          f"{'symbols' if bits else 'bits'}, and the step is given {'bits' if bits else str(rep).lower()}")
+    if not bits:
+        return [(STAGE, _frame(m, ctx))], _frame_tx(m), rep
+    if split_word(spec, ctx.get("known", rep)) is None:
+        return [(STAGE, _delimiter(m))], [], rep
+    # Built by itself (a profile's chain builds the two steps, and tells the second where a word of no fixed length is found)
+    from ._transform import _code_marker
+    rx, tx, gives = _code_marker({k: m[k] for k in _INSERTED if k in m})
+    return [(STAGE, _delimiter({**m, "keep": True})), *rx], tx, gives
+
+def _among_bits(spec, rep):
+    if rep is None: # (the source's: bits, unless a key only a search among symbols has says otherwise)
+        h = spec.get("header")
+        if isinstance(h, str) and _config.find("header", h, "link") is None:
+            return False
+        return not (_ON_SYMBOLS - _ON_BITS) & set(spec)
+    return rep in (Rep.CHANNEL, Rep.DATA, Rep.PACKETS)
+
+_INSERTED = ("sequence", "word", "bits", "order", "length", "restore", "tail")
+
+def split_word(spec, rep):
+    """A find_word step among bits that takes its word off, as the two steps a chain builds it as: the search with the word
+    kept, under the step's id, and the `code insert` after it, "<id>.word". None for any other step"""
+    if spec.get("sync") != "find_word" or not _among_bits(spec, rep):
+        return None
+    if spec.get("keep") or "header" in spec or spec.get("insert") is False:
+        return None
+    sid = str(spec.get("id", "find_word"))
+    find = {k: v for k, v in spec.items() if k not in ("restore", "tail", "insert")}
+    word = {"code": "insert", "id": f"{sid}.word", **{k: spec[k] for k in (*_INSERTED, "per_channel") if k in spec}}
+    return {**find, "id": sid, "keep": True}, word
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
 
@@ -680,7 +726,7 @@ _WORD = {"sequence": "str the word (config/sequence)", "word": "int|str the word
 sync_class("timing", "oerder_meyr", "sync.time.OerderMeyr",
     """Oerder & Meyr, block estimation tracked across windows (rpps.sync.time.OerderMeyr).""",
     {"sps": SPS, **WINDOW, "bw": BW, "gate": GATE, "name": NAME, "clock": "float|bool track the clock",
-    "gpu": "bool on the GPU", "sequence": "str a spreading code: the line is the despread power's, a code symbol long (chips filtered with no excess bandwidth have none of their own)"}, rename={"sequence": "code"})
+    "gpu": "bool on the GPU", "out": "int samples given a symbol (2: for an equalizer's \"sps\": 2)", "sequence": "str a spreading code: the line is the despread power's, a code symbol long (chips filtered with no excess bandwidth have none of their own)"}, rename={"sequence": "code", "window_s": "window"})
 
 sync_class("timing", "mm", "sync.loops.MM",
     """Mueller & Muller, a per-symbol loop (second class, rpps.sync.loops.MM): "alpha" (loop gain), "interp"
@@ -693,15 +739,15 @@ sync_class("timing", "gardner", "sync.loops.MM",
 
 sync_class("timing", "tll", "sync.loops.TLL",
     """A timing locked loop (second class, rpps.sync.loops.TLL): "bw" (of the symbol rate), "damping", "ted" (zx, el)""",
-    {"sps": SPS, "bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
-    "ted": "str{zx,el} the detector"}, profile_sps=True)
+    {"sps": SPS, "loop_bw": "float loop bandwidth, of the symbol rate", "damping": "float damping", "name": NAME,
+    "ted": "str{zx,el} the detector"}, rename={"loop_bw": "bw"}, profile_sps=True)
 
 sync_class("timing", "mat", "sync.time.MatTrack",
     """The matched filter and timing in one (rpps.sync.time.MatTrack): the profile fuses the `wave shape` step's matched
     filter into it. "gpu": true evaluates it on the GPU of rpps._accel.gpu()""",
     {"sps": SPS, **WINDOW, "bw": BW, "delta": "float the energy search's step", "grid": "int instants a symbol",
-    "gate": GATE, "relock": "int windows off before it acquires again", "group": "int windows a batch",
-    "gpu": "bool on the GPU", "name": NAME})
+    "gate": GATE, "misses": "int windows off before it acquires again", "group": "int windows a batch",
+    "gpu": "bool on the GPU", "name": NAME}, rename={"window_s": "window", "misses": "relock"})
 
 sync_class("timing", "known", "sync.time.Known",
     """Known timing; `anchor`: the name of a preamble step whose find starts the symbol grid (one grid per burst)""",
@@ -716,23 +762,28 @@ declare_methods("timing",
     fixed={"sps": SPS, "offset": "float the first sample taken"},
     preamble={"sps": SPS, "sequence": "str the preamble's word", "word": "int|str or inline", "bits": "int its length",
     "order": "str{msb,lsb} bit order", "gate": "float the correlation coefficient a find needs",
-    "hold": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME,
+    "hold_symbols": "int symbols only a stronger find moves the grid (the longest frame)", "name": NAME,
     "pairs": "bool pulse position bits follow the word, decided as a sequence",
     "above": "float a find's pulses are this many times the quiet level, of an on-off envelope (left out: not checked)"})
 
 declare_methods("carrier",
     mpower={"order": "int the power", "offset": "float the constellation's angle in it",
     "constellation": "str the definition `offset` comes from", "shape": "str or a generated shape",
-    **WINDOW, "bw": BW, "gate": GATE, "relock": "int windows off before it acquires again", "name": NAME,
-    "acquire": "int symbols the acquisition searches", "group": "int windows a batch",
+    **WINDOW, "bw": BW, "gate": GATE, "misses": "int windows off before it acquires again", "name": NAME,
+    "acquire_symbols": "int symbols the acquisition searches", "group": "int windows a batch",
     "max_frequency": "float the acquisition's search, cycles per symbol"},
-    dd={"constellation": "str! the points decided on", "window": "int symbols a window", "bw": BW, "name": NAME},
+    dd={"constellation": "str! the points decided on", "window_symbols": "int symbols a window", "bw": BW, "name": NAME},
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
     "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",
     "search": "any search for the frame start"},
     staggered={"sequence": "str! the code whose symbol the preamble repeats", "index": "int that symbol's index",
     "gate": GATE, "name": NAME},
     none={})
+
+declare_methods("timing",
+    runs={"unit": "list [shortest, longest] dot [s]", "on": "list mark lengths", "off": "list space lengths",
+    "smooth": "float smoothing", "window_s": "float seconds", "gate": GATE, "group": "int runs a step",
+    "history_runs": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp"})
 
 declare_methods("equalize",
     ls={"constellation": "str! the points decided on", "taps": "int taps", **WINDOW, "iters": "int passes a window",
@@ -741,29 +792,35 @@ declare_methods("equalize",
     "scramble": "dict what data symbols are turned by", "layout": "str|dict known symbols to train on",
     "args": "dict the layout's params", "feedback": "int decision feedback taps", "data": "int data symbols a frame",
     "repeat": "bool the layout repeats", "sps": "int input samples a symbol (2: T/2 taps)"},
+    pilots={**MAP, "span": "list [early, late] channel spread", "snr": "float assumed SNR [dB]",
+    "neighbors": "int pilots a cell reads", "name": NAME},
     dfe=_PROBES,
     mlse={**_PROBES, "maxlog": "bool max-log soft output", "detector": "str{mlse,dfe} the detector"},
     lms={"taps": "int taps", "mu": "float step size", "constellation": "str decisions after training",
     "training": "str|list|dict the first outputs"})
 
 declare_methods("agc",
-    agc={**_GAIN, "window": "float seconds an estimate spans", "mu": "any refused: the loop's setting"})
+    agc={**_GAIN, "window_s": "float seconds an estimate spans", "mu": "any refused: the loop's setting"})
 
 declare_methods("ofdm",
     cp={"map": "str|dict the resource map (or n_fft, n_cp)", "args": ARGS, "n_fft": "int FFT size", "n_cp": "int prefix",
     **WINDOW, "snr": "float assumed SNR [dB]", "bw": BW, "gate": GATE, "name": NAME},
-    pilots={**MAP, "shifts": "int subcarriers searched either way", "window": "int symbols", "gate": GATE, "name": NAME},
+    pilots={**MAP, "shifts": "int subcarriers searched either way", "window_symbols": "int symbols", "gate": GATE, "name": NAME},
     frame={**MAP, "symbol": "int the reference symbol", "shifts": "int subcarriers searched", "gate": GATE,
-    "track": "int samples tracked either way", "bw": BW, "misses": "int before it searches again", "name": NAME},
+    "track_samples": "int samples tracked either way", "bw": BW, "misses": "int before it searches again", "name": NAME},
     preamble={**MAP, "shifts": "int subcarriers searched", "gate": GATE, "match": "float the signalling's match",
-    "track": "int samples tracked", "misses": "int before it searches again",
+    "track_samples": "int samples tracked", "misses": "int before it searches again",
     "select": "any which signalling is taken", "name": NAME},
     word={**MAP, "words": "any! the words sent, frame by frame", "at": "int symbol", "frame": "int symbols a frame",
     "gate": GATE, "start": "str the word frames start with", "name": NAME, "where": "any the cells",
     "span": "int symbols a word", "values": "any the words' values"})
 
 declare_merged(
-    frame={"header": "str the physical header whose preamble", "layout": "str|dict or a layout's known symbols",
+    find_word={"errors": "int bits: bit errors allowed", "run": "int bits: right bits in a row a match also needs",
+    "keep": "bool bits: the word stays in the frame", "insert": "bool bits: false when another step transmits the word",
+    "restore": "any bits: put back the word not sent", "tail": "dict bits, transmitting: a word after each frame",
+    "stride": "int bits between the places it may start",
+    "header": "str the physical header whose preamble (bits: the link header whose preamble word)", "layout": "str|dict or a layout's known symbols",
     "args": "dict the layout or sequence params", "template": "str{preamble,frame} the layout's part",
     "scramble": "dict how the layout's frame is turned", **_WORD, "word": "int|str|list the word inline",
     "sequences": "dict or named alternatives", "unaligned": "int bits a symbol: the word may start on any of them", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
@@ -771,41 +828,32 @@ declare_merged(
     "words": "bool publish the header's words", "gpu": "bool on the GPU", "name": NAME,
     "pilot": "dict transmit: the pilot the frames are found by, beside the channel (sequence, sps, level_db, turn)",
     "threshold": "float the correlation a frame needs", "max_length": "int the longest frame",
-    "before": "int symbols of the frame before the word", "length": "int symbols a frame",
+    "before": "int symbols of the frame before the word", "length": "int symbols a frame (bits: bits a frame)",
     "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word",
     "polarity": "bool match the inverted word too", "cfo": "any take off a frequency offset",
     "classify": "list constellations told apart", "margin": "float how much better the best must be",
     "min_symbols": "int to classify with", "count": "int frames published", "overlap": "bool a word inside a frame starts one",
     "period": "int symbols between words", "slack": "int around the period", "first": "int the first symbol searched",
     "best": "bool the best in each period", "search": "any carrier offsets searched", "confirm": "any frames to confirm"},
-    delimit={"header": "str the link header whose preamble word", **_WORD, "errors": "int bit errors allowed",
-    "run": "int right bits in a row a match also needs",
-    "name": NAME, "length": "int bits a frame", "keep": "bool give the word too",
-    "polarity": "bool match the inverted word too", "stride": "int bits between the places it may start"},
-    align={"period": "int! items between markers", "markers": "any the markers", "pattern": "any or a pattern",
+    find_period={"period": "int! items between markers", "markers": "any the markers", "pattern": "any or a pattern",
     "unit": "int items a unit", "polarity": "bool find inverted ones too", "name": NAME,
     "start": "str which marker starts", "publish": "any publish the frames", "check": "str|dict a check instead",
-    "ok": "float the share that must pass", "acquire": "int periods to lock", "threshold": "float match needed",
+    "ok": "float the share that must pass", "acquire_periods": "int periods to lock", "threshold": "float match needed",
     "misses": "int before it searches again", "stride": "int items between tries"},
-    puncture={"conv": "str! the punctured code", "window": "int bits a decision", "rotations": "bool try the turns",
+    puncture_phase={"conv": "str! the punctured code", "window_bits": "int bits a decision", "rotations": "bool try the turns",
     "rails": "bool offset QPSK: try either rail a symbol late too"},
-    pilots={**MAP, "span": "list [early, late] channel spread", "snr": "float assumed SNR [dB]",
-    "neighbors": "int pilots a cell reads", "name": NAME},
     quality={"constellation": "str the points (default: the detected)", "bits": "int bits a symbol",
-    "rate": "float code rate", "history": "int symbols kept", "minimum": "int needed", "name": NAME},
-    inversion={"header": "str a physical header's preamble", "sequence": "str or a complex sequence", "window": "int symbols",
-    "threshold": "float match needed", "evidence": "float to decide", "hold": "int symbols held", "name": NAME},
+    "rate": "float code rate", "history_symbols": "int symbols kept", "minimum": "int needed", "name": NAME},
+    inversion={"header": "str a physical header's preamble", "sequence": "str or a complex sequence", "window_symbols": "int symbols",
+    "threshold": "float match needed", "evidence": "float to decide", "hold_symbols": "int symbols held", "name": NAME},
     startstop={"sps": SPS, "data": "int data bits", "parity": "str parity", "stop": "float stop bits", "mark": "float mark level",
-    "name": NAME, "lead": "float transmit", "tail": "float transmit"},
-    runs={"unit": "list [shortest, longest] dot [s]", "on": "list mark lengths", "off": "list space lengths",
-    "smooth": "float smoothing", "window": "float seconds", "gate": GATE, "group": "int runs a step",
-    "history": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp"})
+    "name": NAME, "lead": "float transmit", "tail": "float transmit"})
 
 declare_steps("sync",
-    cancel_tones={"count": "int tones a window at most", "win": "int samples a window",
+    cancel_tones={"count": "int tones a window at most", "window_samples": "int samples a window",
                   "strength": "float a line over the floor around it", "band": "list [low, high] looked in [Hz]"},
-    burst={"factor": "float detection over the floor", "win": "int samples smoothed", "min_s": "float shortest [s]",
-    "max_s": "float longest [s]", "percentile": "float the floor's", "history": "int samples kept",
+    burst={"factor": "float detection over the floor", "window_samples": "int samples smoothed", "min_s": "float shortest [s]",
+    "max_s": "float longest [s]", "percentile": "float the floor's", "history_samples": "int samples kept",
     "settle": "int samples before", "quiet": "float end of a burst", "tail": "int samples after", "lead": "int samples before the first window above the threshold",
     "hop": "list transmit: carrier offsets cycled", **BURST_TX, "carriers": "list [{freq, width}]",
     "plan": "str|dict the burst time plan", "gate": "str{energy,plan} what finds bursts", "origin": "float ticks",
@@ -813,30 +861,29 @@ declare_steps("sync",
     "oversample": "float rate, in widths", "sps": "float samples a symbol", "pad": "float seconds kept around",
     "cf": "float the plan's centre [Hz]"},
     preamble={"sequence": "str the word", "word": "int|str inline", "bits": "int its length", "order": "str{msb,lsb} bit order",
-    "lead": "list bits before it", "repeat": "int samples it repeats with", "window": "int samples",
+    "lead": "list bits before it", "repeat": "int samples it repeats with", "window_samples": "int samples",
     "search": "int|list samples searched", "gate": GATE, "offset": "int samples to the frame",
     "correct": "bool take off the carrier offset", "name": NAME, "attach": "bool transmit it",
     "map": "str|dict a resource map's symbols", "args": ARGS, "symbols": "int|list which of them"},
-    skip={"count": "int! bits left out at the start"},
     beacon={"name": "str! the beacon definition (config/beacon)", "offset": "float carrier offset [Hz]",
-    "span": "float searched [Hz]", "resolution": "float step [Hz]", "acquire": "float seconds",
-    "lose": "int misses before it searches again", "gate": "float the primary's correlation a period needs",
+    "span": "float searched [Hz]", "resolution": "float step [Hz]", "acquire_s": "float seconds",
+    "misses": "int misses before it searches again", "gate": "float the primary's correlation a period needs",
     "ident": "int the cell wanted (-1: the strongest)", "variant": "str the layout (auto: the secondary says)",
     "scs": "float the subcarrier spacing [Hz], where the definition takes it",
     "fc": "float the block's absolute frequency [Hz], where known", "pattern": "str the candidate blocks' pattern",
     "confirm": "list the steps of the read that places the frame (\"$pci\", \"$nfft\", \"$back\", \"$block\": the cell's identity, the FFT size, the window's start, the block's items)"},
-    spread={"sequence": "str! a chip sequence or waveform set", "window": "int symbols an estimate takes",
+    spread={"sequence": "str! a chip sequence or waveform set", "window_symbols": "int symbols an estimate takes",
     "pair": "bool chips even on I, odd on Q (complex chips at half rate)",
-    "hold": "int windows running on one offset after which it stays for the stream (else followed for ever)",
+    "hold_windows": "int windows running on one offset after which it stays for the stream (else followed for ever)",
     "lock": "list the waveform indices of a frame's first symbols (preamble and delimiter): the offset is taken at each frame where they are read"})
 
 sync_class("carrier", "ff", "sync.phase.FFCarrier",
     "",
-    {"window": "int symbols"})
+    {"window_symbols": "int symbols"}, rename={"window_symbols": "window"})
 
 sync_class("carrier", "costas", "sync.loops.Costas.from_bandwidth",
     """The Costas loop, per symbol (second class, rpps.sync.loops.Costas): "bw" (of the symbol rate), "order" """,
-    {"bw": "float loop bandwidth, of the symbol rate", "order": "int 2, 4 or 8"}, bw=0.01, order=4)
+    {"loop_bw": "float loop bandwidth, of the symbol rate", "order": "int 2, 4 or 8"}, rename={"loop_bw": "bw"}, bw=0.01, order=4)
 
 sync_class("equalize", "cma", "sync.loops.CMA",
     "",
@@ -853,7 +900,7 @@ sync_class("agc", "peak", "sync.PeakAGC",
 sync_class("squelch", "power", "sync.Squelch",
     """Silence while the power is under a threshold (rpps.sync.Squelch)""",
     {"threshold_db": "float opens above", "hysteresis_db": "float closes this far below", "alpha": "float smoothing",
-    "relative": "bool the thresholds are under the level the signal has had", "hold": "float samples that level is held", "window": "int samples the relative level is averaged over"})
+    "relative": "bool the thresholds are under the level the signal has had", "hold_samples": "float samples that level is held", "window_samples": "int samples the relative level is averaged over"}, rename={"hold_samples": "hold", "window_samples": "window"})
 
 sync_class("squelch", "noise", "sync.NoiseSquelch",
     """Silence an FM discriminator's output while it is noise: its power above `cutoff` [Hz] (rpps.sync.NoiseSquelch)""",

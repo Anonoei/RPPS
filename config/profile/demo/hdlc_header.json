@@ -10,7 +10,7 @@
   "loopback": {"params": {"centre": 0}, "bytes": 20},
   "steps": {
     "frame": null,
-    "+end": [{"link": "frame", "id": "frame", "name": "hdlc"}, {"link": "header", "id": "hdr", "name": "demo_hdlc"}]
+    "+end": [{"link": "framing", "id": "frame", "name": "hdlc"}, {"link": "header", "id": "hdr", "name": "demo_hdlc"}]
   },
   "controls": {
     "frame": {"on": "rx", "drive": {"hdr": {"frame": "frame", "length": "frame_bits"}}},

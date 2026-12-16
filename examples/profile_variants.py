@@ -43,9 +43,9 @@ DEFINITIONS = {
             {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
             {"sync": "timing"},
             {"sync": "carrier", "order": 4, "shape": {"param": "modulation.shape"}},
-            {"sync": "frame", "sequence": "variant_sync", "threshold": {"param": "modulation.threshold"}},
+            {"sync": "find_word", "sequence": "variant_sync", "threshold": {"param": "modulation.threshold"}},
             {"symbol": "constellation", "shape": {"param": "modulation.shape"}},
-            {"code": "marker", "sequence": "variant_sync", "length": {"expr": FRAME}},
+            {"code": "insert", "sequence": "variant_sync", "length": {"expr": FRAME}},
             {"code": "scramble", "name": "additive/ccsds", "length": {"expr": FRAME}},
             {"code": "block", "name": "hamming/7_4", "when": "fec == 'hamming'"}]},
     "crc/demo_fcs16": {

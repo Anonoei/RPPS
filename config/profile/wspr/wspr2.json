@@ -30,7 +30,8 @@
   "loopback": {"bits": 50},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/wspr",
       "args": {"sps": {"param": "sps"}},
       "freq": {"param": "freq"},

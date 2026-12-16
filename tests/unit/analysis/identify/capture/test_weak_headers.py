@@ -20,7 +20,7 @@ def test_the_check_behind_it_verifies():
 
 
 def test_a_profile_with_nothing_but_a_physical_header_is_verified_by_it():
-    prof = type("P", (), {"obj": {"steps": [{"sync": "frame", "header": "x"}, {"symbol": "header", "id": "h", "name": "x"}]}})()
+    prof = type("P", (), {"obj": {"steps": [{"sync": "find_word", "header": "x"}, {"symbol": "header", "id": "h", "name": "x"}]}})()
     assert _framed._weak(prof) == ()
     assert _framed.evidence({"h": (5, 1)}, _framed._weak(prof))[0] == ["h"]
 

@@ -28,23 +28,20 @@
   "steps": [
     {
       "sync": "burst",
-      "factor": {"param": "factor"},
-      "win": 80,
       "tail": 80,
       "min_s": 2e-05,
-      "settle": 64,
-      "gap_s": 3.4e-05
+      "gap_s": 3.4e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": 80, "settle": 64}
     },
     {
       "sync": "preamble",
       "id": "stf",
       "name": "stf",
       "repeat": 16,
-      "window": 96,
       "search": 600,
-      "gate": 0.5,
       "offset": -64,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
@@ -53,13 +50,12 @@
       "map": "ieee80211a/20mhz",
       "symbols": [1, 2],
       "repeat": 64,
-      "window": 64,
       "search": 600,
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 64, "gate": 0.4}
     },
     {"wave": "ofdm", "map": "ieee80211a/20mhz", "back": 4},
-    {"sync": "pilots", "map": "ieee80211a/20mhz", "span": [-4, 14]},
+    {"sync": "equalize", "method": "pilots", "map": "ieee80211a/20mhz", "span": [-4, 14]},
     {"symbol": "carriers", "map": "ieee80211a/20mhz"},
     {
       "branch": "fields",

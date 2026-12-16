@@ -18,7 +18,7 @@ TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's param
           "pfa": "False alarm rate", "r": "Pole radius", "ramp_s": "Power ramp [s]", "rep": "Representation",
           "scs": "Subcarrier spacing [Hz]", "snr": "Assumed SNR [dB]", "sps": "Samples a symbol", "tau": "Time constant [s]",
           "ted": "Timing detector", "threshold_db": "Threshold [dB]", "tol": "Timing tolerance [s]", "tx": "Transmit hypothesis",
-          "win": "Smoothing samples", "zc": "Zadoff-Chu set"}
+          "window_samples": "Window samples", "zc": "Zadoff-Chu set"}
 
 def title(key):
     """A step setting's name in plain words (the schema's "title")"""
@@ -29,7 +29,10 @@ def _kind(category, kind):
     keys = _core.step_keys(category, kind)
     then = {}
     if keys is not None:
-        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v)} for k, v in keys.items()}}
+        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v), **({"x-tune": True} if v.tune else {})} for k, v in keys.items()}}
+        if tuning := {k: {"title": title(k), **value_schema(v)} for k, v in keys.items() if v.tune}:
+            props["tune"] = {"type": "object", "description": "settings of how the step works, not of what the signal is",
+                             "properties": tuning, "additionalProperties": False}
         if category == "sync" and (methods := _core.METHODS.get(kind)):
             props["method"] = _method(methods)
         then = {"properties": props, "additionalProperties": False}

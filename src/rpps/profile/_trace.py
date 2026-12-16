@@ -221,7 +221,10 @@ def _why_delimit(e):
 def _why_frame(e):
     return [] if e.get("frames") else ["no frame was found: nothing reached the sync's threshold (or no whole frame fit)"]
 
-_WHY = {"sync timing": _why_timing, "sync delimit": _why_delimit, "sync frame": _why_frame}
+def _why_find(e):
+    return _why_delimit(e) if "bits" in e else _why_frame(e)
+
+_WHY = {"sync timing": _why_timing, "sync find_word": _why_find}
 
 def _why(kind, id_, got):
     """What a step that gave nothing says of why, from the estimates it left (stream.est)"""

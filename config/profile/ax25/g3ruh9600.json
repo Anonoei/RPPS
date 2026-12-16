@@ -24,7 +24,7 @@
       "method": "oerder_meyr",
       "comment": "short packets: 256-symbol windows, no gate, the phase alone, tracked",
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }
@@ -48,7 +48,7 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "scramble", "name": "feedthrough/g3ruh"},
     {"code": "line", "name": "nrzi"},
-    {"link": "frame", "id": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
+    {"link": "framing", "id": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
   ],
   "capture": {"frame": {"linktype": "ax25", "include": ["payload"], "fields": true}}
 }

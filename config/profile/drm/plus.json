@@ -106,7 +106,7 @@
     "lost": {"windows": 2, "message": "fac"}
   },
   "steps": [
-    {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window": 0.2},
+    {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window_s": 0.2},
     {"wave": "ofdm", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}, "back": 8},
     {
       "sync": "ofdm",
@@ -116,7 +116,13 @@
       "args": {"occupancy": {"param": "occupancy"}},
       "shifts": {"param": "shifts"}
     },
-    {"sync": "pilots", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}},
+    {
+      "sync": "equalize",
+      "method": "pilots",
+      "id": "pilots",
+      "map": {"expr": "'drm/' + mode"},
+      "args": {"occupancy": {"param": "occupancy"}}
+    },
     {
       "branch": "channels",
       "frame": {"expr": "mode.ns*mode.n"},
@@ -201,13 +207,13 @@
             "args": {"occupancy": {"param": "occupancy"}, "part": "msc"}
           },
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "long",
             "name": "forney/drm_cell_long",
             "args": {"n": {"expr": "mode.nmux[occupancy]"}, "depth": {"param": "depth"}}
           },
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "cell",
             "name": "block/drm_cell",
             "args": {"n": {"expr": "mode.nmux[occupancy]"}}

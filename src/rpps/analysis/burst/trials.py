@@ -121,7 +121,7 @@ class Trial:
         if hops or g.duty < S.CONTINUOUS:
             # (on-off keying is off for bits at a time: its gate is smoothed over several)
             win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
-            cut = {"sync": "burst", "factor": 6.0, "win": win, **self._lengths()}
+            cut = {"sync": "burst", "factor": 6.0, "window_samples": win, **self._lengths()}
             if hops: # (each carrier its own channel, at SPS samples a symbol)
                 cut["carriers"] = [{"freq": round(float(f) + centre, 1), "width": round(2*cutoff, 1),
                                     "rate": round(float(baud), 3)} for f in g.channels]
@@ -153,7 +153,7 @@ class Trial:
         width = round(float(max(g.width, g.inventory.Fs/g.inventory.nfft)), 1)
         carriers = [{"freq": round(float(f) + centre, 1), "width": width,
                      **({} if baud is None else {"rate": round(float(baud), 3)})} for f in g.channels]
-        return [{"sync": "burst", "factor": 6.0, "win": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
+        return [{"sync": "burst", "factor": 6.0, "window_samples": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
                  **({} if baud is None else {"sps": S.SPS})}]
 
     def _lengths(self):

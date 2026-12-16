@@ -73,5 +73,6 @@ from ._core import (STAGE, DECODE, ENCODE, Step, REGISTRY, METHODS, register_ste
 from . import _signal, _sync, _transform, _cpm, _search, _vestigial, _spatial, _try # (each registers its kinds on import)
 _core.MERGED.update(METHODS) # (a kind with methods takes its settings from defaults and overrides too)
 from ._describe import text as describe, markdown as reference
-from ._sync import frame_words
+from ._core import tuned
+from ._sync import frame_words, split_word
 from ._transform import constellation

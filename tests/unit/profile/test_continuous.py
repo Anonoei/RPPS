@@ -15,7 +15,7 @@ from rpps.link.capture import by_dlt
 
 QPSK = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
         {"symbol": "constellation", "name": "psk/qpsk"}, {"code": "line", "name": "nrzi"}]
-FRAME = {"link": "frame", "id": "frame", "name": "hdlc", "lead": 3}
+FRAME = {"link": "framing", "id": "frame", "name": "hdlc", "lead": 3}
 FLAGS = {"fill": "flag", "at": "frame"}
 
 def ax25_frame(i, n=8):
@@ -33,7 +33,7 @@ def profiles(tmp_path, config_layer):
     put("framed", QPSK + [FRAME])                      # a frame a call (what a profile without idle sends)
     put("flags", QPSK + [FRAME], FLAGS)                # ... with the flags as its idle
     put("units", QPSK[:3] + [{"code": "uncoded"}], {"unit": {"bits": 16, "head": "0x47", "fill": 255}, "warm": 3, "tail": 2, "frame": 5})
-    put("stuffed_nrzi", QPSK[:3] + [{"code": "uncoded"}, {"link": "frame", "id": "frame", "name": "hdlc_nrzi"}], FLAGS)
+    put("stuffed_nrzi", QPSK[:3] + [{"code": "uncoded"}, {"link": "framing", "id": "frame", "name": "hdlc_nrzi"}], FLAGS)
     put("wrong_at", QPSK + [FRAME], {"fill": "flag", "at": "nowhere"})
     put("no_frame", QPSK + [{"link": "header", "id": "u", "name": "test_unit"}], {"fill": "flag", "at": "u"})
     put("bad_key", QPSK + [FRAME], {"fill": "flag", "at": "frame", "warm": 4})

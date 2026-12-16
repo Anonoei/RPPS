@@ -29,22 +29,22 @@
   "defaults": {"agc": {"method": "peak", "target": 1.4142, "decay": 0.9995}},
   "loopback": {"bytes": 8, "frames": 3},
   "steps": [
-    {"sync": "burst", "factor": 6.0, "win": 64, "min_s": 0.002, "max_s": 0.5, "gap_s": 0.02},
+    {"sync": "burst", "min_s": 0.002, "max_s": 0.5, "gap_s": 0.02, "tune": {"factor": 6.0, "window_samples": 64}},
     {"wave": "am", "alpha": null},
     {"sync": "agc"},
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing", "method": "preamble", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
     {"symbol": "constellation", "shape": "OOK"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "sync",
       "errors": 1,
       "keep": true,
       "word": {"param": "word"},
       "bits": {"param": "word_bits"}
     },
-    {"code": "marker", "id": "start", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
-    {"code": "surround", "id": "stop", "tail": {"word": 1, "bits": 1}},
+    {"code": "insert", "id": "start", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
+    {"code": "insert", "id": "stop", "tail": {"word": 1, "bits": 1}},
     {"code": "line", "id": "pulses", "name": "prefix", "words": {"param": "words"}},
     {"link": "header", "id": "pdu", "name": "template_pdu"}
   ]

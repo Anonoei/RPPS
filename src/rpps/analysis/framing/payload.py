@@ -393,7 +393,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
     chance over few frames, a stretch of them is not. The word is the stretch where they gather most (one position bit
     errors left short breaks it not), taken when its chance over every position and candidate looked at is under
     `alpha`. The whole stream inverted keeps its words (the
-    word given is as received). `errors` in `detail` is what a delimit step could allow: a margin over the 99th
+    word given is as received). `errors` in `detail` is what a find_word step could allow: a margin over the 99th
     percentile, no more than rpps.sync.word_errors at `false_alarm` over a period of positions."""
     from math import log, lgamma
     from ...math.prob import log_binom_half_cdf
@@ -464,7 +464,7 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
                      expected=float(P*len(cands)*np.exp(chance)), z=z, word=f"{value:#0{(ln + 3)//4 + 2}x}", bits=int(ln),
                      mismatches=(med, p99),
                      detail=f"{int(hits)} constant bit positions; a {ln}-bit word at {s0}, each frame's copy off by "
-                            f"{med:.0f} bits (99%: {p99:.0f}); errors {errors} for a delimit step"
+                            f"{med:.0f} bits (99%: {p99:.0f}); errors {errors} for a find_word step"
                             + ("" if allowed >= 0 else f" (too short to search {P} positions at {false_alarm:g})"))
         if best is None or chance < best[0]: # The word chance is least likely to make: a multiple of the period, over
             best = (chance, f)              # fewer frames, or a divisor, where other frames' data dilutes it, makes it less

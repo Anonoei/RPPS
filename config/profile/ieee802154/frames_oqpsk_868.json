@@ -10,14 +10,13 @@
   "steps": {
     "interleave": null,
     "+end": [
-      {"sync": "delimit", "id": "shr", "sequence": "ieee802154_shr", "errors": 2, "keep": true},
-      {"code": "marker", "id": "sync", "sequence": "ieee802154_shr"},
+      {"sync": "find_word", "id": "shr", "sequence": "ieee802154_shr", "errors": 2},
       {"link": "header", "id": "phr", "name": "ieee802154_phr"}
     ]
   },
   "controls": {
-    "shr": {"drive": {"sync": {"frame": "frame"}, "phr": {"frame": "frame"}}},
-    "phr": {"on": "tx", "default": {"reserved": 0}, "drive": {"sync": {"frame": "frame_bits"}}}
+    "shr": {"drive": {"phr": {"frame": "frame"}}},
+    "phr": {"on": "tx", "default": {"reserved": 0}, "drive": {"shr": {"frame": "frame_bits"}}}
   },
   "capture": {"phr": {"linktype": "ieee802_15_4", "include": ["payload", "fcs"], "fields": ["frame_length"]}}
 }

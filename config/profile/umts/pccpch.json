@@ -30,9 +30,14 @@
   },
   "steps": [
     {"wave": "shape", "id": "rrc", "pulse": "rrc/0p22"},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
-      "sync": "frame",
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 2000, "gate": 0}
+    },
+    {
+      "sync": "find_word",
       "id": "frame",
       "sequence": "umts_cpich",
       "args": {"primary": {"param": "primary"}},
@@ -41,9 +46,9 @@
       "search": 0.002,
       "segments": 128
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "umts_scramble", "args": {"primary": {"param": "primary"}}},
+    {"code": "scramble", "id": "descramble", "sequence": "umts_scramble", "args": {"primary": {"param": "primary"}}},
     {"symbol": "spread", "id": "despread", "sequence": "umts_ovsf", "args": {"sf": 256, "k": 1}},
-    {"symbol": "take", "id": "slot", "every": 10, "first": 1, "count": 9},
+    {"code": "take", "id": "slot", "every": 10, "first": 1, "count": 9},
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "DVB-S2"},
     {"code": "interleave", "id": "deint2", "name": "block/umts_2nd"},
     {

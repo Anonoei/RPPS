@@ -84,7 +84,7 @@ def p25p2_thirds(rng, duids):
     """(samples at 8 a symbol, thirds' `slot` fields): 4 slots of 180 symbols a third, the information ISCH of slot
     0, 4, 8 before each (its second half in the slot), each slot's DUID codeword in its four dibits"""
     prof = rp.profile.load("p25/phase2")
-    words = next(s for s in prof.obj["steps"] if s.get("sync") == "frame")["sequences"]
+    words = next(s for s in prof.obj["steps"] if s.get("sync") == "find_word")["sequences"]
     code = rp.code.load("block/linear/p25p2_duid").encoder
     bits, slots = [rng.integers(0, 2, 400).astype(bool)], []
     for n, four in enumerate(duids):

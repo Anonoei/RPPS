@@ -32,7 +32,7 @@ def test_search_all_after_bursts_are_cut_with_no_symbol_rate(rng):
     x = np.concatenate(x)
     x = x + 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     with Chain(x.astype(np.complex64), "samples", Fs=Fs) as c:
-        c.add({"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.06, "max_s": 0.24, "carriers": [{"freq": 0.0, "width": 30e3}]})
+        c.add({"sync": "burst", "factor": 6.0, "window_samples": 8, "min_s": 0.06, "max_s": 0.24, "carriers": [{"freq": 0.0, "width": 30e3}]})
         assert not c.layers[-1]["sps"]
         c.build()
         assert c.layers[-1]["rep"] == "bits", c.steps

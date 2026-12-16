@@ -366,6 +366,8 @@ class BlockLS(Stage):
             else:
                 XH = X.conj().T
                 R = XH @ X # The normal equations' matrix: the same for every iteration of the window, only the targets change
+                if C > 1: # Loaded: a signal with little excess bandwidth leaves most of the band past the symbol rate empty, and
+                    R = R + settings.equalize.LOADING*np.trace(R).real/len(R)*np.eye(len(R)) # taps there would fit noise
                 # (blind: decisions only once the eye is open, within dmin/4: within dmin/2 a dense constellation's own
                 # spread passes, pi/4 of every square cell)
                 radius = self.dmin/4 if self.blind else self.dmin/2

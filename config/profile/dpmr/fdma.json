@@ -18,7 +18,7 @@
   "tags": ["dpmr"],
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s: 10)"}},
   "requires": {"baud": "2400", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.5"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "loopback": {
     "branches": {"payload": 576},
     "frames": 3,
@@ -31,7 +31,7 @@
     {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "sequences": {
         "header": "dpmr_fs1_head",
@@ -46,7 +46,7 @@
       "threshold": 0.93
     },
     {"symbol": "constellation", "name": "ask/4level"},
-    {"code": "surround", "lead": {"word": "0x5F5F5F5F5F5F5F5F5F", "bits": 72}},
+    {"code": "insert", "lead": {"word": "0x5F5F5F5F5F5F5F5F5F", "bits": 72}},
     {
       "branch": "frames",
       "frame": 768,

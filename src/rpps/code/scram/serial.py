@@ -16,7 +16,9 @@ How a sequence is applied to bits; the sequences are their own resource (rpps.se
           "poly": [16, 14, 13, 11],          the polynomial's exponents, as standards write it (1 + x^14 + x^17: [14, 17]):
                                              the delays of the feedback taps, 1 = the first stage. (A recurrence's
                                              "taps", in rpps.sequence, are positions from 0: another key, another thing)
-          "seed": [1, 0, 1, ...]}            register bits, first stage first
+          "seed": [1, 0, 1, ...],            register bits, first stage first
+          "invert": true,                    optional: every bit inverted too
+          "adverse": {"lag": 8, "run": 31, "every": 32}}    optional: V.35's adverse-state detector (see Feedthrough)
     Seeds, sequence arguments and any other value can be load-time parameters ("params", then {"param": ...} / {"expr": ...}).
 """
 from ... import _config
@@ -38,7 +40,8 @@ _config.declare_definition("scramble", {"sequence": "str|dict! the sequence XOR'
     "recover": "any recover the seed", "seed_component": "int which sequence a seed seeds",
     "pass": "list positions of the period the sequence leaves as they are", "offset": "int where in the sequence it starts"}, "additive")
 _config.declare_definition("scramble", {"poly": "list! the polynomial's exponents", "register": "str!{fibonacci,galois_left,galois_right} the register",
-    "seed": "list|int|str! its start"}, "feedthrough")
+    "seed": "list|int|str! its start",
+    "invert": "bool every bit inverted too (odd parity)", "adverse": "dict an inversion after a run of repeats: lag, run, every"}, "feedthrough")
 
 DOMAIN = _config.register_domain("scramble", {"scramble": _load})
 

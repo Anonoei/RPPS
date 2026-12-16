@@ -54,7 +54,7 @@
     {"sync": "ofdm", "id": "frame", "method": "frame", "map": {"param": "mode.map"}, "shifts": {"param": "shifts"}},
     {"wave": "ofdm", "map": {"param": "mode.map"}, "back": {"expr": "mode.m//64"}},
     {"symbol": "carriers", "map": {"param": "mode.map"}},
-    {"symbol": "interleave", "name": "block/dab_frequency", "args": {"m": {"param": "mode.m"}}},
+    {"code": "interleave", "name": "block/dab_frequency", "args": {"m": {"param": "mode.m"}}},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "interleave", "name": "block/dab_qpsk", "args": {"n": {"expr": "3*mode.m//2"}}},
     {
@@ -176,17 +176,16 @@
             "message": {"kind": "msc", "bits": {"calc": "length"}}
           },
           {
-            "sync": "align",
+            "sync": "find_period",
             "id": "superframe",
             "name": "superframe",
             "period": 120,
             "stride": 192,
             "check": {"crc": "crc16_fire", "over": [16, 88], "field": 0},
-            "acquire": 2,
             "threshold": 1.0,
-            "misses": 5,
             "polarity": false,
-            "publish": true
+            "publish": true,
+            "tune": {"acquire_periods": 2, "misses": 5}
           },
           {
             "code": "interleave",

@@ -1,6 +1,6 @@
 """A profile around a `{"sync": "burst"}` step: per-burst demodulation (BurstRunner), and burst transmission (BurstTxRunner)
 
-A `{"sync": "search"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
+A `{"sync": "find_pattern"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
 `ctx["detection"]` and the messages' "detection"); transmitting, rpps.sync.SearchTx frames each burst with the pattern.
 
 A burst's fields (a plan's tx type's: what it is) drive its own steps as any header's do (`"drive"`), and may load

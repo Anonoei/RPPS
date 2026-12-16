@@ -52,7 +52,7 @@
     {"code": "block", "name": "rs/207_187"},
     {"code": "scramble", "name": "additive/atsc"},
     {
-      "code": "marker",
+      "code": "insert",
       "word": "0x47",
       "bits": 8,
       "length": 1496,

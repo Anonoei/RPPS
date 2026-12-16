@@ -195,7 +195,7 @@ python -m rpps identify bits.bin --as bits --save mine --dest my_config # defini
 python -m rpps identify capture.cf32 --fs 2e6 --save mine --dest my_config   # profiles of the signals no shipped one decodes
 ```
 
-The profile starts where each layer's words do (`{"sync": "skip", "count": n}`, an inversion, a byte's bits turned
+The profile starts where each layer's words do (`{"code": "drop", "count": n}`, an inversion, a byte's bits turned
 round, a deinterleaver), and for framed symbols finds the frames by their unique word. A unique word places the frames,
 not the payload's turn on the constellation, so `identify.bits_framed` tries each turn and the
 saved word is turned to match. An additive scrambler is saved with its sequence, and gets a profile when its start is

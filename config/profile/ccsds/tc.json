@@ -45,11 +45,11 @@
   "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35"},
-    {"sync": "timing", "method": "oerder_meyr", "min_symbols": 128, "gate": 0, "clock": false},
-    {"sync": "carrier", "order": 2, "constellation": "bpsk", "min_symbols": 256, "gate": 0},
+    {"sync": "timing", "method": "oerder_meyr", "clock": false, "tune": {"min_symbols": 128, "gate": 0}},
+    {"sync": "carrier", "order": 2, "constellation": "bpsk", "tune": {"min_symbols": 256, "gate": 0}},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
       "bits": 16,
@@ -59,7 +59,7 @@
       "when": "length == 0"
     },
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
       "bits": 16,
@@ -69,9 +69,9 @@
       "errors": {"param": "errors"},
       "when": "length > 0"
     },
-    {"code": "surround", "lead": {"word": "0x55", "bits": 8, "repeat": {"param": "acquisition"}}},
+    {"code": "insert", "lead": {"word": "0x55", "bits": 8, "repeat": {"param": "acquisition"}}},
     {
-      "code": "marker",
+      "code": "insert",
       "id": "marker",
       "word": "0xEB90",
       "bits": 16,

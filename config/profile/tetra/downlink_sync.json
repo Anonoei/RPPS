@@ -26,7 +26,14 @@
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk"},
-    {"sync": "delimit", "id": "sync", "sequence": "tetra_freq_correction", "errors": 2, "length": 120},
+    {
+      "sync": "find_word",
+      "id": "sync",
+      "sequence": "tetra_freq_correction",
+      "errors": 2,
+      "length": 120,
+      "insert": false
+    },
     {"code": "scramble", "name": "additive/tetra_bsch"},
     {"code": "interleave", "name": "block/tetra_bsch"},
     {"code": "conv", "name": "tetra_rcpc/2_3"},

@@ -139,11 +139,13 @@ TYPES = {"int": "a whole number", "float": "a number", "str": "a string", "bool"
 @dataclass(frozen=True)
 class Key:
     """A key a step kind or sync method takes. type: of `TYPES`, alternatives joined by "|" ("float|list"); null is
-    always accepted (the operator's default). choices: the values it takes, when only some"""
+    always accepted (the operator's default). choices: the values it takes, when only some. tune: how the operator works
+    at it rather than what the signal is (a gate, a window, iterations), which a step may group under "tune" """
     type: str = "any"
     help: str = ""
     required: bool = False
     choices: tuple = ()
+    tune: bool = False
 
     @classmethod
     def of(cls, v):

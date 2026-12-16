@@ -12,7 +12,7 @@ def _modulation(spec, where):
 @register_step("sync", "cpm")
 def _sync_cpm(kind, spec, rep, ctx):
     from ... import sync
-    keys = ("sps", "ns", "window", "bw", "frequency", "fmax", "smooth", "bandwidth")
+    keys = ("sps", "ns", "window_symbols:window", "bw", "frequency", "fmax", "smooth", "bandwidth")
     stage = sync.CPMSync(_modulation(spec, "sync cpm"), **_given(spec, keys), name=spec.get("id", "cpm_sync"))
     return [(STAGE, stage)], [], Rep.SAMPLES
 
@@ -33,7 +33,7 @@ def _wave_cpm(kind, spec, rep, ctx):
         return [(STAGE, signal.filters.ShiftFreqIdx(turn, 0.0))], tx, rep
     if how != "trellis":
         raise ConfigError(f"wave cpm: \"receive\" is \"trellis\" or \"laurent\", not {how!r}")
-    keys = ("reduce", "window", "min_symbols", "max_symbols", "tail", "phase", "offset", "bw", "fmax", "gate", "relock",
+    keys = ("reduce", "window_s:window", "min_symbols", "max_symbols", "tail", "phase", "offset", "bw", "fmax", "gate", "misses:relock",
             "maxlog")
     rx = wave.CPMDemod(mod, **_given(spec, keys), name=spec.get("id", "cpm"))
     return [(STAGE, rx)], tx, Rep.CHANNEL
@@ -48,9 +48,9 @@ declare_steps("wave",
     **WINDOW, "max_symbols": "int the most symbols a window holds", "tail": "int symbols held for the decision",
     "phase": "bool track the carrier phase", "offset": "float the symbol offset", "bw": BW,
     "fmax": "float the largest frequency offset, of the symbol rate", "gate": GATE,
-    "relock": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
+    "misses": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
 
 declare_steps("sync",
-    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "ns": "int samples a symbol used", "window": "int symbols",
+    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "ns": "int samples a symbol used", "window_symbols": "int symbols",
     "bw": BW, "frequency": "bool track frequency", "fmax": "float largest offset", "smooth": "float smoothing",
     "bandwidth": "float prefilter"})

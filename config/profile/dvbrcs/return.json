@@ -63,13 +63,12 @@
     {"signal": "lowpass", "cutoff": {"expr": "0.8*baud"}, "transition": {"expr": "0.4*baud"}, "atten_db": 40},
     {
       "sync": "burst",
-      "factor": 5.0,
-      "win": 8,
       "min_s": {"expr": "0.5*(preamble_bits//2 + couples)/baud"},
       "max_s": {"expr": "2.0*(preamble_bits//2 + couples)/baud + 0.002"},
       "gap_s": {"expr": "8/baud"},
       "lead": 128,
-      "tail": 8
+      "tail": 8,
+      "tune": {"factor": 5.0, "window_samples": 8}
     },
     {
       "sync": "preamble",
@@ -82,22 +81,14 @@
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
-    {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window": 16},
+    {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window_symbols": 16},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "R090 inverted"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "sync",
       "word": {"param": "preamble"},
       "bits": {"param": "preamble_bits"},
       "errors": 4,
-      "keep": true,
-      "length": {"param": "bits"}
-    },
-    {
-      "code": "marker",
-      "id": "start",
-      "word": {"param": "preamble"},
-      "bits": {"param": "preamble_bits"},
       "length": {"param": "bits"}
     },
     {
@@ -110,14 +101,7 @@
     {"link": "header", "id": "packet", "name": "dvbrcs_trf", "args": {"bytes": {"param": "bytes"}}}
   ],
   "controls": {
-    "sync": {
-      "drive": {
-        "start": {"frame": "frame"},
-        "scramble": {"frame": "frame"},
-        "fec": {"frame": "frame"},
-        "packet": {"frame": "frame"}
-      }
-    }
+    "sync": {"drive": {"scramble": {"frame": "frame"}, "fec": {"frame": "frame"}, "packet": {"frame": "frame"}}}
   },
   "variants": {
     "columns": ["name", "params.bytes", "loopback.bytes", "comment"],

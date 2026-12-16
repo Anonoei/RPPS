@@ -26,7 +26,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/2"}, "atten_db": 40},
     {"wave": "am", "alpha": null},
-    {"sync": "runs", "unit": [{"param": "dot_min"}, {"param": "dot_max"}]},
+    {"sync": "timing", "method": "runs", "unit": [{"param": "dot_min"}, {"param": "dot_max"}]},
     {"symbol": "constellation", "shape": "OOK"},
     {"code": "uncoded"},
     {"link": "text", "name": "morse", "end": null, "max": {"param": "max"}}

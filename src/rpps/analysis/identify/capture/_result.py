@@ -221,9 +221,9 @@ def _describe(spec, fec, c):
         return spec["symbol"], json.dumps({k: v for k, v in spec.items() if k != "symbol"})
     if "sync" in spec:
         kind = spec["sync"]
-        if kind == "puncture":
+        if kind == "puncture_phase":
             return "puncture", f"align on {spec['conv']}'s puncture period (found at bit {fec.offset} of {fec.period})"
-        if kind == "align":
+        if kind == "find_period":
             pat = " ".join(f"{v:02X}" if isinstance(v, int) else str(v) for v in spec.get("pattern", spec.get("markers", [])))
             return "align", f"{spec.get('name', 'align')}: every {spec['period']} bytes starts with {pat}, polarity resolved"
         return kind, json.dumps({k: v for k, v in spec.items() if k != "sync"})

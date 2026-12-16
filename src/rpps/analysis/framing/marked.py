@@ -25,7 +25,7 @@ def _markers(state):
     for _, obj, _ in _profiles():
         for s in obj.get("steps", []):
             ref = s.get("sequence")
-            if not isinstance(ref, str) or not (s.get("sync") == "delimit" or s.get("code") == "marker") or ref in out:
+            if not isinstance(ref, str) or not (s.get("sync") == "find_word" or s.get("code") == "insert") or ref in out:
                 continue
             try:
                 bits = np.asarray(sequence.load(ref).bits, dtype=np.uint8).reshape(-1)
@@ -59,7 +59,7 @@ def chance(code):
     return min(1.0, math.exp(lg))
 
 class Frames:
-    """A frame layer `layer` found. steps: the profile steps that read it (sync delimit, code marker, scramble,
+    """A frame layer `layer` found. steps: the profile steps that read it (sync find_word, code scramble,
     interleave, block), as identify lays steps out"""
     __slots__ = ("marker", "inverted", "period", "first", "frames", "scrambler", "interleaver", "depth", "code", "ok",
                  "words", "z")
@@ -70,9 +70,9 @@ class Frames:
     @property
     def steps(self):
         L = self.period - len(markers().get(self.marker, ()))
-        out = [{"sync": "delimit", "id": "asm", "sequence": self.marker, "length": L, "keep": True, "polarity": True,
+        out = [{"sync": "find_word", "id": "asm", "sequence": self.marker, "length": L, "keep": True, "polarity": True,
                 "errors": settings.marked.MAX_ERRORS},
-               {"code": "marker", "sequence": self.marker, "length": L}]
+               {"code": "insert", "id": "marker", "sequence": self.marker, "length": L}]
         if self.scrambler:
             out.append({"code": "scramble", "name": self.scrambler, "length": L})
         if self.interleaver:

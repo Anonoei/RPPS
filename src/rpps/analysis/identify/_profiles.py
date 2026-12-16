@@ -25,12 +25,17 @@ def _transform(points, src, dst, rotate=True):
     return None
 
 
+def _spelled_out(steps):
+    """The steps with each find_word that takes its word off followed by the insert it builds"""
+    from ...profile.steps import split_word
+    return [x for s in steps for x in (split_word(s, None) or (s,))]
+
 def _fec_steps(steps):
     """The code steps that are codes: fec (type, name), and a line code or a sync marker, which a find never has (ax25/afsk1200
     is HDLC behind NRZI, not the HDLC a find names), with their args (an interleaver's depth: a variant of the profile).
     Scramblers and alignment are not compared: a find leaves those to the profile"""
     return [(s["code"], s.get("name"), json.dumps(s.get("args") or {}, sort_keys=True, default=str))
-            for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker", "words", "diversity")]
+            for s in _spelled_out(steps) if s.get("code") in ("block", "conv", "interleave", "line", "insert", "words", "diversity")]
 
 
 def _codes_in_branches(steps):
@@ -75,9 +80,9 @@ def _bind(name, params, steps):
         if not free:
             return None
         probe = {k: PROBE + i for i, k in enumerate(free)}
-        mine = [s for s in _config.resolve(raw, {**params, **probe}, f"profile/{name}")["steps"]
-                if s.get("code") in ("block", "conv", "interleave", "line", "marker")]
-        theirs = [s for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker")]
+        mine = [s for s in _spelled_out(_config.resolve(raw, {**params, **probe}, f"profile/{name}")["steps"])
+                if s.get("code") in ("block", "conv", "interleave", "line", "insert")]
+        theirs = [s for s in _spelled_out(steps) if s.get("code") in ("block", "conv", "interleave", "line", "insert")]
         if len(mine) != len(theirs):
             return None
         set_ = {}
@@ -147,7 +152,7 @@ def matches(steps, baud=None, measured=None):
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception: # A profile whose steps a header names (no fixed code) can't match
             continue
-        if any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+        if any(s.get("sync") == "startstop" or s.get("method") == "runs" for s in obj["steps"]):
             continue # Framed by its own characters or run lengths: no stream a find reads is its
         if not got[0] and _codes_in_branches(obj["steps"]):
             continue # Its codes are its branches': a stream read without any is not shown to be its
@@ -176,7 +181,7 @@ def near(steps, baud=None, measured=None):
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception:
             continue
-        if got == want or got[1] != want[1] or any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+        if got == want or got[1] != want[1] or any(s.get("sync") == "startstop" or s.get("method") == "runs" for s in obj["steps"]):
             continue
         rest = iter(g[:2] for g in got[0])
         if all(w[:2] in rest for w in want[0]): # (in order: `in` uses the iterator up)

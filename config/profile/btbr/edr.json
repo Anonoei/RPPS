@@ -70,13 +70,12 @@
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
     {
       "sync": "burst",
-      "factor": 6.0,
-      "win": 64,
       "min_s": 6e-05,
       "max_s": 0.0035,
       "gap_s": 0.0003,
       "lead": 8,
-      "tail": 64
+      "tail": 64,
+      "tune": {"factor": 6.0, "window_samples": 64}
     },
     {
       "sync": "preamble",
@@ -96,14 +95,14 @@
       "mapping": {"expr": "0 if mod == 2 else 'bluetooth'"}
     },
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "sync",
       "errors": 2,
       "keep": true,
       "word": {"expr": "sync"},
       "bits": {"expr": "syncbits"}
     },
-    {"code": "marker", "id": "start", "word": {"expr": "sync"}, "bits": {"expr": "syncbits"}},
+    {"code": "insert", "id": "start", "word": {"expr": "sync"}, "bits": {"expr": "syncbits"}},
     {
       "code": "try",
       "id": "edr",

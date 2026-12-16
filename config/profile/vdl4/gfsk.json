@@ -35,23 +35,22 @@
   "loopback": {"bytes": 21, "frames": 4},
   "steps": [
     {"signal": "lowpass", "cutoff": 15000.0, "transition": 8000.0, "atten_db": 40},
-    {"sync": "burst", "factor": 5.0, "win": 4, "min_s": 0.004, "max_s": 0.05, "gap_s": 0.0015},
+    {"sync": "burst", "min_s": 0.004, "max_s": 0.05, "gap_s": 0.0015, "tune": {"factor": 5.0, "window_samples": 4}},
     {
       "sync": "preamble",
       "id": "training",
       "name": "training",
       "repeat": {"expr": "4*sps"},
-      "window": {"expr": "12*sps"},
       "search": {"expr": "80*sps"},
-      "gate": 0.5,
       "correct": true,
-      "when": "training"
+      "when": "training",
+      "tune": {"window_samples": {"expr": "12*sps"}, "gate": 0.5}
     },
     {"wave": "fm", "h": 0.25},
     {"wave": "shape", "pulse": "gaussian/bt0p28"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
-    {"link": "frame", "name": "vdl4"}
+    {"link": "framing", "id": "frame", "name": "vdl4"}
   ]
 }

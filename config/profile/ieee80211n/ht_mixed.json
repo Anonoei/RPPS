@@ -48,7 +48,8 @@
   "define": {
     "scrambler": {"code": "scramble", "name": "additive/ieee80211a_ofdm", "recover": 7, "clear": 6},
     "psdu": {
-      "link": "delimited",
+      "link": "split",
+      "id": "delimited",
       "skip": 16,
       "order": "lsb",
       "delimiter": {
@@ -120,23 +121,20 @@
   "steps": [
     {
       "sync": "burst",
-      "factor": {"param": "factor"},
-      "win": {"expr": "80*w"},
       "tail": {"expr": "80*w"},
       "min_s": 2e-05,
-      "settle": 64,
-      "gap_s": 3.4e-05
+      "gap_s": 3.4e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": {"expr": "80*w"}, "settle": 64}
     },
     {
       "sync": "preamble",
       "id": "stf",
       "name": "stf",
       "repeat": {"expr": "16*w"},
-      "window": {"expr": "96*w"},
       "search": {"expr": "600*w"},
-      "gate": 0.5,
       "offset": {"expr": "-64*w"},
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": {"expr": "96*w"}, "gate": 0.5}
     },
     {
       "sync": "preamble",
@@ -145,10 +143,9 @@
       "map": {"param": "legacy_map"},
       "symbols": [1, 2],
       "repeat": {"expr": "64*w"},
-      "window": {"expr": "64*w"},
       "search": {"expr": "600*w"},
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": {"expr": "64*w"}, "gate": 0.4}
     },
     {
       "branch": "fields",

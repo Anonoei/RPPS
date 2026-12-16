@@ -16,25 +16,24 @@
       "order": 2,
       "min_symbols": 50,
       "max_frequency": 0.03,
-      "acquire": 512,
+      "acquire_symbols": 512,
       "comment": "block estimation (1 s windows): nothing drifts on the noise before the signal"
     }
   },
   "steps": [
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"sync": "puncture", "conv": "k7_171_133/ccsds_1_2", "window": 600},
+    {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2", "window_bits": 600},
     {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "id": "messages",
       "period": 300,
       "unit": 1,
-      "acquire": 2,
       "threshold": 0.7,
-      "misses": 4,
       "polarity": true,
-      "check": {"all": [{"word": "0x8B", "bits": 8}, {"crc": "crc24_lte_a", "over": [0, 276]}]}
+      "check": {"all": [{"word": "0x8B", "bits": 8}, {"crc": "crc24_lte_a", "over": [0, 276]}]},
+      "tune": {"acquire_periods": 2, "misses": 4}
     },
     {"link": "header", "id": "cnav", "name": "gps_cnav"}
   ]

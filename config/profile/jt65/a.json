@@ -24,7 +24,8 @@
   "loopback": {"bits": 72},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/jt65",
       "args": {"sps": {"param": "sps"}},
       "freq": {"param": "freq"},

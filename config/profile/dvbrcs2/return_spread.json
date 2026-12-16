@@ -99,21 +99,24 @@
       "id": "burst",
       "plan": {"param": "plan"},
       "sps": {"param": "sps"},
-      "factor": 1.4,
-      "win": 512,
       "min_s": 0.002,
       "lock": 6,
       "Fs": {"param": "Fs"},
       "carriers": {"param": "carriers"},
       "pad": 0.0006,
       "gap_s": 0.001,
-      "gate": {"param": "gate"}
+      "tune": {"factor": 1.4, "window_samples": 512, "gate": {"param": "gate"}}
     },
     {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 96, "gate": 0, "clock": false},
+    {
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 96, "gate": 0}
+    },
     {"signal": "shift", "id": "derotate", "cycles": -0.25, "phase": -0.125},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "layout": "dvbrcs2/burst",
       "args": {"$use": "burst_args"},
@@ -126,7 +129,7 @@
       "scale": true,
       "length": {"expr": "pre + payload*sf + pilots + post"}
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "dvbrcs2_ss"},
+    {"code": "scramble", "id": "descramble", "sequence": "dvbrcs2_ss"},
     {
       "sync": "carrier",
       "id": "phase",

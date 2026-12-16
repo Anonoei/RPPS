@@ -8,7 +8,7 @@ import rpps as rp
 
 STEPS = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
          {"sync": "carrier", "order": 2, "constellation": "bpsk"}, {"symbol": "constellation", "name": "bpsk"},
-         {"sync": "puncture", "conv": "k7_171_133/ccsds_1_2"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+         {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
          {"code": "line", "name": "nrzm"}]
 
 def define(root, name, extra):
@@ -24,7 +24,7 @@ def signal(extra_name, data, rng):
 
 @pytest.mark.kernels
 def test_a_check_past_the_code_names_the_profile(tmp_path, config_layer):
-    define(tmp_path, "framed", [{"link": "frame", "id": "frame", "name": "hdlc"}])
+    define(tmp_path, "framed", [{"link": "framing", "id": "frame", "name": "hdlc"}])
     config_layer(tmp_path)
     rng = np.random.default_rng(0)
     frames = [bytes(rng.integers(0, 256, 100).astype(np.uint8)) for _ in range(400)]
@@ -53,5 +53,5 @@ def test_a_profile_whose_check_never_passed_is_not_listed_as_having_none():
     from rpps.analysis.identify.capture._codes import could_check as _could_check
     found = [{"sync": "timing"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"}]
     assert not _could_check(found + [{"code": "line", "name": "nrzm"}, {"code": "scramble", "name": "feedthrough/v35"}], found)
-    for added in ({"link": "frame"}, {"code": "block", "name": "rs/204_188"}, {"sync": "align"}):
+    for added in ({"link": "framing"}, {"code": "block", "name": "rs/204_188"}, {"sync": "find_period"}):
         assert _could_check(found + [added], found)

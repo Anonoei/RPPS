@@ -36,9 +36,9 @@ DEFINITIONS = {
             {"sync": "timing"},
             {"sync": "carrier", "order": 2, "constellation": "bpsk"},
             {"symbol": "constellation", "name": "bpsk"},
-            {"sync": "delimit", "id": "sync", "sequence": "beacon_sync", "length": {"expr": FRAME},
+            {"sync": "find_word", "id": "sync", "sequence": "beacon_sync", "length": {"expr": FRAME},
              "keep": True, "polarity": True, "errors": 2},
-            {"code": "marker", "sequence": "beacon_sync", "length": {"expr": FRAME}},
+            {"code": "insert", "sequence": "beacon_sync", "length": {"expr": FRAME}},
             {"code": "scramble", "name": "additive/ccsds", "length": {"expr": FRAME}},
             {"code": "block", "name": "hamming/7_4"}]},
     "profile/demo/beacon_long": { # only what differs from its parent

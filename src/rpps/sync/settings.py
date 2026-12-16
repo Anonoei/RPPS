@@ -49,6 +49,7 @@ class acquire_fec: # rpps.sync.acquire_fec
 
 class equalize: # rpps.sync.equalize
     PHASE_LINE = 3.0 # BlockLS blind: the M-th power's mean this many of its standard errors, or the phase is not read
+    LOADING = 0.01 # BlockLS fractionally spaced: added to the normal equations' diagonal, of its mean
 
 class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window

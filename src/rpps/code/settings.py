@@ -31,6 +31,9 @@ class rs_soft: # rpps.code.types.rs_soft
     MAX_CHASE = 12  # 2^p patterns
     CEILING = 0.98  # The most likely a trial is to erase a symbol: even the worst one is sometimes kept
 
+class scrambler: # rpps.code.scram.scrambler
+    ADVERSE_CHUNK = 4096 # Bits a scrambler with an adverse state tries at once: made again from each inversion
+
 class sequential: # rpps.code.types.sequential
     MAX_OUTPUTS = 12 # Outputs per step: a table of 2^n branch metrics per step
     BIAS = 0.9       # The default bias over the code rate (rate 1/2, K = 32: a fifth fewer frames fail at 2 dB than at 1.0)

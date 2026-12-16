@@ -16,7 +16,14 @@
   "loopback": {"bytes": 12, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 0.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.0005, "max_s": 0.02, "gap_s": 0.002, "lead": 24},
+    {
+      "sync": "burst",
+      "min_s": 0.0005,
+      "max_s": 0.02,
+      "gap_s": 0.002,
+      "lead": 24,
+      "tune": {"factor": 6.0, "window_samples": 8}
+    },
     {"wave": "fm", "h": {"expr": "sep/rate"}},
     {
       "sync": "preamble",
@@ -30,8 +37,7 @@
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing", "method": "known", "anchor": "sof_wave"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"sync": "delimit", "id": "sof", "sequence": "zwave_r2_start", "errors": 2, "keep": true},
-    {"code": "marker", "id": "start", "sequence": "zwave_r2_start"},
+    {"sync": "find_word", "id": "sof", "sequence": "zwave_r2_start", "errors": 2},
     {"link": "header", "id": "mpdu", "name": "zwave_r2"}
   ],
   "controls": {
@@ -56,9 +62,8 @@
           "mask_bytes": "mask_bytes",
           "mask": "mask"
         },
-        "start": {"frame": "frame_bits"}
+        "sof": {"frame": "frame_bits"}
       }
-    },
-    "sof": {"drive": {"start": {"frame": "frame"}}}
+    }
   }
 }

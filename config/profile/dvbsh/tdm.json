@@ -84,7 +84,7 @@
     {"sync": "timing"},
     {"sync": "carrier", "id": "carrier", "order": {"param": "modulation.order"}},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "frame",
       "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
       "bits": 288,
@@ -92,7 +92,7 @@
       "cfo": "track"
     },
     {
-      "symbol": "scramble",
+      "code": "scramble",
       "id": "plscram",
       "sequence": "dvbs2_pl",
       "args": {"n": {"param": "code"}},

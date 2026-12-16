@@ -51,7 +51,7 @@ before the stream's first sample and patterns cut by its end are not searched.
 ## Output
 
 One block per detection (rp.sync.Burst's form: `Data` of a new stream, flushed, placed at its absolute position), so
-what follows runs on each: a profile's {"sync": "search"} step builds its later steps anew for every one
+what follows runs on each: a profile's {"sync": "find_pattern"} step builds its later steps anew for every one
 (rpps.profile.burst). The block is the pattern's data spans (the whole frame without any, or `length` samples), moved
 to 0 Hz (drift taken off too), shifted to the fraction of a sample, the first segment's phase taken off (`derotate`) and
 scaled to the signal's amplitude 1 (`normalize`). `ctx["detection"]`: name, time [s from the stream's first sample],

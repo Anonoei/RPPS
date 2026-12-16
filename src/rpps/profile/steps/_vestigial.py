@@ -9,7 +9,7 @@ def _tone(kind, spec, rep, ctx):
     (rpps.sync.ToneLock): "freq" in Hz, or with "unit": "baud" in cycles a symbol, as "search" is"""
     from ... import sync
     return [(STAGE, sync.ToneLock(_need(spec, "freq", "sync tone"), **_given(
-        spec, ("win", "kp", "ki", "harmonic", "unit", "search", "acquire"))))], [], rep
+        spec, ("window_samples:win", "kp", "ki", "harmonic", "unit", "search", "acquire_samples:acquire"))))], [], rep
 
 @register_step("wave", "vsb")
 def _vsb(kind, spec, rep, ctx):
@@ -25,7 +25,7 @@ def _word_timing(m, rep, ctx):
     """Timing and segment alignment from a word every "period" symbols (rpps.sync.time.WordTiming)"""
     from ... import sync
     return sync.time.WordTiming(_need(m, "word", "timing word"), _need(m, "period", "timing word"),
-                                **_given(m, ("sps", "window", "acquire", "clock", "bw", "gate", "relock", "name")))
+                                **_given(m, ("sps", "window_words:window", "acquire_words:acquire", "clock", "bw", "gate", "misses:relock", "name")))
 
 @register_sync_method("equalize", "frame")
 def _frame_ls(m, rep, ctx):
@@ -54,9 +54,9 @@ declare_steps("code",
     "advance": "int encoders skipped between segments", "unit": "int symbols a turn", "depth": "int traceback"})
 
 declare_methods("timing",
-    word={"word": "any! the periodic word", "period": "int! symbols between", "sps": SPS, "window": "int words a window",
-    "acquire": "int words to acquire", "clock": "float the clock's range", "bw": BW, "gate": GATE,
-    "relock": "int misses before it acquires again", "name": NAME})
+    word={"word": "any! the periodic word", "period": "int! symbols between", "sps": SPS, "window_words": "int words a window",
+    "acquire_words": "int words to acquire", "clock": "float the clock's range", "bw": BW, "gate": GATE,
+    "misses": "int misses before it acquires again", "name": NAME})
 
 declare_methods("equalize",
     frame={"layout": "str|dict! the frame's known symbols", "levels": "list! the real levels", "taps": "int taps",
@@ -66,6 +66,6 @@ declare_methods("equalize",
     "ignore": "list positions left out", "data": "int data symbols a frame", "name": NAME})
 
 declare_steps("sync",
-    tone={"freq": "float! the pilot [Hz, or cycles a symbol]", "win": "int samples", "kp": "float loop gain",
+    tone={"freq": "float! the pilot [Hz, or cycles a symbol]", "window_samples": "int samples", "kp": "float loop gain",
     "ki": "float integral gain", "harmonic": "int locked on", "unit": "str{Hz,baud} of freq and search",
-    "search": "float searched either way", "acquire": "int samples"})
+    "search": "float searched either way", "acquire_samples": "int samples"})

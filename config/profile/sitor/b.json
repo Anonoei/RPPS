@@ -16,7 +16,7 @@
     "end": {"default": "NNNN", "type": "str", "identify": false, "comment": "what ends a message"}
   },
   "requires": {"baud": "100", "Fs": "baud*sps", "bw": "400", "min_samples": "Fs*3"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false}},
   "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"signal": "lowpass", "cutoff": 150.0, "transition": 100.0, "atten_db": 40},
@@ -26,13 +26,12 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "invert"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "period": 14,
       "unit": 1,
-      "acquire": 8,
       "threshold": 0.7,
-      "misses": 24,
-      "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]}
+      "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]},
+      "tune": {"acquire_periods": 8, "misses": 24}
     },
     {
       "code": "diversity",

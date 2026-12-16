@@ -48,7 +48,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
     ({"wave": "ssb", "sideband": "both"}, "'sideband' is one of usb, lsb"),
     ({"code": "diversity", "unit": 7, "stepp": 1, "copies": [0]}, "needs 'step'; is 'stepp' meant to be 'step'"),
     ({"sync": "carrier", "method": "dd"}, "sync carrier dd: needs 'constellation'"),
-    ({"sync": "timing", "window": "long"}, "sync timing oerder_meyr: 'window' takes a number"),
+    ({"sync": "timing", "window_s": "long"}, "sync timing oerder_meyr: 'window_s' takes a number"),
     ({"sync": "tone"}, "needs 'freq'"),
 ])
 def test_a_wrong_step_says_what_is_wrong(spec, said):
@@ -62,15 +62,15 @@ def test_null_leaves_the_default_and_numpy_values_will_do():
 def test_a_setting_from_the_defaults_counts():
     spec = {"sync": "carrier", "method": "dd"}
     build(spec, defaults={"carrier": {"constellation": "psk/qpsk"}})
-    with pytest.raises(ConfigError, match="'window' takes"):
-        build(spec, overrides={"carrier": {"constellation": "psk/qpsk", "window": [1]}})
+    with pytest.raises(ConfigError, match="'window_symbols' takes"):
+        build(spec, overrides={"carrier": {"constellation": "psk/qpsk", "window_symbols": [1]}})
 
 def test_an_unknown_key_is_suggested(tmp_path, config_layer):
     f = tmp_path / "profile" / "mine" / "p.json"
     f.parent.mkdir(parents=True)
-    f.write_text(json.dumps({"comment": "x", "steps": [{"sync": "timing", "windw": 1e-3}]}))
+    f.write_text(json.dumps({"comment": "x", "steps": [{"sync": "timing", "windw_s": 1e-3}]}))
     config_layer(tmp_path)
-    with pytest.warns(ConfigWarning, match="did you mean 'window'"):
+    with pytest.warns(ConfigWarning, match="did you mean 'window_s'"):
         rp.profile.load("mine/p")
 
 def test_your_own_kind_declares_too(monkeypatch):
@@ -86,7 +86,7 @@ def test_your_own_kind_declares_too(monkeypatch):
 def test_the_command_says_what_a_step_takes(capsys):
     assert main(["steps", "sync", "timing", "mat"]) == 0
     out = capsys.readouterr().out
-    assert "relock" in out and "windows off" in out
+    assert "misses" in out and "windows off" in out
     assert main(["steps", "wave"]) == 0 and "wave shape" in capsys.readouterr().out
     assert main(["steps", "sync", "timing", "matt"]) == 1 and "did you mean 'mat'" in capsys.readouterr().err
     assert "### sync timing method mat" in steps.reference()
@@ -136,3 +136,10 @@ def test_the_schema_lists_the_methods_of_a_sync_kind_with_what_each_does():
     names = rule["then"]["properties"]["method"]["anyOf"][0]
     assert set(names["enum"]) == set(_core.METHODS["timing"]) and "word" in names["enum"]
     assert len(names["enumDescriptions"]) == len(names["enum"]) and all(names["enumDescriptions"])
+
+def test_every_step_says_what_it_does():
+    from rpps.profile.steps import REGISTRY, _describe
+    silent = [title for category in REGISTRY for title, about, _ in _describe.sections(category)
+              if not about and title.split()[1] not in ("class",)
+              and REGISTRY[category].get(title.split()[1], _describe.sections).__module__.startswith("rpps.")]
+    assert not silent

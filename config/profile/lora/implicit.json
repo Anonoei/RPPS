@@ -30,7 +30,8 @@
   "loopback": {"bytes": 16},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/lora",
       "args": {
         "sf": {"param": "sf"},

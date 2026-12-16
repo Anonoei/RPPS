@@ -70,7 +70,7 @@ def test_bits_in_each_format(tmp_path):
 def test_forms_come_from_the_declared_keys():
     f = forms()
     assert not any("class" in kinds for kinds in f.values())
-    assert f["sync"]["align"]["on"] == ["bits"] and f["wave"]["shape"]["on"] == ["samples"]
+    assert f["sync"]["find_period"]["on"] == ["bits"] and f["wave"]["shape"]["on"] == ["samples"]
     assert f["wave"]["shape"]["pick"] == "pulse" and "rrc/0p35" in f["wave"]["shape"]["names"]
     assert "mat" in f["sync"]["timing"]["keys"]["method"]["choices"]
     assert "qpsk" in f["sync"]["carrier"]["keys"]["constellation"]["choices"]
@@ -89,7 +89,7 @@ def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
         assert w.state()["layers"][1]["words"]["failed"] == 30
         w.move(0, 1)
         assert w.state()["layers"][2]["words"]["failed"] == 0
-        w.add({"link": "frame", "name": "hdlc"})
+        w.add({"link": "framing", "name": "hdlc"})
         w.move(2, 0) # bytes after packets: refused by the library, and the layer says so
         layers = w.state()["layers"]
         assert any(l["error"] for l in layers)
@@ -173,20 +173,20 @@ def test_a_guessed_definition_is_saved_with_the_profile(tmp_path, config_layer):
 
 def test_a_step_is_changed_in_place(rs_file):
     with Workbench(rs_file) as w:
-        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"sync": "skip", "count": 8})
-        w.replace(1, {"sync": "skip", "count": 16})
+        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "drop", "count": 8})
+        w.replace(1, {"code": "drop", "count": 16})
         assert w.state()["layers"][2]["count"] == w.state()["layers"][1]["count"] - 16
-        for k, step in ((1, {"sync": "skip", "count": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
+        for k, step in ((1, {"code": "drop", "count": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
             with pytest.raises(Exception):
                 w.replace(k, step)
-        assert w.steps[1] == {"sync": "skip", "count": 16} and not any(l["error"] for l in w.state()["layers"])
+        assert w.steps[1] == {"code": "drop", "count": 16} and not any(l["error"] for l in w.state()["layers"])
 
 def test_what_is_listed_to_pick_can_be_added(rs_file):
     """The picker adds a listed definition with a click: its name must be written as a step writes it"""
     f = forms()
     assert "qpsk" in f["symbol"]["constellation"]["names"]
     picks = [("code", "block", "rs/204_188"), ("code", "line", "invert"), ("code", "scramble", "feedthrough/v35"),
-             ("link", "frame", "hdlc"), ("link", "crc", "crc32_ieee")]
+             ("link", "framing", "hdlc"), ("link", "crc", "crc32_ieee")]
     with Workbench(rs_file) as w:
         for category, kind, name in picks:
             assert name in f[category][kind]["names"] and f[category][kind]["verb"]
@@ -340,7 +340,7 @@ def test_an_inverted_spectrum_is_found(tmp_path):
 def test_forms_come_from_the_profile_schema():
     from rpps.ui.workbench import forms
     f = forms()
-    delimit = f["sync"]["delimit"]["keys"]
+    delimit = f["sync"]["find_word"]["keys"]
     assert delimit["order"]["choices"] == ["msb", "lsb"] and delimit["errors"]["types"] == ["integer"]
     assert delimit["keep"]["types"] == ["boolean"] and delimit["errors"]["help"]
     assert f["signal"]["lowpass"]["keys"]["cutoff"]["required"] and f["link"]["crc"]["keys"]["name"]["title"] == "Definition"
@@ -355,7 +355,7 @@ def test_undo_and_redo(tmp_path, rng):
     with Workbench(path) as w:
         assert not w.undo() and not w.redo()
         w.add({"code": "line", "name": "invert"})
-        w.add({"sync": "skip", "count": 8})
+        w.add({"code": "drop", "count": 8})
         steps, count = list(w.steps), w.state()["layers"][-1]["count"]
         w.remove(0)
         assert w.undo() and w.steps == steps and w.state()["layers"][-1]["count"] == count
@@ -468,9 +468,9 @@ def test_steps_a_search_adds_say_so(rs_file, config_layer):
         assert "comment" not in by_hand.steps[0]
 
 
-def test_a_step_only_a_transmitter_takes_is_not_offered_to_a_receiver():
+def test_a_step_that_inserts_on_transmit_is_offered_to_a_receiver():
     f = forms()
-    assert f["code"]["surround"]["receive"] is False
+    assert f["code"]["insert"]["receive"] is True
     assert f["code"]["block"]["receive"] is True
 
 

@@ -11,7 +11,7 @@ from .disk import _isdir, _subdirs
 from .reading import _head
 from .selection import expand_tags, state, tags
 from .files import _files, find
-from .definitions import _current, read
+from .definitions import _current, read, stamp, watching
 from .params import examples, resolve
 from .keys import load_obj
 from .listing import file_tags, ls, map_tags
@@ -67,14 +67,22 @@ def resolve_file(file, params=None, name="definition", strict=True):
         if memo is not None:
             memo[("resolved", state(), *key)] = hit[1]
         return _copy(hit[1])
-    out = resolve(obj, params, name, strict)
+    with watching() as used: # (a profile's steps may be another file's: kept until that changes too)
+        out = resolve(obj, params, name, strict)
     if not any(isinstance(v, dict) and "table" in v for v in (obj.get("params") or {}).values()):
         if len(current._RESOLVED) >= _RESOLVED_KEPT:
             current._RESOLVED.clear()
-        current._RESOLVED[key] = (current._EXPANDED[str(file)][0], out)
+        at, chain = current._EXPANDED[str(file)][0]
+        if _composes(obj):
+            chain = (*chain, *(f for u in dict.fromkeys(map(str, used)) for f in stamp(u)[1]))
+        current._RESOLVED[key] = ((at, chain), out)
         if memo is not None:
             memo[("resolved", state(), *key)] = out
     return _copy(out)
+
+def _composes(obj):
+    steps = obj.get("steps")
+    return isinstance(steps, list) and any(s.__class__ is dict and "profile" in s for s in steps)
 
 def load_given(domain, kind, ref, params):
     """What a loader of one kind of definition takes as `ref`: a `kind` (given back), a definition as a dict (loaded as the

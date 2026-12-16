@@ -28,9 +28,14 @@
   },
   "steps": [
     {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband"},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
-      "sync": "frame",
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 2000, "gate": 0}
+    },
+    {
+      "sync": "find_word",
       "id": "frame",
       "sequence": "cdma2000_pn",
       "length": 32768,
@@ -44,7 +49,7 @@
         "comment": "Walsh 0: the PN alone, 9 dB over the Sync Channel (pilot Ec/Ior -7 dB, sync -16 dB, typical)"
       }
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
+    {"code": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
     {"symbol": "spread", "id": "despread", "sequence": "cdma2000_sync_walsh"},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {"code": "interleave", "id": "deinterleave", "name": "block/cdma2000_sync"},

@@ -6,6 +6,7 @@ from ...logger import Logger
 
 from . import base
 from . import _config
+from .. import settings
 from ...base import Digital, Mod, dtype
 from ...base.data import Data
 from ...base.device import bits_of, BITS
@@ -96,11 +97,31 @@ class Scram(base.rpps.Pipe):
 class Feedthrough(Scram):
     """Feedthrough (self-synchronizing) scrambler: the scrambled bits go through the register, so the keystream depends on the
     data. y[n] = d[n] ^ y[n-t] for each tap t; descrambling is d[n] = y[n] ^ y[n-t], which needs no seed once a register
-    length of bits has passed (a bit slip or a mid-stream start is lost after that), and turns one bit error into one per tap"""
-    def __init__(self, scram_lfsr: lfsr.LFSR, descram_lfsr: lfsr.LFSR):
+    length of bits has passed (a bit slip or a mid-stream start is lost after that), and turns one bit error into one per tap
+
+    Two more, as ITU-T V.35 has them:
+        invert: every bit is also inverted (odd parity over the data bit and the taps)
+        adverse: {"lag": 8, "run": 31, "every": 32}: the bit is inverted once more when the scrambled bits before it have
+            been equal to the bits `lag` before them exactly `run` + `every`*r times in a row (r = 0, 1, ...). It reads the
+            scrambled bits only, so a descrambler follows it once it has seen one pair that differs"""
+    def __init__(self, scram_lfsr: lfsr.LFSR, descram_lfsr: lfsr.LFSR, invert=False, adverse=None):
         super().__init__()
         self.s_lfsr = scram_lfsr
         self.d_lfsr = descram_lfsr
+        self.invert = bool(invert)
+        self.adverse = None
+        if adverse is not None:
+            if set(adverse) != {"lag", "run", "every"}:
+                raise ConfigError(f"scramble: adverse is {{\"lag\", \"run\", \"every\"}}, not {sorted(adverse)}")
+            lag, run, every = (int(adverse[k]) for k in ("lag", "run", "every"))
+            if lag < 1 or every < 1 or not 0 < run:
+                raise ConfigError(f"scramble: adverse {adverse}: lag, run and every are positive")
+            self.adverse = (lag, run, every)
+        self.reset_adverse()
+
+    def reset_adverse(self):
+        """Nothing seen yet: no bits to compare, no run"""
+        self._s_adverse = self._d_adverse = (np.zeros(0, bool), 0)
     def __str__(self):
         return f"{type(self).__name__}:{self.s_lfsr}"
 
@@ -108,6 +129,7 @@ class Feedthrough(Scram):
         """Reset LFSR"""
         self.s_lfsr.reset()
         self.d_lfsr.reset()
+        self.reset_adverse()
 
     @staticmethod
     def descramble(bits, taps):
@@ -120,23 +142,78 @@ class Feedthrough(Scram):
         keystream XORs"""
         return self.s_lfsr.delays()
 
+    def _watch(self, sent, seen):
+        """Where the adverse state inverts, over scrambled bits `sent` after `seen` (the last `lag` scrambled bits, the run
+        of equal pairs ending there): (a mask over `sent`, `seen` after them)"""
+        lag, run, every = self.adverse
+        tail, before = seen
+        x = np.concatenate((tail, sent))
+        equal = np.zeros(len(sent), bool)
+        skip = min(max(lag - len(tail), 0), len(sent)) # (the stream's first bits have nothing `lag` before them)
+        equal[skip:] = x[len(tail) + skip:] == x[len(tail) + skip - lag:len(x) - lag]
+        at = np.arange(len(sent))
+        last = np.maximum.accumulate(np.where(equal, -1 - before, at)) if len(sent) else at
+        ending = at - last
+        fire = np.concatenate(([before], ending[:-1]))[:len(sent)] % every == run
+        return fire, (x[-lag:].copy(), int(ending[-1]) if len(sent) else before)
+
     def _run_bits(self, data, reg, descramble):
-        """Scramble (or descramble) `data` from register `reg`: (the bits, the register after them)"""
+        """Scramble (or descramble) `data` through register `reg` alone: (the bits, the register after them)"""
         reg = reg.clone()
         return (reg.descramble(data) if descramble else reg.scramble(data)), reg
 
+    def _apply(self, data, state, descramble):
+        """Scramble (or descramble) `data` from `state` (the register, what the adverse state has seen): (the bits, the
+        state after them)"""
+        reg, seen = state
+        reg = reg.clone()
+        if not self.invert and self.adverse is None:
+            return (reg.descramble(data) if descramble else reg.scramble(data)), (reg, seen)
+        bits = np.asarray(data).astype(bool)
+        if descramble:
+            out = np.asarray(reg.descramble(bits)).astype(bool) ^ self.invert
+            if self.adverse is not None:
+                fire, seen = self._watch(bits, seen)
+                out = out ^ fire
+            return out, (reg, seen)
+        bits = bits ^ self.invert
+        if self.adverse is None:
+            return reg.scramble(bits), (reg, seen)
+        out, i, flip = [], 0, False
+        while i < len(bits):
+            x = bits[i:i + settings.scrambler.ADVERSE_CHUNK].copy()
+            if flip:
+                x[0] = not x[0]
+            trial = reg.clone()
+            sent = np.asarray(trial.scramble(x)).astype(bool)
+            fire, after = self._watch(sent, seen)
+            if flip:
+                fire[0] = False # (this one is already in)
+            hits = np.flatnonzero(fire)
+            if len(hits): # The bits before the first inversion stand; the rest is made again with it
+                k = int(hits[0])
+                trial = reg.clone()
+                sent = np.asarray(trial.scramble(x[:k])).astype(bool) if k else sent[:0]
+                after = self._watch(sent, seen)[1] if k else seen
+                flip = True
+            else:
+                k, flip = len(x), False
+            out.append(sent)
+            reg, seen, i = trial, after, i + k
+        return (np.concatenate(out) if out else bits[:0]), (reg, seen)
+
     def encode(self, data):
         """Scramble, continuing from where the last call left this scrambler"""
-        out, self.s_lfsr = self._run_bits(data, self.s_lfsr, False)
+        out, (self.s_lfsr, self._s_adverse) = self._apply(data, (self.s_lfsr, self._s_adverse), False)
         return out
 
     def decode(self, data):
-        out, self.d_lfsr = self._run_bits(data, self.d_lfsr, True)
+        out, (self.d_lfsr, self._d_adverse) = self._apply(data, (self.d_lfsr, self._d_adverse), True)
         return out
 
     def _stream(self, ctx, key, bits, enc):
-        reg = ctx[key] if key in ctx else (self.s_lfsr if enc else self.d_lfsr).fresh()
-        out, ctx[key] = self._run_bits(bits, reg, not enc)
+        state = ctx[key] if key in ctx else ((self.s_lfsr if enc else self.d_lfsr).fresh(), (np.zeros(0, bool), 0))
+        out, ctx[key] = self._apply(bits, state, not enc)
         return out
 
     @staticmethod
@@ -146,7 +223,7 @@ class Feedthrough(Scram):
         i_poly = np.array(obj["poly"], dtype=int)
         i_s_lfsr = i_lfsr(np.copy(i_seed), np.copy(i_poly))
         i_d_lfsr = i_lfsr(np.copy(i_seed), np.copy(i_poly))
-        impl = type(name, (Feedthrough,), dict())(i_s_lfsr, i_d_lfsr)
+        impl = type(name, (Feedthrough,), dict())(i_s_lfsr, i_d_lfsr, obj.get("invert", False), obj.get("adverse"))
         return impl
 
 

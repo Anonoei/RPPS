@@ -43,7 +43,7 @@ adds the tail. Between calls nothing is added: a caller with no data for a while
 A framing that sends flags (HDLC, byte stuffing: SLIP, KISS) has no units of one size (a stuffed frame is any number of bits) and
 its filler is the framing's own flag, whose bits the definition gives. Say so with `"fill": "flag"`, `at` the frame step:
 
-    "idle": {"fill": "flag", "at": "frame"}       {"link": "frame", "id": "frame", "name": "ax25", "lead": 45}
+    "idle": {"fill": "flag", "at": "frame"}       {"link": "framing", "id": "frame", "name": "ax25", "lead": 45}
 
 `p.tx(continuous=True)` gives a FlagTxRunner (`p.tx()` is what it was: a call a frame, the flags the framing puts around it): the
 frame step sends its frames only, flag to flag. The runner puts the framing's start (the

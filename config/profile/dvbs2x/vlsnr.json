@@ -35,9 +35,10 @@
   "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0, "min_symbols": 16384, "gate": 0},
+    {"sync": "timing", "method": "oerder_meyr", "tune": {"window_s": 0, "min_symbols": 16384, "gate": 0}},
     {
-      "sync": "frame",
+      "sync": "find_word",
+      "id": "frame",
       "sequences": {
         "index0": {
           "parts": [
@@ -117,7 +118,7 @@
     {"symbol": "header", "id": "pls", "name": "dvbs2_pl", "read": false},
     {"symbol": "header", "id": "vlh", "name": "dvbs2x_vlsnr"},
     {
-      "symbol": "scramble",
+      "code": "scramble",
       "id": "plscram",
       "sequence": "dvbs2_pl",
       "offsets": [131972, 900],
@@ -127,7 +128,7 @@
     },
     {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbs2x/vlsnr_set1", "search": 0.0005},
     {"symbol": "pilots", "id": "pilots", "layout": "dvbs2x/vlsnr_set1"},
-    {"symbol": "scramble", "id": "pi2", "phases": [45, 135]},
+    {"code": "scramble", "id": "pi2", "phases": [45, 135]},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk"},
     {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2x_vlsnr_medium_1_5"},
     {"code": "block", "id": "bch", "name": "bch/dvbs2x_medium_1_5"},

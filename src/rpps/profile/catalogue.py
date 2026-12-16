@@ -252,7 +252,7 @@ def unreachable(name):
             for b in (s.get("branches") or {}).values():
                 yield from flat(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
     steps = list(flat(obj.get("steps") or []))
-    if any(s.get("code") in ("conv", "block") or (s.get("sync") == "frame" and s.get("header")) for s in steps):
+    if any(s.get("code") in ("conv", "block") or (s.get("sync") == "find_word" and s.get("header")) for s in steps):
         return None
     r = info(name).requires
     if all(r[k] is not None for k in ("baud", "Fs", "bw")):

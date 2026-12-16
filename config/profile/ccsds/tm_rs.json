@@ -32,15 +32,13 @@
     {"sync": "carrier", "order": 2, "constellation": "bpsk"},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "asm",
       "sequence": "ccsds_asm",
       "length": {"expr": "8*255*depth"},
-      "keep": true,
       "polarity": true,
       "errors": 2
     },
-    {"code": "marker", "sequence": "ccsds_asm", "length": {"expr": "8*255*depth"}},
     {"code": "scramble", "name": "additive/ccsds", "length": {"expr": "8*255*depth"}},
     {"code": "interleave", "name": "block/ccsds_rs", "args": {"depth": {"param": "depth"}}},
     {

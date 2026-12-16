@@ -52,7 +52,7 @@ def test_a_frame_step_modulates_its_word(rng):
     """`cpm`: the template is the word's modulation, `trim` symbols off each end, found among the samples of a longer one"""
     sps, word = 4, rng.integers(0, 2, 40)
     p = rp._config.load_obj("profile", "test/cpm_word", {"base": "profile", "steps": [
-        {"sync": "frame", "id": "fs", "word": int("".join(map(str, word)), 2), "bits": 40, "cpm": "gmsk/gsm", "sps": sps,
+        {"sync": "find_word", "id": "fs", "word": int("".join(map(str, word)), 2), "bits": 40, "cpm": "gmsk/gsm", "sps": sps,
          "trim": 2, "period": 400, "threshold": 0.7}]})
     bits = np.concatenate((rng.integers(0, 2, 60), word, rng.integers(0, 2, 200)))
     x = rp.wave.cpm.load("gmsk/gsm").modulate(bits, sps)

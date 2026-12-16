@@ -85,8 +85,8 @@ def build(dst, only=None):
         write(f"frame/hdlc_{tag}", hdlc)
         write(f"profile/mine/cv_hdlc_{tag}", {"comment": f"K=7 1/2 convolutional code, HDLC with {crc}", "params": params,
               "loopback": {"bytes": 300, "frames": 40}, "requires": {**req, "min_samples": "sps*20000"},
-              "steps": front + [{"sync": "puncture", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"},
-                                {"link": "frame", "name": f"hdlc_{tag}"}]})
+              "steps": front + [{"sync": "puncture_phase", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"},
+                                {"link": "framing", "name": f"hdlc_{tag}"}]})
 
     # only what these use: select their directory (the shipped one still on) and copy what a blind search would try
     rp.add_config_path(work, "mine")

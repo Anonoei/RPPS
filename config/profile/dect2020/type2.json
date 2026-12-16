@@ -19,12 +19,10 @@
   "steps": [
     {
       "sync": "burst",
-      "factor": {"param": "factor"},
-      "win": 16,
       "tail": 16,
       "min_s": 0.00015,
-      "settle": 16,
-      "gap_s": 3e-05
+      "gap_s": 3e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": 16, "settle": 16}
     },
     {
       "sync": "preamble",
@@ -32,13 +30,12 @@
       "name": "stf",
       "map": "dect2020/pcc",
       "symbols": [0],
-      "window": 112,
       "search": 300,
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 112, "gate": 0.4}
     },
     {"wave": "ofdm", "map": "dect2020/pcc", "back": 2},
-    {"sync": "pilots", "map": "dect2020/pcc"},
+    {"sync": "equalize", "method": "pilots", "map": "dect2020/pcc"},
     {"symbol": "carriers", "map": "dect2020/pcc"},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "scramble", "id": "scr", "name": "additive/dect2020_pcc"},

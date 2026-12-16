@@ -10,7 +10,7 @@ from rpps.profile import _check
 
 FRONT = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
          {"sync": "carrier", "order": 4, "constellation": "psk/qpsk"}, {"symbol": "constellation", "name": "psk/qpsk"},
-         {"sync": "puncture", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"}]
+         {"sync": "puncture_phase", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"}]
 CHECKS = {"x25": "crc16_x25", "ccitt": "crc16_ccitt_false"}
 
 
@@ -23,7 +23,7 @@ def mine(tmp_path, monkeypatch):
         hdlc = json.loads((_config.PATH_CONFIG / "frame" / "hdlc.json").read_text())
         hdlc["fcs"] = crc
         for ref, obj in ((f"frame/hdlc_{tag}", hdlc),
-                         (f"profile/sib/{tag}", {"comment": tag, "steps": FRONT + [{"link": "frame", "name": f"hdlc_{tag}"}],
+                         (f"profile/sib/{tag}", {"comment": tag, "steps": FRONT + [{"link": "framing", "name": f"hdlc_{tag}"}],
                                                  "requires": {"baud": None, "Fs": "baud*4", "bw": "1.5*baud", "min_samples": "80000"}})):
             f = tmp_path / f"{ref}.json"
             f.parent.mkdir(parents=True, exist_ok=True)

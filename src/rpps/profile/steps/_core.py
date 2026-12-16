@@ -1,5 +1,5 @@
 """The registry of step kinds and sync methods, and building one step (rpps.profile.steps)"""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from operator import attrgetter
 
 from ... import _config
@@ -51,6 +51,14 @@ def _need(spec, key, where):
 
 # ---- the keys a step takes (rpps._config.Key)
 
+# The keys that are tuning, in every step that takes them: how the operator works, not what the signal is
+TUNING = frozenset("""gate blend iters blind_iters bw loop_bw misses group gpu min_symbols max_symbols delta grid
+    window_s window_symbols window_samples window_periods window_words window_bits
+    acquire_s acquire_symbols acquire_periods acquire_words acquire_samples
+    hold_symbols hold_samples hold_windows history_samples history_symbols history_runs track_samples
+    slack margin evidence settle quiet percentile tol oversample smooth snr neighbors match minimum ridge damping
+    alpha mu interp decay hysteresis_db shifts factor kp ki maxlog""".split())
+
 KEYS = {}         # (category, kind) -> {key: Key}; a kind not here is not checked
 METHOD_KEYS = {}  # (sync kind, method) -> {key: Key}
 MERGED = set()    # Sync kinds whose settings are merged from defaults and load-time overrides (`_sync_method`)
@@ -60,7 +68,7 @@ def declare(category, kind, keys, method=None):
     """The keys of a step kind, or of a method of a sync kind: {name: Key or "<type>[!] help"} (see `Key.of`). Checked
     when a profile loads: a missing required key or a value of the wrong type is a ConfigError"""
     table, at = (KEYS, (category, kind)) if method is None else (METHOD_KEYS, (kind, method))
-    table[at] = {k: Key.of(v) for k, v in keys.items()}
+    table[at] = {k: replace(Key.of(v), tune=k in TUNING) for k, v in keys.items()}
 
 def step_keys(category, kind, method=None):
     """{key: Key} a step takes, None when the kind is not declared. method: a sync kind's, whose keys are added; None
@@ -77,10 +85,10 @@ def step_keys(category, kind, method=None):
         for k, v in keys.items():
             have = out.get(k)
             if have is None:
-                out[k] = Key(v.type, v.help, False, v.choices)
+                out[k] = Key(v.type, v.help, False, v.choices, v.tune)
             elif k not in mine and have.type != v.type: # (methods that take a key as other types: all of them are allowed)
                 joined = "any" if "any" in (have.type + "|" + v.type).split("|") else "|".join(dict.fromkeys((have.type + "|" + v.type).split("|")))
-                out[k] = Key(joined, have.help, False, have.choices)
+                out[k] = Key(joined, have.help, False, have.choices, have.tune)
     return out
 
 def _allowed(keys):
@@ -155,6 +163,8 @@ def _by_method(kind):
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
+        if isinstance(st, tuple): # (a method with a transmit side of its own gives the whole step)
+            return st
         from ...base import Stage
         if not isinstance(st, Stage): # A transform (equalize mlse: probes detected to bits, framed transmitting)
             return [(DECODE, st)], [(ENCODE, table[method](m, rep, ctx))], Rep.CHANNEL
@@ -260,14 +270,12 @@ def _sync_method(kind, spec, ctx):
 _SYNC_DEFAULTS = {
     "timing": {"method": "oerder_meyr"}, # first class: block estimation tracked across windows (rpps.sync)
     "carrier": {"method": "mpower"},     # first class likewise
-    "align": {"method": "align"},
-    "puncture": {"method": "reencode"},
-    "pilots": {"method": "ls"},
+    "find_period": {"method": "align"},
+    "puncture_phase": {"method": "reencode"},
     "agc": {"method": "agc"},
     "squelch": {"method": "power"},
-    "frame": {"method": "preamble"},
+    "find_word": {"method": "word"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
-    "delimit": {"method": "word"},
     "ofdm": {"method": "cp"},            # symbol timing; "pilots" and "frame" from a resource map
 }
 
@@ -283,15 +291,42 @@ def _word(m, where):
 
 def _given(spec, keys, **convert):
     """The operator's arguments the step gives (the operator's defaults stand for the rest); convert: {key: function}"""
-    out = {k: spec[k] for k in keys if k in spec}
+    out = {}
+    for k in keys:
+        key, _, arg = k.partition(":") # ("window_s:window": the step's key, the argument it is)
+        if key in spec:
+            out[arg or key] = spec[key]
     out.update({k: f(spec[k]) for k, f in convert.items() if k in spec})
     return out
 
 def _complex(v):
     return complex(v[0], v[1]) if isinstance(v, (list, tuple)) else complex(v)
 
+def tuned(spec):
+    """A step with the settings under its "tune" put beside the others, which is how it is built. One given beside them
+    too stands (a child's change of it)"""
+    if "tune" not in dict.keys(spec):
+        return spec
+    inside = spec["tune"]
+    cat = next((k for k in dict.keys(spec) if k in REGISTRY), None)
+    if cat is None:
+        return spec
+    kind = dict.get(spec, cat)
+    if not isinstance(inside, dict):
+        raise ConfigError(f'{cat} {kind}: "tune" is the step\'s tuning settings, {{name: value}}, not {inside!r}')
+    keys = step_keys(cat, kind) if kind in REGISTRY[cat] else None
+    for k in dict.keys(inside) if keys is not None else ():
+        if k not in keys or not keys[k].tune:
+            have = sorted(n for n, v in keys.items() if v.tune)
+            raise ConfigError(f'{cat} {kind}: {k!r} is not a tuning setting of it{_config.suggest(k, have)}'
+                              + (f" (those are {', '.join(have)})" if have else " (it has none)"))
+    out = {**dict(dict.items(inside)), **{k: v for k, v in dict.items(spec) if k != "tune"}}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
 def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
+    spec = tuned(spec)
+    ctx["known"] = ctx.pop("known_next", rep) # (what it receives, None where a chain's input may be bits or symbols)
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
         near = "".join(_config.suggest(k, REGISTRY) for k in dict.keys(spec)) if not cats else ""
@@ -372,7 +407,7 @@ NAME = "str the name its estimates are published under (stream.est)"
 SPS = "float samples a symbol (the profile's `sps` by default)"
 MAP = {"map": "str|dict! the resource map (config/ofdm, or inline)", "args": ARGS}
 LAYOUT = {"layout": "str|dict! the known symbols (config/layout, or inline)", "args": "dict the layout's params"}
-WINDOW = {"window": "float seconds an estimate spans", "min_symbols": "int the fewest symbols a window holds"}
+WINDOW = {"window_s": "float seconds an estimate spans", "min_symbols": "int the fewest symbols a window holds"}
 BW = "float the tracker's bandwidth, of the window rate"
 GATE = "float how clear an estimate must be to move the track"
 BURST_TX = {"Fs": "float transmit: the output sample rate", "gap_s": "float transmit: seconds between bursts",

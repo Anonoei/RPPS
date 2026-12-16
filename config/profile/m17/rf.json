@@ -20,14 +20,14 @@
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "9e3", "min_samples": "Fs*0.2"},
   "loopback": {"branches": {"packet": 184}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "packet"}}},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "deviation": 1788.854382},
     {"wave": "shape", "pulse": "rrc/0p50_span8", "held": true},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "sequences": {"lsf": "m17_lsf", "stream": "m17_stream", "packet": "m17_packet"},
       "length": 192,
@@ -37,7 +37,7 @@
     },
     {"symbol": "constellation", "id": "map", "name": "ask/4level"},
     {
-      "code": "surround",
+      "code": "insert",
       "lead": {"word": "0x77", "bits": 8, "repeat": 48},
       "tail": {"word": "0x555D", "bits": 16, "repeat": 24}
     },

@@ -192,7 +192,7 @@ def test_a_field_that_cannot_be_named_changes_nothing(tmp_path, fields, why):
 
 def test_fields_are_named_on_frames_cut_out_in_place_of_the_step_that_cut_them(tmp_path):
     with Workbench(frames(tmp_path), kind="bits", format="bits") as w:
-        w.add({"sync": "delimit", "word": "0xaa", "bits": 8, "length": 24, "keep": True, "message": {"kind": "frame", "bits": 32}})
+        w.add({"sync": "find_word", "word": "0xaa", "bits": 8, "length": 24, "keep": True, "message": {"kind": "frame", "bits": 32}})
         w.label(1, [{"name": "start", "start": 0, "bits": 8}, {"name": "n", "start": 8, "bits": 8}])
         assert "message" not in w.steps[0] and w.steps[1]["link"] == "header"
         assert w.layers[-1]["messages"][5]["fields"]["n"] == 5

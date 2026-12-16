@@ -12,8 +12,8 @@
   "params": {"sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per bit, even (9500 S/s: 8)"}},
   "requires": {"baud": "1187.5", "Fs": "baud*sps", "bw": "4750", "min_samples": "Fs*1"},
   "defaults": {
-    "timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0},
-    "carrier": {"method": "mpower", "order": 2, "min_symbols": 256, "window": 0}
+    "timing": {"method": "oerder_meyr", "min_symbols": 512, "window_s": 0},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 256, "window_s": 0}
   },
   "steps": [
     {"wave": "shape", "pulse": "biphase/rect"},
@@ -22,15 +22,14 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzm"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "period": 26,
       "unit": 1,
-      "acquire": 8,
       "threshold": 0.6,
-      "misses": 12,
       "polarity": false,
       "start": "pattern",
-      "check": {"code": "rds"}
+      "check": {"code": "rds"},
+      "tune": {"acquire_periods": 8, "misses": 12}
     },
     {"code": "words", "name": "rds"},
     {"link": "header", "name": "rds_group"}

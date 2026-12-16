@@ -163,7 +163,7 @@ def attach_profile(**pre):
     return rp._config.load_obj("profile", "test/attach", {
         "base": "profile",
         "steps": [
-            {"sync": "burst", "win": 8, "gap_s": 200e-6},
+            {"sync": "burst", "window_samples": 8, "gap_s": 200e-6},
             step,
             {"wave": "shape", "pulse": "rrc/0p35", "sps": 4},
             {"sync": "timing", "method": "known", "anchor": "pre"},

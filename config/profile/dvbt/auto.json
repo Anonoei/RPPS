@@ -80,7 +80,7 @@
       "id": "symbols",
       "n_fft": {"param": "mode.n"},
       "n_cp": {"expr": "mode.n//guard.d"},
-      "window": 0.004
+      "window_s": 0.004
     },
     {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
     {
@@ -91,7 +91,13 @@
       "args": {"cp": {"expr": "mode.n//guard.d"}},
       "shifts": {"param": "shifts"}
     },
-    {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {
+      "sync": "equalize",
+      "method": "pilots",
+      "id": "pilots",
+      "map": {"expr": "'dvbt/' + mode"},
+      "args": {"cp": {"expr": "mode.n//guard.d"}}
+    },
     {
       "branch": "channels",
       "frame": {"expr": "68*mode.n"},
@@ -102,7 +108,7 @@
           {"symbol": "differential", "lag": {"param": "mode.tps"}},
           {"symbol": "spread", "id": "combine", "sequence": "chips/ones", "args": {"n": {"param": "mode.tps"}}},
           {
-            "sync": "frame",
+            "sync": "find_word",
             "id": "tps_frame",
             "sequences": {"odd": {"word": "0x35EE", "bits": 16}, "even": {"word": "0xCA11", "bits": 16}},
             "length": 67,
@@ -121,7 +127,7 @@
             "args": {"cp": {"expr": "mode.n//guard.d"}},
             "id": "cells"
           },
-          {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}, "id": "symbol_deinterleave"},
+          {"code": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}, "id": "symbol_deinterleave"},
           {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}, "id": "demap"},
           {
             "code": "interleave",
@@ -130,11 +136,17 @@
             "id": "bit_deinterleave"
           },
           {"code": "conv", "name": {"param": "rate.conv"}, "id": "inner"},
-          {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
+          {
+            "sync": "find_period",
+            "id": "packets",
+            "period": 204,
+            "pattern": {"sequence": "dvbs_sync"},
+            "name": "packets"
+          },
           {"code": "interleave", "name": "forney/12_17"},
           {"code": "block", "name": "rs/204_188"},
           {
-            "sync": "align",
+            "sync": "find_period",
             "id": "frames",
             "period": 188,
             "pattern": {"sequence": "dvbs_sync"},

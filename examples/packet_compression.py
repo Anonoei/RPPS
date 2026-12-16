@@ -21,7 +21,7 @@ HEADER = {"type": "link", "tags": ["example"], "framed": True,
                      {"name": "protocol", "bits": 16, "default": 33}]}
 PROFILE = {
     "tags": ["example"],
-    "steps": [{"link": "frame", "id": "frame", "name": "hdlc"},        # ("order": "msb" in a frame definition
+    "steps": [{"link": "framing", "id": "frame", "name": "hdlc"},        # ("order": "msb" in a frame definition
               {"link": "header", "id": "ppp", "name": "example_ppp"},  #  for links that send bytes that way)
               {"link": "compression", "id": "ip", "name": "vj_ppp"}],
     "controls": {

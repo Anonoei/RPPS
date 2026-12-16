@@ -62,7 +62,7 @@ def test_stage_step_needs_a_stage():
         steps.build({"signal": "class", "class": "json.JSONDecoder"}, rp.base.types.Rep.SAMPLES, steps.context())
 
 def test_tll_timing_method_from_a_profile_step():
-    st = steps.build({"sync": "timing", "method": "tll", "bw": 0.01, "sps": 4}, rp.base.types.Rep.SAMPLES, steps.context())
+    st = steps.build({"sync": "timing", "method": "tll", "loop_bw": 0.01, "sps": 4}, rp.base.types.Rep.SAMPLES, steps.context())
     assert isinstance(st.rx[0][1], rp.sync.loops.TLL)
 
 def test_load_any_definition_by_path():

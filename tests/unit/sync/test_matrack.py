@@ -90,7 +90,7 @@ def test_frame_sync_on_the_device_finds_the_frames_the_host_does(s2, monkeypatch
     FrameSync._peaks = spy
     try:
         host, _ = receive(x, o, MAT)
-        dev, _ = receive(x, o, {**MAT, "frame": {"gpu": True}})
+        dev, _ = receive(x, o, {**MAT, "find_word": {"gpu": True}})
     finally:
         FrameSync._peaks = orig
     assert np.array_equal(host, data) and np.array_equal(dev, data)

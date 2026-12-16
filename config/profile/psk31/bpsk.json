@@ -10,8 +10,8 @@
   "params": {"sps": {"default": 32, "type": "int", "min": 4, "comment": "samples per symbol (1000 S/s: 32)"}},
   "requires": {"baud": "31.25", "Fs": "baud*sps", "bw": "62.5", "min_samples": "Fs*4"},
   "defaults": {
-    "timing": {"method": "oerder_meyr", "min_symbols": 64, "window": 0, "clock": false},
-    "carrier": {"method": "mpower", "order": 2, "min_symbols": 64, "window": 0}
+    "timing": {"method": "oerder_meyr", "min_symbols": 64, "window_s": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 64, "window_s": 0}
   },
   "loopback": {"data": "text", "bytes": 40},
   "steps": [

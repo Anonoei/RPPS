@@ -7,6 +7,7 @@ import numpy as _np
 from ..errors import ConfigError, ConfigWarning
 from .common import suggest, _copy
 from .files import find
+from .registry import _ensure
 from .definitions import chosen_branches, peek, read, spliced
 
 def declared(obj):
@@ -65,7 +66,7 @@ def resolve(obj, params=None, name="definition", strict=True):
         raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
     derive = obj.get("derive") or {}
     if not (decl or derive or _uses_params(obj)):
-        return obj
+        return _composed(obj, name)
     typed(obj, values, name)
     values = chosen(obj, values, name)
     for k, e in derive.items():
@@ -78,7 +79,21 @@ def resolve(obj, params=None, name="definition", strict=True):
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
-    return out
+    return _composed(out, name)
+
+def _composed(obj, name):
+    """A profile's steps that stand for other steps, written out (rpps.profile._compose): `obj` itself with none"""
+    steps = obj.get("steps")
+    if not isinstance(steps, list) or not any(s.__class__ is dict and ("profile" in s or "framed" in s) for s in steps):
+        return obj
+    _ensure("profile") # (which registers it)
+    return _COMPOSER[0](obj, name)
+
+_COMPOSER = [] # what writes out such steps: rpps.profile's, which this package does not import
+
+def register_composer(fn):
+    """fn(definition, name) -> the definition with its "profile" and "framed" steps written out"""
+    _COMPOSER[:] = [fn]
 
 def _from_table(obj, values, name):
     """A param with "table": its value picks a row of that table (config/table, one key column), whose columns fill the

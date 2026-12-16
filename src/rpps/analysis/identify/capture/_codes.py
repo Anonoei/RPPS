@@ -18,7 +18,7 @@ def could_check(steps, found):
             for b in (s.get("branches") or {}).values():
                 yield from all_of(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
     def checking(ss):
-        return sum("link" in s or s.get("code") == "block" or s.get("sync") in ("delimit", "align", "frame", "burst")
+        return sum("link" in s or s.get("code") == "block" or s.get("sync") in ("find_word", "find_period", "burst")
                    or bool((s.get("message") or {}).get("check")) for s in all_of(ss))
     return checking(steps) > checking(found)
 

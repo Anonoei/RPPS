@@ -15,7 +15,8 @@ R = interp.REACH # Samples the symbol interpolation reads on each side (any effo
 
 class OerderMeyr(Stage):
     """Symbol timing by square-law block estimation (Oerder & Meyr), tracked across windows: samples at `sps` in (after
-    their matched filter), one symbol each out
+    their matched filter), one symbol each out, or `out` samples a symbol on the tracked clock, the first of each on the
+    symbol's instant (2: what a T/2 equalizer takes, `rpps.sync.equalize.BlockLS(sps=2)`)
 
         symbols = matched + rp.sync.time.OerderMeyr()
 
@@ -56,7 +57,10 @@ class OerderMeyr(Stage):
 
 
     def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, gate=2.0, name="timing", clock=True,
-                 gpu=False, code=None):
+                 gpu=False, code=None, out=1):
+        if int(out) != out or out < 1:
+            raise ValueError(f"OerderMeyr: out is the samples given a symbol, a whole number from 1, not {out!r}")
+        self.out = int(out)
         if isinstance(code, str):
             from ...sequence import load
             code = load(code)
@@ -73,6 +77,7 @@ class OerderMeyr(Stage):
     def new_state(self, meta):
         return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0, best=0.0,
                                begin=None, out=False, # (the stream's first position; whether a symbol has been given)
+                               late=[], # (symbols whose instants are fixed and whose samples are not all in yet)
                                held=None) # (a window the signal starts in, before the loop starts: its tau, |X| and (start, end))
 
     def _sums(self, st, seg, a0, u, sps):
@@ -187,11 +192,14 @@ class OerderMeyr(Stage):
             if st.tr.started: # The first time from what is held: the window before, too (a signal that starts part way into a
                 # window gated out has its first symbols there: a frame's preamble)
                 start = a0 if st.m is not None else max(st.base, a0 - st.W)
-                self._wanted(st, start, min(b, end - (3 if meta.flush else R + 1)), sps, sets) # (flushed: zeros after)
+                # To the window's end whatever has come of the samples past it: an instant is the line's as it is now,
+                # and one left for a later call would be the next window's, by where the blocks were cut
+                self._wanted(st, start, min(b, end - 3) if meta.flush else b, sps, sets) # (flushed: zeros after)
+        sets, st.late = self._in_reach(st, st.late + sets, sps, meta.flush)
         if sets and not st.out:
             st.out = True
             m, _, v, rate = sets[0]
-            first = (m*sps + v)/(1 - rate)
+            first = (m*sps/self.out + v)/(1 - rate)
             if first - st.begin >= 2*sps: # Windows gated out before it gave no symbols: positions map past them
                 anchor(meta, self, int(round(first)), 0)
         out = self._read(st, sets, sps, gpu, held)
@@ -199,13 +207,16 @@ class OerderMeyr(Stage):
         # interpolation needs
         keep = st.k*st.W if st.tr.started else (st.k - 1)*st.W
         if st.m is not None:
-            keep = min(keep, int(np.floor(self._time(st, st.m, sps))) - R)
+            nxt = st.late[0][0] if st.late else st.m
+            step = sps/self.out
+            t = (nxt*step + st.late[0][2])/(1 - st.late[0][3]) if st.late else self._time(st, nxt, step)
+            keep = min(keep, int(np.floor(t)) - R)
         track.keep(st, keep)
         W, tr = st.W, st.tr
         meta.stream.est[self.name] = dict(phase=tr.value % sps if tr.started else None, ppm=-tr.rate*1e6 if tr.started else None,
                                           snr=st.snr, best=st.best, gate=self.gate, windows=tr.windows, missed=tr.missed, latency=W/meta.Fs)
-        meta.op.Fs = meta.Fs/sps
-        meta.op.sps = 1
+        meta.op.Fs = meta.Fs*self.out/sps
+        meta.op.sps = self.out
         return out
 
     @staticmethod
@@ -259,32 +270,52 @@ class OerderMeyr(Stage):
         """Add to `sets` the symbols whose instants fall before b (the window's end, or what the interpolation can reach),
         by the line as it is now"""
         tr = st.tr
-        if st.m is None:
-            st.m = int(np.ceil((a + 1 - track.at(tr, a))/sps))
-        hi = int(np.ceil((b*(1 - tr.rate) - tr.value + tr.rate*tr.at)/sps)) # m*sps < b(1 - r) - v + r*c
+        if st.m is None: # (m counts outputs: `out` a symbol, the first of them on the symbol)
+            st.m = self.out*int(np.ceil((a + 1 - track.at(tr, a))/sps))
+        step = sps/self.out
+        hi = int(np.ceil((b*(1 - tr.rate) - tr.value + tr.rate*tr.at)/step)) # m*step < b(1 - r) - v + r*c
         lo = st.m
-        while lo < hi and self._time(st, lo, sps) - 1 < st.base: # (only before the first window, never after; samples
-            lo += 1                                              # before the stream are zeros)
+        first = not st.out and not sets
+        while lo < hi and (self._time(st, lo, step) - 1 < st.base or (first and lo % self.out)): # (only before the first
+            lo += 1                             # window, never after; samples before the stream are zeros)
         if lo < hi:
             sets.append((lo, hi - lo, tr.value - tr.rate*tr.at, tr.rate))
             st.m = hi
+
+    def _in_reach(self, st, sets, sps, flush):
+        """`sets` in two: the symbols whose interpolation has its samples, and those that wait for more"""
+        if not sets or st.base is None:
+            return sets, []
+        if flush:
+            return sets, []
+        limit = st.base + len(st.buf) - R - 1
+        step = sps/self.out
+        ready, late = [], []
+        for m, n, v, r in sets:
+            k = min(max(int(np.ceil((limit*(1 - r) - v)/step)) - m, 0), 0 if late else n)
+            if k:
+                ready.append((m, k, v, r))
+            if k < n:
+                late.append((m + k, n - k, v, r))
+        return ready, late
 
     def _read(self, st, sets, sps, gpu, held):
         """The symbols of every set, in one pass"""
         if not sets:
             return np.zeros(0, np.complex64)
         taps = _effort.interp_taps(sps)
+        step = sps/self.out
         if gpu is not None and taps == 4:
-            return gpu.values(held, np.array([(m*sps + v)/(1 - r) - st.base for m, _, v, r in sets]),
-                              np.array([sps/(1 - r) for *_, r in sets]), np.array([n for _, n, _, _ in sets]))
-        t = np.concatenate([(np.arange(m, m + n)*sps + v)/(1 - r) for m, n, v, r in sets])
+            return gpu.values(held, np.array([(m*step + v)/(1 - r) - st.base for m, _, v, r in sets]),
+                              np.array([step/(1 - r) for *_, r in sets]), np.array([n for _, n, _, _ in sets]))
+        t = np.concatenate([(np.arange(m, m + n)*step + v)/(1 - r) for m, n, v, r in sets])
         return interp.fractional_edge(st.buf, t - st.base, taps).astype(np.complex64)
 
     @gpu_only
     def rows_form(self, i, rows, gpu):
         """rpps.base.rows, a GPU's: a whole number of 4 or more samples a symbol, windows of whole symbols"""
         sps = float(self.sps or i.sps or 0)
-        if i.kind != SAMPLES or sps < 4 or sps != int(sps) or self.code is not None:
+        if i.kind != SAMPLES or sps < 4 or sps != int(sps) or self.code is not None or self.out != 1:
             return None
         W = max(int(round(self.window*i.Fs)), int(np.ceil(self.min_symbols*sps)))
         if W % int(sps):

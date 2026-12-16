@@ -29,8 +29,7 @@
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "sync", "sequence": "link16_sync", "errors": 4, "keep": true, "length": 992},
-    {"code": "marker", "id": "start", "sequence": "link16_sync", "length": 992},
+    {"sync": "find_word", "id": "sync", "sequence": "link16_sync", "errors": 4, "length": 992},
     {"code": "scramble", "id": "cover", "name": "additive/link16_cover", "args": {"cover": {"param": "cover"}}},
     {"code": "block", "name": "codebook/link16_ccsk", "id": "ccsk"},
     {"code": "block", "name": "rs/link16_31_15", "id": "rs"},
@@ -39,7 +38,6 @@
   "controls": {
     "sync": {
       "drive": {
-        "start": {"frame": "frame"},
         "cover": {"frame": "frame"},
         "ccsk": {"frame": "frame"},
         "rs": {"frame": "frame"},

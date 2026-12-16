@@ -1,14 +1,14 @@
 """Link transform: data bits <-> packets: framing (HDLC, byte stuffing) and integrity checks (CRC, composite, checksum), defined in
 config/crc, config/frame and config/header/link; packet compression in config/compression. Decoding refuses channel bits: decode them first (or `rp.code.Uncoded()` for no FEC)
 
-A link header decodes packets too: a header inside a frame's payload (`{"link": "frame"}` then `{"link": "header"}`, the
+A link header decodes packets too: a header inside a frame's payload (`{"link": "framing"}` then `{"link": "header"}`, the
 frame step's `frame` and `frame_bits` driving the header's `frame` and `length`) strips a frame's own header and reads it.
 
 Packets that cross frames (`rpps.link.packets`, `{"link": "packets"}`): a stream of packets in fixed frames' data fields,
 cut back out by a pointer (CCSDS first header pointer, DVB-S2 SYNCD) and each packet's length, per channel; or one
 frame cut at the offsets its header lists (`cuts`), each piece checked.
 
-Records behind checked delimiters (`rpps.link.delimited`, `{"link": "delimited"}`): an aggregate frame's records, each
+Records behind checked delimiters (`rpps.link.delimited`, `{"link": "split"}`): an aggregate frame's records, each
 after a short header with its length and check; a damaged one costs its record alone.
 
 Messages split across frames (`rpps.link.reassemble`, `{"link": "reassemble"}`): fragments that each say where they

@@ -53,7 +53,7 @@
       "method": "oerder_meyr",
       "comment": "long windows and a low gate: the low rates sit near -6 dB Es/N0",
       "min_symbols": 8192,
-      "window": 0,
+      "window_s": 0,
       "gate": 1.0
     },
     "carrier": {"min_symbols": 4096, "gate": 1.0}
@@ -63,7 +63,7 @@
     {"sync": "timing"},
     {"sync": "carrier", "order": 2, "constellation": "bpsk"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "asm",
       "sequence": {"param": "rate.asm"},
       "length": {"expr": "32*rate.inv + (k + 4)*rate.inv"},
@@ -71,7 +71,7 @@
       "segments": 1
     },
     {"symbol": "constellation", "name": "bpsk"},
-    {"code": "marker", "sequence": {"param": "rate.asm"}, "length": {"expr": "(k + 4)*rate.inv"}},
+    {"code": "insert", "sequence": {"param": "rate.asm"}, "length": {"expr": "(k + 4)*rate.inv"}},
     {"code": "scramble", "name": {"param": "randomizer"}, "length": {"expr": "(k + 4)*rate.inv"}},
     {"code": "block", "name": {"expr": "'turbo/ccsds_' + rate.code"}, "args": {"k": {"param": "k"}}},
     {"link": "header", "id": "frame", "name": {"param": "header"}, "length": {"param": "k"}}

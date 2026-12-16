@@ -162,7 +162,7 @@ def test_profile_step_ppp_over_hdlc(tmp_path, monkeypatch, rng):
                    {"name": "protocol", "bits": 16, "default": 33}]}))
     (tmp_path/"profile/demo/ppp_vj.json").write_text(json.dumps({
         "tags": ["example"],
-        "steps": [{"link": "frame", "id": "frame", "name": "hdlc"}, {"link": "header", "id": "hdr", "name": "demo_ppp"},
+        "steps": [{"link": "framing", "id": "frame", "name": "hdlc"}, {"link": "header", "id": "hdr", "name": "demo_ppp"},
                   {"link": "compression", "id": "vj", "name": "vj_ppp"}],
         "controls": {
             "frame": {"on": "rx", "drive": {"hdr": {"frame": "frame", "length": "frame_bits"}}},

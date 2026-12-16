@@ -29,17 +29,21 @@
     "comment": "baud: the subcarrier spacing"
   },
   "steps": [
-    {"sync": "burst", "factor": {"param": "factor"}, "win": 80, "tail": 80, "min_s": 2e-05, "settle": 64},
+    {
+      "sync": "burst",
+      "tail": 80,
+      "min_s": 2e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": 80, "settle": 64}
+    },
     {
       "sync": "preamble",
       "id": "stf",
       "name": "stf",
       "repeat": 16,
-      "window": 96,
       "search": 600,
-      "gate": 0.5,
       "offset": -64,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
@@ -48,10 +52,9 @@
       "map": "ieee80211a/20mhz",
       "symbols": [1, 2],
       "repeat": 64,
-      "window": 64,
       "search": 600,
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 64, "gate": 0.4}
     },
     {
       "branch": "fields",
@@ -101,7 +104,7 @@
           },
           {"sync": "spatial", "id": "vhtsig_eq", "method": "zf"},
           {
-            "symbol": "scramble",
+            "code": "scramble",
             "id": "vhtsig_turn",
             "phases": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90, 90]
           },

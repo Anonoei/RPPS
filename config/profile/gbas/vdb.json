@@ -32,21 +32,21 @@
   "requires": {"baud": "10500", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.07"},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
-    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.004, "max_s": 0.065, "gap_s": 0.004, "lead": 64, "tail": 4},
+    {
+      "sync": "burst",
+      "min_s": 0.004,
+      "max_s": 0.065,
+      "gap_s": 0.004,
+      "lead": 64,
+      "tail": 4,
+      "tune": {"factor": 5.0, "window_samples": 8}
+    },
     {"sync": "preamble", "id": "sync_wave", "name": "sync_wave", "sequence": "gbas_sync", "gate": 0.2, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
-    {
-      "sync": "delimit",
-      "id": "sync",
-      "sequence": "gbas_sync",
-      "errors": 6,
-      "keep": true,
-      "length": {"expr": "73 + 8*bytes"}
-    },
-    {"code": "marker", "id": "start", "sequence": "gbas_sync", "length": {"expr": "73 + 8*bytes"}},
+    {"sync": "find_word", "id": "sync", "sequence": "gbas_sync", "errors": 6, "length": {"expr": "73 + 8*bytes"}},
     {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
     {"code": "interleave", "id": "order", "name": "block/gbas_out", "args": {"bytes": {"param": "bytes"}}},
     {"code": "block", "id": "fec", "name": "concat/gbas_burst", "args": {"bytes": {"param": "bytes"}}},
@@ -57,7 +57,6 @@
   "controls": {
     "sync": {
       "drive": {
-        "start": {"frame": "frame"},
         "scramble": {"frame": "frame"},
         "order": {"frame": "frame"},
         "fec": {"frame": "frame"},

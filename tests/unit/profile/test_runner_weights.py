@@ -5,7 +5,7 @@ import rpps as rp
 
 
 def test_weights_reach_the_steps_on_every_call():
-    p = rp.profile.Profile("weighted", {"steps": [{"symbol": "take", "every": 2, "count": 1}]})
+    p = rp.profile.Profile("weighted", {"steps": [{"code": "take", "every": 2, "count": 1, "unit": 1}]})
     y = np.arange(600).astype(np.complex64)
     w = np.linspace(0.1, 2.0, len(y)).astype(np.float32)
     rx, stream, got, at = p.rx(), None, [], 0

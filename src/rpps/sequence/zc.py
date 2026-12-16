@@ -8,7 +8,7 @@ is zero at every lag but 0, so a received period correlated with the root gives 
 at every other lag: rp.sync.quality.from_sequence reads the SNR from that. Two roots of a prime length cross-correlate
 at 1/sqrt(N) at every lag.
 
-As a definition (a preamble a profile's `sync frame` step names): {"base": "sequence", "type": "zc", "root": 25,
+As a definition (a preamble a profile's `sync find_word` step names): {"base": "sequence", "type": "zc", "root": 25,
 "length": 63, "shift": 0}; loaded, `.symbols` is the sequence and `.fields` its root and shift.
 """
 from math import gcd

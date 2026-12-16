@@ -1,7 +1,7 @@
 """Records behind checked delimiters: one frame holds several, each preceded by a short header that gives its length and
 checks itself, so a damaged delimiter costs its record and the next one is found again (an aggregate of frames)
 
-    {"link": "delimited", "id": "psdu",
+    {"link": "split", "id": "psdu",
      "skip": 16,                      bits at a frame's start before the records (a service field)
      "order": "lsb",                  each byte's bits sent least ("lsb") or most ("msb", default) significant first
      "delimiter": {"fields": [...],                      the delimiter (rpps.link.fields, fixed sizes),

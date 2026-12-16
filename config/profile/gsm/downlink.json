@@ -43,7 +43,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "sequence": "gsm_sch",
       "cpm": "gmsk/gsm",

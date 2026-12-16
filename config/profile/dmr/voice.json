@@ -29,15 +29,21 @@
     }
   },
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 1024, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 1024, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [
-    {"sync": "squelch", "method": "power", "threshold_db": -6.0, "hysteresis_db": 0.5, "relative": true, "window": 7},
+    {
+      "sync": "squelch",
+      "method": "power",
+      "threshold_db": -6.0,
+      "relative": true,
+      "tune": {"hysteresis_db": 0.5, "window_samples": 7}
+    },
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
     {"wave": "shape", "pulse": "rc/0p20_frequency"},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "sequences": {
         "bs_voice": "dmr_bs_voice",

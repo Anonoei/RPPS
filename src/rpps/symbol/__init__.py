@@ -34,7 +34,7 @@ Bit-level differential coding (NRZ-M, NRZ-I) is `rp.code.Line`.
 
 `Turn([45, 0])` turns symbol k by the k-th angle of a list that repeats: pi/4-QPSK as an absolute mapping (VDES: the points
 on the axes, then those at 45 degrees, alternately) is `psk/pi4_qpsk` then `Turn`; a profile says
-`{"symbol": "turn", "degrees": [45, 0]}`. The count starts at the stream's first symbol (`offset` moves it).
+`{"symbol": "rotate", "degrees": [45, 0]}`. The count starts at the stream's first symbol (`offset` moves it).
 
 ## Waveform sets
 

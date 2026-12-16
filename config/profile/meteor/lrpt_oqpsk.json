@@ -25,7 +25,7 @@
       {"wave": "stagger", "delay": 0.5}
     ],
     "carrier": null,
-    "puncture": {"rails": true},
+    "puncture_phase": {"rails": true},
     "+after:conv": [{"code": "line", "name": "nrzm"}]
   }
 }

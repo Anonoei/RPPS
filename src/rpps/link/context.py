@@ -111,6 +111,12 @@ tx expressions see the packet's fields, `old_<field>` (the context's), `d_<field
 can't hold, or a compressed packet that would not rebuild the header exactly, is sent full: so a field that is not sent
 needs no rule. Context ids are the free ones in turn, then the least recently used.
 
+**Refresh.** A compressor that sends a context's full packet again now and then, so a receiver that joined late or lost
+one catches up: `"refresh"` in "tx", either limit or both, counted for each context from its last full packet.
+`{"packets": 256}`: every 256th packet of the context is full. `{"clock": "ticks", "after": 4000}`: the first packet of
+the context once the given value "ticks" is 4000 or more past what it was at the full one (a clock is what the caller, or
+a layer before, says: it is under "given" and set as a control). Receiving needs nothing of it.
+
 Shipped: `vj_ppp` and `vj_slip` (RFC 1144, Van Jacobson TCP/IP)."""
 from ..errors import ConfigError
 from .compression import Compression
@@ -211,11 +217,25 @@ class HeaderCompression(Compression):
             for k in ("flow", "full", "compressed"):
                 if k not in self.tx:
                     raise ConfigError(f"compression {name}: tx needs {k!r}")
+            self._check_refresh(name)
             c = self.tx["compressed"]
             self.tx_types = [c] if isinstance(c, str) else list(c)
             if "full" not in self.types.get(self.tx["full"], {}) or not self.tx_types \
                     or any("full" in self.types.get(k, {"full": 0}) for k in self.tx_types):
                 raise ConfigError(f"compression {name}: tx names a full type and a compressed type")
+
+    def _check_refresh(self, name):
+        r = self.tx.get("refresh")
+        if r is None:
+            return
+        where = f"compression {name}: tx refresh"
+        if not isinstance(r, dict) or not r or set(r) - {"packets", "clock", "after", "comment"} or ("clock" in r) != ("after" in r):
+            raise ConfigError(f"{where}: takes \"packets\", and \"clock\" with \"after\", not {r!r}")
+        for k in ("packets", "after"):
+            if k in r and int(r[k]) < 1:
+                raise ConfigError(f"{where}: {k} is 1 or more, not {r[k]!r}")
+        if "clock" in r and r["clock"] not in self.values:
+            raise ConfigError(f"{where}: clock {r['clock']!r} is a value under \"given\" ({sorted(self.values)})")
 
     def _check_names(self, spec):
         """A header field shares the expressions' names with what else they see: one of those would hide it"""
@@ -595,7 +615,7 @@ class HeaderCompression(Compression):
             flow = (named, *flow)
         cid = s["flows"].get(flow)
         out = None
-        if cid is not None and "lost" not in events:
+        if cid is not None and "lost" not in events and not self._due(s, cid, values):
             out = self._compress(s, cid, header, data, values)
         if cid is None and "cid" in tx:
             cid = named
@@ -630,8 +650,24 @@ class HeaderCompression(Compression):
         flows = {k: v for k, v in s["flows"].items() if v != cid}
         st["state"] = {"ctx": {**s["ctx"], cid: entry}, "flows": {**flows, flow: cid},
                        "use": [c for c in s["use"] if c != cid] + [cid], "last": cid}
+        if "refresh" in tx: # {context: (its packets since the full one, the clock at the full one)}
+            fresh = s.get("fresh") or {}
+            since, at = fresh.get(cid, (0, 0))
+            now = (0, values.get(tx["refresh"].get("clock"), 0)) if kind == tx["full"] else (since + 1, at)
+            st["state"]["fresh"] = {**fresh, cid: now}
         gives = {**values, **(tx.get("sends", {}).get(kind) or {})}
         return out, {"type": kind, "cid": cid}, gives, None
+
+    def _due(self, s, cid, values):
+        """Whether the next packet of context `cid` is to be a full one (tx "refresh")"""
+        spec = self.tx.get("refresh")
+        got = (s.get("fresh") or {}).get(cid) if spec else None
+        if got is None:
+            return False
+        since, at = got
+        if "packets" in spec and since + 1 >= int(spec["packets"]):
+            return True
+        return "after" in spec and values[spec["clock"]] - at >= int(spec["after"])
 
     def _lead_of(self, scope):
         lead = self.lead

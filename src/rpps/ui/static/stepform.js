@@ -101,6 +101,11 @@ const stepform = (() => {
     // is changed. `opened`: the kinds whose "more" is open (kept by the caller)
     function form(step, {category, kind, form: shape}, {go, label, trying, opened}) {
         const box = el("form", undefined, "fields"), read = new Map(), rest = el("details", undefined, "more");
+        const tuning = el("details", undefined, "more");
+        if (step.tune) { // (shown and given back beside the other settings, which builds the same)
+            step = {...step.tune, ...step};
+            delete step.tune;
+        }
         const give = (to = go) => {
             $("note").textContent = "";
             const out = {...step};
@@ -120,7 +125,7 @@ const stepform = (() => {
             const {row, get, input} = setting(entry[0], entry[1], step[entry[0]], changed);
             read.set(entry[0], get);
             if (!label) input.addEventListener("change", changed);
-            (needed(entry) ? box : rest).append(row);
+            (entry[1].tune ? tuning : needed(entry) ? box : rest).append(row);
         }
         const more = rest.querySelectorAll(".setting");
         if (more.length) {
@@ -136,6 +141,14 @@ const stepform = (() => {
                 rest.querySelector("summary").after(find);
             }
             box.append(rest);
+        }
+        const tuned = tuning.querySelectorAll(".setting").length;
+        if (tuned) {
+            const key = `${category} ${kind} tuning`;
+            tuning.open = opened.has(key) || keys.some(([name, k]) => k.tune && name in step);
+            tuning.addEventListener("toggle", () => tuning.open ? opened.add(key) : opened.delete(key));
+            tuning.prepend(el("summary", `Tuning (${tuned})`));
+            box.append(tuning);
         }
         if (!keys.length) box.append(el("div", "this step has no settings", "muted"));
         if (label || trying) {

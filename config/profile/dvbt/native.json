@@ -73,7 +73,7 @@
       "id": "symbols",
       "n_fft": {"param": "mode.n"},
       "n_cp": {"expr": "mode.n//guard.d"},
-      "window": 0.004
+      "window_s": 0.004
     },
     {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
     {
@@ -84,17 +84,23 @@
       "args": {"cp": {"expr": "mode.n//guard.d"}},
       "shifts": {"param": "shifts"}
     },
-    {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {
+      "sync": "equalize",
+      "method": "pilots",
+      "id": "pilots",
+      "map": {"expr": "'dvbt/' + mode"},
+      "args": {"cp": {"expr": "mode.n//guard.d"}}
+    },
     {"symbol": "carriers", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
-    {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
+    {"code": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
     {"symbol": "constellation", "name": {"expr": "'qam/dvbt2_' + constellation"}},
     {"code": "interleave", "name": "block/dvbt_bit", "args": {"v": {"expr": "constellation.v"}}},
     {"code": "conv", "name": {"param": "rate.conv"}},
-    {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
+    {"sync": "find_period", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
     {"code": "interleave", "name": "forney/12_17"},
     {"code": "block", "name": "rs/204_188"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "id": "frames",
       "period": 188,
       "pattern": {"sequence": "dvbs_sync"},

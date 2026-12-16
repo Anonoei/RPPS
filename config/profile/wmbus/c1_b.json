@@ -7,7 +7,6 @@
   "steps": {
     "sync_wave": {"sequence": "wmbus_c_b_start"},
     "sync": {"sequence": "wmbus_c_b_start"},
-    "start": {"sequence": "wmbus_c_b_start"},
     "frame": {"name": "wmbus_b"}
   }
 }

@@ -15,11 +15,13 @@ of any width: 100 bytes are 200 hex digits.
 
 There are two places to find it, both after demodulation and before the FEC:
 
-- **Among bits:** `{"sync": "delimit", "sequence": "<word>", "length": <bits after it>, "keep": true, "polarity": true,
-  "errors": 40}` after the symbol mapping, then `{"code": "marker", "sequence": "<word>", "length": ...}` to strip it.
-  `errors` is how many of the word's bits may be wrong (`{"param": ...}` works too), and `polarity` matches the inverted
-  word too. Use this when the carrier leaves no ambiguity, or only an inversion (BPSK).
-- **Among symbols:** `{"sync": "frame", "sequence": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
+- **Among bits:** `{"sync": "find_word", "sequence": "<word>", "length": <bits after it>, "polarity": true, "errors": 40}`
+  after the symbol mapping. The word is taken off on receive and put before each frame on transmit; `"keep": true` leaves
+  it in the frame, and `"insert": false` is for a word some other step transmits. Without `length` a frame runs to the
+  next word, or to where a header's control says. `errors` is how many of the word's bits may be wrong (`{"param": ...}`
+  works too), and `polarity` matches the inverted word too. Use this when the carrier leaves no ambiguity, or only an
+  inversion (BPSK).
+- **Among symbols:** `{"sync": "find_word", "sequence": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
   maps the word to symbols through its own steps, and the match measures the word's phase, so a QPSK or 8PSK carrier
   left a quarter turn off is put right by the word. Its tolerance is the normalised correlation `threshold`: random
   data correlates about 1/sqrt(symbols), 0.05 for a 400-symbol word.
@@ -50,6 +52,33 @@ For an unknown signal, `rp.analysis.framing.payload.fixed_word(bits)` finds such
 (bit errors and all). It gives the word, its period, and the bits each frame's copy differs by, with an `errors` to
 start from. `rp.analysis.framing.frames.find(symbols)` does the same among symbols.
 
+### The same, said once
+
+Where the word comes every `length` symbols and everything is read with one constellation, a `framed` step stands for the
+frame sync, the constellation, the delimiter and the marker, with the lengths worked out:
+
+```json
+{"framed": {"constellation": "qpsk", "word": 4175250008, "bits": 32, "length": 8160, "threshold": 0.93, "errors": 3},
+ "id": "uw"}
+```
+
+`length` counts symbols, the word's included; the next step reads the frame's bits without the word. A word that is known
+as symbols is written as their labels instead of `word` and `bits` (`"symbols": [7, 2, 2, 5]`). A word that may start part
+way into a symbol, because the framing was laid over bits, takes `"unaligned": true`. Further keys of the frame sync go
+under `"frame"` (`{"cfo": "track"}`). The steps it gives are `uw`, `uw.map`, `uw.delimit` and `uw.marker`.
+
+## One profile after another
+
+A deframer that reads decoded bits is a profile of its own, and follows any profile that decodes them:
+
+```json
+{"steps": [{"profile": "my/tpc34"},
+           {"profile": "my/frame/e1", "id": "e1", "args": {"slot": 3}}]}
+```
+
+Each named profile's steps stand in its place, loaded with its `args`, and their controls come with them. A step id both
+use becomes `e1.<id>` in the second.
+
 ## A preamble that says what follows
 
 A frame sync can look for several words at once and say which it found. Each alternative is named, and the one that
@@ -72,7 +101,7 @@ the same way a header's fields do:
 - `"classify": ["psk/qpsk", "psk/8psk"]`: when the word does not say the modulation, each frame's symbols are scored
   against the candidates and the best published as `modulation`.
 
-On transmit, `{"symbol": "marker", "zc": {"length": 63, "root": 25}}` puts known symbols before each frame (its `root`,
+On transmit, `{"code": "insert", "zc": {"length": 63, "root": 25}}` puts known symbols before each frame (its `root`,
 `shift` or `sequence` set per frame by a control), and strips them on receive. `{"symbol": "puncture", "every": 36,
 "at": [35]}` drops a symbol at those places of every period (P25's status symbols) and puts `value` there on transmit.
 
@@ -108,7 +137,7 @@ reserved or empty, with the known cells' values. A profile names it in each step
 | `{"sync": "ofdm", "method": "pilots", "map"}` | whole subcarriers of offset and the pilot pattern's phase |
 | `{"sync": "ofdm", "method": "frame", "map"}` | before the FFT: frames found by a known symbol (a phase reference), the offset taken off |
 | `{"sync": "preamble", "map", "symbols"}` | in a burst: timing (and with `repeat`, offset) from the map's preamble symbols |
-| `{"sync": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
+| `{"sync": "equalize", "method": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
 | `{"symbol": "carriers", "map"}` | carrier values <-> data symbols, in time or frequency differential where the map says |
 
 Rates a header sets are driven as any (`controls`); a burst's steps may end in branches (a header branch driving a data
@@ -242,7 +271,7 @@ signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.cont
 | fields carried in the payload, once its check has passed | `"publish": ["payload"]` on the header |
 | records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
 | a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
-| a superframe found by its header's check word | `{"sync": "align", "check": {"crc", "over", "field"}, "stride"}` |
+| a superframe found by its header's check word | `{"sync": "find_period", "check": {"crc", "over", "field"}, "stride"}` |
 | addresses that skip the signalling cells | `"within"` in the `take`: the address space the ranges count in |
 | a size from one header, a place from another | `"step"`: a list |
 | the whole frame read with what its first symbols said | `"at": "frame"` in the controls entry |
@@ -381,8 +410,8 @@ Slow telegraphy and broadcast data need few steps of their own, each generic and
 | Step | Does | Used by |
 |---|---|---|
 | `{"sync": "startstop", "data": 5, "stop": 1.5, "mark": 1}` | asynchronous characters from a discriminator's levels, each on its own start edge (`rpps.sync.StartStop`) | `rtty/ita2` |
-| `{"sync": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
-| `{"sync": "align", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
+| `{"sync": "timing", "method": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
+| `{"sync": "find_period", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
 | `{"code": "words", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
 | `{"code": "diversity", "unit": 7, "step": 2, "copies": [0, 5], "weight": 4}` | copies sent apart, combined (`rpps.code.Diversity`) | `sitor/b` |
 | `{"link": "text", "name": "ita2"}` | characters by an alphabet (config/alphabet), text in messages (`rpps.link.text`) | `rtty/ita2`, `psk31/bpsk`, `morse/ook`, `sitor/b` |

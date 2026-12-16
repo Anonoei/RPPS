@@ -89,7 +89,7 @@ def steps(sps, offset, level=0.0, turn=None):
     out = [{"signal": "level", "level": round(float(level), 9)}] if level and turn is None else []
     out.append({"sync": "timing", "method": "fixed", "sps": round(float(sps), 9), "offset": round(float(offset), 6)})
     if turn is not None:
-        out += [{"symbol": "differential", "lag": 1}, {"symbol": "turn", "degrees": [round(float(np.degrees(-turn)), 6)]}]
+        out += [{"symbol": "differential", "lag": 1}, {"symbol": "rotate", "degrees": [round(float(np.degrees(-turn)), 6)]}]
     return out + [{"symbol": "constellation", "name": "bpsk", "mapping": "R180"}]
 
 @dataclass

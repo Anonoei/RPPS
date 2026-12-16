@@ -108,7 +108,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                             period=puncture_period(cached("/".join(conv.coding))),
                             equivalent=[h.params["stream"] for h in same], z=conv.z, mismatch=conv.params["mismatch"],
                             baseline=conv.params["baseline"], report=rep, n=len(y))
-        steps = pre + symbol_steps(key) + [{"sync": "puncture", "conv": out.name},
+        steps = pre + symbol_steps(key) + [{"sync": "puncture_phase", "conv": out.name},
                                            {"code": "conv", "name": out.name}]
         info = decode_tail(bit_streams(y, c, differential, keys=[key])[key], cached("/".join(conv.coding)))
         events.emit("trying", f"what is inside {out.name}")
@@ -148,7 +148,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                 out.complete = False # Too few codewords to see the markers that start them: more symbols may show them
             if pat is not None:
                 p["pattern"] = pat
-                steps += [{"sync": "align", "period": n, "pattern": pat, "name": "packets"}]
+                steps += [{"sync": "find_period", "period": n, "pattern": pat, "name": "packets"}]
                 if p["interleaver"]:
                     steps += [{"code": "interleave", "name": p["interleaver"]}]
                 steps += [{"code": "block", "name": rs.name}]
@@ -175,7 +175,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
         v = rep.verdict
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="hdlc", name=v.coding[1], stream=v.params["stream"],
                             offset=0, period=None, z=v.z, report=rep, n=len(y))
-        out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "frame", "name": out.name}]
+        out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "framing", "id": "frame", "name": out.name}]
         return _finish(out, c, profiles, baud, measured)
 
     events.emit("trying", "configured block codes")

@@ -136,7 +136,7 @@
               {"sync": "port_subset", "ports": {"hyp": "ports"}},
               {"symbol": "spacetime", "name": {"hyp": "diversity"}},
               {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
-              {"code": "place", "length": 1920, "offset": {"hyp": "offset"}},
+              {"code": "insert", "length": 1920, "offset": {"hyp": "offset"}},
               {"code": "scramble", "name": "additive/lte_pbch", "args": {"pci": {"hcalc": "pci"}}},
               {"code": "block", "name": "ratematch/lte_conv", "args": {"D": 40, "E": 1920}},
               {"code": "conv", "name": "k7_133_171_165/1_3"},

@@ -12,11 +12,11 @@ WORD = "1110010100100111101000011011000100110101"
 def _profile(length):
     return {"tags": [], "params": {"sps": {"default": 4}}, "requires": {"baud": None, "Fs": "baud*sps"},
             "steps": [{"wave": "shape", "pulse": "rrc/0p35"}, {"sync": "timing"},
-                      {"sync": "frame", "id": "uw", "length": length, "threshold": 0.6, "word": int(WORD, 2), "bits": len(WORD)},
+                      {"sync": "find_word", "id": "uw", "length": length, "threshold": 0.6, "word": int(WORD, 2), "bits": len(WORD)},
                       {"symbol": "constellation", "name": "psk/qpsk"},
-                      {"sync": "delimit", "keep": True, "errors": 4, "length": 2*length - len(WORD), "word": int(WORD, 2), "bits": len(WORD)},
-                      {"code": "marker", "length": 2*length - len(WORD), "word": int(WORD, 2), "bits": len(WORD)},
-                      {"link": "frame", "id": "hdlc", "name": "hdlc"}]}
+                      {"sync": "find_word", "keep": True, "errors": 4, "length": 2*length - len(WORD), "word": int(WORD, 2), "bits": len(WORD)},
+                      {"code": "insert", "length": 2*length - len(WORD), "word": int(WORD, 2), "bits": len(WORD)},
+                      {"link": "framing", "id": "hdlc", "name": "hdlc"}]}
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_a_long_word_without_a_period(tmp_path, config_layer):
         for st in o["steps"]:
             if "word" in st:
                 st["word"], st["bits"] = int(word, 2), len(word)
-            if st.get("sync") == "delimit" or st.get("code") == "marker":
+            if st.get("sync") == "find_word" or st.get("code") == "insert":
                 st["length"] = 2*532 - len(word)
         o["steps"] = [st for st in o["steps"] if "link" not in st]
         d = tmp_path/name/"profile"/"mine"

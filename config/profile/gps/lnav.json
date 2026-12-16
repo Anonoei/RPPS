@@ -21,8 +21,8 @@
     "min_samples": "Fs*24"
   },
   "defaults": {
-    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
-    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window_s": 0}
   },
   "steps": [
     {"wave": "shape", "pulse": "rect/symbol"},
@@ -30,15 +30,14 @@
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "period": 300,
       "unit": 1,
-      "acquire": {"param": "acquire"},
       "threshold": 0.7,
-      "misses": 4,
       "check": {
         "all": [{"word": "0x8B", "bits": 8}, {"code": "gps_lnav", "at": [0, 30, 60, 90, 120, 150, 180, 210, 240, 270]}]
-      }
+      },
+      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4}
     },
     {"code": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}

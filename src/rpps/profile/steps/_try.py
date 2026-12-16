@@ -3,14 +3,6 @@ from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, DECODE, register_step, build, declare_steps
 
-@register_step("code", "place", keys={"length": "int! items of the word", "offset": "int where the soft bits it is given start"})
-def _place(kind, spec, rep, ctx):
-    """{"code": "place", "length": 1920, "offset": 480}: soft bits of part of a word among erasures (rpps.code.Place)"""
-    from ... import code
-    if not spec.get("length"):
-        raise ConfigError(f"code place {spec.get('id', 'place')!r}: needs \"length\"")
-    return [(DECODE, code.Place(spec["length"], spec.get("offset", 0)))], [], Rep.CHANNEL
-
 @register_step("code", "try")
 def _try(kind, spec, rep, ctx):
     """{"code": "try", "frame": items, "each": {name: [values]}, "hypotheses": [{name: value}], "steps": [...]}"""

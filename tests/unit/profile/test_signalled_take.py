@@ -159,7 +159,7 @@ def test_frame_lengths_drive_the_branchs_own_steps(rng):
         assert [bytes(m.payload) for m in raw] == [np.packbits(want([f], [s])).tobytes() for f, s in zip(sent, SIGNALS)]
         assert np.array_equal(got, want(sent, SIGNALS))
     with pytest.raises(ConfigError, match="inside its branches"):
-        trunk = ({"sync": "delimit", "id": "t", "word": 126, "bits": 8},)
+        trunk = ({"sync": "find_word", "id": "t", "word": 126, "bits": 8, "insert": False},)
         profile(trunk=trunk, controls={"split": {"drive": {"t": {"length": "items"}}}}).rx()
 
 def test_on_change_drives_only_when_a_value_differs(rng):
@@ -279,7 +279,7 @@ def test_controls_from_the_frames_start(rng):
     got = sizes({"at": "frame"})
     assert [b for b, _ in got] == [8*n for n in counts for _ in range(4//n)] # each body frame cut as its own header says
     assert [b for b, _ in sizes({})] != [b for b, _ in got]
-    trunk = {"sync": "delimit", "id": "t", "word": 126, "bits": 8}
+    trunk = {"sync": "find_word", "id": "t", "word": 126, "bits": 8, "insert": False}
     controls = {"t": {"at": "frame", "drive": {"raw": {"length": 32}}}}
     with pytest.raises(ConfigError, match="a header's in a branch"):
         Profile("test/take", {"steps": [trunk, spec], "controls": controls}).rx()

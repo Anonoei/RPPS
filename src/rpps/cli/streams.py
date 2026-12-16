@@ -866,12 +866,13 @@ def _rx_input(p, args):
         import numpy as np
         if np.iscomplexobj(np.load(args.file, mmap_mode="r")):
             return "symbols"
-    first = next((s for s in p.steps if (s.category, s.kind) not in (("signal", "conjugate"), ("sync", "skip"))), None)
+    first = next((s for s in p.steps if (s.category, s.kind) not in (("signal", "conjugate"), ("code", "drop"))), None)
     if first is None:
         return "samples"
     if first.category == "symbol":
         return "symbols"
-    if first.category in ("code", "link") or (first.category, first.kind) in (("sync", "delimit"), ("sync", "align")):
+    word = (first.category, first.kind) == ("sync", "find_word") and type(first.obj).__name__ != "FrameSync"
+    if first.category in ("code", "link") or (first.category, first.kind) == ("sync", "find_period") or word:
         return "bits"
     return "samples"
 

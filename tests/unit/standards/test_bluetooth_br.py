@@ -27,7 +27,7 @@ def test_the_access_code_is_the_specs(lap, pre, sync, trail):
     assert word == (pre << 68) | (sync << 4) | trail
     # the profile derives the same word (its sync step's word is what it searches for)
     p = rp.profile.load("btbr/header", lap=lap)
-    assert next(st.spec["word"] for st in p.steps if st.kind == "delimit") == word & (1 << 68) - 1 # (the burst's first bit may be lost: the word starts at the sync word)
+    assert next(st.spec["word"] for st in p.steps if st.kind == "find_word") == word & (1 << 68) - 1 # (the burst's first bit may be lost: the word starts at the sync word)
 
 def test_the_hec_and_header_are_the_specs():
     for uap, data, octal in ((0x00, 0x123, "770007007070000777"), (0x47, 0x123, "770007007007700000"), (0x47, 0x11f, "777770007007007000")):
