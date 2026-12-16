@@ -67,6 +67,7 @@ class Trace:
     messages: dict = field(default_factory=dict) # {kind: (found, checked)} of the whole profile
     shown: dict = field(default_factory=dict) # {kind: [fields of its first messages]} (`show`)
     out: object = None # what the last step run gave
+    why: list = field(default_factory=list) # What the first empty step says of why (its estimates), a line each
     match: list = field(default_factory=list) # `align`'s best matches of the last step's bits with the bits expected
 
     @property
@@ -82,6 +83,7 @@ class Trace:
             out.append(f"  {r['id']:<{w}}  {r['kind']:<16} {n:>9} {r['unit']:<8} {r['note']}".rstrip())
         if (e := self.first_empty) is not None:
             out.append(f"  nothing came out of step {e!r}: look there (its input is what the step before it gave)")
+            out += [f"    {line}" for line in self.why]
         if self.match:
             e, n, sh, inv, order = self.match[0]
             what = "matches" if e == 0 else "is nearest to"
@@ -173,6 +175,10 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                         if show and len(t.shown.setdefault(m.kind, [])) < show:
                             t.shown[m.kind].append({"sample": m.sample, "crc_ok": m.crc_ok, **{k: v for k, v in m.fields.items()}})
             row["items"], row["unit"] = _size(got)
+            if not row["items"] and t.first_empty == row["id"]:
+                t.why = _why(tg["kind"], tg["id"], got)
+            if (bad := _failed(got)) is not None:
+                row["note"] = f"({bad:.0%} failed to decode or check)"
             if k == last and expect is not None:
                 t.match = align(hard_bits(got).astype(np.uint8), expected(expect))
             if not row["items"] and msgs: # (a header alone gives messages, no bits)
@@ -182,6 +188,50 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
         except Exception as e:
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t
+
+def _failed(got):
+    """The part of a step's output marked failed (a code's words that did not decode or check), None where none is"""
+    from ..base.rpps import failed_of
+    if not hasattr(got, "data"):
+        return None
+    mask = failed_of(got)
+    if mask is None or not np.size(mask) or not np.any(mask):
+        return None
+    return float(np.mean(mask))
+
+def _why_timing(e):
+    best, gate = e.get("best"), e.get("gate")
+    if e.get("phase") is not None or best is None or gate is None:
+        return []
+    if best <= 0:
+        return ["no window had anything to time by: too few samples, or zeros"]
+    return [f"symbol timing never started: the best symbol-rate line was {best:.2f}, under the gate {gate:g}",
+            "check the rate (--baud, sps); a signal with few transitions (unscrambled idle) has a weak line, and "
+            "\"gate\": 0 on the step times it anyway"]
+
+def _why_delimit(e):
+    if e.get("frames") or "bits" not in e:
+        return []
+    if e.get("closest") is None:
+        return [f"fewer bits than the {e['bits']}-bit word came in"]
+    return [f"the {e['bits']}-bit word was nowhere: the closest place differs in {e['closest']} bits, {e['errors']} are allowed",
+            "a word close to a match is bit errors; none near it is the wrong word, bit order or inversion, or an earlier "
+            "sync locked on something else"]
+
+def _why_frame(e):
+    return [] if e.get("frames") else ["no frame was found: nothing reached the sync's threshold (or no whole frame fit)"]
+
+_WHY = {"sync timing": _why_timing, "sync delimit": _why_delimit, "sync frame": _why_frame}
+
+def _why(kind, id_, got):
+    """What a step that gave nothing says of why, from the estimates it left (stream.est)"""
+    stream = getattr(got, "stream", None)
+    est = getattr(stream, "est", None) or {}
+    f = _WHY.get(kind)
+    if f is None:
+        return []
+    e = est.get(id_) or next((v for k, v in est.items() if isinstance(v, dict) and f(v)), None)
+    return f(e) if isinstance(e, dict) else []
 
 _CATEGORIES = ("signal", "sync", "wave", "symbol", "code", "link", "source", "sink")
 

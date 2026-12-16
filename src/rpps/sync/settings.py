@@ -54,6 +54,9 @@ class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
     PILOT_PIECE = 1 << 22 # Samples a transmitted pilot is added to at a time (its chip indices held for a piece only)
 
+class solve: # rpps.sync.solve
+    JOINT_BITS = 128 # the longest word solve_word solves an error count and a run together for (the work grows as bits^3)
+
 class frame: # rpps.sync.frame
     GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU, where the host would go through the FFT (a
                     # preamble the host correlates directly stays there: no size pays on both discrete and integrated GPUs)

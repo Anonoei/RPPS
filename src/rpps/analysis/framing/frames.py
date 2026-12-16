@@ -276,6 +276,10 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
         s0, ln = found
         word = prof[(s0 + np.arange(ln)) % L]
         coh = float(np.mean(word))
+        # Positions coherent all over the period, and the word no more than they are: a sequence that comes round at
+        # this lag (a scrambler's period over idle data), broken here and there. A word is coherent where the data is not
+        if floor > settings.frames.WORD_OVER and coh - floor < settings.frames.WORD_OVER:
+            continue
         f = Frame(period=L, uw_start=int(s0), uw_length=int(ln), coherence=coh, floor=floor,
                   uw=y[s0:s0 + ln].copy(), frames=len(y)//L)
         # A shorter period wins unless much weaker; a multiple of it by far more (over fewer frames its word's coherence,
@@ -284,6 +288,45 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
         if best is None or ln*coh > best.uw_length*best.coherence*(4.0 if multiple else 1.5):
             best = f
     return best
+
+def find_repeated(y, min_period=64, max_period=None, gram=12, min_frames=6):
+    """A unique word that comes again symbol for symbol, in clean QPSK symbols: a Frame (period, uw_start, uw_length,
+    frames), or None
+
+    `find` weighs every position's coherence, which a short word in a long frame does not lift over the data's when
+    there are few frames. Decided symbols settle it: the changes of quadrant from symbol to symbol (the same under any
+    turn) repeat `gram` in a row at one spacing, frame after frame, which data does not. For symbols with next to no
+    decision errors."""
+    y = np.asarray(y)
+    if len(y) < min_frames*min_period + gram:
+        return None
+    q = np.floor(np.angle(y)/(np.pi/2)).astype(np.int64) & 3
+    d = (np.diff(q) & 3)
+    w = 4**np.arange(gram, dtype=np.int64)
+    keys = np.lib.stride_tricks.sliding_window_view(d, gram) @ w
+    order = np.argsort(keys, kind="stable")
+    same = keys[order][1:] == keys[order][:-1]
+    gaps = (order[1:] - order[:-1])[same]
+    gaps = gaps[(gaps >= min_period) & (gaps <= (max_period or len(y)//(min_frames - 1)))]
+    if not len(gaps):
+        return None
+    values, counts = np.unique(gaps, return_counts=True)
+    P = int(values[np.argmax(counts)])
+    if counts.max() < min_frames - 1:
+        return None
+    F = len(d)//P
+    cols = d[:F*P].reshape(F, P)
+    most = np.stack([(cols == v).mean(axis=0) for v in range(4)]).max(axis=0) >= 0.9
+    if most.all() or not most.any():
+        return None
+    turn = int(np.argmin(most)) # (a position that is not the word's, so no run is cut by the frame's edge)
+    ring = np.roll(most, -turn)
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], ring.astype(np.int8), [0]))))
+    runs = edges.reshape(-1, 2)
+    lo, hi = runs[np.argmax(runs[:, 1] - runs[:, 0])]
+    if hi - lo < gram:
+        return None
+    return Frame(period=P, uw_start=int((lo + turn) % P), uw_length=int(hi - lo + 1), frames=int(F))
 
 def grid_of(constellation):
     """The turns a constellation is symmetric under.

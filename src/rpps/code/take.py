@@ -12,6 +12,11 @@ start: transmitting, what the items not taken hold in a block a frame starts in 
 a flag that says a message begins there (cdma2000's Sync Channel: each 32-bit frame's first bit, 1 where a message
 capsule starts, `"start": [1]`). Receiving, a block whose leading items (those before the ones taken) are `start`'s
 publishes {"start": 1} from its first item taken, so a profile's controls start a frame there (a header's).
+
+flag: {"at": i, "is": 1}, a bit of the block that says whether the block carries anything: a slot of a side channel with
+a "data present" bit, a justification bit. Receiving, only blocks whose item `at` (outside the ones taken) is `is` give
+their items, each block once all of it has come; a block the stream ends in gives nothing. Transmitting, every block
+says it does.
 """
 import numpy as np
 
@@ -27,8 +32,17 @@ class Take(Pipe):
     CONTROLS = {"frame": "live"}
     _starts = 0 # Frame starts the controls gave; a stream's ctx keeps those it began (a runner's reset puts it back to 0)
 
-    def __init__(self, every, count, first=0, fill=None, start=None, **fill_args):
+    def __init__(self, every, count, first=0, fill=None, start=None, flag=None, **fill_args):
         self.every, self.count, self.first = int(every), int(count), int(first)
+        self.flag = None
+        if flag is not None:
+            if set(flag) - {"at", "is"} or "at" not in flag or flag.get("is", 1) not in (0, 1):
+                raise ConfigError(f"code Take: a flag is {{\"at\": an item of the block, \"is\": 0 or 1}}, not {dict(flag)}")
+            self.flag = (int(flag["at"]), bool(flag.get("is", 1)))
+            if not 0 <= self.flag[0] < self.every or self.first <= self.flag[0] < self.first + self.count:
+                raise ConfigError(f"code Take: the flag is one of the items of a block that are not taken, not {self.flag[0]}")
+            if start is not None:
+                raise ConfigError("code Take: `flag` and `start` don't go together")
         if self.first < 0 or self.count < 1 or self.first + self.count > self.every:
             raise ConfigError(f"code Take: items {self.first} to {self.first + self.count - 1} of every {self.every}")
         gap = self.every - self.count
@@ -70,6 +84,8 @@ class Take(Pipe):
         ctx = dict(data.ctx)
         soft = isinstance(data, Mod) and data.is_soft
         x = np.asarray(data.data) if soft else np.asarray(data.bits()).astype(bool)
+        if self.flag is not None:
+            return self._flagged(data, ctx, x, soft)
         key = (self, "rx")
         at, _ = self._at(ctx, key, data)
         place = (at + np.arange(len(x))) % self.every
@@ -86,6 +102,28 @@ class Take(Pipe):
             out.failed = failed[keep]
         if data.weights is not None:
             out.weights = data.weights[keep]
+        return out
+
+    def _flagged(self, data, ctx, x, soft):
+        key = (self, "held")
+        failed = failed_of(data)
+        cols = [x, np.zeros(len(x), bool) if failed is None or len(failed) != len(x) else np.asarray(failed, bool),
+                np.ones(len(x), np.float32) if data.weights is None else np.asarray(data.weights)]
+        if key in ctx:
+            cols = [np.concatenate((h, c)) for h, c in zip(ctx[key], cols)]
+        n = len(cols[0])//self.every*self.every
+        ctx[key] = [c[n:].copy() for c in cols]
+        if ctx.get(FLUSH):
+            del ctx[key]
+        blocks = [c[:n].reshape(-1, self.every) for c in cols]
+        at, want = self.flag
+        said = blocks[0][:, at] < 0 if soft else blocks[0][:, at]
+        x, bad, weights = (b[said == want, self.first:self.first + self.count].reshape(-1) for b in blocks)
+        out = data.derive(x, self.CATEGORY, dtype.LLR if soft else dtype.BITS, Mod if soft else Digital, ctx, rep=data.REP)
+        if bad.any():
+            out.failed = bad
+        if data.weights is not None:
+            out.weights = weights
         return out
 
     def _found(self, ctx, hard, at, keep, data):
@@ -128,6 +166,8 @@ class Take(Pipe):
             y[first] = self.start[np.where(place[first] < self.first, place[first], place[first] - self.count)]
             if end >= self.every:
                 ctx.pop(mark) # (it is out)
+        if self.flag is not None:
+            y[place == self.flag[0]] = self.flag[1]
         y[out_at - start] = x
         ctx[key] = 0 if ctx.get(FLUSH) else (done + len(x)) % self.count
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)

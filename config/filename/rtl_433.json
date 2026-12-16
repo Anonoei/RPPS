@@ -1,0 +1,5 @@
+{
+  "comment": "rtl_433's recordings (g001_433.92M_250k.cu8): centre, then rate",
+  "priority": 10,
+  "match": "_(?P<cf>\\d+(?:\\.\\d+)?M)_(?P<Fs>\\d+(?:\\.\\d+)?[kM])\\.c[su]\\d+$"
+}

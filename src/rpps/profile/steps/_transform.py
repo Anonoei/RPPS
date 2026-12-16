@@ -278,10 +278,10 @@ def _code_diversity(kind, spec, rep, ctx):
     return _pair(make(), make(), Rep.DATA)
 
 def _code_take(kind, spec, rep, ctx):
-    # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler, "start": bits}: rpps.code.Take
+    # {"code": "take", "every": n, "count": m, "first": 0, "fill": a scrambler, "start": bits, "flag": {"at": i, "is": 1}}: rpps.code.Take
     from ... import code
     _need(spec, "every", "code take"), _need(spec, "count", "code take")
-    make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill", "start")))
+    make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill", "start", "flag")))
     return _pair(make(), make(), Rep.DATA)
 
 def _code_uncoded(kind, spec, rep, ctx):
@@ -517,7 +517,8 @@ declare_steps("code",
     "weight": "any each copy's weight", "fill": "any what fills in", "lead": "int units before the first"},
     take={"every": "int! out of every this many", "count": "int! this many", "first": "int from this one",
     "fill": "str a scrambler filling the rest on transmit",
-    "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)"},
+    "start": "list transmit: the rest's bits in a block a frame starts in (a start-of-message flag)",
+    "flag": "dict only the blocks whose bit `at` is `is`"},
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..., prefix",
     "words": "list prefix: the channel bits of a 0 and of a 1, as strings",

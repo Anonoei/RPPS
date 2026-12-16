@@ -74,6 +74,7 @@ from .segmented import segmented
 from .cyclic import cyclic
 from .syndrome import syndrome
 from .repeat import repeat
+from .check import check
 from .rs import rs
 from .rs_soft import rs_soft
 from .polar import polar

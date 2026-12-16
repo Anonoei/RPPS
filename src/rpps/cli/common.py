@@ -30,6 +30,8 @@ CATEGORIES = {
     "plan": ('Burst time plans  (rp.plan.load("<family>/<name>"); builders, "base": "builder": rp.plan.builder("<family>/<name>"))', lambda rp: rp.plan.ls()),
     "linktype": ("Link types  (rp.link.linktype(<name>): packets for Wireshark and interfaces, a profile's \"capture\")",
                  lambda rp: rp._config.ls("linktype")),
+    "filename": ("File namings  (rp.source.formats.recorded(<path>): the rate, frequency and format a recording's name says)",
+                 lambda rp: rp._config.ls("filename")),
     "system": ('Systems  (rp.analysis.catalogue.systems(): what catalogue.match scores against)', lambda rp: rp._config.ls("system")),
     "windows": ("Built-in Windows  (rp.signal.filters.Window.get(<name>))", lambda rp: {"windows": rp.signal.filters.Window.s()}),
 }
@@ -109,10 +111,10 @@ def _capture_args(p, optional=False, radio=False):
     """The options of a command that reads a capture; radio: or a radio instead (--device)"""
     p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
                    help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
-    p.add_argument("--fs", type=_hz, help="sample rate [Hz], as 2.4M (a SigMF recording says its own)")
+    p.add_argument("--fs", type=_hz, help="sample rate [Hz], as 2.4M (default: what a SigMF recording or the file's name says, as x_2.4Msps.cs16 or a gqrx or rtl_433 name)")
     p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream, see rp.source.formats.ls() (default: "
                    "what the extension names, such as .cs16 or .cu8, else cf32)")
-    p.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz], as 433.92M (default: 0)")
+    p.add_argument("--cf", type=_hz, default=0.0, help="centre frequency [Hz], as 433.92M (default: what the file's name says, else 0)")
     if radio:
         _radio_args(p, "read a radio instead")
 
@@ -212,14 +214,18 @@ def _capture(rp, args, sps=0.0):
     if is_sigmf(name):
         src = rp.source.SigMF(name, sps=sps)
         return src, f"{name}: SigMF, {u.format(src.Fs, 'S/s')} at {u.format(src.cf, 'Hz')}, {src.datatype} (its metadata)"
-    if args.fs is None:
-        raise ValueError(f"{name}: give --fs (only a SigMF recording says its own sample rate)")
+    said = rp.source.formats.recorded(name)
+    fs, cf = args.fs or said.get("Fs"), args.cf or said.get("cf", 0.0)
+    if fs is None:
+        raise ValueError(f"{name}: give --fs (it isn't SigMF, and no naming in config/filename reads a sample rate from its name)")
+    how = "--fs" if args.fs else "its name"
     if name.endswith(".npy"):
         import numpy as np
-        src = rp.source.Memory(np.load(name), Fs=args.fs, cf=args.cf, sps=sps)
-        return src, (f"{name}: {len(src.samples)} {src.samples.dtype} samples, {u.format(args.fs, 'S/s')} (--fs) at "
-                     f"{u.format(args.cf, 'Hz')}")
+        src = rp.source.Memory(np.load(name), Fs=fs, cf=cf, sps=sps)
+        return src, (f"{name}: {len(src.samples)} {src.samples.dtype} samples, {u.format(fs, 'S/s')} ({how}) at "
+                     f"{u.format(cf, 'Hz')}")
     fmt = rp.source.formats.of(name, args.fmt).name
-    return (rp.source.File(fmt, name, Fs=args.fs, cf=args.cf, sps=sps),
-            f"{name}: {fmt} ({'--fmt' if args.fmt else 'by its name'}), {u.format(args.fs, 'S/s')} (--fs) at "
-            f"{u.format(args.cf, 'Hz')} (--cf)")
+    where = "--cf" if args.cf or "cf" not in said else "its name"
+    return (rp.source.File(fmt, name, Fs=fs, cf=cf, sps=sps),
+            f"{name}: {fmt} ({'--fmt' if args.fmt else 'by its name'}), {u.format(fs, 'S/s')} ({how}) at "
+            f"{u.format(cf, 'Hz')} ({where})")

@@ -268,7 +268,8 @@ def _signals(args):
 
     if args.table:
         if args.freq is not None:
-            picked = [min(range(len(sv)), key=lambda i: abs(sv[i].mid - args.freq))] if len(sv) else []
+            from rpps.analysis.identify import nearest
+            picked = [nearest(sv, args.freq)] if len(sv) else []
         else:
             picked = range(len(sv)) if idx is None else idx
         table = ProfileTable(sv, picked, cf=float(getattr(src, "cf", 0.0) or 0.0))
@@ -301,6 +302,16 @@ def _signals(args):
                     say(f"wrote {p.fec.save(f'{args.save}_{at[1] if at else k}', args.dest)}")
                 except (FileExistsError, rp.errors.ConfigError) as e:
                     print(f"identify --save: {e}", file=sys.stderr)
+            if args.save and not p.profile_name and not (p.fec is not None and p.fec.found):
+                from rpps.analysis.identify import save_product
+                at = re.match(r"signal (\d+)", p.name)
+                try:
+                    wrote = save_product(p.steps, f"{args.save}_{at[1] if at else k}", args.dest, p.det)
+                except (FileExistsError, ValueError, rp.errors.ConfigError) as e:
+                    wrote = []
+                    print(f"identify --save: {e}", file=sys.stderr)
+                for f in wrote:
+                    say(f"wrote {f}")
             if out:
                 out.write(json.dumps({"file": str(what), "mid": p.signal.mid, "profile": p.to_dict()}, default=str) + "\n")
                 out.flush()
@@ -461,7 +472,8 @@ def kind(args):
     if args.format is not None:
         return "bits"
     if args.fmt is not None:
-        return "symbols"
+        from rpps.source import formats
+        return "signals" if "Fs" in formats.recorded(name) else "symbols"
     if name.endswith(".npy") and Path(name).is_file():
         import numpy as np
         return "symbols" if np.iscomplexobj(np.load(name, mmap_mode="r")) else "bits"
@@ -620,6 +632,40 @@ def add_survey(sub):
                       "the same source keeps its ids and what was filled in")
     _options(p_sv, search=True)
     p_sv.set_defaults(fn=cmd_survey)
+
+def _word_bits(text):
+    """A sync word argument's length in bits: 0x hex, 0s and 1s, or the length itself"""
+    t = text.lower().replace("_", "")
+    try:
+        if t.startswith("0x"):
+            int(t, 16)
+            return 4*(len(t) - 2)
+        if len(t) > 4 and not t.strip("01"):
+            return len(t)
+        return int(t)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: a length in bits, 0x hex, or 0s and 1s") from None
+
+def cmd_syncword(args):
+    from ..sync import solve_word
+    try:
+        print(solve_word(args.word, ber=args.ber, positions=args.places, false_alarm=args.false_alarm,
+                                 polarity=args.polarity, burst=args.burst))
+    except ValueError as e:
+        print(f"rpps syncword: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+def add_syncword(sub):
+    p = sub.add_parser("syncword", help="how many bits of a sync word to require: false matches from noise against missed words")
+    p.add_argument("word", type=_word_bits, help="the word (0x1ACFFC1D, or 0s and 1s), or its length in bits (32)")
+    p.add_argument("--ber", type=float, default=0.01, help="the bit error rate the word arrives at (default: 0.01)")
+    p.add_argument("--places", type=_count, default=1, metavar="N", help="places a search tries the word: a frame's bits, when it "
+                   "restarts every frame (default: 1, a place already known)")
+    p.add_argument("--false-alarm", type=float, default=1e-3, metavar="P", help="matches noise may give a search (default: 1e-3)")
+    p.add_argument("--polarity", action="store_true", help="the inverted word matches too")
+    p.add_argument("--burst", type=float, default=1.0, metavar="L", help="mean length of a run of bit errors (default: 1, independent)")
+    p.set_defaults(fn=cmd_syncword)
 
 def add_bursts(sub):
     p = sub.add_parser("bursts", help="every burst of a capture, grouped into systems (width, channels, hopping) and tried "

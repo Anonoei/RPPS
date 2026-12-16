@@ -111,6 +111,7 @@ from . import loops
 from .pilots import PilotEqualizer, PilotPhase
 from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
 from .frame import FrameSync, Delimiter, word_errors
+from .solve import solve_word, WordRule, WordSolution
 from . import inversion
 from .inversion import Inversion
 from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, find_symbol, SymbolHit

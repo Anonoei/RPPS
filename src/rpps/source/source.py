@@ -298,13 +298,20 @@ class Source:
 class File(Source):
     """Samples from a file, in blocks (a short last block is delivered, flushing the stream)
 
-    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's extension (".cs16", ".cu8"...) or
-        SigMF metadata says
-    Fs, cf, sps: what the capture was recorded with
+    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's name (rp.source.formats.recorded), its extension
+        (".cs16", ".cu8"...) or SigMF metadata says. `File(path)` alone is that too
+    Fs, cf, sps: what the capture was recorded with; Fs and cf left out are what the file's name says
+        (rp.source.formats.recorded), else 1 and 0
     scale: integer formats become floats in [-1, 1), as a device's samples are
     context, correct: how it was received (a pysdrlib `RxContext`) and whether to undo an inverting chain (see Source)
     """
-    def __init__(self, fmt, path, Fs=1.0, cf=0.0, sps=0.0, scale=True, context=None, correct=True):
+    def __init__(self, fmt, path=None, Fs=None, cf=None, sps=0.0, scale=True, context=None, correct=True):
+        if path is None:
+            fmt, path = None, fmt
+        said = fmts.recorded(path) if None in (fmt, Fs, cf) else {}
+        fmt = said.get("fmt") if fmt is None else fmt
+        Fs = said.get("Fs", 1.0) if Fs is None else Fs
+        cf = said.get("cf", 0.0) if cf is None else cf
         super().__init__(Fs, cf, sps, context=context, correct=correct)
         self.fmt = None if fmt is None else fmts.get(fmt)
         self._f = fmts.pysdrlib().File(path, None if self.fmt is None else self.fmt.name, scale=scale)

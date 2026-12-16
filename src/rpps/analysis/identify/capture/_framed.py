@@ -1,6 +1,7 @@
 """Frames found on timed symbols by a shipped profile, and a preamble's offset (rpps.analysis.identify.capture)"""
 import functools
 import json
+import math
 from collections import Counter, OrderedDict
 
 from ....profile.catalogue import lineage
@@ -40,11 +41,26 @@ def _load(name, **params):
     memo[key] = prof
     return prof
 
+class Checks(dict):
+    """{step id: (passed, failed)}, and in `chance` {step id: passes noise would be expected to give} for the steps that
+    search many hypotheses (rpps.profile.search.Try)"""
+    def __init__(self, *args, chance=None):
+        super().__init__(*args)
+        self.chance = dict(chance or {})
+
+def _by_chance(passed, expected):
+    """Whether `passed` checks are no more than noise giving `expected` of them might (a Poisson tail)"""
+    term = below = math.exp(-expected)
+    for k in range(1, passed):
+        term *= expected/k
+        below += term
+    return passed > 0 and 1.0 - below > settings.framed.CHANCE
+
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's
     estimates, whose packet steps (rpps.link.packets) count their lengths meeting the frames' pointers ("aligned") or
     not ("misaligned"): that layer's check"""
-    out = {}
+    out = Checks()
     for m in messages:
         if m.crc_ok is None:
             continue
@@ -63,9 +79,12 @@ def evidence(chk, weak=(), searches=()):
     on the ones they pass); refuted when it failed settings.framed.REFUTED times and passed in under a tenth of them
     (frames this profile
     reads that aren't this profile's). weak: step ids whose pass proves nothing (`_weak`: a header code that reads
-    almost any word): they cannot verify, though failing can still refute. searches: step ids that look for what a frame may
+    almost any word): they cannot verify, though failing can still refute. Nor does a step verify on passes a search
+    of many hypotheses would give on noise (`Checks.chance`). searches: step ids that look for what a frame may
     not hold (`_searches`): they verify, but their misses refute nothing"""
-    ver = sorted(k for k, (p, f) in chk.items() if k not in weak and p >= settings.framed.VERIFIED and 10*p >= p + f)
+    chance = getattr(chk, "chance", {})
+    ver = sorted(k for k, (p, f) in chk.items() if k not in weak and p >= settings.framed.VERIFIED and 10*p >= p + f
+                 and not (k in chance and _by_chance(p, chance[k])))
     ref = sorted(k for k, (p, f) in chk.items() if k not in searches and f >= settings.framed.REFUTED and 10*p < p + f)
     return ver, ref
 
@@ -166,6 +185,56 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
     return rank(out)
 
+def worded(z, det, period, measured=None):
+    """The profile that syncs on a unique word, run on timed symbols z either way up: (name, params, inverted, evidence
+    as in framed), or None. A frame sync by a word has no header for `framed` to read, so something else says which
+    profiles are worth building:
+
+    period: a frame period found [symbols]. The profiles whose frame length it is a whole number of are run, and the one
+    whose own checks verify, none refuted, the most verified first, is the answer.
+    period None: no period to go by (frames that are all the same show none, nor do too few). The profiles whose word is
+    long (settings.framed.SYNC_BITS) are run, and the one that found it most often, every step that looks for it
+    settings.framed.SYNCS times or more, with none of its checks refuting it, is the answer (evidence "syncs": frames)"""
+    from .... import _config, profile
+    best = None
+    measured = {"mod": getattr(det, "mod", None), "rolloff": measured_rolloff(det), **(measured or {})}
+    z = (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
+    for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
+        try:
+            obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
+            step = next((s for s in obj["steps"] if s.get("sync") == "frame"), None)
+            if step is None or "header" in step or not ("word" in step or "sequence" in step or "sequences" in step):
+                continue
+            length = step.get("length")
+            if not isinstance(length, int) or length <= 0:
+                continue
+            if not _sync_words([step]) if period is None else period % length:
+                continue
+            prof = _load(name, **params)
+        except Exception: # One candidate that doesn't build isn't a reason to lose the others
+            continue
+        events.emit("trying", f"{name}: its " + ("unique word" if period is None else "frames are this long"))
+        for inverted in (False, True):
+            syncs = {}
+            got = _run(prof, np.conj(z) if inverted else z, syncs=syncs)
+            if got is None:
+                continue
+            ver, ref = evidence(got[1], _weak(prof), _searches(prof))
+            # Every step that looks for the word has to find it: a correlation over a few tens of symbols finds it in
+            # random data, the delimiter's bits do not
+            seen = min((syncs.get(k, 0) for k in _sync_words(prof.obj["steps"])), default=0)
+            if ref or not (ver or period is None and seen >= settings.framed.SYNCS):
+                continue
+            key = (len(ver), sum(n for n, _ in got[1].values()), seen, -len(lineage(name)))
+            if best is None or key > best[0]:
+                best = key, (name, params, inverted, {"verified": ver, "refuted": ref, "checks": got[1], "syncs": seen})
+            break
+    if best is None:
+        return None
+    ev = best[1][3]
+    events.emit("found", f"{best[1][0]}: " + (f"{', '.join(ev['verified'])} verify" if ev["verified"] else f"its unique word in {ev['syncs']} frames"))
+    return best[1]
+
 def _put_right(z, pre, inverted):
     """(inverted, symbols z for a profile whose preamble is `pre`, found that way round); (None, None) where it isn't"""
     if inverted is None:
@@ -241,7 +310,12 @@ def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None, quiet=N
         for k in _sync_words(prof.obj["steps"]):
             if isinstance(est.get(k), dict) and est[k].get("frames"):
                 syncs[k] = int(est[k]["frames"])
-    return heads, checks(msgs, est), produced(msgs, heads, est)
+    chk = checks(msgs, est)
+    for st in streams.values(): # (bursts each their own stream: their searches add up)
+        for k, e in st.est.items():
+            if isinstance(e, dict) and e.get("chance"):
+                chk.chance[k] = chk.chance.get(k, 0.0) + e["chance"]
+    return heads, chk, produced(msgs, heads, est)
 
 SYNC_KINDS = ("preamble", "frame", "delimit")
 

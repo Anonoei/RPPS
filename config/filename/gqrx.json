@@ -1,0 +1,6 @@
+{
+  "comment": "gqrx's recordings: centre and rate in Hz, complex float samples",
+  "priority": 10,
+  "fmt": "cf32",
+  "match": "^gqrx_\\d{8}_\\d{6}_(?P<cf>\\d+)_(?P<Fs>\\d+)_fc\\."
+}

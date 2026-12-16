@@ -81,6 +81,8 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | binary block code | `code.block.linear.solve_block` | length from rank deficiency, checks from the null space; then cyclic / BCH, product or LDPC |
 | block code from soft values (too noisy for the rank) | `code.block.linear.soft_dual`, `soft_find_length`, `solve_block(llr=, soft_length=)` | subsets of the likeliest clean words; checks kept on the tanh-product syndrome (BCH(63,51) named to 5 dB Eb/N0, hard bits above 6) |
 | additive scrambler | `sequence.scrambler.additive_search`, `explain`, `search` | Berlekamp-Massey over windows; polynomials factored into known scramblers |
+| additive scrambler from known bits | `sequence.scrambler.known_search` | bits known in every frame of 2^k bits: decimated, they keep the scrambler's recurrence |
+| where overhead bits sit | `framing.bits.patterned` | positions of a frame that follow a given pattern from frame to frame |
 | scrambler taps | `sequence.recurrence.search`, `lfsr`, `keystream` | every recurrence to degree 24 at once; any degree by Berlekamp-Massey |
 | trellis code on PSK labels | `code.conv.tcm.search` | Walsh-Hadamard over label windows, every rotation and labelling |
 | turbo constituent and interleaver | `code.conv.rsc.constituent`, `turbo_interleaver`, `turbo_interleaver_soft` | 2-bit-label check; permutation from clean or noisy frames |
@@ -105,7 +107,10 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | a burst time plan, and whether one explains the bursts | `burst.learn_plan`, `check_plan` | BTU, frame, slots from the starts; each burst in a slot of its carrier and kind, the plan's origin and clock fitted (`rp.viz.bursts`, `burst_timing`, `plan_evidence` draw them) |
 | a burst's layout, and how many transmitters | `burst.demodulate` with `rp.viz.burst_stack`, `burst_terminals` | the bursts of a kind lined up on their known symbols (where they agree); a cluster per transmitter in offset and power |
 | which CRC, over which bits | `framing.crc.search` | GCD of frame differences (RevEng's method on bit streams); init and xorout from two lengths; config/crc names |
-| a checksum that is not a CRC | `framing.checksum.search` | sums, XOR, nibble sums, Fletcher, Internet, 8-bit LFSR digests: every start, bit order and tail, against chance |
+| a checksum that is not a CRC | `framing.checksum.search` | sums, XOR, nibble sums, Fletcher, Internet, 8-bit LFSR digests: binary or written as hex digits; every start, bit order and tail, against chance |
+| packets that are fragments of IP packets | `framing.segments.search` | each header length and bit as the "last fragment" flag, by whether the joins are IPv4 packets |
+| header compression on packets | `framing.compression.search` | which definition rebuilds IPv4 packets whose lengths and checksums hold |
+| a turbo product code behind a unique word (too long for the rank) | `code.block.product.find_product`, `framing.frames.find_repeated` | rows' parity gives the length, remainders the polynomial, then the columns and a third axis |
 | one frame sent again in another form (a copy through a short filter) | `framing.replica.search` | GF(2) equations for the taps from each start; the earliest start and simplest filter that hold, in either direction, then a ratio of two filters; chance 2^-(equations - taps) |
 | framing in decoded bits | `framing.payload.signatures` | E1/T1, ATM, GFP, HDLC, IPv4, sync words (CCSDS ASM, MPEG-TS), fixed bits, each against chance |
 | structured, scrambled or random | `framing.payload.verdict` | signatures, bias, linear complexity, compressibility |

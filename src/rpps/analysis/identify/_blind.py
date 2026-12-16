@@ -237,4 +237,25 @@ def _blind(head, c, y=None):
             n, k = found[0][0].params.get("n", 1 << 30), found[0][0].params.get("k", 0)
             if best is None or (n, k) < best[0]:
                 best = ((n, k), found)
+    if best and best[1][0][0].kind == "block-blind":
+        idle = _differential_recurrence(y, c) if y is not None else None
+        if idle is not None:
+            return [(idle, None)]
     return best[1] if best else []
+
+
+def _differential_recurrence(y, c):
+    """A hypothesis that the symbols are a short recurrence (idle data through a scrambler) differentially encoded, or
+    None. On the bits as sent such a stream is nonlinear, so `solve_block`'s own recurrence test can't see it, while it
+    has sparse checks in plenty"""
+    from ._streams import bit_streams
+    for key, b in bit_streams(y, c).items():
+        if key[0] == "abs":
+            continue
+        rec = blind_block.recurrence(b, settings.linear.IDLE_DEGREE)
+        if rec is not None:
+            L, taps, holds = rec
+            return Hypothesis("frame-blind", f"a recurrence of degree {L} after differential decoding ({holds*100:.0f}% of bits): "
+                              "idle data through a scrambler, not an error-correcting code", 0.0,
+                              {"kind": "recurrence", "degree": L, "taps": list(taps), "holds": holds, "stream": key})
+    return None

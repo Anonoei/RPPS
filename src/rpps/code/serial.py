@@ -23,6 +23,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   current input), "extend": overall parity bit, "shorten": leading
                   message bits dropped, "t": errors to correct (default from d_min); decoded by "syndrome" table
       repeat      "count": 3
+      check       "crc": a config/crc name, "k": message bits a block; the check follows them. Detects only: a block that
+                  fails comes out marked failed (rpps.code.types.check)
       segmented   one payload over several codewords of "code", each shortened, punctured and repeated to fit: "words",
                   "length" (payload bits), "coded" (bits sent), and the orders "shorten", "puncture", "repeat"
                   (rpps.code.types.segmented)
@@ -54,7 +56,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
                   "generator", "patterns": {name: puncture rows}, "parts": [{"coded": bits, "puncture": name}], "tail":
                   rows the tail may be punctured with (rpps.code.types.uep)
-      product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
+      product     block product code: "rows", "cols" (block definitions) or "axes" (two or more), "reserved", "lead",
+                  "shorten", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
                   sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117),
@@ -120,6 +123,7 @@ _fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list ge
     "p": "list parity part", "parity": "list each parity bit's message bits", "t": "int errors", "poly": "str|int",
     "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
 _fec("repeat", {"count": "int! copies"})
+_fec("check", {"crc": "str|dict! the check (a config/crc name)", "k": "int! message bits a block"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
 _fec("codebook", {"words": "list! the code word of each message value (strings of bits)"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
@@ -142,7 +146,7 @@ _fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc"
     "pc": "int parity-check bits", "pcwm": "int of them at minimum row weight", "tables": "dict! the sequence, interleaver and subblock tables"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
-_fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
+_fec("product", {"rows": "str the rows' code", "cols": "str the columns' code", "axes": "list instead of them: a code an axis, contiguous first", "shorten": "int bits at the start of the array, not sent", "iters": "int", "chase": "int", "lead": "int",
     "reserved": "int", "offset": "str hex, the word's coset"})
 _fec("concat", {"parts": "list! codes in turn ({\"code\": ..., \"times\": n} or {\"uncoded\": bits})"})
 _fec("chain", {"parts": "list! codes, each taking the last's codeword", "filler": "int known zeros before the message"})

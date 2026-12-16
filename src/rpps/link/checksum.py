@@ -16,6 +16,9 @@
      "xorout": "0x0",                                               XORed onto the value
      "refin": false,                                                the bytes are sent least significant bit first
      "order": "big",                                                the value's bytes as sent after the message
+     "digits": "hex",                                               the value sent as text: each of its bytes as two
+                                                                    ASCII hex digits, upper case (NMEA 0183's "*47",
+                                                                    Modbus ASCII's LRC). Either case is read
      "check": "0x...."}                                             optional: compute(b"123456789"), verified on load
 
     internet  RFC 1071: the ones' complement of the ones' complement sum of big-endian 16-bit words (a last odd byte
@@ -58,7 +61,8 @@ def lfsr_keys(poly, key, width, n, shift="right"):
 
 class checksum(CodeType):
     def __init__(self, log, algorithm="sum", width=8, word=8, endian="big", negate=False, xorout=0, refin=False,
-                 order="big", check=None, name="checksum", modulus=None, taps=None, poly=None, key=None, shift="right"):
+                 order="big", check=None, name="checksum", modulus=None, taps=None, poly=None, key=None, shift="right",
+                 digits=None):
         super().__init__(log, None, 1, 1)
         if (algorithm == "parity") != (taps is not None):
             raise ConfigError(f"{name}: taps go with the parity algorithm, and only with it")
@@ -97,6 +101,13 @@ class checksum(CodeType):
         self.xorout, self.refin, self.order = xorout, refin, order
         self.taps = taps
         self.mask = (1 << width) - 1
+        if digits is not None and (digits != "hex" or width % 8 or algorithm in ("parity", "lfsr")):
+            raise ConfigError(f"{name}: digits is \"hex\", for a checksum of whole bytes, not {digits!r} with "
+                              f"{algorithm} of {width} bits")
+        self.digits = digits
+        self.value_width = width
+        if digits:
+            self.width = 2*width # (as sent: what a frame or header leaves for it)
         self.check = check
         if check is not None and self.compute(b"123456789") != check:
             raise ValueError(f"{name}: checksum fails its check value: {self.compute(b'123456789'):#x} != {check:#x}")
@@ -123,7 +134,7 @@ class checksum(CodeType):
         return ~s & 0xFFFF
 
     def _fletcher(self, data):
-        half, mod = self.width//2, self.modulus
+        half, mod = self.value_width//2, self.modulus
         s1 = s2 = 0
         for w in (data if half == 8 else self._words(data, 16)):
             s1 = (s1 + w) % mod
@@ -163,7 +174,8 @@ class checksum(CodeType):
         return self.compute(np.packbits(bits, bitorder="little" if self.refin else "big").tobytes())
 
     def to_bytes(self, value):
-        return int(value).to_bytes(-(-self.width//8), self.order)
+        b = int(value).to_bytes(-(-self.value_width//8), self.order)
+        return b.hex().upper().encode() if self.digits else b
 
     def to_bits(self, value):
         if self.width % 8: # A narrow sum: its bits, most significant first (least with `refin`)
@@ -176,6 +188,10 @@ class checksum(CodeType):
             at = range(self.width) if self.refin else range(self.width - 1, -1, -1)
             return sum(int(b) << i for b, i in zip(np.asarray(bits, dtype=np.uint8), at))
         b = np.packbits(np.asarray(bits, dtype=np.uint8), bitorder="little" if self.refin else "big").tobytes()
+        if self.digits:
+            if not all(c in b"0123456789abcdefABCDEF" for c in b):
+                return -1 # (no value: the check fails)
+            b = bytes.fromhex(b.decode())
         return int.from_bytes(b, self.order)
 
     def _cut(self, bits):

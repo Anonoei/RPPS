@@ -41,7 +41,7 @@ _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "x
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
 _config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
-    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str",
+    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str", "digits": "str{hex} the value sent as ASCII hex digits",
     "taps": "list parity: message bit positions per check bit", "poly": "int|str lfsr: the generator",
     "key": "int|str lfsr: the key register's start", "shift": "str{right,left} lfsr: which way it shifts"}, "checksum")
 _config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
@@ -63,7 +63,7 @@ _config.declare_definition("compression", {**_COMPRESS, "wrap": "str the stream'
     "given": "str", "window": "int"}, "deflate")
 _config.declare_definition("compression", {**_COMPRESS, "given": "str", "max": "int"}, "lzs")
 _config.declare_definition("compression", {"codes": "dict!", "contexts": "int|dict!", "header": "list!", "length": "str|int!", "types": "dict!", "update": "list",
-    "verify": "list", "valid": "str", "lost": "str", "given": "dict", "tx": "dict"}, "context")
+    "verify": "list", "valid": "str", "lost": "str", "lead": "dict", "given": "dict", "tx": "dict"}, "context")
 
 DOMAINS = {"crc": _config.register_domain("crc", {"crc": CRC.load}), "frame": _config.register_domain("frame", {"frame": Frame.load}),
            "compression": _config.register_domain("compression", {"compression": Compression.load})}

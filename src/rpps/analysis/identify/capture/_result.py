@@ -193,7 +193,7 @@ class SignalID:
         mark = {FOUND: " ", GUESS: "?", UNSOLVED: "!"}
         from .. import _named
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
-        head = self.name + (f"  -> {'profile ' + prof if prof else 'solved' if self.solved else 'UNSOLVED'}")
+        head = self.name + (f"  -> {'profile ' + prof if prof else 'no data' if not self.carries_data else 'solved' if self.solved else 'UNSOLVED'}")
         out = [_wrap(head, 4)]
         if self.systems:
             out.append(_wrap("    by its measures: " + ", ".join(f"{m.name} ({m.score:.2f})" for m in self.systems), 6))

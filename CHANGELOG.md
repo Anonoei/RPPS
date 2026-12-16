@@ -7,6 +7,37 @@ what to use instead.
 ## Unreleased
 
 ### Changed
+- `rpps identify` tries the profiles that sync on a unique word: where the frames found are a whole number of a profile's own
+  frame length, the profile is run on the symbols and names the signal when its checks pass. Only profiles whose frame sync
+  has a header were tried before. Where nothing else is found, one whose long unique word is in the symbols again and again
+  is named as a guess (frames that are all the same show no period, and a product code alone has no check to pass).
+- `rp.analysis.code.block.linear.solve_block` solves a long systematic code (an LDPC code of hundreds of bits) from error-free words
+  at a known block length, where the rank search found no code or a wrong dimension.
+- New constellation `qam/8qam` (8QAM on every other point of a 16QAM grid). `identify` reads a signal as it where a 16QAM
+  reading's symbols sit on half the points, and no longer takes the rule that says which points are used for a code.
+- `identify` no longer names a profile on check passes its own search would give on noise (a `try` step's hypotheses
+  against a short CRC: Bluetooth EDR eSCO tries 3904 a frame against a CRC-16).
+- `rp.sync.solve_word` and `rpps syncword`: how many bits of a sync word to require, over the whole word, in a row, or both (a `delimit` step's new `run`),
+  from the chance noise matches against the chance the word is missed at a bit error rate (independent or in bursts).
+- `rpps identify` looks for a product code in framed symbols before it judges the decisions or counts frames for a rank search,
+  again at a lower share of checking rows when the frames have bit errors, and at half the period when two frames were
+  taken for one
+- `rp.analysis.framing.segments.search` finds IP packets sent in fragments: the header's length and which of its bits marks the
+  last fragment. `rpps identify` notes them on bursts that carry a CRC
+- The blind product code search finds axes of extended double-error BCH codes, and tells them from the Hamming code their words
+  are also words of
+- `rpps identify` names the header compression bursts' packets are under, where the bursts carry a CRC
+- `rpps identify` finds a product code in frames that are all the same (idle data, or a scrambler that starts again with each
+  frame), where no unique word stands out: the period is where the symbols come again, and one frame's rows are words enough
+  (`analysis.code.block.product.find_repeated_product`)
+- `rpps identify` on a product code whose decoded bits are idle data through a self-synchronizing scrambler names the
+  scrambler (of those with a definition), and `--save` puts it in the profile. The saved profile's frame sync takes its
+  threshold from how well the unique word was seen to correlate, so it no longer gives frames from before the loops settle
+- A raw capture's file name can give its sample rate, centre frequency and format, so `rpps identify x_915000000_2000000.cs16`
+  needs no `--fs` or `--cf`, and `rp.source.File(path)` alone takes them. Shipped: gqrx's and rtl_433's names, a rate or frequency
+  with its unit (`x_2.4Msps_915MHz.cs16`) and `<cf>_<Fs>` last. New resource `filename`: a naming format of your own is a JSON
+  file in the `filename/` folder of a config directory (a regular expression with groups `Fs`, `cf`, `fmt`). Flags and arguments
+  given still win
 - Right-click opens a menu in the Monitor's signal table (open in the Workbench, try again, copy the frequency), on the Workbench's chain steps (edit, move, remove) and on a box (cut out, cut out and search, measure, delete); the scrollbars are thin and in the page's colours. **Cut out and search** searches once the cut is done, and not when it fails; the samples a symbol are called assumed only until something sets or finds them; the box menu closes on Esc or a click elsewhere; the search that is running is called **Search and add**; the Generator's Make stays off while it is making; a phone's plots-first order waits for a file.
 - The Monitor opens a signal of a run of one of the server's files in the Workbench even when no samples were kept: the file, cut to the signal's band and time. A drawn or found box has a menu (**Cut out**, **Cut out and search**, **Measure**, **Delete**), and the box list shows only where boxes are drawn. The Monitor and the Workbench say frequencies and rates alike (37.2 kHz), and a signal's box on the waterfall no longer reaches above the newest row.
 - The workbench's **Search and add** says where it stopped and what to try ("Got as far as bits. No code, scrambler or framing was found. …"); older steps' Edit and Remove buttons show on hover so their settings are not cut off; the Generator's Make waits, and says why, until there is a profile or a step.
@@ -26,6 +57,28 @@ what to use instead.
   `--host 0.0.0.0` anyone who reaches it can then transmit.
 
 ### Added
+- `rpps identify --save` writes a profile for a turbo product code it found in framed symbols: the frame, the bit map and the code, which `rpps rx` decodes with.
+- `rpps.analysis.framing.bits.patterned`: which bit positions of a frame follow a known pattern from frame to frame, for overhead bits whose values a standard gives and whose places it does not.
+- `rpps.analysis.sequence.scrambler.known_search`: an additive LFSR scrambler's taps, seed and restart from bits that are known before scrambling in every frame (idle signalling bits).
+- `code take` `"flag": {"at": 8, "is": 1}`: only the blocks whose flag bit says they carry something give their bits (a side channel's slots with a "data present" bit, a justification bit).
+- `sync delimit` `"stride": 8`: the word starts only on every 8th bit of the stream, so a delimiter that is a byte is not found across two bytes.
+- A command that processes samples says so when the compiled kernels are not built, and how to build them.
+- `wave stagger` takes a sample rate at which its delay is not quite a whole number of samples (within 0.02 symbol: `rp.wave.settings.stagger.ERROR`).
+- `rpps rx --freq` and `--baud`: a signal off the capture's centre, or at a rate that is not the capture's, is shifted and resampled to the profile's rate (through `rp.profile.Decoder`): `rpps rx x/profile wide.npy --fs 2M --freq 250k --baud 64k`.
+- A block code type `check`: `{"type": "check", "crc": "crc16_ccitt_false", "k": 1000}` is a fixed number of message bits and their CRC or checksum. Unlike `{"link": "crc"}` it gives a bit stream, so a descrambler or another code can follow; blocks that fail are marked failed.
+- `sync frame` `"unaligned": 2`: a unique word of bits that may start on either bit of a symbol (or any of `n`), looked for from each.
+- `rpps trace` says why the first step that gave nothing gave nothing, where the step knows: the best symbol-rate line against the timing gate, how close a delimiter's word came. A step whose output is partly marked failed says how much.
+- A checksum definition takes `"digits": "hex"`: the value is sent as upper-case ASCII hex digits (NMEA 0183's `*47`, Modbus ASCII's LRC), and either case is read.
+- Header compression definitions (`"type": "context"`): a full packet can start with fields of its own before the header (`"prefix"`, such as a type and a sequence number), and the context id can be one a layer before gives (`"cid": {"value": "flow"}`, `"cid": "flow"` in `tx`) where the packet does not carry it.
+- Header compression definitions whose headers take their shape from the full packet (tags, an L2 type): `"layout"` keeps what its prefix says for field positions, `"hold"` keeps the header past a full packet without all of it, `"emit"` gives out part of the context's header, a `{"bytes": ...}` item replaces header bytes that change length (options, a source list), an `update` takes an `"if"`, and `"lost": "keep"` is for formats that catch up by their own sequence number.
+- ROHC header compression, both ways: `link/compression/rohc` (RFC 3095 and RFC 3843, unidirectional mode: the uncompressed, RTP, UDP and IP-only profiles over IPv4), with the ROHC CRC-3, -7 and -8 in the CRC catalogue (`crc3_rohc`, `crc7_rohc`, `crc8_rohc`).
+- Header compression definitions whose packet is picked and checked by computation: `"lead"` reads bytes before the type is known (padding, a context id), a full type can `"build"` its header from `"items"`, a `"verify"` entry takes `"equals"` and `{"received": ...}` parts (a CRC over the rebuilt header), and `tx` takes a list of compressed types tried in order, with `"checks"` filled in.
+- Product codes of three or more axes (`"axes"`, a code each, the contiguous one first) and shortened product codes (`"shorten"`: zero bits at the start of the array that are not sent), decoded hard or soft like the two-dimensional ones.
+- `rpps identify` finds a turbo product code in framed symbols: each axis's length and generator polynomial, a shortened start, a parity axis and the blocks a frame holds (`rpps.analysis.code.block.product.find_product`). A unique word too short for its frame's length to show in the coherence is found by coming again symbol for symbol (`rpps.analysis.framing.frames.find_repeated`).
+- The blind checksum search (`rpps.analysis.framing.checksum.search`) finds a checksum written as hex digits, last in the frame or before a line end.
+- `rpps.analysis.framing.compression.search`: which header compression (or other compression) definition a stream of packets is under, by the IPv4 packets it rebuilds from them.
+- `link reassemble` `"resync"`: after a gap in the count, fragments are passed over through the next `last`, so the tail of a message whose start was lost is not given out as one.
+- `link reassemble` transmitting: a fragment's `"tx"` fields see `k`, the running count of its channel; `"tx"` takes `"tail"` (a short last fragment goes with the one before) and `"frames"` (each fragment starts a frame of the header after it).
 - Idle, one definition for every signal: a profile's `"idle"` is what it feeds into its own chain when it has nothing to send, given as `unit`, `payload`, `zeros` or `random` (and `fields` for an idle frame with a header), or `fill: "flag"`; a profile that ends in branches gives `{"branches": {branch: feed}}`, one per branch that draws items, used between frames and for the end's drain. Whether a transmitter is continuous follows from the signal (`Profile.stream()`: no burst step; branches: frames of a plan or counters) and `continuous()` needs the idle too: a stream without one is refused by `Encoder(..., continuous=True)`, naming the missing fact. Every transmitter has `fill(n)`, `pace(seconds, rate)`, `queue()` and `flush()`; a branch transmitter sends packets in the next frame that has room for them. `gsm/tch_fs` has a filler for every branch that draws items (speech frames of zeros with `class1a` 0, the CCCH fill frame of TS 44.006 8.4.2.3, the SACCH's L1 header with no timing advance value (TS 44.004 6.1) and the DCCH fill frame), so it sends speech frames as a stream the receiver reads whole; a feed's `fields` are the header fields its units carry. `dvbsh/tdm` (frames given) and `dab/*` (no transmitter) are not streams.
 - `rpps check --loopback` sends the loopback's frames as one stream that never stops where its `"loopback"` says `"continuous": seconds` of idle between them (the two `ax25` profiles do).
 - `"idle": {"carrier": true}`: a signal whose idle is the bare carrier (`CarrierTxRunner`): each call a transmission, `fill(n)` the unmodulated carrier at the chain's level and last phase.
@@ -56,6 +109,11 @@ what to use instead.
   frames take more than one message (DMR, D-STAR, M17, P25, TETRA, ADS-B and others) make a recording too.
 
 ### Fixed
+- `rpps identify`: a frequency picks the signal that holds it, not the first one near it (`--table` too); a signal that carries no data is said to carry none; symbols that only repeat (idle data) under a candidate inner code are reported as not solved, with what would settle it, and a product code in frames is tried before other blind codes.
+- `rpps identify`: idle data through a scrambler and then differentially encoded is reported as a recurrence after differential decoding, not as a sparse (LDPC) code.
+- `rpps.analysis.framing.frames.find`: the period of a scrambler over idle data, broken here and there, is not a frame with a unique word nearly the length of it.
+- The blind block code search no longer names a code from parity checks that hold only on the words they were solved from: a signal with a stretch of repeating frames could come out as solved with a code whose checks held half the time.
+- A header compression definition with a variable or prefix field named like one the decoder keeps (`size`, `first`) is refused when it loads; the variable was silently read as the other value.
 - A frame definition that does its own NRZI (`hdlc_nrzi`) goes on from the line level it ended a call at, as a stream of calls should (each call started again from level 0).
 - The monitor identifies a signal that comes and goes, from a whole burst of it: in too few looks to count as there, it
   was never asked about, and a band of short bursts had nothing identified however long it ran.

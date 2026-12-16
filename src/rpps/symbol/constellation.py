@@ -123,6 +123,11 @@ class Constellation(Modulation):
     # ---- the map in use
 
     @property
+    def unturned(self):
+        """The points as they were given, before the turn of the map in use (`points` has it)"""
+        return self._base
+
+    @property
     def order(self):
         """Number of points"""
         return len(self.points)

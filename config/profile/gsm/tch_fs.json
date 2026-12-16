@@ -78,7 +78,24 @@
     }
   },
   "idle": {
-    "branches": {"tch": {"unit": {"bits": 210}, "fields": {"class1a": 0}}, "sacch": {"unit": {"bits": 184, "head": "0x007F030301", "fill": 43}, "comment": "TS 44.004 6.1 and 44.006 8.4.2.3: no mobile, so the L1 header says power level 0 with no fast power control (octet 1) and 'no timing advance value' (octet 2, 1111111); then the L2 fill frame of a DCCH sent by the network: address 0x03, UI 0x03, length 0x01, and fill octets 00101011"}, "ccch": {"unit": {"bits": 184, "head": "0x01", "fill": 43}, "comment": "TS 44.006 8.4.2.3: the fill frame of a BCCH, PCH, AGCH or NCH block: L2 pseudo length octet 0x01, then 22 octets of 00101011"}},
+    "branches": {
+      "tch": {"unit": {"bits": 210}, "fields": {"class1a": 0}},
+      "sacch": {
+        "unit": {"bits": 184, "head": "0x007F030301", "fill": 43},
+        "comment": [
+          "TS 44.004 6.1 and 44.006 8.4.2.3: no mobile, so the L1 header says power level 0 with no fast power control",
+          "(octet 1) and 'no timing advance value' (octet 2, 1111111); then the L2 fill frame of a DCCH sent by the",
+          "network: address 0x03, UI 0x03, length 0x01, and fill octets 00101011"
+        ]
+      },
+      "ccch": {
+        "unit": {"bits": 184, "head": "0x01", "fill": 43},
+        "comment": [
+          "TS 44.006 8.4.2.3: the fill frame of a BCCH, PCH, AGCH or NCH block:",
+          "L2 pseudo length octet 0x01, then 22 octets of 00101011"
+        ]
+      }
+    },
     "comment": "at the end, speech frames of zeros until the last block's second half is out (block diagonal)"
   },
   "controls": {"sch": {"drive": {"tch_eq": {"args.tsc": "bcc"}, "sacch_eq": {"args.tsc": "bcc"}}}},

@@ -60,7 +60,7 @@ def _choose(source, signals, freq, survey):
     else:
         sv = sv if sv is not None else list(_survey(source))
         if freq is not None:
-            picked = [min(sv, key=lambda s: abs(s.mid - freq))] if len(sv) else []
+            picked = [sv[nearest(sv, freq)]] if len(sv) else []
         elif signals is None:
             picked = list(sv)
         else:
@@ -263,6 +263,7 @@ class _Reading:
         """A good lock no code fits: other readings of it (the runner-up constellation, 2x and 1/2 the rate), the one
         that gets furthest kept (rpps._effort "retries")"""
         from .... import _effort
+        p = self.smaller(k, p)
         ch = self.chains[k]
         tries = [] if self.spent(ch) else ch.retries(p, _effort.get("retries"))
         for j, (b, m) in enumerate(tries):
@@ -270,24 +271,54 @@ class _Reading:
             with events.on(**_about(ch.tag)), self.span(ch.tag, self.share[0] + self.share[1], 1.0):
                 events.emit("trying", f"another reading: {what}", done=j + 1, total=len(tries))
             events.check()
-            # The channel samples the chain already filtered (`near`), not the capture through the bank once more; no blind
-            # tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
-            c = _Chain(ch.sig, self.source.Fs, False, baud=b, ch=ch.ch, mods=m,
-                       named=functools.partial(self.look, ch.sig), cf=getattr(self.source, "cf", None) or None)
-            c.retry, c.tag = True, ch.tag
-            c.blind = True # (retries are a blind run's: the framing search stays on them)
-            with events.on(**_about(c.tag)):
-                for blk in ch.near:
-                    c.step(blk)
-                c.step(np.zeros(0, np.complex64), last=True)
-            q = self.build(c)
-            ch.seconds += c.seconds
+            c, q = self.again(ch, b, m)
             p.seconds = ch.seconds
-            if (q.solved or q.profile_name) and _further(q, p): # (a code or a name: no more steps before the same end)
+            if (q.solved or q.profile_name) and _further(q, p) and not (m and c.on_subset(ch.stream.det.mod)): # (a code or a name: no more steps before the same end)
                 q.steps.insert(1, Step("retry", what, GUESS, note="the first reading locked but no code fit: " +
                                        (p.unsolved.what if p.unsolved is not None else "")))
                 p, p.seconds = q, ch.seconds
         return p
+
+    def again(self, ch, b, m, betas=None):
+        """A signal's chain read once more, as constellations `m` or at rate `b`: (chain, profile)"""
+        # The channel samples the chain already filtered (`near`), not the capture through the bank once more; no blind
+        # tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
+        c = _Chain(ch.sig, self.source.Fs, False, baud=b, ch=ch.ch, mods=m, betas=betas,
+                   named=functools.partial(self.look, ch.sig), cf=getattr(self.source, "cf", None) or None)
+        c.retry, c.tag = True, ch.tag
+        c.blind = True # (retries are a blind run's: the framing search stays on them)
+        with events.on(**_about(c.tag)):
+            for blk in ch.near:
+                c.step(blk)
+            c.step(np.zeros(0, np.complex64), last=True)
+        q = self.build(c)
+        ch.seconds += c.seconds
+        return c, q
+
+    def smaller(self, k, p):
+        """Signal k read as a smaller constellation whose points are part of the one read (settings.measures.SMALLER),
+        where its symbols sit on that many points and it locks: a code "found" on the larger one is the rule that says
+        which points are used"""
+        ch = self.chains[k]
+        det = ch.stream.det if ch.blind and not ch.dead and hasattr(ch, "stream") else None
+        if det is None or det.mod is None or p.profile_name or self.spent(ch) or not ch.near:
+            return p
+        name = settings.measures.SMALLER.get(det.mod.split("/")[-1])
+        if name is None or not ch.on_subset(name):
+            return p
+        what = f"{name.split('/')[-1].upper()}: the symbols sit on half the points"
+        with events.on(**_about(ch.tag)):
+            events.emit("trying", f"another reading: {what}")
+        c, q = self.again(ch, det.baud, [name], None if det.beta is None else (det.beta,))
+        acq = next((st for st in q.steps if st.kind == "acquire"), None)
+        p.seconds = ch.seconds
+        if acq is None or acq.status == UNSOLVED or "doubtful" in (acq.note or ""):
+            return p
+        q.steps.insert(1, Step("retry", what, GUESS, note=f"first read as {det.mod.split('/')[-1].upper()}"))
+        c.seconds, c.near = ch.seconds, ch.near
+        q.seconds = ch.seconds
+        self.chains[k] = c
+        return q
 
     def finish(self, p, tag):
         """p named by a shipped profile where nothing else did, and said to be done"""
@@ -315,10 +346,23 @@ def _about(tag):
     """A chain's (survey index, centre frequency) as its events' fields"""
     return {"signal": tag[0], "freq": tag[1]}
 
+def nearest(sv, freq):
+    """The index of the signal of a survey (not empty) that `freq` (Hz from the capture's centre) means: of those whose band
+    holds it, one with no signals of its own on it before a floor or band that has some (their centres can be the same),
+    then the nearest centre"""
+    def rank(i):
+        s = sv[i]
+        away = abs(s.mid - freq)
+        inside = away <= s.width/2
+        return (not inside, inside and bool(getattr(s, "holds", 0)), away)
+    return min(range(len(sv)), key=rank)
+
 def _headline(p):
     """A finished profile in a line"""
     if p.profile_name:
         return f"profile {p.profile_name}"
+    if not p.carries_data:
+        return "no data"
     if p.solved:
         return "solved"
     return f"unsolved at {p.unsolved.kind}: {p.unsolved.what}" if p.unsolved is not None else "unsolved"

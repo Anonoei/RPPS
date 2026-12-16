@@ -6,10 +6,28 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class product: # rpps.analysis.code.block.product
+    HOLD = 0.9 # Share of an axis's words that must check
+    NOISY = 0.7 # The share where nothing holds at HOLD: a bit error in 300 spoils a sixth of 64-bit words
+    MAX_AXIS = 256 # Longest row tried
+    MAX_PARITY = 16 # Longest axis taken for a single parity bit
+    MAX_BLOCKS = 16 # Most blocks a frame
+    SHIFT = 2 # Bits the code may start off the payloads' start, and fill them short or over
+    LINES = 2048 # Words of an axis tested
+    BLOCKS = 64 # Blocks looked at
+    MAX_GAP = 512 # Most bits of a repeated frame that are not its code (the unique word)
+    IDLE = 0.995 # Share of decoded bits that are one value when they are idle data, a scrambler taken off
+
 class linear: # rpps.analysis.code.block.linear
+    SYSTEMATIC_N = 256 # A known block length from which a code the rank search did not solve is tried as a systematic one
     EXTRA = 48 # Rows beyond the row length
     LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
+    CHECKS_Z = 8.0 # A blind block code's checks: how far from chance they must hold over the stream's words
     THREADS = 4  # Ranks worked out at once (the lengths and offsets tried); 1: in turn
+    IDLE_DEGREE = 64 # A blind code gives way to a recurrence shorter than this in the differentially decoded bits
+
+class scrambler: # rpps.analysis.sequence.scrambler
+    RESTARTS = 24 # known_search: places a sequence may start again, of those that fit best, its seed is tried at
 
 class rs: # rpps.analysis.code.block.rs
     COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
@@ -49,6 +67,7 @@ class frames: # rpps.analysis.framing.frames
     MULTIPLE = 0.5 # bits.frame_length: a multiple of a shorter length this much as strong is dropped
     PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
     FOLD_WIDTHS = (32, 64, 128, 256) # `fold`'s box widths: a short word stands out at the narrow, a long one at the wide
+    WORD_OVER = 0.15 # `find`: where the other positions are coherent too, a word is one only when this much more coherent than they are
     FOLD_OVER = 2.0 # `find` takes `fold`'s word over the per-position run's where its length x coherence over the floor is this much more
 
 class marked: # rpps.analysis.framing.marked
@@ -254,6 +273,7 @@ class framed: # rpps.analysis.identify.capture._framed
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
     NEAR_TRIES = 8 # Profiles holding more than the code found that are run to be proved (identify.near), those adding least first
+    CHANCE = 0.01 # A step that tries many hypotheses verifies only on passes noise would give less often than this
     REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
     SYNCS = 4     # Frames a profile's sync word must be found for, none of its checks saying either way, to be guessed
     SYNC_BITS = 32 # A shorter sync word is found in noise too often to say anything
@@ -262,6 +282,9 @@ class framed: # rpps.analysis.identify.capture._framed
     WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
 class measures: # rpps.analysis.identify.capture._measures
+    SUBSET = 0.85 # Symbols of a reading on as few of its points as a smaller constellation has, at or past this share: that
+                  # constellation on a larger grid, not the larger one (8QAM on 16QAM's: 0.95 at 13 dB; 16QAM's own: 0.5)
+    SMALLER = {"16qam": "8qam"} # {a constellation read: the one its symbols are read as where they sit on that few points}
     RATE_WIDTH = 0.85 # A signal narrower than this times its symbol rate wasn't timed at its rate
     STRONG = 0.1      # A code re-encoding under this times a wrong code's mismatch confirms the rate it was found at
     ESN0_GAP = 1.5 # dB: a linear carrier, locked, measures the Es/N0 its band's SNR gives to within about 1 dB (carriers on air
@@ -294,6 +317,16 @@ class result: # rpps.analysis.identify.capture._result
     RATIO = 1000 # Largest denominator of a resampling
     PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
+
+class segments: # rpps.analysis.framing.segments
+    MAX_HEADER = 6 # Most bytes of header before a fragment's data
+    MIN_JOINED = 4 # IPv4 packets from several fragments each before it is taken
+    SHARE = 0.6    # Share of the joined messages that must be IPv4 packets
+
+class compression: # rpps.analysis.framing.compression
+    MAX_HEADER = 4 # Most bytes of link header before the compressed packet, where identify looks for one
+    MIN_PACKETS = 4 # Fewest packets rebuilt for a definition to be named
+    SHARE = 0.5 # ... and the fewest, of those given
 
 class checksum: # rpps.analysis.framing.checksum
     TAILS = 5 # Tail lengths tried: 0 .. TAILS - 1 bits after the field (a stop pulse)

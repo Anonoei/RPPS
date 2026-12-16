@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _device, _hz, _time, _count, _size, _rate,
+from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _device, _hz, _baud, _time, _count, _size, _rate,
                      _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
 
 def cmd_rx(args):
@@ -46,17 +46,31 @@ def cmd_rx(args):
         raise SystemExit("rx: a capture file or --device, one of them")
     if args.messages and args.pcap == "-":
         raise SystemExit("rx: --messages and --pcap - both write to stdout")
-    p = rp.profile.load(args.profile, sync=sync or None, **params)
-    rx = p.rx(kinds=args.kinds.split(",") if args.kinds else None)
-    sps = args.sps or p.params.get("sps", 0.0)
+    kinds = args.kinds.split(",") if args.kinds else None
+    out_bits = _BitFile(args.out)
+    front = args.freq is not None or args.baud is not None
+    p = rx = None
     try:
-        what = "samples" if args.device else _rx_input(p, args)
+        if front: # (the signal is brought to the profile's rate first: rp.profile.Decoder)
+            if args.device is None and (args.input not in (None, "samples") or args.format is not None):
+                raise ValueError("--freq and --baud are for a capture's samples")
+            sps = 0.0
+        else:
+            p = rp.profile.load(args.profile, sync=sync or None, **params)
+            rx = p.rx(kinds=kinds)
+            sps = args.sps or p.params.get("sps", 0.0)
+        what = "samples" if args.device or front else _rx_input(p, args)
         if args.device:
             src = _device(rp, args, sps=sps)
         elif what == "samples":
             src = _capture(rp, args, sps=sps)[0]
         else:
             src = _decided(rp, args, what)
+        if front:
+            if args.sps:
+                params["sps"] = args.sps
+            rx = _Fronted(rp.profile.Decoder(args.profile, Fs=src.Fs, offset=args.freq or 0.0, cf=src.cf or None, baud=args.baud,
+                                             sync=sync or None, kinds=kinds, data=out_bits.add, **params))
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
@@ -67,7 +81,29 @@ def cmd_rx(args):
         name, _, lt = spec.partition(":")
         sinks.append(rp.source.Tun(name, mode=mode, linktype=lt or None))
     report = sys.stderr if args.pcap == "-" else sys.stdout
-    out_bits = _BitFile(args.out)
+    def deliver(out):
+        nonlocal n_msgs
+        msgs = rx.take_messages() if args.messages or sinks else []
+        if args.messages or sinks:
+            n_msgs += len(msgs)
+            if args.messages:
+                if status is not None and msgs:
+                    status.clear()
+                for m in msgs:
+                    print(json.dumps(m.to_dict()))
+            if sinks:
+                packets = (rx.capture if front else p.capture).packets(msgs)
+                for s in sinks:
+                    packets >> s
+        if front: # (its data went to the file as it came)
+            return
+        try: # (a profile that branches: one branch's output; bursts or a detect's windows: one each)
+            blocks = outputs(out, args.branch)
+        except KeyError:
+            raise SystemExit(f"{args.profile} has no branch {args.branch!r}") from None
+        for o in blocks:
+            x = np.asarray(o.data)
+            out_bits.add(x < 0 if x.dtype.kind == "f" else x.astype(bool))
     status = RxStatus(src) if args.status else None
     if status is not None:
         rx.watch(status.event)
@@ -78,27 +114,11 @@ def cmd_rx(args):
             if on_block is not None:
                 on_block(block, sinks[0] if args.pcap else None)
             out = rx(block)
-            msgs = rx.take_messages() if args.messages or sinks else []
             if status is not None:
                 status(block)
-            if args.messages or sinks:
-                n_msgs += len(msgs)
-                if args.messages:
-                    if status is not None and msgs:
-                        status.clear()
-                    for m in msgs:
-                        print(json.dumps(m.to_dict()))
-                if sinks:
-                    packets = p.capture.packets(msgs)
-                    for s in sinks:
-                        packets >> s
-            try: # (a profile that branches: one branch's output; bursts or a detect's windows: one each)
-                blocks = outputs(out, args.branch)
-            except KeyError:
-                raise SystemExit(f"{args.profile} has no branch {args.branch!r}") from None
-            for o in blocks:
-                x = np.asarray(o.data)
-                out_bits.add(x < 0 if x.dtype.kind == "f" else x.astype(bool))
+            deliver(out)
+        if front:
+            deliver(rx.close())
     except KeyboardInterrupt: # How a radio is stopped: what was received is kept
         stopped = True
     except BrokenPipeError: # The reader (Wireshark) went away
@@ -123,6 +143,34 @@ def cmd_rx(args):
     if args.out:
         print(f"wrote {args.out}", file=report)
     return 130 if stopped and not args.device else 0 # (a file's run cut short is not done)
+
+class _Fronted:
+    """A rp.profile.Decoder as `rpps rx` runs a receiver: blocks in, `take_messages` out. Why it received nothing is said
+    at the end"""
+    def __init__(self, decoder):
+        self.decoder, self.held = decoder, []
+
+    def __call__(self, block):
+        import numpy as np
+        self.held += self.decoder.feed(np.asarray(block.data))
+
+    def close(self):
+        self.held += self.decoder.close()
+        st = self.decoder.status
+        if st.get("state") != "locked" and st.get("why"):
+            print(f"rx: {st.get('state')}: {st['why']}", file=sys.stderr)
+
+    def take_messages(self):
+        out, self.held = self.held, []
+        return out
+
+    def watch(self, event):
+        pass
+
+    @property
+    def capture(self):
+        import rpps as rp
+        return rp.profile.load(self.decoder.name, **self.decoder.params).capture
 
 def _is_signals_file(name):
     """Whether rx's first argument is a signals file, not a profile"""
@@ -776,6 +824,10 @@ def add_rx(sub):
                       "by the file and what the profile's first step takes)")
     _bits_format_arg(p_rx)
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
+    p_rx.add_argument("--freq", type=_hz, help="the signal's centre from the capture's [Hz], as 250k: it is shifted and "
+                      "resampled to the profile's rate (rp.profile.Decoder)")
+    p_rx.add_argument("--baud", type=_baud, help="the symbol rate [Bd], as 42.667k, for a profile that leaves it open: the "
+                      "capture is resampled to it (with --freq alone it is measured)")
     p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
     _param_arg(p_rx)
     p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")

@@ -108,3 +108,26 @@ def frame_markers(bits, period, offset, column, unit=8, threshold=0.9, lengths=(
         if frac >= threshold:
             return pat, float(frac)
     return None, 0.0
+
+def patterned(bits, period, pattern, errors=0.0):
+    """The positions of a frame whose bits follow a known pattern from frame to frame: [(offset, phase, fraction)], best first
+
+        patterned(b, 268, "01000111")             # an alignment bit that spells 01000111 over eight frames
+        patterned(b, 268, "1x1x1x1x")             # a bit that is 1 in every other frame, and anything between
+
+    bits: hard bits; period: bits a frame, counted from the first bit given. pattern: a character a frame, repeating: 0, 1,
+    or x for any. phase: the frame (mod the pattern's length) the pattern's first character falls on; errors: the share
+    of the frames that may differ. Finds where overhead bits sit when a standard gives their values and not their places"""
+    b = np.asarray(bits, dtype=np.uint8)
+    pat = np.asarray([{"0": 0, "1": 1, "x": 2}[c] for c in pattern], dtype=np.uint8)
+    F = len(b)//period
+    if F < len(pat) or not (pat != 2).any():
+        return []
+    cols = b[:F*period].reshape(F, period)
+    out = []
+    for phase in range(len(pat)):
+        want = pat[(np.arange(F) - phase) % len(pat)]
+        said = want != 2
+        fit = (cols[said] == want[said, None]).mean(axis=0)
+        out += [(int(p), phase, float(fit[p])) for p in np.flatnonzero(fit >= 1 - errors)]
+    return sorted(out, key=lambda r: (-r[2], r[0], r[1]))

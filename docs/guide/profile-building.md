@@ -34,6 +34,18 @@ assert rp.sync.word_errors(800, 1e-9) == 314                  # 100 bytes: 314 w
 assert rp.sync.word_errors(32, 1e-3, positions=8160) == 1     # a 32-bit ASM searched over a CCSDS frame
 ```
 
+The first bound is the word's own bit errors: a rule too strict misses it. `rp.sync.solve_word` weighs both at a bit
+error rate, for "at most so many bits wrong", "so many bits right in a row" and the two together, and picks the rule that
+misses least; a `delimit` step takes them as `errors` and `run`
+(`rpps syncword 0x1ACFFC1D --ber 0.02 --places 8160` prints the table):
+
+```python
+plan = rp.sync.solve_word(32, ber=0.02, positions=8160)
+assert plan.count.errors == 1 and plan.count.miss > 0.13     # the count alone: 13% of words missed
+assert plan.best == plan.joint and plan.best.miss < plan.count.miss
+assert plan.best.false_alarm < 1e-3
+```
+
 For an unknown signal, `rp.analysis.framing.payload.fixed_word(bits)` finds such a word blind among demodulated bits
 (bit errors and all). It gives the word, its period, and the bits each frame's copy differs by, with an `errors` to
 start from. `rp.analysis.framing.frames.find(symbols)` does the same among symbols.

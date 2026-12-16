@@ -25,6 +25,7 @@ from ._scans import repeat_check, scan_frames, scan_block, config_blocks, whiten
 from ._profiles import match_profile, window_symbols
 from ._detection import CodeDetection, _named
 from ._blind import bits, bits_framed, Framed, _distinct
-from ._save import save
+from ._save import save, save_product
 from ._core import symbols
+from .capture._reading import nearest
 from .capture import signals, SignalID, SignalEvent

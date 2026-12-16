@@ -191,7 +191,7 @@ class Try(Pipe):
         return {self.rep}
 
     def new_state(self, meta):
-        return SimpleNamespace(held=None, recent=[], est={"frames": 0, "decoded": 0, "failed": 0, "tried": 0, "last": None})
+        return SimpleNamespace(held=None, recent=[], est={"frames": 0, "decoded": 0, "failed": 0, "tried": 0, "chance": 0.0, "last": None})
 
     def __radd__(self, data):
         from ..base.data import DataBlock, expect
@@ -362,6 +362,22 @@ class Try(Pipe):
         meta.stream.est[self.name] = dict(st.est)
         return out
 
+    def _chance(self, n):
+        """Checks that would pass by chance on a frame of n items of noise: 2^-bits for each hypothesis that applies and
+        fits, of the check its chain ends in (one that doesn't say its bits counts nothing). Many hypotheses against a
+        short check pass often, so what reads the passes as evidence weighs them by this"""
+        total = 0.0
+        for hyp in self.hypotheses:
+            if not self._applies(hyp) or hyp.get("slice", (0, n))[1] > n:
+                continue
+            try:
+                bits = getattr(self._chain(hyp)[-1][1], "fcs_bits", 0)
+            except ConfigError:
+                continue
+            if bits:
+                total += 2.0**-bits
+        return total
+
     def _frame(self, data, frame, pos, meta, n_out, hopeless=None):
         from ..base import control
         st = meta.state_of(self)
@@ -430,6 +446,7 @@ class Try(Pipe):
         if not tried: # (no hypothesis applies to this frame: it is not one to read)
             st.est["frames"] -= 1
             return None
+        st.est["chance"] += self._chance(len(frame[0]))
         if not found:
             st.est["failed"] += 1
             emit(meta, self, None, {}, None, False, pos)

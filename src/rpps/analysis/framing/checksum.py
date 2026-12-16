@@ -11,6 +11,8 @@ field from the computed value must be the same in every frame: their XOR (xor, d
 difference or sum (sums: a seed, or the two's complement). The most frames agreeing wins; chance is what that many
 random fields would agree on, over everything tried. Frames that repeat say nothing and are dropped first.
 
+A value written as hex digits (NMEA 0183's *47) is tried as well, the digits last or before a line end.
+
 CRCs are `rpps.analysis.framing.crc`'s. Limits: frames must be error free; an LFSR digest is 8 bits shifting right
 (rtl_433's lfsr_digest8) and needs frames of one length.
 """
@@ -29,9 +31,10 @@ _SUMS = (("sum8", 8, 8, ("minus", "plus")), ("xor8", 8, 8, ("xor",)), ("nibblesu
 class ChecksumFit:
     """What `search` found. algorithm; width; start (the first covered bit); tail (bits after the field); order ("msb"
     or "lsb": how the message's units and the field are sent); relation ("xor", "minus": field - value, "plus": field +
-    value); constant (what the relation gives); poly, key (an LFSR digest's); hits of frames; log10_chance"""
+    value); constant (what the relation gives); poly, key (an LFSR digest's); hits of frames; log10_chance; digits
+    ("hex" when the field is sent as ASCII hex digits, `width` the value's bits; else None)"""
     __slots__ = ("algorithm", "width", "start", "tail", "order", "relation", "constant", "poly", "key", "hits",
-                 "frames", "log10_chance")
+                 "frames", "log10_chance", "digits")
 
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -40,6 +43,10 @@ class ChecksumFit:
     def check(self, frame):
         """True when the frame (bits as sent) carries this checksum at this place"""
         b = _frames([frame])[0]
+        if self.digits:
+            b = _as_value(b, self.tail, self.width//4)
+            if b is None:
+                return False
         E = len(b) - self.tail
         msg, field = b[self.start:E - self.width], b[E - self.width:E]
         if len(field) < self.width or not len(msg):
@@ -61,6 +68,8 @@ class ChecksumFit:
         base = {"base": "crc", "type": "checksum", "width": self.width}
         if self.order == "lsb":
             base["refin"] = True
+        if self.digits:
+            base["digits"] = self.digits
         a, c = self.algorithm, self.constant
         if a == "lfsr":
             return {**base, "algorithm": "lfsr", "poly": hex(self.poly), "key": hex(self.key), "xorout": hex(c)}
@@ -85,11 +94,41 @@ class ChecksumFit:
         extra = f" poly {self.poly:#x} key {self.key:#x}" if self.algorithm == "lfsr" else ""
         sign = {"xor": "field ^ value", "minus": "field - value", "plus": "field + value"}[self.relation]
         const = f", {sign} = {self.constant:#x}" if self.constant else (", sent negated" if self.relation == "plus" else "")
+        extra += " as hex digits" if self.digits else ""
         return (f"{self.algorithm}{extra} from bit {self.start}{' (units LSB first)' if self.order == 'lsb' else ''}{const}: "
                 f"field ends {self.tail} bits before the frame's end; {self.hits}/{self.frames} frames pass, "
                 f"chance 1e{self.log10_chance:.0f}")
 
     __repr__ = __str__
+
+def _as_value(bits, tail, chars):
+    """The frame with the `chars` hex digits before its last `tail` bits replaced by the value they write, or None"""
+    E = len(bits) - tail
+    if E < 8*chars:
+        return None
+    text = np.packbits(bits[E - 8*chars:E]).tobytes()
+    if not all(c in b"0123456789ABCDEFabcdef" for c in text):
+        return None
+    value = int(text, 16)
+    field = (value >> np.arange(4*chars - 1, -1, -1)) & 1
+    return np.concatenate((bits[:E - 8*chars], field.astype(bits.dtype), bits[E:]))
+
+def _digits(frames):
+    """(the fit of a checksum written as hex digits, hypotheses tried), or None"""
+    for tail in (0, 8, 16): # (nothing after it, one line-end character, two)
+        for chars in (2, 4):
+            turned = [_as_value(f, tail, chars) for f in frames]
+            if any(f is None for f in turned):
+                continue
+            S = _Search([f[:len(f) - tail] for f in turned])
+            _sums(S)
+            best = S.best
+            if best is not None and best.tail == 0 and best.width == 4*chars and best.order == "msb" and best.hits == best.frames:
+                object.__setattr__(best, "tail", tail)
+                object.__setattr__(best, "digits", "hex")
+                _once(best, frames)
+                return best, S.tried
+    return None
 
 def _units(rows, unit, order):
     """Bit rows (a multiple of `unit` wide) as their units' values: (rows, units) int64"""
@@ -285,10 +324,14 @@ def search(frames, false_alarm=1e-3, digests=True):
         return None
     S = _Search(kept)
     _sums(S)
-    if digests and (S.best is None or S.best.hits < S.best.frames):
-        _digests(S)
-    if S.best is not None:
-        _once(S.best, kept)
+    written = _digits(kept) if S.best is None or S.best.hits < S.best.frames else None
+    if written is not None:
+        S.best, S.tried = written[0], S.tried + written[1]
+    else:
+        if digests and (S.best is None or S.best.hits < S.best.frames):
+            _digests(S)
+        if S.best is not None:
+            _once(S.best, kept)
     if S.best is None or S.best.log10_chance > np.log10(false_alarm) - np.log10(max(S.tried, 1)):
         return None
     return S.best

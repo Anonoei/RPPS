@@ -519,8 +519,23 @@ def frame_words(m, where="sync frame"):
         for u in _need(z, "roots", f"{where} zc"):
             for sh in z.get("shifts", [0]):
                 out.append((f"{u}_{sh}", "symbols", zadoff_chu(u, n, sh), {"root": int(u), "shift": int(sh)}))
+    if "unaligned" in m:
+        out = _unaligned(out, m["unaligned"], where)
     if len(out) > 1 and any(n is None for n, *_ in out):
         raise ConfigError(f"{where}: one preamble (`sequence` / `word`) or named alternatives (`sequences`, `zc`), not both")
+    return out
+
+def _unaligned(words, b, where):
+    """Each word of bits as `b` alternatives, one for every bit of a symbol it can start on: the whole symbols it then
+    holds, the same number for all (a shorter template for one would score higher on data)"""
+    if not isinstance(b, int) or isinstance(b, bool) or b < 2:
+        raise ConfigError(f"{where}: `unaligned` is the bits a symbol, 2 or more, not {b!r}")
+    out = []
+    for name, kind, bits, fields in words:
+        n = (len(bits) - (b - 1))//b*b
+        if kind != "bits" or n < b:
+            raise ConfigError(f"{where}: `unaligned` is for words of bits that hold a whole symbol wherever they start")
+        out += [(f"{name or 'word'}+{o}", "bits", bits[o:o + n], fields) for o in range(b)]
     return out
 
 def _modulated(m, words):
@@ -566,7 +581,10 @@ def _frame(m, ctx):
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
     `before`, `length` and `period` are then in samples.
     Transmitting, the step sends nothing of its own, or with `pilot` ({"sequence", "args", "sps", "level_db", "turn"}) the
-    pilot its frames are found by, added beside the channel from the stream's start (rpps.sync.PilotTx: cdma2000's)"""
+    pilot its frames are found by, added beside the channel from the stream's start (rpps.sync.PilotTx: cdma2000's).
+    `unaligned` (the bits a symbol): a word of bits that may start on any bit of a symbol (framing laid over a bit stream
+    that the modulator pairs up as it comes), looked for from each; a delimit step on the bits then finds the frame's
+    first bit (`before`: 1 keeps the symbol it may start in)"""
     from ... import sync, symbol
     if "layout" in m:
         if {"header", "sequence", "word", "sequences", "zc", "cpm"} & set(m):
@@ -643,7 +661,7 @@ def _delimit(m, ctx):
     else:
         word, bits, order = _word(m, "sync delimit")
     return sync.Delimiter(word, bits, order, name=m.get("name", m.get("id", "delimiter")),
-                          **_given(m, ("errors", "length", "keep", "polarity")))
+                          **_given(m, ("errors", "run", "length", "keep", "polarity", "stride")))
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
 
@@ -748,7 +766,7 @@ declare_merged(
     frame={"header": "str the physical header whose preamble", "layout": "str|dict or a layout's known symbols",
     "args": "dict the layout or sequence params", "template": "str{preamble,frame} the layout's part",
     "scramble": "dict how the layout's frame is turned", **_WORD, "word": "int|str|list the word inline",
-    "sequences": "dict or named alternatives", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
+    "sequences": "dict or named alternatives", "unaligned": "int bits a symbol: the word may start on any of them", "zc": "dict or a Zadoff-Chu set: length, roots, shifts",
     "cpm": "str the modulation words are sent with", "sps": SPS, "trim": "int symbols cut off a CPM word",
     "words": "bool publish the header's words", "gpu": "bool on the GPU", "name": NAME,
     "pilot": "dict transmit: the pilot the frames are found by, beside the channel (sequence, sps, level_db, turn)",
@@ -761,8 +779,9 @@ declare_merged(
     "period": "int symbols between words", "slack": "int around the period", "first": "int the first symbol searched",
     "best": "bool the best in each period", "search": "any carrier offsets searched", "confirm": "any frames to confirm"},
     delimit={"header": "str the link header whose preamble word", **_WORD, "errors": "int bit errors allowed",
+    "run": "int right bits in a row a match also needs",
     "name": NAME, "length": "int bits a frame", "keep": "bool give the word too",
-    "polarity": "bool match the inverted word too"},
+    "polarity": "bool match the inverted word too", "stride": "int bits between the places it may start"},
     align={"period": "int! items between markers", "markers": "any the markers", "pattern": "any or a pattern",
     "unit": "int items a unit", "polarity": "bool find inverted ones too", "name": NAME,
     "start": "str which marker starts", "publish": "any publish the frames", "check": "str|dict a check instead",

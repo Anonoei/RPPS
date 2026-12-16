@@ -48,7 +48,10 @@
   "idle": {
     "fill": "flag",
     "at": "frame",
-    "comment": "continuous transmit: with no frame to send the transmitter sends flags (flags between frames, TXDELAY flags ahead of the first)"
+    "comment": [
+      "continuous transmit: with no frame to send the transmitter sends flags (flags between frames, TXDELAY flags",
+      "ahead of the first)"
+    ]
   },
   "steps": [
     {"signal": "shift", "freq": {"expr": "-centre"}},

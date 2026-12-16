@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from . import settings
 from ..base import Stage
 from ..base.device import DeviceForm, SAMPLES
 from ..base.rows import Rows
@@ -16,7 +17,7 @@ class Stagger(Stage):
     (a loop that works on the aligned symbols is too late).
 
     rail: which of "q" (imaginary part) or "i" (real part) is delayed. delay: symbols, 0.5 for O-QPSK; delay * samples per
-    symbol must be a whole number. The delayed rail is zero for the first samples and its last ones stay held in the
+    symbol must be within settings.stagger.ERROR symbols of a whole number, and is rounded to it. The delayed rail is zero for the first samples and its last ones stay held in the
     stage: a stream that ends has them still inside (a receiver delaying I loses nothing it needs)
     """
     def __init__(self, rail="q", delay=0.5):
@@ -29,8 +30,8 @@ class Stagger(Stage):
 
     def _samples(self, meta):
         n = self.delay*meta.sps
-        if meta.sps < 1 or abs(n - round(n)) > 1e-6:
-            raise ValueError(f"Stagger of {self.delay} symbol(s) needs a whole number of samples: {n:g} at {meta.sps:g} samples/symbol")
+        if meta.sps < 1 or abs(n - round(n)) > max(1e-6, settings.stagger.ERROR*meta.sps):
+            raise ValueError(f"Stagger of {self.delay} symbol(s) needs close to a whole number of samples (within {settings.stagger.ERROR:g} symbol): {n:g} at {meta.sps:g} samples/symbol")
         return int(round(n))
 
     def new_state(self, meta):

@@ -82,7 +82,7 @@ def test_a_long_word_is_delimited_with_errors_across_any_block_cut(rng):
     assert 250 < allowed < 320
     D = rp.sync.Delimiter(w, length=3000, keep=True, polarity=True, errors=allowed)
     hard_bits = stream
-    starts = [s for s, _ in D._starts(hard_bits, 0)]
+    starts = [s for s, _ in D._starts(hard_bits, 0)[0]]
     win = np.lib.stride_tricks.sliding_window_view(hard_bits, 800)
     bad = np.count_nonzero(win != w[None, :], axis=1)
     assert starts == sorted(set(np.nonzero(bad <= allowed)[0]) | set(np.nonzero(800 - bad <= allowed)[0]))

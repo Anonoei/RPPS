@@ -27,13 +27,26 @@ def datagram(k, data, port=5000):
     ip = b"\x45\0" + (20 + len(tcp)).to_bytes(2, "big") + k.to_bytes(2, "big") + b"\x40\0\x40\6\0\0" + src + dst
     return ip[:10] + csum(ip) + ip[12:] + tcp
 
+def udp(k, data):
+    """A UDP/IPv4 datagram of one flow, the k-th, without a UDP checksum"""
+    seg = (5000).to_bytes(2, "big") + (53).to_bytes(2, "big") + (8 + len(data)).to_bytes(2, "big") + b"\0\0" + data
+    ip = bytearray(b"\x45\0" + (20 + len(seg)).to_bytes(2, "big") + k.to_bytes(2, "big") + b"\x40\0\x40\x11\0\0" + bytes([10, 0, 0, 1, 10, 0, 0, 2]))
+    s = sum(int.from_bytes(ip[i:i + 2], "big") for i in range(0, 20, 2))
+    while s >> 16:
+        s = (s & 0xFFFF) + (s >> 16)
+    ip[10:12] = (~s & 0xFFFF).to_bytes(2, "big")
+    return bytes(ip) + seg
+
 def traffic(rng, size, n=40):
     return [datagram(k, bytes(rng.integers(97, 101, size).astype(np.uint8)), 5000 + k % 3 % 2) for k in range(n)]
 
 def compressed(name, rng):
     """(plain packets, [(packet on the link, controls to read it with)])"""
     # (PPP payload compression gives the protocol field back in one byte)
-    pk = traffic(rng, 30) if name.startswith("vj") else [b"\x21" + p for p in traffic(rng, 600)]
+    if name == "rohc":
+        pk = [udp(k, bytes(rng.integers(97, 101, 30).astype(np.uint8))) for k in range(40)]
+    else:
+        pk = traffic(rng, 30) if name.startswith("vj") else [b"\x21" + p for p in traffic(rng, 600)]
     sent, _, est = feed(rp.link.load(f"compression/{name}"), [(p, {}) for p in pk], decode=False)
     assert est["dropped"] == 0
     given = rp.link.load(f"compression/{name}").values
@@ -48,7 +61,7 @@ def test_both_ways_however_the_stream_is_cut(name, rng):
         assert [g for g, _ in got] == pk and est["packets"] == len(pk) and est["dropped"] == 0
         # True only where a check ran: the TCP checksum of a rebuilt header, a check byte, zlib's and gzip's own
         want = {"deflate_zlib": {True}, "deflate_gzip": {True}, "lzs_ppp_dcp": {True, None}, "vj_ppp": {True, None},
-                "vj_slip": {True, None}}.get(name, {None})
+                "vj_slip": {True, None}, "rohc": {True}}.get(name, {None})
         assert {ok for _, ok in messages} <= want and (True in want) == (True in {ok for _, ok in messages})
     # Compressing a packet that arrives in pieces
     out, _, _ = feed(rp.link.load(f"compression/{name}"), [(p, {}) for p in pk], decode=False, rng=rng, framed=True)

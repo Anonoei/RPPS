@@ -61,6 +61,50 @@ def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
         write("profile", "profile", f"guess/{key}", obj)
     return files, "; ".join(why) or None
 
+def save_product(steps, name, dest=None, det=None, overwrite=False):
+    """Save the product code a signal's frames were found to hold (the steps of its SignalID) as definitions guess/<name>
+    and the profile guess/<name> that receives it: matched filter, timing and carrier, the frames by their unique word,
+    the bit map the code holds under, the code's bits out of each frame, the decoder. Returns the files written, the
+    profile last; [] when the steps hold no such code. det: the acquisition's Detection, for the roll-off
+
+    A self-synchronizing scrambler under the code is a step when identify found one (idle data shows it); anything else
+    on the way to the data (another scrambler, a check) is for steps of your own"""
+    d = next((s.detail for s in steps if s.kind == "fec" and isinstance(s.detail, dict) and "receive" in s.detail), None)
+    if d is None:
+        return []
+    r, key = d["receive"], name.lower()
+    b, P = r["bits"], r["period"]
+    files = [_config.save("fec", "block", f"product/guess/{key}", {k: v for k, v in d["definition"].items() if k != "base"},
+                          dest, overwrite),
+             _config.save("constellation", "constellation", f"guess/{key}",
+                          {"comment": "found by rpps identify: the bit map the code holds under", "points": r["points"],
+                           "maps": [{"map": r["map"]}]}, dest, overwrite)]
+    # A code that starts part way into a symbol ends part way into the next frame's word: the frames' bits come out one
+    # after another, so they are read from that many bits on
+    count, start = int(d["n"])*int(d["blocks"]), r["first"]*b + int(d["offset"])
+    skip = max(0, start + count - P*b) if start >= 0 else P*b + start
+    pulses = {float(n.replace("p", ".")): n for n in _config.ls("pulse").get("rrc", ()) if n.replace("p", "").isdigit()}
+    beta = getattr(det, "beta", None) or 0.35
+    pulse = pulses[min(pulses, key=lambda v: abs(v - beta))]
+    # Under what the word was seen to correlate at: with no threshold the frames before the loops settle are taken too
+    coherence = r.get("coherence")
+    threshold = {"threshold": round(min(0.9, 0.88*coherence), 2)} if coherence else {}
+    steps_ = [{"wave": "shape", "pulse": f"rrc/{pulse}"}, {"sync": "timing"},
+              {"sync": "carrier", "constellation": f"guess/{key}"},
+              {"sync": "frame", "layout": {"$use": "word"}, "length": P, "scale": True, **threshold},
+              {"symbol": "constellation", "name": f"guess/{key}"},
+              *([{"sync": "skip", "count": skip}] if skip else []),
+              {"code": "take", "every": P*b, "first": (start - skip) % (P*b), "count": count},
+              {"code": "block", "id": "fec", "name": f"product/guess/{key}"},
+              *([{"code": "scramble", "name": f"feedthrough/{r['descramble']}"}] if r.get("descramble") else [])]
+    obj = {"comment": "found by rpps identify: " + next(s.what for s in steps if s.kind == "fec" and s.detail is d),
+           "params": {"sps": {"default": 4}},
+           "define": {"word": {"data": P - len(r["word"]), "runs": [{"at": 0, "values": r["word"]}]}},
+           "requires": {"baud": None, "Fs": "baud*sps", "bw": f"{1 + beta:g}*baud", "min_samples": f"sps*{4*P}"},
+           "steps": steps_}
+    files.append(_config.save("profile", "profile", f"guess/{key}", obj, dest, overwrite))
+    return files
+
 _LSB_STEP = "lsb" # (replaced by the definition's name once it is written)
 
 def _skip(n):

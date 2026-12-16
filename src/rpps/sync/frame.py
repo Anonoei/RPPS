@@ -706,22 +706,32 @@ class Delimiter(BitStage):
     word: the delimiter's value, `bits` long, sent most (order "msb") or least significant bit first; or the bits
     themselves (an array, in the order sent), or a `sequence` definition of type word (rp.sequence.load). errors: bit
     errors a match may have (`word_errors` gives the most a false-alarm rate allows; a word longer than 64 bits is matched
-    by FFT correlation). length: bits in a frame after the word; after them the frame is over and the search starts
+    by FFT correlation). run: a match also has at least this many right bits in a row (`solve_word` gives the pair of
+    `errors` and `run` that misses least at a false-alarm rate). length: bits in a frame after the word; after them the frame is over and the search starts
     again (also a controlled parameter: a header says how long its frame is); unknown, the bits pass until the next
     delimiter. keep: give each frame from its word on (so a `rp.code.Marker` after it can strip and check the word) rather
     than from the bit after it. polarity: match the inverted word too, and give such a frame inverted back (LLRs negated),
-    for links whose sense an unknown carrier phase can flip. Takes hard bits or LLRs, gives the same.
+    for links whose sense an unknown carrier phase can flip. stride: bits between the places the word may start at,
+    counted from the stream's first bit (8: a delimiter that is a byte of a stream of bytes, which the same bits across
+    two bytes are not). Takes hard bits or LLRs, gives the same.
     Estimates in stream.est[name]: frames found, polarity of the last.
     """
     CONTROLS = {"length": "live"}
 
-    def __init__(self, word, bits=None, order="msb", errors=0, name="delimiter", length=None, keep=False, polarity=False):
+    def __init__(self, word, bits=None, order="msb", errors=0, name="delimiter", length=None, keep=False, polarity=False,
+                 stride=1, run=0):
         from ..sequence.word import Word, word_bits
+        self.run = int(run)
+        self.stride = int(stride)
+        if self.stride < 1:
+            raise ValueError(f"{name}: `stride` is 1 or more bits, not {stride}")
         self.word = word.bits if isinstance(word, Word) else word_bits(word, bits, order)
         self.n, self.errors, self.name = len(self.word), int(errors), name
         self.length = None if length is None else int(length)
         if self.length is not None and self.length < 0 or self.errors < 0:
             raise ValueError(f"{name}: `length` and `errors` are 0 or more, not {self.length} and {self.errors}")
+        if not 0 <= self.run <= self.n:
+            raise ValueError(f"{name}: `run` is 0 to the word's {self.n} bits, not {run}")
         self.keep, self.polarity = bool(keep), bool(polarity)
 
     def __str__(self):
@@ -734,7 +744,7 @@ class Delimiter(BitStage):
         return 1.0
 
     def new_state(self, meta):
-        return SimpleNamespace(tail=None, tail_pos=None, cur=None, mode="seek", emitted=0, k=0, seek_from=None, flip=False)
+        return SimpleNamespace(tail=None, tail_pos=None, cur=None, mode="seek", emitted=0, k=0, seek_from=None, flip=False, closest=None)
 
     def _total(self):
         """Bits a frame gives out: its length, and the word too when kept"""
@@ -748,7 +758,9 @@ class Delimiter(BitStage):
         buf = np.concatenate((st.tail, x))
         base, end = st.tail_pos, st.tail_pos + len(buf)
         hard = buf < 0 if buf.dtype.kind == "f" else buf.astype(bool)
-        starts = self._starts(hard, base)
+        starts, closest = self._starts(hard, base)
+        if closest is not None:
+            st.closest = closest if st.closest is None else min(st.closest, closest)
         cur, out, n_out = st.cur, [], 0
         def emit(a, b):
             nonlocal n_out
@@ -790,14 +802,16 @@ class Delimiter(BitStage):
             st.k += 1
         keep = max(min(cur, end) - (n - 1), base)
         st.tail, st.tail_pos, st.cur = buf[keep - base:], keep, cur
-        meta.stream.est[self.name] = dict(frames=st.k, mode=st.mode, polarity=-1 if st.flip else 1)
+        meta.stream.est[self.name] = dict(frames=st.k, mode=st.mode, polarity=-1 if st.flip else 1, bits=n, errors=self.errors,
+                                          closest=st.closest)
         return np.concatenate(out) if out else x[:0]
 
     def _starts(self, hard, base):
-        """(absolute position, inverted) where the word starts in hard bits whose first one is at `base`"""
+        """[(absolute position, inverted)] where the word starts in hard bits whose first one is at `base`, and the fewest
+        bits any place differed from it (None: too few bits for one)"""
         n = self.n
         if len(hard) < n:
-            return []
+            return [], None
         if n > settings.frame.LONG_WORD: # Mismatches from the +-1 correlation, by FFT blocks: no window x word matrix
             pm = lambda b: 1.0 - 2.0*b
             bad = np.rint((n - convolve(pm(hard), pm(self.word)[::-1], "valid"))/2).astype(np.int64)
@@ -807,12 +821,20 @@ class Delimiter(BitStage):
         if self.polarity:
             for j in np.nonzero((n - bad) <= self.errors)[0]:
                 found.setdefault(int(j), True)
-        return [(base + j, flip) for j, flip in sorted(found.items())]
+        if self.run > 1 and found:
+            found = {j: flip for j, flip in found.items() if self._in_a_row(hard[j:j + n] == (self.word ^ flip))}
+        closest = int(min(bad.min(), n - bad.max()) if self.polarity else bad.min())
+        return [(base + j, flip) for j, flip in sorted(found.items()) if not (base + j) % self.stride], closest
+
+    def _in_a_row(self, right):
+        """Whether `run` of the word's bits in a row are right"""
+        ends = np.flatnonzero(np.concatenate(([True], ~right, [True])))
+        return int(np.diff(ends).max()) - 1 >= self.run
 
     @gpu_only
     def rows_form(self, i, rows, gpu):
         """rpps.base.rows, a GPU's: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
-        if i.kind not in (BITS, SOFT) or self.length is None or not (len(self.word) <= 64
+        if i.kind not in (BITS, SOFT) or self.length is None or self.stride != 1 or self.run > 1 or not (len(self.word) <= 64
                                                                       and self._total() >= len(self.word)):
             return None
         form = bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep,

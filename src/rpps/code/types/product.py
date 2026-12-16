@@ -9,8 +9,12 @@ class product(CodeType):
     code (n1, k1), then every column (parity columns too) with the column code (n2, k2); sent row by row
 
         rows, cols: the two block codes, as references to block definitions ("hamming/dmr_15_11") or definitions
+        axes: instead of rows and cols, two or more codes, the one along contiguous bits first: three make a
+            three-dimensional code, whose message is a k3 x k2 x k1 array
         reserved: zero bits at the start of the message area (DMR: R(2..0)); the message is k1 k2 - reserved bits
         lead: zero bits sent before the matrix (DMR: R(3)), so n = lead + n1 n2
+        shorten: bits at the start of the array that are zero and not sent (a shortened product code): message bits, and
+            the checks of rows that hold nothing else. The message is that many bits shorter, less the checks among them
         offset: a fixed word XOR'd onto every codeword (a coset of the product code: parity bits sent inverted, fill), as
             a hex string of n bits, the lead first then the matrix row by row; decoding takes it off first
         iters: decoding rounds of all columns then all rows (hard decisions, each code's own syndrome decoder)
@@ -29,31 +33,74 @@ class product(CodeType):
     ALPHA = (0.0, 0.2, 0.3, 0.5) # Weight of the extrinsic in the next decoder input
     BETA = (0.2, 0.4, 0.6, 0.8, 1.0) # Extrinsic of a bit with no competing candidate (mean |W| is 1)
     BATCH = 32 # Words decoded together
+    own_keys = ("shorten",) # Bits of the array, not the first message bits of a systematic word
     @classmethod
     def from_config(cls, log, obj):
-        return cls(log, _code_obj(obj["rows"]), _code_obj(obj["cols"]), obj.get("reserved", 0), obj.get("lead", 0),
-                   obj.get("iters", 4), obj.get("offset"), obj.get("chase"))
+        axes = obj.get("axes")
+        if (axes is None) == ("rows" not in obj) or ("rows" in obj) != ("cols" in obj):
+            raise ValueError("product: \"rows\" and \"cols\", or \"axes\"")
+        rows, cols = (None, None) if axes else (_code_obj(obj["rows"]), _code_obj(obj["cols"]))
+        return cls(log, rows, cols, obj.get("reserved", 0), obj.get("lead", 0),
+                   obj.get("iters", 4), obj.get("offset"), obj.get("chase"), obj.get("axes"), obj.get("shorten", 0))
 
-    def __init__(self, log, rows, cols, reserved=0, lead=0, iters=4, offset=None, chase=None):
+    def __init__(self, log, rows=None, cols=None, reserved=0, lead=0, iters=4, offset=None, chase=None, axes=None, shorten=0):
         self.chase = None if chase is None else int(chase)
         self.soft = self.chase is not None
-        self.rows, self.cols = rows, cols # Coding objects (encoder + hard decoder)
-        self.k1, self.n1 = rows.encoder.num, rows.encoder.den
-        self.k2, self.n2 = cols.encoder.num, cols.encoder.den
-        self.reserved, self.lead, self.iters = int(reserved), int(lead), int(iters)
-        super().__init__(log, None, self.k1*self.k2 - self.reserved, self.lead + self.n1*self.n2)
+        self.axes = [rows, cols] if axes is None else [_code_obj(a) for a in axes] # Coding objects, contiguous axis first
+        if len(self.axes) < 2:
+            raise ValueError(f"product: {len(self.axes)} axes, need two or more")
+        self.ks = tuple(c.encoder.num for c in reversed(self.axes)) # Shape of the message array, slowest axis first
+        self.ns = tuple(c.encoder.den for c in reversed(self.axes)) # ... and of the coded one
+        self.reserved, self.lead, self.iters, self.shorten = int(reserved), int(lead), int(iters), int(shorten)
+        size = int(np.prod(self.ns))
+        if not 0 <= self.shorten < size:
+            raise ValueError(f"product: can't shorten an array of {size} bits by {self.shorten}")
+        info = np.zeros(self.ns, bool)
+        info[tuple(slice(0, k) for k in self.ks)] = True
+        info = info.reshape(-1)
+        held = np.ones(int(np.prod(self.ks)), bool) # The message array's bits that carry the message
+        held[:int(info[:self.shorten].sum())] = False
+        rest = np.flatnonzero(held)[:self.reserved]
+        held[rest] = False
+        self.held = held
+        super().__init__(log, None, int(held.sum()), self.lead + size - self.shorten)
+        if self.shorten:
+            probe = self._array(np.random.default_rng(0).integers(0, 2, (8, self.num)).astype(np.uint8))
+            if probe.reshape(8, -1)[:, :self.shorten].any():
+                raise ValueError(f"product: the first {self.shorten} bits of the array are not all zero, so they can't be left out")
         self.offset = None if offset is None else _bits_of_hex(offset, self.den)
+
+    @staticmethod
+    def _along(a, axis, fn):
+        """fn over the lines of `a` (words, *shape) along `axis`, given and returned as rows"""
+        m = np.moveaxis(a, axis, -1)
+        out = fn(m.reshape(-1, m.shape[-1]))
+        return np.moveaxis(out.reshape(*m.shape[:-1], -1), -1, axis)
+
+    def _array(self, messages):
+        """The coded arrays (words, *ns) of messages (words, num)"""
+        a = np.zeros((len(messages), len(self.held)), np.uint8)
+        a[:, self.held] = messages
+        a = a.reshape(len(messages), *self.ks)
+        for i, coder in enumerate(self.axes):
+            enc = lambda rows, c=coder: c.encoder.encode(rows.reshape(-1)).reshape(len(rows), -1).astype(np.uint8)
+            a = self._along(a, a.ndim - 1 - i, enc)
+        return a
+
+    def _message(self, M):
+        """The message bits of one coded array"""
+        return M[tuple(slice(0, k) for k in self.ks)].reshape(-1)[self.held]
 
     def encode(self, bits):
         b = np.asarray(bits).astype(np.uint8)
-        out = []
-        for m in b[:len(b)//self.num*self.num].reshape(-1, self.num):
-            area = np.concatenate((np.zeros(self.reserved, np.uint8), m)).reshape(self.k2, self.k1)
-            rows = self.rows.encoder.encode(area.reshape(-1)).reshape(self.k2, self.n1).astype(np.uint8)
-            full = self.cols.encoder.encode(rows.T.reshape(-1)).reshape(self.n1, self.n2).T # Columns encoded, back to rows
-            word = np.concatenate((np.zeros(self.lead, np.uint8), full.reshape(-1)))
-            out.append(word if self.offset is None else word ^ self.offset)
-        return np.concatenate(out).astype(bool) if out else np.zeros(0, bool)
+        m = b[:len(b)//self.num*self.num].reshape(-1, self.num)
+        if not len(m):
+            return np.zeros(0, bool)
+        full = self._array(m).reshape(len(m), -1)[:, self.shorten:]
+        words = np.concatenate((np.zeros((len(m), self.lead), np.uint8), full), axis=1)
+        if self.offset is not None:
+            words = words ^ self.offset
+        return words.reshape(-1).astype(bool)
 
     def _fix(self, coder, words, n, k):
         """Decode each word (rows of `words`, n bits) with the code's hard decoder; returns words corrected and statuses"""
@@ -99,32 +146,37 @@ class product(CodeType):
         return D, sD, mD, mC
 
     def _soft(self, L):
-        """Turbo decoding of words' LLRs (words, n2, n1): the decided matrices (words, n2, n1)"""
+        """Turbo decoding of words' LLRs (words, *ns): the decided arrays (words, *ns)"""
         L = np.asarray(L, dtype=np.float64)
         nw = len(L)
-        R = L/np.maximum(np.abs(L).mean(axis=(1, 2), keepdims=True), 1e-30) # Channel input normalized: mean |R| = 1
+        every = tuple(range(1, L.ndim))
+        col = (-1,) + (1,)*len(self.ns)
+        sent = np.arange(int(np.prod(self.ns))) >= self.shorten
+        flat = np.abs(L.reshape(nw, -1)[:, sent])
+        R = L/np.maximum(flat.mean(axis=1).reshape(col), 1e-30) # Channel input normalized: mean |R| = 1 over the bits sent
         Wx = np.zeros_like(R)
         M = (L < 0).astype(np.uint8)
         act = np.arange(nw) # Words still decoding
         half = 0
         for _ in range(_effort.scale("iters", self.iters)):
-            for axis in (0, 1): # columns, then rows
+            for axis in range(1, L.ndim): # The slowest axis first: columns, then rows
+                coder = self.axes[L.ndim - 1 - axis]
+                n, k = coder.encoder.den, coder.encoder.num
                 a = self.ALPHA[min(half, len(self.ALPHA) - 1)]
                 b = self.BETA[min(half, len(self.BETA) - 1)]
                 inp = R[act] + a*Wx[act]
-                if axis == 0:
-                    D, sD, mD, mC = self._chase(self.cols, inp.transpose(0, 2, 1).reshape(-1, self.n2), self.n2, self.k2)
-                    shape = (len(act), self.n1, self.n2)
-                    D, sD, mC = (v.reshape(shape).transpose(0, 2, 1) for v in (D, sD, mC))
-                    mD = mD.reshape(len(act), 1, self.n1)
-                else:
-                    D, sD, mD, mC = self._chase(self.rows, inp.reshape(-1, self.n1), self.n1, self.k1)
-                    shape = (len(act), self.n2, self.n1)
-                    D, sD, mC = (v.reshape(shape) for v in (D, sD, mC))
-                    mD = mD.reshape(len(act), self.n2, 1)
+                lines = np.moveaxis(inp, axis, -1)
+                D, sD, mD, mC = self._chase(coder, lines.reshape(-1, n), n, k)
+                D, sD, mC = (np.moveaxis(v.reshape(lines.shape), -1, axis) for v in (D, sD, mC))
+                mD = np.moveaxis(mD.reshape(*lines.shape[:-1], 1), -1, axis)
                 # Extrinsic (Pyndiah): from the best competitor, soft output minus input; without one, beta times the decision
                 w = np.where(np.isfinite(mC), (mC - mD)*sD - inp, b*sD)
-                Wx[act] = w/np.maximum(np.abs(w).mean(axis=(1, 2), keepdims=True), 1e-30) # Normalized: mean |W| = 1
+                if self.shorten: # A bit not sent is known: no extrinsic, and out of the mean
+                    w.reshape(len(act), -1)[:, :self.shorten] = 0
+                    mean = np.abs(w.reshape(len(act), -1)[:, self.shorten:]).mean(axis=1).reshape(col)
+                else:
+                    mean = np.abs(w).mean(axis=every, keepdims=True)
+                Wx[act] = w/np.maximum(mean, 1e-30) # Normalized: mean |W| = 1
                 half += 1
             M[act] = D
             done = np.array([self._clean(m) for m in D], bool)
@@ -144,17 +196,24 @@ class product(CodeType):
         for w in x[:len(x)//self.den*self.den].reshape(-1, self.den):
             if self.offset is not None:
                 w = w ^ self.offset
-            M = w[self.lead:].reshape(self.n2, self.n1).copy()
+            M = np.concatenate((np.zeros(self.shorten, np.uint8), w[self.lead:])).reshape(self.ns)
             first = M.copy()
             for _ in range(_effort.scale("iters", self.iters)):
-                M_cols, st_c = self._fix(self.cols, M.T.copy(), self.n2, self.k2)
-                M = M_cols.T
-                M, st_r = self._fix(self.rows, M, self.n1, self.k1)
-                if (st_c == 0).all() and (st_r == 0).all():
+                settled = True
+                for axis in range(len(self.ns)): # The slowest axis first
+                    coder, seen = self.axes[len(self.ns) - 1 - axis], []
+                    def fix(rows, coder=coder, seen=seen):
+                        fixed, st = self._fix(coder, rows.copy(), coder.encoder.den, coder.encoder.num)
+                        seen.append(st)
+                        return fixed
+                    M = self._along(M[None], axis + 1, fix)[0]
+                    st = np.asarray(seen[0])
+                    settled &= bool((st == 0).all())
+                if settled:
                     break
-            good = (st_c >= 0).all() and (st_r >= 0).all() and self._clean(M)
+            good = self._clean(M)
             errs.append(int(np.count_nonzero(M != first)) if good else -1)
-            out.append(M[:self.k2, :self.k1].reshape(-1)[self.reserved:])
+            out.append(self._message(M))
         return (np.concatenate(out).astype(bool) if out else np.zeros(0, bool)), np.array(errs, dtype=int)
 
     def _decode_soft(self, x):
@@ -163,19 +222,27 @@ class product(CodeType):
         w = x[:nw*self.den].reshape(nw, self.den)
         if self.offset is not None:
             w = np.where(self.offset == 1, -w, w)
-        L = w[:, self.lead:].reshape(nw, self.n2, self.n1)
+        L = w[:, self.lead:]
+        if self.shorten: # The bits not sent are zeros, known better than any received
+            known = 4*np.abs(L).max(axis=1, initial=1.0, keepdims=True)
+            L = np.concatenate((np.repeat(known, self.shorten, axis=1), L), axis=1)
+        L = L.reshape(nw, *self.ns)
         out, errs = [], []
         for s0 in range(0, nw, self.BATCH):
             for Lw, M in zip(L[s0:s0 + self.BATCH], self._soft(L[s0:s0 + self.BATCH])):
-                errs.append(int(np.count_nonzero(M != (Lw < 0))) if self._clean(M) else -1)
-                out.append(M[:self.k2, :self.k1].reshape(-1)[self.reserved:])
+                ok = self._clean(M) and not M.reshape(-1)[:self.shorten].any()
+                errs.append(int(np.count_nonzero(M != (Lw < 0))) if ok else -1)
+                out.append(self._message(M))
         return (np.concatenate(out).astype(bool) if out else np.zeros(0, bool)), np.array(errs, dtype=int)
 
     def _clean(self, M):
-        """Every row and column is a codeword"""
-        r = self.rows.encoder.encode(M[:, :self.k1].reshape(-1)).reshape(self.n2, self.n1)
-        c = self.cols.encoder.encode(M[:self.k2].T.reshape(-1)).reshape(self.n1, self.n2).T
-        return np.array_equal(r.astype(np.uint8), M) and np.array_equal(c.astype(np.uint8), M)
+        """Every line along every axis is a codeword"""
+        info = M[tuple(slice(0, k) for k in self.ks)]
+        a = info[None]
+        for i, coder in enumerate(self.axes):
+            enc = lambda rows, c=coder: c.encoder.encode(rows.reshape(-1)).reshape(len(rows), -1).astype(np.uint8)
+            a = self._along(a, a.ndim - 1 - i, enc)
+        return np.array_equal(a[0], M)
 
 def _bits_of_hex(text, n):
     """n bits from a hex string, most significant first (the string may hold a few padding bits at its end)"""

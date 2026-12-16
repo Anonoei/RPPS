@@ -71,7 +71,7 @@ class OerderMeyr(Stage):
         return "OerderMeyr"
 
     def new_state(self, meta):
-        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0,
+        return SimpleNamespace(buf=np.zeros(0, np.complex64), base=None, k=None, W=None, m=None, tr=track.new(), snr=0.0, best=0.0,
                                begin=None, out=False, # (the stream's first position; whether a symbol has been given)
                                held=None) # (a window the signal starts in, before the loop starts: its tau, |X| and (start, end))
 
@@ -146,6 +146,7 @@ class OerderMeyr(Stage):
                     X, first, second, energy = self._code_sums(samples, a0, u, sps)
                     st.snr = float(np.abs(X)/max(energy, 1e-30)*np.sqrt(n/u))
                     period = sps*len(self.code)
+                st.best = max(st.best, st.snr)
                 weak, strong = sorted((abs(first), abs(second)))
                 steady = weak > 0 and weak >= settings.om.HALVES*strong # (the line in both halves: its rate says something)
                 whole = steady # (the signal in the whole window: where it starts or ends, a few symbols' line)
@@ -202,7 +203,7 @@ class OerderMeyr(Stage):
         track.keep(st, keep)
         W, tr = st.W, st.tr
         meta.stream.est[self.name] = dict(phase=tr.value % sps if tr.started else None, ppm=-tr.rate*1e6 if tr.started else None,
-                                          snr=st.snr, windows=tr.windows, missed=tr.missed, latency=W/meta.Fs)
+                                          snr=st.snr, best=st.best, gate=self.gate, windows=tr.windows, missed=tr.missed, latency=W/meta.Fs)
         meta.op.Fs = meta.Fs/sps
         meta.op.sps = 1
         return out

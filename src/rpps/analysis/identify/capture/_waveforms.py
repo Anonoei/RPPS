@@ -216,6 +216,7 @@ def frame_checks(q, label, maps, min_frames=6):
               detail={"width": fit.width, "poly": fit.poly, "init": fit.init, "xorout": fit.xorout, "names": list(fit.names or []),
                       "hits": fit.hits, "frames": fit.frames, "profiles": named},
               note=f"rpps.analysis.framing.crc.search: {fit}" + (f"; headers using it are in {', '.join(named)}" if named else ""))
+        _compression(q, label, rows, fit.width)
         longest = {}
         for r in rows:
             longest.setdefault(len(r), []).append(r)
@@ -244,6 +245,29 @@ def _checksum(q, label, rows, min_frames):
     q.add("check", f"{fit.algorithm} checksum in {label}", GUESS,
           detail={"algorithm": fit.algorithm, "width": fit.width, "start": fit.start, "hits": fit.hits,
                   "frames": fit.frames}, note=f"rpps.analysis.framing.checksum.search: {fit}")
+
+def _compression(q, label, rows, width):
+    """Header compression the bursts' packets are under (framing.compression.search), noted: the bytes before the CRC, in
+    either bit order, from the burst's start or past a short link header"""
+    from ...framing import compression, segments
+    for order in ("big", "little"):
+        whole = [np.packbits(r[:len(r) - width], bitorder=order).tobytes() for r in rows if len(r) > width and (len(r) - width) % 8 == 0]
+        if len(whole) < settings.compression.MIN_PACKETS:
+            return
+        cut = segments.search(whole)
+        if cut is not None:
+            q.add("payload", f"IP packets in fragments across {label}", GUESS,
+                  detail={"header": cut.header, "bit": cut.bit, "last": cut.last, "joined": cut.joined},
+                  note=f"rpps.analysis.framing.segments.search: {cut}")
+            return
+        for skip in range(settings.compression.MAX_HEADER + 1):
+            fits = compression.search([p[skip:] for p in whole])
+            if fits:
+                after = f", after {skip} byte{'s'*(skip > 1)}" if skip else ""
+                q.add("payload", f"header compression in {label}: {fits[0].name}{after}", GUESS,
+                      detail={"compression": fits[0].name, "skip": skip, "rebuilt": fits[0].rebuilt, "packets": fits[0].packets},
+                      note=f"rpps.analysis.framing.compression.search: {fits[0]}")
+                return
 
 def _profiles_with_crc(names):
     """The profiles whose headers check one of these crc definitions"""

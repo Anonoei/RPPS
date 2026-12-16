@@ -12,6 +12,7 @@ RPPS command line interface
     python -m rpps identify <capture> --fs <Hz> [--table] [--signals 0,3] [--no-blind] [--json out.jsonl]
     python -m rpps identify <symbols.npy> [--mod qpsk] [--blind]
     python -m rpps identify <bits file> [--as bits] [--format bits|bytes|npy]
+    python -m rpps syncword <word | bits> [--ber 0.01] [--places 8192] [--burst 4]
     python -m rpps info [--json]
     python -m rpps build
     python -m rpps bench [compute | storage]
@@ -27,6 +28,7 @@ A module a family of commands, each with its arguments (add_<command>): common, 
 import argparse
 import os
 import sys
+from .. import _accel, _env
 from . import definitions, streams, analyze, machine, docs, extcap, serve, service
 
 def parser():
@@ -35,7 +37,7 @@ def parser():
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
                 definitions.add_check, definitions.add_trace, definitions.add_new, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_reply, streams.add_monitor, serve.add_serve, streams.add_record, analyze.add_survey, analyze.add_bursts,
-                analyze.add_identify, streams.add_wireshark, extcap.add_extcap, machine.add_info, machine.add_build, machine.add_cache,
+                analyze.add_identify, analyze.add_syncword, streams.add_wireshark, extcap.add_extcap, machine.add_info, machine.add_build, machine.add_cache,
                 machine.add_bench, definitions.add_fmt, docs.add_docs):
         add(sub)
     return parser
@@ -52,6 +54,13 @@ def _one_blas_thread(args):
     if not chosen and sys.platform != "win32":
         os.execv(sys.executable, [sys.executable] + sys.orig_argv[1:])
 
+def _say_without_kernels(args):
+    """One line on stderr where a command that processes samples runs without the compiled kernels: blind identify on
+    the Python loops takes long enough to look hung"""
+    slow = (analyze.cmd_identify, analyze.cmd_survey, analyze.cmd_bursts, streams.cmd_rx, streams.cmd_monitor)
+    if args.fn in slow and _accel.native is None and not _env.get("RPPS_NO_NATIVE"):
+        print(f"rpps {args.cmd}: no compiled kernels, so this will be many times slower: build them with `python -m rpps build`", file=sys.stderr)
+
 def main(argv=None):
     typed = list(sys.argv[1:] if argv is None else argv)
     read = typed
@@ -65,4 +74,5 @@ def main(argv=None):
     args.typed = typed[1:] # (what follows the command, as typed: `serve --install-service` puts it in the unit, with the --config file by its path)
     if argv is None: # (the command line's own process: a caller's is never replaced)
         _one_blas_thread(args)
+        _say_without_kernels(args)
     return args.fn(args) or 0

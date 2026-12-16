@@ -155,6 +155,7 @@
     "protocol": {"comment": "Link and network protocols that ride on many signals"},
     "psk31": {"comment": "PSK31 amateur keyboard mode", "ref": "QEX July/August 1999", "in": ["amateur"]},
     "rds": {"comment": "Radio Data System / RBDS on FM broadcast", "ref": "IEC 62106, NRSC-4", "in": ["broadcast"]},
+    "rohc": {"comment": "Robust header compression", "ref": "RFC 3095"},
     "rtty": {"comment": "Radioteletype (ITA2, start-stop FSK)", "ref": "ITU-T S.1", "in": ["amateur"]},
     "satellite": {"comment": "Satellite links and navigation"},
     "short-range": {
