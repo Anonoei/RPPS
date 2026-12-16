@@ -11,6 +11,18 @@ own schema), an FCS part dropped (the transmitter makes it), the payload sent wi
 defaults and the Encoder's. Each packet is one frame (a burst profile: one burst, placed by its burst step).
 `bits(...)` sends bits as they are (`rpps tx` does), `gap` seconds of silence after each.
 
+A profile that says what a transmitter sends with no frame to send (its "idle", rpps.profile.idle) can send continuously,
+`Encoder(..., continuous=True)`: one stream that never stops, the frames of the packets put into it where a flag or unit ends,
+`fill(seconds)` what it sends while none is waiting, `flush()` its end:
+
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200, continuous=True)
+    radio.write(enc.fill(0.05))                         # key up: TXDELAY flags, then flags
+    radio.write(enc.packet(pkt))                        # a frame, with no gap and no restart around it
+    radio.write(enc.fill(0.05))                         # flags again
+    radio.write(enc.flush())                            # the flags that end a transmission
+
+`rp.profile.ContinuousTx` runs that against a radio.
+
 A profile that ends in branches (rpps.profile.branch_tx) sends each packet as a frame of the branch that gives its kind.
 Its fields are {step id: {field: value}}, a bare field being that kind's step's; a branch code that spans frames gives a
 frame's samples once the packets after it fill it, the rest with `flush()`.
@@ -27,15 +39,17 @@ class Encoder:
     that captures, else its only kind); fields: the fields of every frame, over the profile's (a packet's own header over
     these). gap: seconds of silence after each packet or block (a profile without a burst step); hop, rate_out: a burst
     profile's carrier offsets cycled burst by burst and its output rate. linktype: the packets' link type when it isn't the
-    rule's but one it converts from (802.15.4 without FCS off a Linux interface: the FCS is made). count: packets sent;
-    Fs: the output's rate"""
-    def __init__(self, profile, rate, kind=None, fields=None, gap=None, hop=None, rate_out=None, linktype=None, **params):
+    rule's but one it converts from (802.15.4 without FCS off a Linux interface: the FCS is made). continuous: one stream
+    that never stops (see the module): no gap, and nothing is flushed between packets. count: packets sent; Fs: the output's
+    rate"""
+    def __init__(self, profile, rate, kind=None, fields=None, gap=None, hop=None, rate_out=None, linktype=None,
+                 continuous=False, **params):
         from .profile import Profile, load
         from .burst import BurstTxRunner
         from .branch_tx import BranchTxRunner
         self.profile = profile if isinstance(profile, Profile) else load(profile, **params)
         self.rate, self.fields, self.gap = float(rate), dict(fields or {}), gap
-        self.tx = self.profile.tx()
+        self.tx = self.profile.tx(continuous=bool(continuous))
         self.bursts = isinstance(self.tx, BurstTxRunner)
         self.branches = isinstance(self.tx, BranchTxRunner)
         if self.branches and gap is not None:
@@ -51,6 +65,18 @@ class Encoder:
             bt.reset()
         elif hop or rate_out:
             raise ConfigError(f"{self.profile.name} has no burst step: hop and rate_out place bursts")
+        self.continuous = bool(continuous)
+        if self.continuous:
+            if not self.profile.continuous():
+                why = ("it is a burst signal: its bursts are placed by the burst step" if self.bursts else
+                       "its frames are given, not those of a plan or counters" if self.branches and not self.profile.stream() else
+                       "it is a stream that never stops, and its definition does not say what it sends with no data "
+                       "(an \"idle\" block, rpps.profile.idle): that fact is missing")
+                raise ConfigError(f"{self.profile.name}: continuous transmit: {why}")
+            if gap is not None:
+                raise ConfigError(f"{self.profile.name}: continuous transmit has no gap: what fills it is the profile's idle")
+            if hasattr(self.tx, "strict"):
+                self.tx.strict = True # (a frame its receiver would not read, a bad packet, is refused: ValueError)
         self.kind, self.linktype = kind, linktype
         self._rule = self._op = None
         self.stream, self.Fs, self.count = None, None, 0
@@ -69,6 +95,15 @@ class Encoder:
         if isinstance(bits, (bytes, bytearray)):
             bits = np.unpackbits(np.frombuffer(bytes(bits), np.uint8)).astype(bool)
         f = {**self.fields, **(fields or {})} or None
+        if self.continuous and self.branches: # (a packet waits for the next idle frame with room for it: at most one frame)
+            item = np.asarray(bits, bool) if not fields else {"payload": np.asarray(bits, bool), "fields": dict(fields)}
+            self.tx.queue(item, self._branch()[0] if len(self.tx.fills) != 1 else None)
+            self.count += 1
+            return self._out(None)
+        if self.continuous: # (one stream: no flush, no gap, a stream that is only ended by `flush()`)
+            o = self.tx(rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1, flush=last), fields=f, flush=last)
+            self.count += 1
+            return self._out(o)
         if self.branches:
             branch, step = self._branch()
             nested = {k: v for k, v in (f or {}).items() if isinstance(v, (dict, list))}
@@ -90,9 +125,33 @@ class Encoder:
         self.count += 1
         return rp.Data(x, Fs=o.Fs)
 
+    def _out(self, o):
+        """A runner's output as samples (nothing: none)"""
+        import rpps as rp
+        if o is None:
+            return rp.Data(np.zeros(0, np.complex64), Fs=self.Fs or 1.0)
+        self.Fs = o.Fs
+        return rp.Data(np.asarray(o.data, dtype=np.complex64), Fs=o.Fs, sps=o.sps)
+
+    def units(self, seconds):
+        """How many of the profile's idle units (a flag, an MPEG packet) last `seconds` at the data rate, at least one"""
+        return self.tx.pace(seconds, self.rate)
+
+    def fill(self, seconds=None, units=None):
+        """What a continuous transmitter sends while it has no packet: `units` of the profile's idle (a flag), or as many as
+        last `seconds` (at least one). The first call of a stream starts it (the training and TXDELAY first)"""
+        if not self.continuous:
+            raise ConfigError(f"{self.profile.name}: fill() is for Encoder(..., continuous=True)")
+        if (seconds is None) == (units is None):
+            raise ValueError("fill: seconds or units, one of them")
+        n = int(units) if units is not None else self.units(seconds)
+        return self._out(self.tx.fill(n, rate=self.rate))
+
     def single(self, bits, fields=None, override=None, spoil=False):
         """One frame or burst complete in itself, from a transmitter started anew: what a reply or a test sends, nothing
         held back for the next one"""
+        if self.continuous:
+            raise ConfigError(f"{self.profile.name}: continuous transmit is one stream: no single frames")
         if self.branches:
             raise ConfigError(f"{self.profile.name} ends in branches: no single frames")
         if self.bursts:
@@ -144,6 +203,14 @@ class Encoder:
     def flush(self):
         """A burst or branch profile: the samples not given yet (the stream ends); otherwise nothing"""
         import rpps as rp
+        if self.continuous and self.branches: # (packets still queued go out in frames, then the end's drain)
+            parts = []
+            while self.tx.queued():
+                parts.append(self.tx.fill(1, rate=self.rate))
+            parts.append(self.tx.flush())
+            return self._out(rp.Data(np.concatenate([np.asarray(o.data) for o in parts if o is not None]), Fs=parts[0].Fs))
+        if self.continuous: # (the flags a transmission ends with, and the stream ends)
+            return self._out(self.tx.flush())
         if not (self.bursts or self.branches):
             return rp.Data(np.zeros(0, np.complex64), Fs=self.Fs or 1.0)
         o = self.tx.flush()

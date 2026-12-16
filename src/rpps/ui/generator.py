@@ -282,11 +282,14 @@ class Generator:
     def tap(self, tap, radio, name, rate, fields=None, steps=None, raw=True, config=()):
         """Send what the system puts on the TAP interface `tap` out of `radio` as frames of profile `name` or of
         `steps` -> a `Tap` (running). raw: a packet's bytes are a frame's data; else the profile's capture rule is undone.
-        config: directories of definitions of your own"""
+        config: directories of definitions of your own. A profile that says what its transmitter sends with no data (an "idle"
+        block) sends them as one stream that never stops, its idle between the packets (rpps.profile.ContinuousTx); any other
+        keys up for each"""
         self._may_send(radio)
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", str(tap)) or str(tap) in (".", ".."):
             raise ValueError("an interface's name: 15 letters, digits, - _ . at most")
         enc = self._encoder(name, rate, fields, None, steps) # (what is wrong with the chain is said before anything starts)
+        continuous = enc.profile.continuous() # (the profile says; `rpps tx` reads it the same way)
         config = [str(d) for d in config]
         profile = name
         if steps is not None: # (the command reads a profile by name: the chain as one, in a folder of its own)
@@ -300,7 +303,7 @@ class Generator:
         for k, v in (fields or {}).items():
             if str(v).strip() != "":
                 args.append(f"--field={k}={v}")
-        return Tap(args, {"interface": str(tap), "device": radio["device"], "cf": radio["cf"],
+        return Tap(args, {"interface": str(tap), "device": radio["device"], "cf": radio["cf"], "continuous": bool(continuous),
                           "profile": name if steps is None else "your steps"})
 
 class Tap:
@@ -331,9 +334,13 @@ class Tap:
 
     def state(self):
         """{"running", "ready" (the interface and radio are open), "packets", "bytes", "samples", "left" (packets the
-        profile couldn't send), "why" (the last of them), "log" (the last lines said), "failed", and `about`}"""
+        profile couldn't send), "why" (the last of them), "log" (the last lines said), "failed", and `about`; a continuous one
+        too: "idle" (samples of idle sent), "dropped" (packets that came faster than it sent), "underruns" (samples of silence
+        the radio sent for want of samples), "latency_ms" (the last packet's, read to sent)"""
         running = self.code is None
-        return {**self.about, **{k: self.count.get(k, 0) for k in ("packets", "bytes", "samples", "left")},
+        lat = self.count.get("latency_s")
+        return {**self.about, **{k: self.count.get(k, 0) for k in ("packets", "bytes", "samples", "left", "idle", "dropped", "underruns")},
+                "latency_ms": None if lat is None else round(1000*lat),
                 "why": self.count.get("why", ""), "running": running, "ready": self.ready, "log": list(self.said),
                 "failed": not running and not self._stopped and self.code != 0}
 

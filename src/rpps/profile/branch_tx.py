@@ -114,7 +114,7 @@ class BranchTxRunner:
         self.points = None if spec.get("points") is None else np.asarray(spec["points"], np.complex64)
         if self.points is not None and self.points.shape != (2,):
             raise ConfigError(f"{name}: \"points\" is [a 0's item, a 1's], not {spec['points']!r}")
-        self.fill = [self._fill(f) for f in spec.get("known", ())]
+        self.known = [self._fill(f) for f in spec.get("known", ())]
         self.derive, self.values = dict(tx.get("fields") or {}), dict(tx.get("values") or {})
         if bad := sorted(set(self.derive) - set(self._steps)):
             raise ConfigError(f"{name}: \"tx\" \"fields\" names no step {bad}")
@@ -145,7 +145,8 @@ class BranchTxRunner:
         self._open = []      # frames encoded and waiting for their items: (k, active branches, fields, items each gave)
         self._encoded = 0
         self._history = {}   # {frame: its fields}, as far back as a rule with "delay" can still ask
-        self.drain = None    # (branch, filler unit): what a running transmitter sends at the end (idle)
+        self.fill_fields = {}  # {branch: the header fields its filler units carry}
+        self.fills = {}      # {branch: filler unit}: what a transmitter with no data sends, between frames and at the end (idle)
         self._started, self._latched = set(), set()
         self.stream = None   # the trunk's
         self.rate = None     # items a second of a frame
@@ -230,7 +231,7 @@ class BranchTxRunner:
                 self._encode(given, f)
         elif fields is not None:
             raise ValueError(f"{self.name}: fields go with their frames' data ({{}} for a frame of headers alone)")
-        if flush and self.drain is not None and self._encoded:
+        if flush and self.fills and self._encoded:
             self._drained()
         if flush: # What each branch's codes still hold
             for c in self.chains.values():
@@ -253,14 +254,18 @@ class BranchTxRunner:
         """Frames of a plan or of counters: a frame's fields are its number's"""
         return self.plan is not None or self.counters is not None
 
-    def _next(self, fill=None):
+    def _next(self, fill=None, draw=False):
         """The next frame of the plan or the counters, its fields theirs, encoded with no data: nothing drawn from the
-        queues (fill: {branch: a filler unit} drawn instead)"""
+        queues unless `draw` (fill: {branch: a filler unit} drawn where a branch finds its queue empty)"""
         k = self._encoded
         fields = {} if self.plan is None else {s: dict(v) for s, v in self.plan.entry(k).fields.items()}
         if self.counters is not None:
             fields[self.step_id] = self.counters.transmit(k)
-        self._encode({}, self._derived({}, fields), draw=False, fill=fill)
+        blocks, join = {}, ()
+        if self.plan is not None and fill: # (a plan's branches given nothing, but the filler's: it draws as its frames want)
+            placed = self.plan.entry(k).branches
+            blocks, join = {b: None for b in placed if b not in fill}, tuple(b for b in placed if b in fill)
+        self._encode(blocks, self._derived({}, fields), draw=draw, fill=fill, join=join)
 
     def _frames_until(self, left, make, out=None):
         """Frames make() encodes while left() > 0 (out: a list they are assembled into, padded; None: they stay open for
@@ -295,34 +300,87 @@ class BranchTxRunner:
         """What is held, ending the stream"""
         return self(flush=True)
 
-    def idle(self, spec):
-        """A running transmitter's filler (a profile's "idle": {"branch": name, "unit": {"bits", "head", "fill"}}): at
-        the end, frames of filler units in that branch (null transport packets), until what the branch's interleaver
-        held of the data has come out (`held_bits`): the last frame's fields again, or, frames of a plan or counters, the
-        next frames', the branch drawing a unit where it would draw an item"""
-        from ..link.packets import filler
-        spec = dict(spec)
-        if set(spec) - {"branch", "unit", "comment"} or not {"branch", "unit"} <= set(spec):
-            raise ConfigError(f"{self.name}: a branch transmitter's \"idle\" is branch and unit, not {sorted(spec)}")
-        if spec["branch"] not in self.chains:
-            raise ConfigError(f"{self.name}: \"idle\" branch {spec['branch']!r} is not one of {list(self.chains)}")
-        unit = dict(spec["unit"])
-        self.drain = (spec["branch"], filler(int(unit["bits"]), unit.get("head", "0x"), unit.get("fill", 0)))
+    def feed(self, spec):
+        """A running transmitter's filler (a profile's "idle": {"branches": {branch: {"unit": ...}}}, rpps.profile.idle): the
+        frames' branches draw a unit of it where they would draw an item and have no packet (frames of a plan or counters),
+        and, at the end, frames of it go on until what the branches' interleavers held of the data has come out
+        (`held_bits`): the last frame's fields again, or, frames of a plan or counters, the next frames'"""
+        from .idle import branches
+        fills, fields = branches(spec, self.name)
+        if bad := sorted(set(fills) - set(self.chains)):
+            raise ConfigError(f"{self.name}: \"idle\" names branches {bad}, not of {list(self.chains)}")
+        self.fills, self.fill_fields = fills, fields
+
+    def queue(self, item, branch=None):
+        """A packet (bits, or {"payload", "fields"}) for a branch (default: the one the idle feeds, if it is one): the next frame
+        that has room for it carries it (`fill()`)"""
+        self._continuous()
+        if branch is None:
+            if len(self.fills) != 1:
+                raise ValueError(f"{self.name}: packets go to a branch {sorted(self.fills)}: say which")
+            branch = next(iter(self.fills))
+        if branch not in self.chains:
+            raise ValueError(f"{self.name}: no branch {branch!r} ({list(self.chains)})")
+        self.chains[branch].queue.append(item)
+
+    def _continuous(self):
+        if not self.fills:
+            raise ConfigError(f"{self.name}: no \"idle\": it does not say what it sends with no data, so it can't go on")
+        if not self._framed():
+            raise ConfigError(f"{self.name}: a transmitter that never stops has frames of a plan or of counters (their fields "
+                              f"are their number's); this one's are given")
+
+    def pace(self, seconds, rate):
+        """Frames to send at a time: one (a frame is the unit it can be asked for)"""
+        return 1
+
+    def fill(self, n, rate=None):
+        """n frames of a transmitter that never stops, as samples: the plan's or the counters' next, the packets queued for a
+        branch (`queue`) drawn into them, filler units where a branch has none. A frame that does not come out yet (a
+        branch's interleaver is filling) makes the next, until one does"""
+        self._continuous()
+        if rate is not None:
+            self.rate = float(rate)
+        out = []
+        for _ in range(int(n)):
+            part = []
+            for _ in range(settings.branch_tx.FLUSH_FRAMES):
+                self._next(fill=self.fills, draw=True)
+                while self._open:
+                    frame = self._assemble(False)
+                    if frame is None:
+                        break
+                    part.append(frame)
+                if part:
+                    break
+            else:
+                lacking = [n for n in self._open[0][1] if n not in self.fills
+                           and self.chains[n].claimed > self.chains[n].given] if self._open else []
+                raise ConfigError(f"{self.name}: {settings.branch_tx.FLUSH_FRAMES} idle frames and none came out whole: "
+                                  + (f"branches {lacking} want items and \"idle\" gives them no filler" if lacking
+                                     else f"are the branches {sorted(self.fills)} in the frames the plan or counters place?"))
+            out += part
+        return self._send(out, False)
+
+    def queued(self):
+        """Packets waiting for a frame"""
+        return sum(len(c.queue) for c in self.chains.values())
 
     def _drained(self):
-        """Filler frames until the idle branch's held data is out (each the units a frame of data took on average)"""
-        name, unit = self.drain
-        c = self.chains[name]
-        held = self._held_items(c)
-        if not held or not c.pos:
+        """Filler frames until the held data of every branch the idle feeds is out (each the units a frame of data took on
+        average)"""
+        held = {n: self._held_items(self.chains[n]) for n in self.fills}
+        names = [n for n, h in held.items() if h and self.chains[n].pos]
+        if not names:
             return
-        target = c.given + held
+        target = {n: self.chains[n].given + held[n] for n in names}
         if self._framed():
-            make = lambda: self._next(fill={name: unit})
+            make = lambda: self._next(fill=self.fills)
         else:
-            fields, each = self._history[max(self._history)], max(1, -(-c.pos//(self._encoded*len(unit))))
-            make = lambda: self._encode({name: np.tile(unit, each)}, fields)
-        self._frames_until(lambda: target - c.given, make)
+            fields = self._history[max(self._history)]
+            each = {n: max(1, -(-self.chains[n].pos//(self._encoded*len(self.fills[n])))) for n in names}
+            make = lambda: self._encode({n: np.tile(self.fills[n], each[n]) for n in names}, fields)
+        self._frames_until(lambda: max(target[n] - self.chains[n].given for n in names), make)
 
     @staticmethod
     def _held_items(c):
@@ -412,9 +470,9 @@ class BranchTxRunner:
             out = out and here
         return out
 
-    def _encode(self, blocks, fields, draw=True, fill=None):
+    def _encode(self, blocks, fields, draw=True, fill=None, join=()):
         """Frame `fields`' branches given `blocks` (draw=False: none draws on its queue; fill: {branch: unit} drawn
-        where it would)"""
+        where it would; join: branches in the frame that draw, though they are not given blocks)"""
         k = self._encoded
         self._encoded += 1
         self._history[k] = fields
@@ -435,7 +493,7 @@ class BranchTxRunner:
                         raise ValueError(f"{self.name}: frame {k}: bits for branch {name!r}, which its fields don't select "
                                          f"({[r['when'] for r in self.rules[name]]})")
                     continue
-            elif name not in blocks and name not in self.take:
+            elif name not in blocks and name not in self.take and name not in join:
                 continue # (a branch that reads whole frames is in those it is given bits for)
             active.append(name)
         gave, blocks = {}, dict(blocks)
@@ -446,7 +504,8 @@ class BranchTxRunner:
             if wants and draw and c.queue:
                 blocks[name] = self._drawn(c, c.queue.pop(0), fields)
             elif wants and fill and name in fill:
-                blocks[name] = fill[name]
+                blocks[name] = self._drawn(c, {"payload": fill[name], "fields": self.fill_fields[name]}, fields) \
+                    if fill is self.fills and name in self.fill_fields else fill[name]
             c.claimed += need or 0
             before = c.given
             self._run(name, blocks.get(name), fields, k)
@@ -590,7 +649,7 @@ class BranchTxRunner:
             return None
         if length is None:
             ends = [int(i.max()) + 1 for i in parts.values() if len(i)]
-            ends += [f.range[1] for f in self.fill if f.range is not None]
+            ends += [f.range[1] for f in self.known if f.range is not None]
             length = max(ends, default=0)
         like = next((self.chains[n].like for n in active if self.chains[n].like is not None),
                     next((c.like for c in self.chains.values() if c.like is not None), None))
@@ -601,7 +660,7 @@ class BranchTxRunner:
             raise ConfigError(f"{self.name}: frame {k}: branches {whole} each give whole frames: \"tx\" \"combine\": "
                               f"\"overlay\" lays one over another")
         frame = np.zeros((length,) + np.asarray(like.data).shape[1:], np.asarray(like.data).dtype)
-        for f in self.fill:
+        for f in self.known:
             if f.when is not None and not self._fill_holds(f.when, fields):
                 continue
             if f.range is not None:

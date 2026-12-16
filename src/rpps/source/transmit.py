@@ -61,7 +61,7 @@ class DeviceSink:
                 self.sdr.close()
             self.sdr = None
             raise
-        self.count = 0
+        self.count, self.underruns = 0, 0
 
     # What a radio's own transmit events (pysdrlib's `Device.on_event`) are called here
     _TX = {"underrun": "underrun", "tx_stall": "stalled"}
@@ -70,6 +70,7 @@ class DeviceSink:
         """An underrun (`missing` samples of silence went out for want of samples; `index` samples were sent before) or a
         stall (before `write` raises err.StreamStalled), as a StreamEvent from this sink"""
         if ev.kind == "underrun":
+            self.underruns += int(ev.missing)
             events.report("underrun", "samples of silence sent for want of samples", step="DeviceSink", done=int(ev.missing),
                           sample=int(ev.index))
         else:
@@ -99,6 +100,18 @@ class DeviceSink:
             else:
                 self.count += self.sdr.write(x, channel=self.channel)
         return self
+
+    def pending(self):
+        """Samples written and not yet sent by the radio (what a packet written now waits behind), or None where the device
+        does not count them"""
+        try:
+            return int(self.sdr.get_tx_stats(self.channel)["pending"])
+        except (AttributeError, KeyError, TypeError, NotImplementedError, OSError, ValueError):
+            return None
+        except Exception as e: # (pysdrlib: err.NotSupported, a device that is gone: no count)
+            if type(e).__module__.startswith("pysdrlib"):
+                return None
+            raise
 
     def _burst(self, x, at):
         """x as one burst from `at`, sent whole before it returns"""

@@ -52,8 +52,8 @@ Generator (its own view): "gen_form" {"profile"} gives {"type": "form", "rate", 
 begun with `--allow-tx`. The state says whether it was ("tx").
 "gen_steps" {"profile"} gives {"type": "steps", "steps" (as transmitted), "forms"}; "gen_form", "gen_make" and "gen_tap"
 take "steps" in place of the profile's. "gen_tap" {"interface", a stream's, "profile", "rate", "fields", "carry":
-"whole" | "rule"} and "gen_untap" start and stop what a TAP interface's packets are sent by; {"type": "tap", "tap"} says
-how it is doing.
+"whole" | "rule"} and "gen_untap" start and stop what a TAP interface's packets are sent by (a profile with an idle sends them as
+one stream that never stops, its idle between); {"type": "tap", "tap"} says how it is doing.
 "browse" {"root", "path"} lists a folder of the server's (--files) as {"type": "files", "dirs", "files"} and "pick"
 {"root", "path", "kind", "format", "fmt"} opens a file of it; the "work" state says what folders there are ("roots")
 and what file is open ("opened"). A "start" of symbols or bits searches them in the workbench.

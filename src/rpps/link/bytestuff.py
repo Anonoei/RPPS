@@ -49,9 +49,24 @@ class bytestuff(CodeType, FlaggedStream):
         out.append(self.flag)
         return bytes(out)
 
-    def encode(self, frames, idle=0, lead=0):
+    def encode(self, frames, idle=0, lead=0, state=None):
         """Bits of the frames, `idle` + `lead` flags before them"""
         return self._bits(bytes([self.flag])*(idle + lead) + b"".join(self.frame(f) for f in frames)).astype(bool)
+
+    def flags(self, n):
+        """n flag bytes as sent: what a transmitter sends with no frame to send (back-to-back flags are empty frames)"""
+        return self._bits(bytes([self.flag])*int(n)).astype(bool)
+
+    def bare(self, frames):
+        """The bits of the frames as they follow one another (see `hdlc.bare`)"""
+        return self._bits(b"".join(self.frame(f) for f in frames)).astype(bool)
+
+    def start(self, lead=0):
+        """What a transmission begins with: `lead` flags (this framing has no training and no idle flags of its own)"""
+        return self.flags(lead)
+
+    def end(self):
+        return self.flags(0)
 
     def _flags(self, raw):
         return np.nonzero(np.frombuffer(raw, np.uint8) == self.flag)[0]

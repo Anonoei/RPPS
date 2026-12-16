@@ -625,13 +625,36 @@ class Profile:
         return BranchRunner(trunk, chains, f"{self.name} rx", bus, list(nested), frame, exit_op, owner,
                             read(take), read(spec.get("select")), bid, framed, counters)
 
-    def tx(self, plan=None):
+    def stream(self):
+        """Whether its signal is a stream that never stops, which follows from how it is received: no burst step finds and cuts
+        it into bursts (a profile that ends in branches: its frames are those of a plan or counters, one after the other;
+        frames given by the caller have no sequence of their own). A transmit side too: a profile that only receives is not"""
+        if dict.get(self.obj, "receive_only"):
+            return False
+        built = self._build()
+        if any(self._cuts(st) for st in built):
+            return False
+        if built[-1].category == "branch":
+            spec = built[-1].spec
+            return spec.get("counters") is not None or (spec.get("tx") or {}).get("plan") is not None
+        return True
+
+    def continuous(self):
+        """Whether its transmitter can never stop: a stream (`stream()`) whose definition says what it sends with no data (an
+        "idle" block, rpps.profile.idle). Such a profile sends packets as one stream with its idle between them
+        (`Encoder(..., continuous=True)`); a burst profile places its own bursts, and a stream whose idle is not defined
+        is missing that fact, which `Encoder(..., continuous=True)` says"""
+        return bool(dict.get(self.obj, "idle")) and self.stream()
+
+    def tx(self, plan=None, continuous=False):
         """Transmit runner: the transform steps inverted, in reverse order (most sync and signal steps have no transmit side).
         Call it as `runner(block, fields=...)` to set the fields of the frames that start in the block (see Runner).
         A profile with a burst step gives a burst transmitter (rpps.profile.burst.BurstTxRunner): a call a burst. One
         that ends in branches, where its branch step has "tx", a branch transmitter
         (rpps.profile.branch_tx.BranchTxRunner): frames of {branch: bits}, or of a periodic plan (`plan`, over the branch
-        step's own). A profile that says "receive_only" (why) has none"""
+        step's own). A profile that says "receive_only" (why) has none. continuous: a transmitter that never stops, for a
+        framing's flags (`"idle": {"fill": "flag"}`, rpps.profile.idle): one stream of frames and `fill(n)` flags, where a call
+        otherwise sends a frame with the flags the framing puts around it"""
         if why := dict.get(self.obj, "receive_only"):
             raise ConfigError(f"profile {self.name}: receives only: {why}")
         built = self._build()
@@ -644,11 +667,15 @@ class Profile:
             out = self._branch_tx(built)
             if plan is not None:
                 out.use(plan)
-            if idle := dict.get(self.obj, "idle"): # (a running transmitter's filler, into one branch at the end)
-                out.idle(idle)
+            if idle := dict.get(self.obj, "idle"): # (a running transmitter's filler: between its frames, and at the end)
+                out.feed(idle)
             return out
         idle = dict.get(self.obj, "idle")
-        if not idle:
+        if idle and idle.get("carrier") is not None and continuous: # (no input to feed: the idle is the bare carrier)
+            from .idle import CarrierTxRunner
+            make = lambda: Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
+            return CarrierTxRunner(make(), make, idle, f"profile {self.name} tx")
+        if not idle or (idle.get("carrier") is not None) or (idle.get("fill") is not None and not continuous): # (flags: a call is a frame with its own, unless continuous)
             return Runner(self._tx_slots(built), f"{self.name} tx", self.controls, "tx", profile=self.name)
         # A continuous transmitter: filler, warmed up, ending on a frame; its units the transmit output of step `at`
         # (the steps from it on make them: sections in transport packets), else its input
@@ -666,6 +693,14 @@ class Profile:
         run = Runner(self._tx_slots(built[:k] if k else built), f"{self.name} tx", self.controls, "tx", profile=self.name)
         units = Runner(self._tx_slots(built[k:]), f"{self.name} tx (units)", self.controls, "tx", profile=self.name) \
             if k else None
+        if idle.get("fill") is not None: # (a framing's flags, not units of one size: rpps.profile.idle)
+            from .idle import FlagTxRunner
+            from ..link.encap import Frame
+            frames = [op for _, op in units.ops if isinstance(op, Frame)] if units is not None else []
+            if len(frames) != 1:
+                raise ConfigError(f"profile {self.name}: \"idle\" \"fill\" {idle['fill']!r} sends a framing's flags: \"at\" is "
+                                  f"the frame step, with steps before it in the chain (found {len(frames)} frame steps from it on)")
+            return FlagTxRunner(run, idle, f"profile {self.name} tx", units, frames[0])
         return IdleTxRunner(run, idle, f"profile {self.name} tx", units)
 
     def _branch_tx(self, steps):

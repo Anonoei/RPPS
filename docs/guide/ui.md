@@ -372,9 +372,9 @@ a fixed number of bits. Data **the profile's test data** makes the transmission 
 
 **Packets from a TAP interface** (Linux): **Start** makes the interface (or opens one made before: `ip tuntap add dev
 rpps0 mode tap user $USER`) and sends each Ethernet frame the system puts on it, through the chain, as a burst of its
-own. It runs as `rpps tx --from-tap` in a process of its own until **Stop**. A frame carries the whole packet as its
+own (a profile with an idle: see below). It runs as `rpps tx --from-tap` in a process of its own until **Stop**. A frame carries the whole packet as its
 data, or what the profile's capture rule takes of it; one too long for a frame is left out, and counted. Everything the
-system sends on the interface goes on air, its own chatter too, and nothing is received.
+system sends on the interface goes on air, its own chatter too, and nothing is received. A profile that says what its transmitter sends with no data (AX.25's flags) keeps the carrier up: its idle goes out whenever no packet is waiting and each packet is put into that stream (`rpps tx`, [Transmitting](transmitting.md#a-transmitter-that-never-stops)), and the radio then transmits until **Stop**. The line says how long the last packet waited, and any packets dropped or underruns.
 
 ```
 ip addr add 10.99.0.1/24 dev rpps0      # then whatever sends to 10.99.0.0/24 is transmitted

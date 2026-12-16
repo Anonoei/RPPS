@@ -17,7 +17,8 @@ class hdlc(CodeType, FlaggedStream):
     training: bits sent before a transmission's flags, as they are (a modem's run-in: AIS's and VDL Mode 4's 0101...),
     through the line coding with the rest. idle: flags either side of a transmission's frames, besides their own.
 
-    encode(frames, lead=0) takes a list of bytes (lead: more flags before them). decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
+    encode(frames, lead=0) takes a list of bytes (lead: more flags before them). A continuous transmitter sends `bare(frames)` between
+    `flags(n)`, after `start(lead)` and before `end()`, with line coding after (a step of its own). decode(bits) returns the frames whose FCS checks out (status=True: also 0 or -1
     per frame found, by its FCS); deframe(bits) gives every frame with its FCS verdict, and the aborts.
     """
     def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb", training="", idle=2):
@@ -50,13 +51,34 @@ class hdlc(CodeType, FlaggedStream):
         body += self.fcs.to_bytes(self.fcs.compute(body))
         return np.concatenate((self.flag_bits, self._stuffed(self._bits(body)), self.flag_bits))
 
-    def encode(self, frames, idle=None, lead=0):
+    def flags(self, n):
+        """n flags as sent (no line coding): what a transmitter sends with no frame to send"""
+        return np.tile(self.flag_bits, int(n)).astype(bool)
+
+    def bare(self, frames):
+        """The bits of the frames, each flag, stuffed payload with FCS, flag, as they follow one another (no training, no
+        idle flags around them, no line coding): a continuous transmitter's frames (see `start`, `end`, `flags`)"""
+        return np.concatenate([np.zeros(0, np.uint8)] + [self.frame(f) for f in frames]).astype(bool)
+
+    def start(self, lead=0):
+        """What a transmission begins with: the training, then the `idle` flags and `lead` more (as `encode` sends them)"""
+        return np.concatenate((self.training, self.flags(self.idle + lead))).astype(bool)
+
+    def end(self):
+        """What a transmission ends with: the `idle` flags"""
+        return self.flags(self.idle)
+
+    def encode(self, frames, idle=None, lead=0, state=None):
         """Bits of the frames: the training, `idle` flags either side (None: the definition's) and `lead` more before (a
-        transmitter's TXDELAY)"""
+        transmitter's TXDELAY). state: a dict that holds the line level (NRZI) between calls: given, a stream cut into calls
+        is the line coding of the stream, not of each call restarted"""
         idle = self.idle if idle is None else idle
         bits = np.concatenate([self.training, np.tile(self.flag_bits, idle + lead)] + [self.frame(f) for f in frames] + [np.tile(self.flag_bits, idle)])
         if self.nrzi:
-            bits = np.cumsum(1 - bits) % 2 # 0: toggle
+            level = 0 if state is None else int(state.get("level", 0))
+            bits = (np.cumsum(1 - bits) + level) % 2 # 0: toggle
+            if state is not None and len(bits):
+                state["level"] = int(bits[-1])
         return bits.astype(bool)
 
     def deframe(self, bits):

@@ -52,6 +52,7 @@ receive and transmit is in `rpps.wave`.
 | Messages | every frame is also a `Message` (kind, fields, payload, `crc_ok`, where it starts), from `runner.take_messages()` | `rpps.profile.message` |
 | Only some kinds | `profile.kinds()`, `profile.rx(kinds={"pbch"})`: hands out only those and builds only the steps they need (`profile.needed`) | `rpps.profile.profile` |
 | Captures | `"capture"`: each message kind as a packet of a link type, for Wireshark (pcapng) and interfaces, and back to transmit (`Encoder`) | `rpps.link.capture`, `rpps.source.pcap`, `rpps.source.tun`, `rpps.profile.encoder` |
+| Continuous transmit | a transmitter that never stops: the profile's idle (flags) when no packet waits, each packet put into the stream (`Encoder(continuous=True)`, `ContinuousTx`, `rpps tx --continuous`) | `rpps.profile.continuous`, `rpps.profile.idle` |
 | Testing a receiver | frames with fields forced or a wrong check (`fuzz.variants`, `Encoder.single`), and replies by rules to what is received (`Responder`) | `rpps.profile.fuzz`, `rpps.profile.reply` |
 | Requirements | `"requires"`: `baud`, `Fs`, `bw`, `min_samples`, `input`, `from_cf` as expressions, `band` and `channels`, evaluated when asked | `rpps.profile.catalogue` (`fits`, `candidates`: what a measured signal can be), `rpps.profile.Decoder` |
 
@@ -78,6 +79,7 @@ from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs
 from .decoder import Decoder
 from .encoder import Encoder
 from .reply import Responder
+from .continuous import ContinuousTx
 from . import fuzz
 from .receive import Receiver
 from .supervise import Supervisor

@@ -128,17 +128,48 @@ class Frame(Encap):
     payload_schema = None # "payload_fields": what a good frame's payload says, in its message (rpps.link.fields)
     check_name = None # The FCS's definition (Message.check)
     lead = 0 # Transmitting, flags before a stream's first frame (a TNC's TXDELAY: the receiver's timing settles on them)
+    bare = False # Transmitting, only the frames (flag, body, flag), one after another: the flags before, between and after
+                 # them, the training and the lead are a continuous transmitter's (rpps.profile.idle), sent as it says
 
     def _block(self, enc):
         return 8 if enc else 1
+
+    def too_short(self, payload_bytes):
+        """Why a frame of this many payload bytes is one a receiver of this framing would not read (shorter than its
+        `min_bytes`, FCS included), else None"""
+        c = self.encoder
+        n = payload_bytes + (c.fcs.width//8 if getattr(c, "fcs", None) is not None else 0)
+        least = getattr(c, "min_bytes", 0)
+        if n < least:
+            return f"a frame of {n} bytes (with its FCS) is shorter than the {least} this framing's receiver reads"
+        return None
+
+    def fill(self, n):
+        """n flags as sent (a continuous transmitter's fill between frames)"""
+        return self.encoder.flags(n)
+
+    def start_bits(self):
+        """A transmission's beginning: the training, the flags the definition puts before a frame and `lead` more"""
+        return self.encoder.start(self.lead)
+
+    def end_bits(self):
+        """A transmission's end: the flags the definition puts after the last frame"""
+        return self.encoder.end()
 
     def _process(self, coder, x, ctx, enc):
         if enc:
             if not len(x):
                 return np.zeros(0, dtype=bool), None
+            frame = np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()
+            if self.bare:
+                return coder.bare([frame]), None
             first = not ctx.get((self, "led"))
             ctx[(self, "led")] = True
-            return coder.encode([np.packbits(np.asarray(x, dtype=np.uint8)).tobytes()], lead=self.lead if first else 0), None
+            state = dict(ctx.get((self, "line"), {})) # (NRZI inside the definition: the level goes on from call to call)
+            out = coder.encode([frame], lead=self.lead if first else 0, state=state)
+            if state:
+                ctx[(self, "line")] = state
+            return out, None
         key = (self, "held")
         prev = ctx.pop(key, np.zeros(0, np.uint8))
         frames = []

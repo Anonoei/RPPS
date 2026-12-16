@@ -29,7 +29,12 @@
       "gate": 0
     }
   },
-  "loopback": {"bytes": 60, "frames": 6},
+  "loopback": {"bytes": 60, "frames": 6, "continuous": 0.05},
+  "idle": {
+    "fill": "flag",
+    "at": "frame",
+    "comment": "continuous transmit: with no frame to send the transmitter sends flags (flags between frames, TXDELAY flags ahead of the first)"
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 9000.0, "transition": 5000.0, "atten_db": 40},
     {"wave": "fm", "deviation": {"param": "deviation"}},
@@ -40,7 +45,7 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "scramble", "name": "feedthrough/g3ruh"},
     {"code": "line", "name": "nrzi"},
-    {"link": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
+    {"link": "frame", "id": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
   ],
   "capture": {"frame": {"linktype": "ax25", "include": ["payload"], "fields": true}}
 }

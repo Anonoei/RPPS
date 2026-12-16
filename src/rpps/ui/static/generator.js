@@ -166,7 +166,9 @@ const HEARD = {
         const said = !t ? "" : `${t.profile} → ${t.device} at ${(t.cf / 1e6).toFixed(3)} MHz · ` +
             (t.failed ? "failed" : !t.ready ? (t.running ? "starting…" : "stopped") :
              `${t.running ? "sending" : "stopped"}: ${t.packets} packets, ${t.bytes} bytes from ${t.interface}` +
-             (t.left ? `, ${t.left} left out (${t.why})` : ""));
+             (t.left ? `, ${t.left} left out (${t.why})` : "") +
+             (t.continuous ? `, idles between${t.latency_ms === null ? "" : `, last packet waited ${t.latency_ms} ms`}` +
+              (t.dropped ? `, ${t.dropped} dropped` : "") + (t.underruns ? `, ${t.underruns} samples of underrun` : "") : ""));
         $("gen-tap-state").textContent = said;
         $("gen-tap-state").className = t?.failed ? "warning" : tapping ? "received" : "muted";
         $("gen-tap-log").hidden = !(t?.failed && t.log.length);

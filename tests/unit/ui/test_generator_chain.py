@@ -73,3 +73,12 @@ def test_a_tap_is_refused_before_anything_starts(tmp_path, monkeypatch):
     args, about = gen.tap("rpps0", RADIO, "zwave/r2", None, steps=gen.steps("zwave/r2"), raw=False)
     assert args[0] == "custom/chain" and "--raw-packets" not in args and about["profile"] == "your steps"
     assert (tmp_path/"chain"/"profile"/"custom"/"chain.json").is_file()
+
+def test_a_tap_sends_a_profile_with_an_idle_as_a_stream_and_the_rest_a_burst_a_packet(tmp_path, monkeypatch):
+    """The profile says which: `rpps tx` reads it, and the Generator tells the page"""
+    monkeypatch.setattr(generator, "Tap", lambda args, about: (args, about))
+    gen = Generator(Work(tmp_path), allow_tx=True)
+    args, about = gen.tap("rpps0", RADIO, "ax25/afsk1200", "1200")
+    assert about["continuous"] and "--continuous" not in args and "--no-continuous" not in args
+    args, about = gen.tap("rpps0", RADIO, "zwave/r2", None)
+    assert not about["continuous"]

@@ -42,6 +42,14 @@ class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
 
+class continuous: # rpps.profile.continuous
+    AHEAD_S = 0.03   # Seconds of samples left queued at the radio before the next chunk is made: a packet waits that long
+    CHUNK_S = 0.005  # Seconds of idle a chunk holds, at least one unit (a flag); a unit of an idle carrier's
+    PROBE_BITS = 256 # Bits a carrier idle's transmitter sends through a spare chain once, to learn its sample rate and level
+    QUEUE = 256      # Packets waiting for a live source before the next is dropped (counted)
+    REPORT_S = 1.0   # Seconds of the stream between reports
+    POLL_S = 0.05    # Seconds a wait for the next packet lasts where nothing paces it (a file, a source that ends), and a full queue's
+
 class fuzz: # rpps.profile.fuzz
     MUTATIONS = 3   # Changes a random variant has at most
     PAYLOAD = 1024  # Bytes the longest payload a random variant tries

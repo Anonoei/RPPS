@@ -18,8 +18,7 @@
   "tags": ["dvb-sh"],
   "identify": false,
   "idle": {
-    "branch": "data",
-    "unit": {"bits": 1496, "head": "0x1FFF10", "fill": 255},
+    "branches": {"data": {"unit": {"bits": 1496, "head": "0x1FFF10", "fill": 255}}},
     "comment": [
       "null transport packets (less their sync byte) at the end, until the time interleaver has given out the data"
     ]

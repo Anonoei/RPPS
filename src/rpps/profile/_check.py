@@ -22,6 +22,8 @@ profile says what a transmission of its own takes in "loopback" (random bytes, 4
                  "plan": {"ccch": 184},       or of its plan (or counters): `frames` of it in one send, each item
                                               it names (or a branch draws on) n bits
                  "rate": 4800,                with it: the data's rate
+                 "continuous": 0.05,          a transmitter that never stops (its "idle"): the sends go into one stream, this many
+                                              seconds of idle before, between and after them
                  "unframed": true}            bits with no frame, so no way to tell where a byte starts (a sync that loses a
                                               number of bits not a multiple of 8 reverses octets across the cut): the
                                               data coming back misaligned is not an error
@@ -250,7 +252,7 @@ def _steps_of(p):
 
 AIR = {"leads", "block", "snr", "offset", "drift", "delay", "clock", "channel"}
 
-LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "unframed", "comment"}
+LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "unframed", "continuous", "comment"}
 
 _TEXT = np.frombuffer(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ ", np.uint8)
 
@@ -289,6 +291,9 @@ def send(name, params, spec, baud, sent):
     """The transmitted blocks, one at a time as they are made (a long transmission is never all in memory unless the
     caller keeps them). `sent` is filled with the bits sent, in the runs a receiver gives back"""
     rng = np.random.default_rng(1)
+    if spec.get("continuous") is not None:
+        yield from _stream(name, params, spec, baud, sent, rng)
+        return
     tx = load(name, **params).tx()
     kind, frames = spec.get("data", "random"), int(spec.get("frames", 1))
     fields = {"fields": spec["fields"]} if "fields" in spec else {}
@@ -315,6 +320,21 @@ def send(name, params, spec, baud, sent):
             yield from _kept(tx.blocks(data, **fields) if isinstance(tx, Runner) else [tx(data, **fields)])
     if hasattr(tx, "flush"): # (a burst or branch transmitter keeps what comes before the next start)
         yield from _kept([tx.flush()])
+
+def _stream(name, params, spec, baud, sent, rng):
+    """The sends as one stream that never stops (rpps.profile.Encoder with continuous=True): `continuous` seconds of the
+    profile's idle before, between and after them"""
+    from .encoder import Encoder
+    enc = Encoder(name, spec.get("rate", baud or 1e6), continuous=True, **params)
+    kind, gap = spec.get("data", "random"), float(spec["continuous"])
+    bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
+    fields = spec.get("fields")
+    yield from _kept([enc.fill(seconds=gap)])
+    for _ in range(int(spec.get("frames", 1))):
+        x = _data(kind, bits, rng)
+        sent.append(x)
+        yield from _kept([enc.bits(np.packbits(x).tobytes() if bits % 8 == 0 else x, fields), enc.fill(seconds=gap)])
+    yield from _kept([enc.flush()])
 
 def _kept(parts):
     """What of a transmitter's output is samples"""

@@ -1,4 +1,5 @@
 """rx, tx, wireshark: a profile run on samples (rpps.cli)"""
+import argparse
 import contextlib
 import functools
 import json
@@ -435,7 +436,14 @@ def cmd_tx(args):
     fields are --field STEP.NAME=VALUE (what a sync step would find too: dmr/burst's fs.word=bs_data).
 
     From an interface (--from-tun, --from-tap) each packet goes out as it comes, as a burst of its own; one the profile
-    can't send is left out (and said), and Ctrl-C ends it."""
+    can't send is left out (and said), and Ctrl-C ends it.
+
+    A profile that says what its transmitter sends with no data (an "idle" block) sends packets of an interface or a pcap as one
+    stream that never stops (rpps.profile.ContinuousTx): its idle (flags, null packets) whenever no packet is waiting, and each
+    packet where the idle unit being sent ends, with no key-up and no silence between. A profile that has none keys up for each
+    packet (a burst profile places its own bursts). --no-continuous keeps a profile that has idle to a burst a packet (so does --gap, --hop or --rate-out);
+    --continuous sends data (--in, --random) the same way; --idle sends the idle alone, for --duration. From an interface it
+    needs a radio (--device)."""
     import numpy as np
     import rpps as rp
     try:
@@ -448,6 +456,18 @@ def cmd_tx(args):
     p = rp.profile.load(args.profile, **_params(args.param))
     packets = args.from_tun or args.from_tap or args.from_pcap
     from_lt = (args.from_tun or "").partition(":")[2] or ("raw" if args.from_tun else "ethernet" if args.from_tap else None)
+    if args.continuous is None: # (the profile says: a transmitter that never stops sends the packets as a stream, where it can be kept up)
+        live_without_radio = bool(args.from_tun or args.from_tap) and not args.device
+        spaced = args.gap is not None or bool(args.hop) or bool(args.rate_out) # (asked for the gaps of a burst a packet)
+        if packets and not spaced and not live_without_radio and p.stream() and not p.continuous():
+            raise SystemExit(f"tx: {p.name} is a stream that never stops, and its definition does not say what it sends with no "
+                             f"data (an \"idle\" block, rpps.profile.idle): that fact is missing, so its packets are not sent as "
+                             f"the stream they are. --no-continuous sends each packet on its own, --gap bursts spaced by it")
+        args.continuous = bool(args.idle) or bool(packets and not spaced and not live_without_radio and p.continuous())
+    if args.continuous:
+        return _tx_continuous(rp, args, p, from_lt, packets)
+    if args.duration is not None or args.idle:
+        raise SystemExit("tx: --duration and --idle are for a continuous transmitter")
     enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, gap=args.gap,
                              hop=[_hz(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
                              linktype=from_lt)
@@ -549,6 +569,65 @@ def cmd_tx(args):
             status.close()
     print(f"{args.out or args.device}: {n_out} samples at {_units().format(enc.Fs, 'Hz')} ({n_in} bytes"
           + (f" in {sent} packets" if packets else "") + f" through {args.profile})")
+    return 0
+
+def _tx_continuous(rp, args, p, from_lt, packets):
+    """A continuous transmitter: the idle fill of the profile with the packets (or the data) put into it, out of a radio or
+    into a file"""
+    import numpy as np
+    enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, linktype=from_lt, continuous=True)
+    if args.sweep or args.fuzz or args.gap is not None or args.hop or args.rate_out:
+        raise SystemExit("tx: a continuous transmitter has no --sweep, --fuzz, --gap, --hop or --rate-out: the profile's idle is the gap")
+    live = bool(args.from_tun or args.from_tap)
+    if live and not args.device:
+        raise SystemExit("tx: an interface needs a radio (--device): a file takes samples as fast as they are made")
+    if args.idle and args.duration is None:
+        raise SystemExit("tx: --idle sends nothing else: give --duration")
+    items, convert = None, None
+    if args.from_pcap:
+        from rpps.link.capture import by_dlt
+        items = ((r.data, by_dlt(r.dlt)) for r in rp.source.Pcap(args.from_pcap))
+    elif live:
+        name, _, lt = (args.from_tun or args.from_tap).partition(":")
+        tun = rp.source.Tun(name, mode="tun" if args.from_tun else "tap", linktype=lt or None)
+        items = ((pkt, None) for pkt in tun.packets(timeout=args.timeout))
+    elif not args.idle:
+        data = Path(args.input).read_bytes() if args.input else \
+            np.random.default_rng(args.seed).integers(0, 256, args.random, dtype=np.uint8).tobytes()
+        size = args.packet or max(len(data), 1)
+        items = ((data[a:a + size], None) for a in range(0, len(data), size))
+        convert = lambda pkt, lt: (pkt, None) # (data are frames' bytes, not packets of a capture rule)
+    if args.raw_packets:
+        convert = lambda pkt, lt: (pkt, None)
+    def report(**said):
+        if args.report:
+            print(json.dumps(said), flush=True)
+    def opened(Fs):
+        try:
+            sink = rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=Fs, tx_gain=args.gain) if args.device else \
+                rp.source.Sink(args.fmt, args.out)
+        except ValueError as e:
+            raise RuntimeError(str(e)) from e
+        where = f"{args.device} at {_units().format(args.cf, 'Hz')}" if args.device and args.cf else (args.device or args.out)
+        print(f"transmitting continuously on {where} through {args.profile}: "
+              + (f"for {args.duration} s" if args.duration is not None else "until it ends (Ctrl-C)"), file=sys.stderr, flush=True)
+        report(ready=True)
+        return sink
+    pump = rp.profile.ContinuousTx(enc, opened, items, lossless=not live, convert=convert, report=report if args.report else None)
+    try:
+        stats = pump.run(args.duration)
+    except (ValueError, RuntimeError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    finally:
+        if pump.sink is not None:
+            pump.sink.close()
+    print(f"{args.out or args.device}: {stats['samples']} samples at {_units().format(enc.Fs, 'Hz')} "
+          f"({stats['idle']} of them idle; {stats['packets']} packets, {stats['bytes']} bytes"
+          + (f", {stats['left']} left out" if stats["left"] else "") + (f", {stats['dropped']} dropped" if stats["dropped"] else "")
+          + (f", {stats['underruns']} samples of underrun" if stats["underruns"] else "")
+          + (f", latency {1000*stats['latency_s']:.0f} ms (at most {1000*stats['latency_max_s']:.0f})" if stats["latency_s"] is not None else "")
+          + f") through {args.profile}")
     return 0
 
 def _tx_variants(rp, args, enc, payload, put):
@@ -1076,6 +1155,7 @@ def add_tx(sub):
     src.add_argument("--from-tun", metavar="NAME[:LINKTYPE]", help="packets the system sends on a Linux TUN interface")
     src.add_argument("--from-tap", metavar="NAME", help="Ethernet frames the system sends on a Linux TAP interface")
     src.add_argument("--from-pcap", metavar="FILE", help="the packets of a pcap or pcapng capture (a FIFO is read as written)")
+    src.add_argument("--idle", action="store_true", help="a continuous transmitter: nothing but the profile's idle, for --duration")
     p_tx.add_argument("--raw-packets", action="store_true",
                       help="packets: each packet's bytes are a frame's data, whatever the profile's capture rule says")
     p_tx.add_argument("--report", action="store_true", help="packets: a JSON line when ready, then one a packet, on stdout")
@@ -1094,6 +1174,12 @@ def add_tx(sub):
                       "(--seed repeats them)")
     p_tx.add_argument("--log", metavar="FILE", help="--sweep, --fuzz: a JSON line of each frame, written before it is sent")
     p_tx.add_argument("--status", action="store_true", help="on stderr as it goes: bytes and packets in, samples out")
+    p_tx.add_argument("--continuous", action=argparse.BooleanOptionalAction, default=None,
+                      help="one stream that never stops: the profile's idle (flags, null packets) when no packet is waiting, each "
+                      "packet put into it. Default: a profile with an \"idle\" block does it for packets (an interface needs "
+                      "--device), any other keys up a burst a packet")
+    p_tx.add_argument("--duration", type=_time, default=None, help="a continuous transmitter: stop after this many seconds of "
+                      "the stream (else when a file or pcap ends, or at Ctrl-C)")
     _options(p_tx)
     p_tx.set_defaults(fn=cmd_tx)
 

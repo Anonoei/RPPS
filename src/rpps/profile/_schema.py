@@ -71,7 +71,7 @@ KEYS = {
     "identify": ({"type": "boolean"}, "false: identify does not try it"),
     "loopback": ({"anyOf": [_OBJ, {"type": "null"}]}, "what `rpps check --loopback` sends (rpps.profile.check)"),
     "idle": ({"anyOf": [_OBJ, {"type": "null"}]},
-             "a continuous transmitter's filler: unit, warm-up, tail, frame, the step it goes in at (rpps.profile.idle)"),
+             "what a transmitter that never stops feeds its chain with no data: unit, payload, zeros or random (warm, tail, frame, fields, at), or the framing's flags (`fill`: \"flag\", `at` the frame step), or `branches`: one feed per branch (rpps.profile.idle)"),
     "receive_only": ({"anyOf": [{"type": "string"}, {"type": "null"},
                                 {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]}]},
                      "why it has no transmit side: `tx()` refuses, saying so (a child that transmits sets it null)"),
