@@ -59,7 +59,7 @@ def _ls(domain, roots_, all, blind, used=None):
                 if used is not None and str(f) not in used:
                     continue
                 t = file_tags(f)
-                if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):
+                if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):  # pyright: ignore[reportUnhashable]
                     continue
             out.setdefault(key, set()).add(f.stem)
     return {k: sorted(v) for k, v in sorted(out.items())}

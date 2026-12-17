@@ -303,7 +303,7 @@ class Survey(list):
             raise ValueError(_s.no_signals_to_choose_from())
         backend = matplotlib.get_backend().lower()
         try:
-            from matplotlib.backends import BackendFilter, backend_registry
+            from matplotlib.backends import BackendFilter, backend_registry  # pyright: ignore[reportPrivateImportUsage]
             headless = backend in backend_registry.list_builtin(BackendFilter.NON_INTERACTIVE)
         except ImportError: # Matplotlib before 3.9
             headless = backend in matplotlib.rcsetup.non_interactive_bk

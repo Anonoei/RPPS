@@ -61,7 +61,7 @@ class ShmSink:
                 "profile": self.profile}
 
     def _publish(self, n, x, m, Fs, cf, parent):
-        from pysdrlib.shm import ShmStream
+        from pysdrlib.shm import ShmStream  # pyright: ignore[reportPrivateImportUsage]
         cur = self._out.get(n)
         if cur is None:
             info = {k: v for k, v in self._info(n, m, parent).items() if v is not None}

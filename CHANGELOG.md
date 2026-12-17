@@ -206,7 +206,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 #### Receiving
 - `ais/vhf` reads more frames in noise, with a narrower low-pass once the carrier offset is off
 - `ais/vhf` reads carriers 1.2 kHz off frequency, where it lost half its frames
-- DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency
+- DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency. On frequency, NXDN needs about 4 dB more signal than
+  before, YSF 2.7 dB and dPMR 1.3 dB.
 - `rpps tx ax25/afsk1200` sends its audio over FM, which `rpps rx` reads at its defaults; `center=0` sends the bare tones
 
 #### Identify

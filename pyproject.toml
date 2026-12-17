@@ -145,3 +145,15 @@ reportOptionalOperand = false
 reportOptionalIterable = false
 reportOptionalCall = false
 reportOptionalContextManager = false
+# Inferred types are off too: nothing is annotated, and on numpy code these are all but all false. What stays on is what
+# has found bugs here: names unbound or undefined, imports that don't resolve, unhashable keys, private imports
+reportArgumentType = false
+reportAssignmentType = false
+reportAttributeAccessIssue = false
+reportCallIssue = false
+reportFunctionMemberAccess = false
+reportGeneralTypeIssues = false
+reportIncompatibleMethodOverride = false
+reportIndexIssue = false
+reportOperatorIssue = false
+reportUnusedExpression = false # (`data >> sink` is a statement)

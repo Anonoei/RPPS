@@ -71,7 +71,7 @@ def _libraries():
     try:
         import pysdrlib
         out["pysdrlib"] = pysdrlib.__version__
-        out["drivers"] = list(pysdrlib.devices.ls())
+        out["drivers"] = list(pysdrlib.devices.ls())  # pyright: ignore[reportPrivateImportUsage]
     except Exception as e: # (absent, or too old to say)
         out["pysdrlib"] = f"not usable ({type(e).__name__})"
     return out

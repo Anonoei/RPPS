@@ -24,7 +24,7 @@ class Resample(Sample):
         # Cutoff is the Nyquist of the lower rate, at the up-sampled rate. Gain `up` makes up for the zero stuffing
         self.taps = self.up * designer(taps, 1/n, window=np.hamming, scale=True).astype(np.float64)
 
-    def run(self, samples):
+    def run(self, samples, st=None):
         raise NotImplementedError()
 
     def step(self, samples, st, meta: Meta):
