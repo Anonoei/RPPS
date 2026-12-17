@@ -66,6 +66,7 @@
       "before": 54,
       "length": 132,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.8
     },

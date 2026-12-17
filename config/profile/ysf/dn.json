@@ -34,7 +34,7 @@
     {"wave": "fm", "deviation": 2012.46118, "squelch": true},
     {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
-    {"sync": "find_word", "id": "fs", "word": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
+    {"sync": "find_word", "id": "fs", "word": "ysf_sync", "length": 480, "scale": true, "dc": true, "threshold": 0.85},
     {"symbol": "constellation", "name": "ask/4level"},
     {
       "branch": "frames",

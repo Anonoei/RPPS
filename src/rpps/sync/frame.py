@@ -112,6 +112,8 @@ class FrameSync(Stage):
         6 dB Es/N0: 90 known symbols a frame, pilot blocks 1476 apart). Published as `cfo` (cycles a symbol).
     scale: divide each frame by the gain its preamble measured, so levels come out as the preamble's (4FSK +-1, +-3).
     Real levels (a discriminator's output) stay real: the phase is a polarity, a frame upside down is turned over.
+    dc: the levels may sit on a constant (an FM discriminator's output of a carrier off frequency): the preamble is matched
+    without its mean and the window's, the constant fitted with the gain and taken off the frame. Real levels, one segment.
     polarity: an inverted (turned) match counts (an unknown carrier phase, a discriminator of unknown sense); False:
         only matches in phase, where the sense is known and alternatives are each other inverted (DMR voice / data).
     classify: constellation names; each frame's symbols after its preamble are scored against them (rpps.sync.acquire)
@@ -128,7 +130,8 @@ class FrameSync(Stage):
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, gpu=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
                  cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False, search=None,
-                 confirm=None):
+                 confirm=None, dc=False):
+        self.dc = bool(dc)
         if preamble is None and not pending:
             raise ValueError(_s.framesync_a_preamble_or_pending_true())
         if pending and words is not None:
@@ -189,6 +192,8 @@ class FrameSync(Stage):
         plain = self.pres is None or self._plain
         if self.words is not None and not plain:
             raise ValueError(_s.framesync_header_words_follow_one_preamble())
+        if self.dc and (self.words is not None or self.segments != 1 or self.search is not None or self.cfo):
+            raise ValueError(_s.framesync_dc_is_for_real_levels())
         if self.pres is not None and (self.segments > self.L or (self._cuts and self._cuts[-1] >= self.L)):
             raise ValueError(_s.framesync_segments_of_a_symbol_preamble(segments=self.segments, l=self.L))
 
@@ -224,6 +229,10 @@ class FrameSync(Stage):
         if len({len(p) for p in pres}) != 1:
             raise ValueError(_s.framesync_alternatives_of_one_length_not(sorted_len_p=sorted({len(p) for p in pres})))
         self.pres, self.names, self.fields = np.stack(pres), names, fields
+        self._sent = self.pres # (the symbols as given: what is correlated loses its mean with `dc`)
+        if self.dc:
+            self.pres = self.pres - self.pres.mean(axis=1, keepdims=True)
+            pres = list(self.pres)
         if getattr(self, "_auto", False):
             words = getattr(self, "words", None) is not None
             self.segments = 1 if words else min(4, max(1, len(pres[0])//16))
@@ -284,7 +293,7 @@ class FrameSync(Stage):
 
     @property
     def _plain(self):
-        return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None
+        return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None and not self.dc
 
     def _audible(self, st, peaks, lo, hi):
         """The peaks whose preamble holds more than `settings.frame.DUST` of the energy of the loudest preamble-long stretch
@@ -294,15 +303,24 @@ class FrameSync(Stage):
         a, b = max(lo, 0), min(max(hi, lo) + L - 1, len(y))
         energy = None
         if b - a >= L:
-            cs = np.concatenate(([0.0], np.cumsum(y[a:b].real**2 + y[a:b].imag**2)))
-            energy = cs[L:] - cs[:-L] # (of the stretch from each index a + j: the peaks' too)
+            energy = self._energies(y[a:b]) # (of the stretch from each index a + j: the peaks' too)
             st.loudest = max(st.loudest, float(np.max(energy)))
         floor = settings.frame.DUST*st.loudest
         def held(i):
             if energy is not None and 0 <= i - a < len(energy):
                 return float(energy[i - a])
-            return float(np.sum(np.abs(y[i:i + L])**2))
+            return float(self._energies(y[i:i + L])[0])
         return [pk for pk in peaks if held(pk[0]) > floor]
+
+    def _energies(self, y):
+        """The energy of every preamble-long stretch of y; with `dc`, about the stretch's own mean"""
+        L = self.L
+        cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
+        e = cs[L:] - cs[:-L]
+        if self.dc:
+            s = np.concatenate(([0.0], np.cumsum(y.real)))
+            e = np.maximum(e - (s[L:] - s[:-L])**2/L, 0.0)
+        return e
 
     def _peaks(self, y, lo, hi):
         """Preamble starts in y[lo:hi) (indices into y): above threshold and the largest within L, as (index, phase,
@@ -349,8 +367,7 @@ class FrameSync(Stage):
         if npos <= 0:
             return []
         seg = y[a:b + L - 1]
-        cs = np.concatenate(([0.0], np.cumsum(seg.real**2 + seg.imag**2)))
-        e = np.maximum(cs[L:L + npos] - cs[:npos], 1e-30)
+        e = np.maximum(self._energies(seg)[:npos], 1e-30)
         mags = np.zeros((len(self.pres), npos))
         tots = np.zeros((len(self.pres), npos), np.complex128)
         if fft_pays(npos, self._bank.l):
@@ -614,7 +631,9 @@ class FrameSync(Stage):
         else:
             h = L//2
             cfo = 0.0
-            if w is not None:
+            if self.dc: # (levels: there is no frequency to measure on them)
+                pass
+            elif w is not None:
                 cfo = w/(2*np.pi)
                 info["cfo"] = cfo
             elif h:
@@ -625,6 +644,12 @@ class FrameSync(Stage):
             g = np.vdot(q, y)/ep
             r = y - g*q
             info["phase"] = float(np.angle(g))
+        if self.dc: # (p is without its mean, so the gain is fitted beside the constant; `r` without either)
+            m = self._sent[alt].mean()
+            turn = (1.0 if g >= 0 else -1.0)*abs(g) if real else g
+            c = np.mean(y.real if real else y) - turn*m
+            r = r - (np.mean(y.real if real else y))
+            info["dc"] = float(np.real(c))
         sig = abs(g)**2*ep/L
         info["scale"] = float(abs(g))
         info["_noise"] = max(float(np.sum(np.abs(r)**2))/max(L - 1, 1), sig*1e-12, 1e-300) # (per symbol, as received)
@@ -643,8 +668,10 @@ class FrameSync(Stage):
         es = float(np.mean(np.abs(y)**2)) - noise if len(y) else 0.0 # The frame's symbols: their power less the noise
         info["esn0"] = float(10*np.log10(max(es, noise*1e-12)/noise))
         if st.real:
-            y = y.real*(1.0 if np.cos(info["phase"]) >= 0 else -1.0)
+            y = (y.real - info.get("dc", 0.0))*(1.0 if np.cos(info["phase"]) >= 0 else -1.0)
         else:
+            if self.dc:
+                y = y - info["dc"]
             c = (st.p - st.start) + (self.L - 1)/2 # The preamble's centre, where its phase was measured
             if self.cfo == "track" and "cfo" in info:
                 # The tracked frequency from the preamble's centre, and what is left of the phase at the next preamble.

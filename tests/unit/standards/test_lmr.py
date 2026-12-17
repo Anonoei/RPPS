@@ -154,3 +154,12 @@ def test_inline_sync_words_count():
     """identify names a profile by its sync words alone: words written in the step count as named ones do"""
     from rpps.analysis.identify.capture._framed import _sync_words
     assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["fs"]
+
+
+@pytest.mark.parametrize("off", [-1000.0, 1000.0])
+def test_p25_off_frequency(rng, off):
+    """A carrier off frequency is a constant on the discriminator's output: the sync word's fit takes it off"""
+    levels, sent = p25_tsdus(rng)
+    x = np.asarray(fm4(levels, 0.25, rng))
+    msgs = _receive("p25/tsdu", (x*np.exp(2j*np.pi*off/48e3*np.arange(len(x)))).astype(np.complex64), 4096)
+    assert [m.crc_ok for m in msgs if m.kind == "tsbk"] == [True]*len(sent)

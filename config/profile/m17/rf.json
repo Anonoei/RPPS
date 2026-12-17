@@ -40,6 +40,7 @@
       "words": {"lsf": "m17_lsf", "stream": "m17_stream", "packet": "m17_packet"},
       "length": 192,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.93
     },

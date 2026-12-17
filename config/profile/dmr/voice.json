@@ -63,6 +63,7 @@
       "length": 1572,
       "overlap": true,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.85
     },

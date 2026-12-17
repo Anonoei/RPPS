@@ -16,6 +16,7 @@
         "id": "fs",
         "word": "p25_fs",
         "scale": true,
+        "dc": true,
         "polarity": false,
         "threshold": 0.8,
         "max_length": 864

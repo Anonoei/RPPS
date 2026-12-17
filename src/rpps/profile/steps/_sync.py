@@ -514,7 +514,7 @@ def _ofdm_preamble(m, rep, ctx):
     from ... import sync
     return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track_samples:track", "misses", "select", "id:name")))
 
-_FRAME_KEYS = ("before", "length", "segments", "scale", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
+_FRAME_KEYS = ("before", "length", "segments", "scale", "dc", "polarity", "cfo", "classify", "margin", "min_symbols", "count", "overlap", "period", "slack", "first", "best",
                "search", "confirm")
 
 def frame_words(m, where="sync find_word"):
@@ -609,7 +609,7 @@ def _frame(m, ctx):
     length, shifts), the one found published as `word` with its fields. Words given as bits become symbols through the
     profile's own transmit side, from the steps after this one down to the symbol mapping
     (rpps.profile.Profile._template), so any rotation of the constellation is resolved by the word. Also `before`,
-    `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `polarity`, `classify` (rpps.sync.FrameSync).
+    `length`, `overlap`, `period`, `slack`, `first`, `best`, `segments`, `scale`, `dc`, `polarity`, `classify` (rpps.sync.FrameSync).
     An alternative may be `parts` one after another, each a physical header's symbols ({"header", "values"}) or a complex
     sequence. `search`, `confirm`: a long preamble far under the noise, its carrier offset searched (rpps.sync.FrameSync). `args` also give a named `word`'s params.
     `layout` (with "args"): the preamble is the known symbols the layout's first frame starts with (its `data` set), or,
@@ -874,7 +874,7 @@ declare_merged(
     "pilot": "dict transmit: the pilot the frames are found by, beside the channel (sequence, sps, level_db, turn)",
     "threshold": "float the correlation a frame needs", "max_length": "int the longest frame",
     "before": "int|dict symbols of the frame before the word (a dict: of each of `words`)", "length": "int symbols a frame (bits: bits a frame)",
-    "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word",
+    "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word", "dc": "bool fit the levels' constant with the word and take it off",
     "polarity": "bool match the inverted word too", "cfo": "any take off a frequency offset",
     "classify": "list constellations told apart", "margin": "float how much better the best must be",
     "min_symbols": "int to classify with", "count": "int frames published", "overlap": "bool a word inside a frame starts one",

@@ -48,7 +48,7 @@
     },
     {"wave": "shape", "pulse": "rrc/0p20", "held": true, "tx_pulse": "rrc/0p20_inverse_sinc"},
     {"sync": "timing"},
-    {"sync": "find_word", "id": "fs", "word": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
+    {"sync": "find_word", "id": "fs", "word": "nxdn_fsw", "length": 192, "scale": true, "dc": true, "threshold": 0.9},
     {"symbol": "constellation", "name": "ask/4level"},
     {"code": "scramble", "id": "descramble", "name": "additive/nxdn"},
     {

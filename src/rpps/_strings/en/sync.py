@@ -142,6 +142,7 @@ framesync_words_follow_a_preamble_given = "FrameSync: words follow a preamble gi
 framesync_segment_cuts_rise_from_over = "FrameSync: segment cuts rise from over 0, not {segments}"
 framesync_segments = "FrameSync: segments >= 1"
 framesync_search_in_0_0 = "FrameSync: `search` in (0, 0.5) cycles a symbol, without header words, cfo \"track\" or gpu"
+framesync_dc_is_for_real_levels = "FrameSync: `dc` is for real levels in one segment, without header words, `search` or `cfo`"
 framesync_before_0_symbols_of_the = "FrameSync: before >= 0 (symbols of the frame ahead of its preamble)"
 framesync_period_0_with_0_slack = "FrameSync: `period` > 0 with 0 <= `slack` < period, without `length` and `overlap`"
 framesync_best_takes_no_period_count = "FrameSync: `best` takes no `period`, `count`, `overlap` or cfo \"track\""

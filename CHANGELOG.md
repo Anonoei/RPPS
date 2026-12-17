@@ -8,6 +8,7 @@ what to use instead.
 
 ### Highlights
 
+- `find_word` takes `dc`: levels on a constant are matched and corrected. DMR, P25, NXDN, YSF, M17 and dPMR use it, and read carriers off frequency
 - Blind CRC search is about 4x faster on long frames
 - Fixed: identify ran shipped profiles off frequency on FSK with its tones far apart, so didn't name it (Z-Wave R1)
 - Fixed: a message's `sample` was late by the receive filters' delay when the profile syncs on a preamble

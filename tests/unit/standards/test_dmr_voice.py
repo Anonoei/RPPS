@@ -3,6 +3,8 @@
 import numpy as np
 import pytest
 
+import rpps as rp
+
 from support.radio_tx import crc, field, octets, fsk, receive
 
 VOICE = {"bs": 0x755FD7DF75F7, "ms": 0x7F7D5DD57DFD} # the voice sync words
@@ -249,3 +251,13 @@ def test_a_mobile_is_received_with_noise_between_its_bursts(snr_db):
     got = [np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)) for m in msgs if m.kind == "voice"]
     want = [v for s in voices for v in s]
     assert len(got) == len(want) and sum(int(np.sum(g[:216] != w)) for g, w in zip(got, want)) <= 12
+
+
+@pytest.mark.parametrize("off", [-400.0, 400.0, 1000.0])
+def test_off_frequency(off):
+    """A carrier off frequency is a constant on the discriminator's output: the sync word's fit takes it off"""
+    sig, lcs, voices = signal(0, esn0=20)
+    x = np.asarray(getattr(sig, "data", sig))
+    z = (x*np.exp(2j*np.pi*off/48e3*np.arange(len(x)))).astype(np.complex64)
+    d = rp.profile.Decoder("dmr/voice", 48e3)
+    check(list(d.feed(z, flush=True)), lcs, voices)
