@@ -191,3 +191,22 @@ def test_a_signal_the_survey_found_holding_others_is_named_by_its_profile_too():
     box.holds = 3
     got = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=[box], signals=[box], blind=True)[0]
     assert got.profile_name == "adsb/mode_s"
+
+
+def test_wide_deviation_fsk_is_run_on_its_box():
+    """2-FSK with its tones far apart: the band found about the box's centre is one tone, and the receiver is run on the
+    whole box all the same"""
+    from rpps.analysis.identify.capture._framed import shipped
+    enc = rp.profile.Encoder("zwave/r1", rate=19200)
+    rng = np.random.default_rng(5)
+    parts = []
+    for _ in range(12):
+        bits = np.unpackbits(rng.integers(0, 256, 16).astype(np.uint8)).astype(bool)
+        y = np.concatenate([np.asarray(getattr(o, "data", o)) for o in (enc.bits(bits, last=True), enc.flush())])
+        parts += [y, np.zeros(2400)]
+    from rpps.signal.sample import resample_poly
+    x = resample_poly(np.concatenate([np.zeros(3000)] + parts).astype(np.complex64), 2, 1)
+    Fs, off = 307200.0, 38.4e3 # (twice the encoder's rate, at 15 dB a chip)
+    x = x*np.exp(2j*np.pi*off/Fs*np.arange(len(x))) + 0.5*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    got = shipped(x.astype(np.complex64), Fs, off, 62e3)
+    assert [name for name, _, _ in got][:1] == ["zwave/r1"], got

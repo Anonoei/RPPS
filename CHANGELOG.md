@@ -8,6 +8,7 @@ what to use instead.
 
 ### Highlights
 
+- Fixed: identify ran shipped profiles off frequency on FSK with its tones far apart, so didn't name it (Z-Wave R1)
 - Fixed: a message's `sample` was late by the receive filters' delay when the profile syncs on a preamble
 - A profile match is described in one line, `1251.2500MHz:1.3333MBd:RRC_0.35:QPSK_R090_CONJ:Inverted:CONV_K7_3/4:INT_FORNEY_12.17:RS_204.188:SCR_DVB`: frequency, symbol rate, pulse, modulation with its bit map's rotation and conjugation, spectral inversion, then the codes, scramblers, interleavers and framing. `rpps identify`, `rpps monitor` and the Monitor page show it, a signals file and the monitor's `identified` events carry it as `summary`, and `rp.profile.summary(name)` gives a profile's in Python. A signal that is not solved ends in `?` where what is known of it stops
 - A signals file with keys this version doesn't know opens: they are warned about and dropped

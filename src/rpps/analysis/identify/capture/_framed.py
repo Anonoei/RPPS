@@ -535,6 +535,8 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     for _, _, _, key in tried:
         if key not in where:
             c, w = centre_band(x[:key[1]], Fs, mid, key[0], spectra=spectra)
+            if w is not None and w < settings.framed.TONE*width and width <= key[0]: # (one tone of a box that is all
+                c, w = 0.0, width                                                    # one signal: wide-deviation FSK)
             if abs(mid + c) + key[0]/2 <= Fs/2:
                 where[key] = (mid + c, w)
     done = {} if done is None else done

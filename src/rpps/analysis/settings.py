@@ -284,6 +284,7 @@ class framed: # rpps.analysis.identify.capture._framed
     SYNC_BITS = 32 # A shorter sync word is found in noise too often to say anything
     BUILT = 128 # Profiles identify keeps built from one search to the next (the last used), while their definitions are unchanged
     REACH = 500e3 # Hz: how far a profile's "reach" param (the carrier offsets it searches) is widened for a profile that found no sync in its channel
+    TONE = 0.25 # a band found under this x the box's width, the box within a profile's channel, is a tone of the box's signal
     WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
 class measures: # rpps.analysis.identify.capture._measures
