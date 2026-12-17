@@ -324,6 +324,7 @@ def send(name, params, spec, baud, sent):
         if branches or spec.get("plan") is not None:
             raise ConfigError(_s.profile_it_transmits_data_by_branch(name=name))
         bits = 8*len(payload)
+    data = None
     if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
         planned = () if tx.plan is None else tx.plan.data # (without a plan: the branch step's counters)
         uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None] if planned else []

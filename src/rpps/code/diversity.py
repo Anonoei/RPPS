@@ -76,6 +76,7 @@ class _diversity(CodeType):
             total[tie] = V[:, 0][tie] # (a tie: as the first copy)
             out = total < 0
             hard = V < 0
+            good = None
             if self.weight is not None:
                 valid = there & (hard.sum(axis=2) == self.weight)
                 fit = np.where(valid, (np.where(hard, -1.0, 1.0)*total[:, None, :]).sum(axis=2), -np.inf)

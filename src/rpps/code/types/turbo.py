@@ -290,6 +290,7 @@ class turbo_mux(CodeType):
     def _run(self, u):
         """Systematic stream (with the tail) and {poly: parity stream} of one encoder, terminated"""
         out = {}
+        tx = None
         for p in self.order:
             z, tx, tz = self.codes[p].encode(u)
             out[p] = np.concatenate((z, tz))

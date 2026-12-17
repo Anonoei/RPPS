@@ -562,6 +562,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     dead = {} # head key -> the burst length windows [s] a profile of it found no sync word in
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
     last = {t[3]: n for n, t in enumerate(todo, 1)} # A channel's last candidate: the channel is let go after it
+    syncs = None
     for n_try, (name, params, r, key) in enumerate(todo, 1):
         for k, held in enumerate(keys):
             if last[held] < n_try:

@@ -69,6 +69,7 @@ class FSK:
 def _kmeans1(v, M, iters=30):
     """1-D k-means from equally spaced quantiles: (sorted centers, labels)"""
     c = np.quantile(v, (np.arange(M) + 0.5)/M)
+    lab = None
     for _ in range(iters):
         lab = np.argmin(np.abs(v[:, None] - c[None, :]), axis=1)
         new = np.array([v[lab == j].mean() if np.any(lab == j) else c[j] for j in range(M)])

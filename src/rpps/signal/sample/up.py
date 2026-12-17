@@ -69,6 +69,7 @@ class Interpolate(Upsample):
             st.hist = buf[len(buf) - (L - 1):]
         else: # Each phase an FIR over the input (the reference)
             hist, outs = st.hist, []
+            new = None
             for p in range(R):
                 y, new = FIR.stream(samples, st.phases[p], hist)
                 outs.append(y)

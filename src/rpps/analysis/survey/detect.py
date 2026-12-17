@@ -79,6 +79,7 @@ class _Detector:
         pool = 1
         occ, score, kmin = np.zeros(n_pad, bool), np.full(n_pad, -np.inf, np.float32), np.full(n_pad, np.inf)
         B = None # block sums of Zx, blocks of h = k/2
+        h = None
         for L in range(self.levels):
             k = 1 << L
             if k > n:

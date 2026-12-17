@@ -116,6 +116,7 @@ class Chain:
         i = DeviceIn(SAMPLES, cap, float(Fs), sps)
         cut = next((k for k, op in enumerate(ops) if hasattr(op, "split")), None)
         self.burst, self.body = None, None
+        rest = None
         if cut is not None:
             self.burst, rest, ops = ops[cut], ops[cut + 1:], ops[:cut]
             self._streams = [None]*rows

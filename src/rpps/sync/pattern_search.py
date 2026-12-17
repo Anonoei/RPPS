@@ -226,6 +226,7 @@ class _Searcher:
         S = (np.conj(r.S[u][k])*(M/N)).astype(np.complex64)
         # The samples' spectrum from every start, as views of it written twice (X[(k + m) % N] for each row m)
         moved = np.lib.stride_tricks.sliding_window_view(np.concatenate((X, X)), width)
+        D = L = count = middle = turn = None
         if medians:
             # The noise is read at every D-th valid delay, D a power of two: those alone come of the spectrum folded
             # down to M/D points and transformed, a fraction of the work of every delay
@@ -307,7 +308,7 @@ class _Searcher:
                     level_at.append(level)
                 if whole:
                     raw = None # (T holds the correlations now)
-                value = metric = passed = best = None
+                value = metric = passed = best = capped = ok = power = total = None
                 for d, rho in enumerate(self.drifts):
                     total = np.zeros((len(bins), J), np.float32)
                     power = np.zeros_like(total) # Over one noise level at every frequency: what peaks are ranked by
@@ -385,6 +386,7 @@ class _Searcher:
         longest = max(len(w) for w in r.pattern.waves)
         fine = min(self.mstep/self.N/2, 0.25/longest) if len(self.bins) > 1 else 0.5/longest
         reach = max(self.stride, 1)
+        value = None
         for _ in range(8):
             ds = np.unique(d + np.rint(np.linspace(-reach, reach, 9)).astype(int))
             fs = f + fine*np.arange(-3, 4)

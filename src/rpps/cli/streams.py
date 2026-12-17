@@ -634,6 +634,7 @@ def cmd_tx(args):
         raise SystemExit(_s.tx_sweep_and_fuzz_change_frames())
     if args.log and not fuzzing:
         raise SystemExit(_s.tx_log_lists_the_variants_of())
+    sent = None
     try:
         if fuzzing:
             data = Path(args.input).read_bytes() if args.input else \
@@ -810,6 +811,7 @@ def cmd_reply(args):
         raise SystemExit(_s.reply_delay_is_a_time_of())
     params = _params(args.param)
     sink = src = None
+    answer = None
     try:
         src = _device(rp, args) if args.device else _capture(rp, args)[0]
         dec = rp.profile.Decoder(args.profile, Fs=src.Fs, cf=src.cf or None, **params)

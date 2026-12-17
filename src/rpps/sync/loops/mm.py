@@ -64,6 +64,7 @@ class MM(Stage):
             i_in = st.pos
             pulse = self.interp.pulse.pulse
             native = _accel.native is not None and samples.dtype == np.complex64 and N*ratio >= len(pulse)
+            interp = None
             if native: # Interpolates only the points it reads
                 out, i_in = self._native(samples, pulse, i_in, st, ratio, sps)
             else:

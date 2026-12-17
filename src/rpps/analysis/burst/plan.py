@@ -201,6 +201,7 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
         rate = c.get("rate") or next((r["rate"] for r in rec if r["freq"] == fr and r["rate"]), None) or 1.0/q
         return FrameType(i, T(M*q), T(q), float(c.get("width") or rate), float(rate), M, [0.0],
                          [tuple(s) for s in sections if s[1] >= 0])
+    visits = None
     if hopping is not None:
         D, first, here, visits = hopping
         t0 += first*q
@@ -472,6 +473,7 @@ def check_plan(plan, bursts, origin=None, rate=0.0, cf=0.0, tol=None, fit=True, 
         return PlanCheck(plan=plan, origin=nan, rate=rate, cf=cf, tol=tol, bursts=rec, status=[NONE]*len(rec),
                          window=[None]*len(rec), error=np.full(len(rec), nan), windows=[], filled=np.zeros(0, int))
     origin = float(origin)
+    out = None
     for it in range(3 if fit else 1):
         out = _place(plan, rec, origin, rate, cf, tol)
         if not fit or it == 2:

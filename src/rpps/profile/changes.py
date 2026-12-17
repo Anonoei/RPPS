@@ -218,6 +218,7 @@ class ChangeControl:
         self._keep_built(slot)
         params = self._given(st, params)
         build, again, live = self._split(slot, params)
+        ops = None
         if again:
             try:
                 ops = self._rebuild(slot, build)

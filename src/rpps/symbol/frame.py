@@ -176,6 +176,7 @@ class Header(_Frame):
         y = y*np.conj(turns(len(y), self.phase, self.rotate, self.cycle, len(self.known_bits)))
         llr = self.constellation.llr(y) # positive: bit 0
         score = (1.0 - 2.0*self.codebook) @ llr
+        llr_t = None
         if self.turn_deg: # Turned messages scored on the symbols turned back
             llr_t = self.constellation.llr(y*np.exp(-1j*np.deg2rad(self.turn_deg)))
             score = np.where(self.turned, (1.0 - 2.0*self.codebook) @ llr_t, score)

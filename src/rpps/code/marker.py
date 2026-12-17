@@ -120,6 +120,7 @@ class Marker(Pipe):
         soft = isinstance(data, Mod) and data.is_soft
         x = np.asarray(data.data, dtype=np.float64) if soft else np.asarray(data.bits()).astype(bool)
         errors = None
+        failed = None
         if self.restore: # The word goes back before each frame
             x = align(ctx, (self, "rx"), x, self.length, pad=False)
             frames = x.reshape(-1, self.length)

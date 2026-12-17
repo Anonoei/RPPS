@@ -160,6 +160,7 @@ class product(CodeType):
         M = (L < 0).astype(np.uint8)
         act = np.arange(nw) # Words still decoding
         half = 0
+        D = None
         for _ in range(_effort.scale("iters", self.iters)):
             for axis in range(1, L.ndim): # The slowest axis first: columns, then rows
                 coder = self.axes[L.ndim - 1 - axis]

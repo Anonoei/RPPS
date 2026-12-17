@@ -168,6 +168,7 @@ class Rerun:
         outs, cur, first, rewinds = [], start, True, 0
         seg, keep = self._segment()
         whole = flush and len(D) <= settings.runner.WHOLE
+        x = None
         while cur < end or first:
             first = False
             cuts = [x.s0 for x in self.changes if x.s0 is not None and cur < x.s0 < end]

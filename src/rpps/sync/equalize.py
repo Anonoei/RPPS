@@ -338,6 +338,7 @@ class BlockLS(Stage):
         end = st.base + len(st.buf) # input positions held: [base, end)
         real = end
         W, out = st.W, []
+        known = turn = value = None
         while True:
             a, b = st.k*W, (st.k + 1)*W
             need = b + h
@@ -1034,6 +1035,7 @@ class FrameLS(Stage):
         out = np.empty(F)
         edges = np.linspace(0, F, self.blocks + 1).astype(int)
         err, count = 0.0, 0
+        c = None
         for a, b in zip(edges[:-1], edges[1:]):
             known = a + np.flatnonzero(usable[a:b])
             other = a + np.flatnonzero(~usable[a:b])

@@ -220,6 +220,7 @@ def _serve(spec, group, last, into, out, state):
     def waiting():
         if not parent.is_alive():
             raise SystemExit(1)
+    failed = None
     try:
         _config.restore(state)
         worker = _Worker(_load(spec), group)

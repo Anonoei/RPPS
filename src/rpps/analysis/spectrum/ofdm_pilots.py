@@ -78,6 +78,7 @@ def _smooth_starts(starts, good, max_q=16):
     icpt = np.median(sg - slope*tg)
     res = sg - (icpt + slope*tg)
     best = None
+    off = q = None
     for q in range(1, max_q + 1):
         off = np.array([np.median(res[tg % q == r]) if np.any(tg % q == r) else 0.0 for r in range(q)])
         spread = float(np.mean(np.abs(res - off[tg % q])))

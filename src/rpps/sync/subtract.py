@@ -156,6 +156,7 @@ def _coarse(y, r, total, start, search, cfo, span):
     normalized by the reference energy inside the samples"""
     L = len(r)
     N = 1 << int(np.ceil(np.log2(4*L))) if span else 0
+    bins = f = None
     if span:
         f = np.fft.fftfreq(N)
         bins = np.nonzero(np.abs((f - cfo + 0.5) % 1.0 - 0.5) <= span + 0.5/N)[0]

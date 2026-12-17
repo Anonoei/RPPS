@@ -596,6 +596,7 @@ class HeaderCompression(Compression):
             env = self._layout(spec, first)
         got = self._fields(packet, env)
         other = {**values, **(tx.get("other") or {})}
+        flow = n = None
         try:
             ok = bool(self._ev(tx.get("if", 1), {**values, **env, **got, "size": len(packet)}))
             n = self._length(packet, env) if ok else None
@@ -608,6 +609,7 @@ class HeaderCompression(Compression):
         if not ok:
             return packet, {}, other, None
         header, data = packet[:n], packet[n:]
+        named = None
         if "cid" in tx: # A flow is one of its id's
             named = self._ev(tx["cid"], {**values, **got})
             if not 0 <= named < self.contexts:

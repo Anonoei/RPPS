@@ -147,6 +147,7 @@ def burst_steps(chain, q, x):
     c = symbol.load_or_generate(r.mod)
     kinds = r.preambles or [r.preamble]
     looked = False
+    rows = None
     for kind, pre in enumerate(kinds):
         group = [b for b in ok if (b.kind or 0) == kind and len(b.payload)]
         if len(group) < 4:

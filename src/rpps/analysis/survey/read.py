@@ -113,6 +113,7 @@ def _read(y, step, drop_db=10.0, ends=(False, False), hold=1.0):
             T[into]["kids"].append(k)
     ou = np.zeros(0, np.int64)
     ok = []
+    t = None
     for L in reversed(Ls):
         a_s, b_s = _runs(y, L)
         i0s, i1s = np.searchsorted(ou, a_s, "left"), np.searchsorted(ou, b_s, "left")

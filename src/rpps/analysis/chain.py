@@ -554,6 +554,7 @@ class Chain(Searching):
                 self.look_at((start, count))
                 steps = self._follow(steps, was)
                 said.append(f"{len(self.input.data)/i.Fs:.4g} s from {start/i.Fs:.4g} s")
+            band = high = low = None
             if region.low is not None or region.high is not None:
                 if (band := region.steps(Fs, sps)) is None:
                     if not said:

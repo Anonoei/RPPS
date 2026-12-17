@@ -195,6 +195,7 @@ class CPMDemod(Stage):
         # Every hypothesis once over half the symbols, then the best few followed to their decisions' own line
         short = max(8, count//2)
         found = []
+        z = None
         for off in offs:
             c, rows = self._hypothesis(st, off, short)
             n = np.arange(short) - (count - 1)/2
@@ -278,6 +279,7 @@ class CPMDemod(Stage):
         if st.gain is None:
             st.gain = 2/max(float(np.mean(np.abs(rows)**2))**0.5, 1e-12)
         own = rows[:count]
+        fit = None
         if self.phase:
             c = m0 + (count - 1)/2
             turned = corr*np.exp(-1j*track.at(st.tr, m))[:, None]

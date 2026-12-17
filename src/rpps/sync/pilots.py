@@ -65,6 +65,7 @@ class _Wiener:
         """values (..., observed) -> (..., targets)"""
         idx, w = self.filter(observed, targets)
         v = np.asarray(values).astype(np.complex64, copy=False)
+        at = factors = None
         if self.turn is not None:
             at, factors = self.turn
             v = v*np.conj(factors[np.searchsorted(at, observed)])

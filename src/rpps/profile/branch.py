@@ -845,6 +845,7 @@ class BranchRunner(Reporting):
         t = chain.taken
         x = np.asarray(data.data)
         read = [True]*len(frames)
+        fields = None
         for j, rule in enumerate(self.select.get(name, ())):
             source = [(rule["step"], self.select_from.get((name, j)))]
             fields = self._fields(("select", name, j), rule, source, frames, data, subs)

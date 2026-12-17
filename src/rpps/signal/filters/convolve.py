@@ -44,6 +44,7 @@ def convolve(x, h, mode="full"):
         win = np.lib.stride_tricks.sliding_window_view(xp, n)[::step][:nb]
         out = np.empty(nb*step, dtype=dt)
         group = max(1, settings.convolve.GROUP//n) # rows per FFT call: bounded memory
+        a = b = None
         if cplx: # (two arrays for every group: the blocks and their result in one, their transforms in the other)
             a, b = (np.empty((min(group, nb), n), dt) for _ in range(2))
         for g in range(0, nb, group):

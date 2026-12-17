@@ -57,6 +57,7 @@ def _pair_z(conv, sums):
     dt = np.float32 if conv[0].shape[1] < 2**24 else np.float64
     sig = [1.0 - 2.0*c.astype(dt) for c in conv]
     out = {}
+    A = Q = None
     if sums is not None:
         E = [np.exp(r).astype(dt) for r in sums]
         A = [g*e for g, e in zip(sig, E)]
@@ -105,6 +106,7 @@ def scan_conv(bits, ks=range(3, 8), rates=(2, 3), periods=(), tag=None, llr=None
     rel = None
     if llr is not None:
         rel = _log_tanh(np.asarray(llr, dtype=np.float64)[:len(bits)])
+    s = None
     for n in rates:
         offsets = range(n) if n == 2 else (0,)
         for off in offsets:

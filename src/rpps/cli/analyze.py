@@ -252,7 +252,7 @@ def _signals(args):
     table, notes = None, [] # (--table: what would break it, said after)
     say = notes.append if args.table else lambda line: print(line, flush=True)
     out = open(args.json, "a") if args.json else None
-    shown, kept = [], None
+    shown, kept, run = [], None, None
     if args.out:
         kept = Path(args.out)
         kept.mkdir(parents=True, exist_ok=True)
@@ -574,6 +574,7 @@ def _bits(args):
     else:
         x = _read_bits(args.file, args.format or "bits")
     framed = None
+    fr = None
     if np.iscomplexobj(x):
         fr = A.framing.frames.find(x, args.mod)
         print(f"{len(x)} symbols: " + (str(fr) if fr else "no frame structure (no unique word repeats)"))

@@ -52,6 +52,7 @@ def _line(x, ref, lag):
         return None
     at, found = np.array(at), np.array(found)
     good = np.ones(len(at), bool)
+    intercept = slope = None
     for _ in range(3):
         slope, intercept = np.polyfit(at[good], found[good], 1)
         off = np.abs(found - slope*at - intercept)

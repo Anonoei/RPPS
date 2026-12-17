@@ -168,6 +168,7 @@ def locate(domain, ref, category=None, path=None):
     "tags", not another name: `tagged("dvb-s")`.)
     category: only look under that folder"""
     memo = search_memo()
+    key = None
     if memo is not None:
         key = ("locate", state(), domain, ref, category, str(path) if path else None)
         if (got := memo.get(key)) is not None:

@@ -43,6 +43,7 @@ class _Floor:
         self.low = np.min(self._blocks(10*np.log10(box_mean(self.A, 4) + 1e-30)), axis=1)
         u = np.linspace(-1, 1, self.nb)
         keep = np.ones(self.nb, bool)
+        fit = None
         for _ in range(12):
             fit = np.polyval(np.polyfit(u[keep], lv[keep], 1 if keep.sum() >= 4 else 0), u)
             new = lv - fit < 1.5
@@ -121,6 +122,7 @@ def fit_floor(P, hop, edge=0.005, blocks=64, sys_db=None):
     # 1.5 dB over the floor over an eighth of a block (0.1 dB of scatter). What the coarse widths find at a fraction of
     # a dB is as likely the floor's own misfit, which cutting out would freeze (the fit can't correct what it can't see)
     fine = _Detector(nfft, hop, M, 1e-2, 16)
+    busy = lone = occ = None
     for _ in range(3):
         Z = A/floor
         occ, _, _ = fine.detect(Z, M)

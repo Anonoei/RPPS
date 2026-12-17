@@ -297,6 +297,7 @@ class Profile:
         if not isinstance(branches, dict) or not branches:
             raise ConfigError(_s.needs_branches(where=where))
         only = spec.get("transmit_only", [])
+        bad = None
         if not isinstance(only, list) or (bad := sorted(set(only) - set(branches))):
             raise ConfigError(_s.transmit_only_is_a_list_of(where=where, bad_if_isinstance=bad if isinstance(only, list) else only))
         read = [b for b in branches if b not in only]

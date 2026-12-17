@@ -220,6 +220,7 @@ class Generator:
         self._sends(name, rp.profile.Encoder(name, rate or 1.0, **params))
         baud = rate or info(name, **params).requires.get("baud")
         blocks, n, Fs, cut = [], 0, None, False
+        quiet = None
         for part in rp.profile.loopback_blocks(name, params, spec, baud, []):
             Fs = part.Fs
             x = np.asarray(part.data, np.complex64)
