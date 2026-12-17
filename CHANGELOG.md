@@ -200,6 +200,9 @@ and `polarity` false unless it says otherwise (they were 8 and true).
   with charts and a baseline to check against
 
 ### Changed
+- A profile that builds a code step looked in all three `fec` folders at each, a rescan of the config tree for each that lacked it: the folder found is kept (a code not found is looked for again). An identify call is about 10% faster
+- `rp.profile.info` is worked out once a search for a profile, rate and params (it was again for each signal and each candidate): identify is a little faster
+- A search no longer looks at the config's files at each lookup: a definition's files (its times, down its `extends` chain), the layers' directories and link.json are looked at once a search, as the files already were for a search's other lookups. Identify is another 10% faster, the blind code search about 2 times
 - Caches hold a number of bytes, not entries (rpps._cache, `rpps.base.settings.cache`): the oldest used go first, a cache asked for what it pushed out grows (up to 4 times), and where it can't it keeps what it has rather than push out and make again. All together they hold at most 512 MB, and are emptied before an allocation is refused. `functools.cache` and `lru_cache(maxsize=None)` are no longer used; benchmarks' `--check` counts a memory change over 16 MB and 25%
 
 #### Receiving

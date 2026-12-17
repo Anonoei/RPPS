@@ -12,11 +12,13 @@ from pathlib import Path
 from .. import _strings
 from ..errors import ConfigError
 from . import current
+from .current import search_memo
 from .definitions import read
 from .disk import _isdir, _isfile, _subdirs
 from .files import _files, find
 from .paths import PATH_CONFIG, roots
 from .reading import _head, read_raw
+from .selection import state
 
 _s = _strings.of(__name__)
 
@@ -26,6 +28,10 @@ DOMAINS = ("profile", "system")
 def links():
     """{field: {"comment", "values": {value: {"comment", "in", ...}}}} of every config layer's link.json (user layers
     add values and win). The shipped one is read even with `use_shipped(False)`: it names values, it holds no definitions"""
+    memo = search_memo()
+    key = ("links", state())
+    if memo is not None and key in memo:
+        return memo[key]
     out: dict = {}
     for root in (PATH_CONFIG, *reversed(current._EXTRA)):
         f = Path(root) / "link.json"
@@ -33,6 +39,8 @@ def links():
             for field, spec in read_raw(f).get("fields", {}).items():
                 had = out.get(field, {})
                 out[field] = {**had, **spec, "values": {**had.get("values", {}), **spec.get("values", {})}}
+    if memo is not None:
+        memo[key] = out
     return out
 
 def _list(v):

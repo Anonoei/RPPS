@@ -177,7 +177,18 @@ def _definition(name):
     return obj
 
 def info(name, baud=None, **params):
-    """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`"""
+    """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`.
+    Within a search (rp.code.sharing) it is worked out once for a profile, baud and params, and shared: not to be changed"""
+    from ..code.coding import search_memo
+    memo = search_memo()
+    if memo is None:
+        return _info(name, baud, **params)
+    key = ("profile info", name, baud, repr(sorted(params.items())), _config.state())
+    if key not in memo:
+        memo[key] = _info(name, baud, **params)
+    return memo[key]
+
+def _info(name, baud=None, **params):
     obj = _definition(name)
     decl = obj.get("params") or {}
     unknown = set(params) - set(decl)
@@ -199,15 +210,8 @@ def info(name, baud=None, **params):
                        requirements(req, values, baud, f"profile/{name}"), params)
 
 def _requires(name, baud=None, **params):
-    """`info(...).requires`, kept while a search runs: it holds every profile against every signal. Not to be changed"""
-    from ..code.coding import search_memo
-    memo = search_memo()
-    if memo is None:
-        return info(name, baud, **params).requires
-    key = ("profile requires", name, baud, repr(sorted(params.items())), _config.state())
-    if key not in memo:
-        memo[key] = info(name, baud, **params).requires
-    return memo[key]
+    """`info(...).requires`: it holds every profile against every signal. Not to be changed"""
+    return info(name, baud, **params).requires
 
 def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, cf=None, **params):
     """Why a signal measured so can't be profile `name` (with these params): a str, or None when it may be (see module)"""

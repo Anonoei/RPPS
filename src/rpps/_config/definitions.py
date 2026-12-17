@@ -7,6 +7,7 @@ from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG, _copy
+from .current import search_memo
 from .files import _real, locate
 from .reading import _snap_file, _variant, read_raw
 from .registry import _ensure, domains
@@ -269,7 +270,7 @@ def expand(path, _chain=()) -> Any:
     directories change (a step built per burst or per frame reads its definitions again): each call gets its own copy"""
     key = str(path)
     hit = current._EXPANDED.get(key)
-    if hit is not None and _current(hit[0]):
+    if hit is not None and _valid(key, hit):
         return _copy(hit[1])
     files = []
     obj = _expand(Path(path), _chain, files)
@@ -278,6 +279,19 @@ def expand(path, _chain=()) -> Any:
     current._EXPANDED[key] = ((state(), tuple(files)), obj)
     return _copy(obj)
 
+def _valid(key, hit):
+    """Whether an `expand`ed definition still holds: its files' times looked at (a stat each, down its chain) once a search
+    for each definition: the config is taken within it as it was first read (`search_memo`)"""
+    memo = search_memo()
+    if memo is None:
+        return _current(hit[0])
+    token = ("definition holds", key, id(hit))
+    if token not in memo:
+        if not _current(hit[0]):
+            return False
+        memo[token] = True
+    return True
+
 def _current(seen):
     """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
     return seen[0] == state() and (current._FROZEN or all(_stamp(f) == t for f, t in seen[1]))
@@ -285,7 +299,7 @@ def _current(seen):
 def peek(path):
     """`read(path)` without a copy of its own, for a reader that changes nothing of it (a table looked up a row at a time)"""
     hit = current._EXPANDED.get(str(path))
-    if hit is None or not _current(hit[0]) or hit[1].get("abstract"):
+    if hit is None or not _valid(str(path), hit) or hit[1].get("abstract"):
         read(path)
         hit = current._EXPANDED[str(path)]
     return hit[1]

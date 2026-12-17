@@ -24,7 +24,13 @@ def layers(kind):
         if (got := current._LAYERS.get(key)) is None:
             got = current._LAYERS[key] = tuple(d / kind for d in key[1] if _isdir(d / kind))
         return list(got)
-    return [d / kind for d in roots() if _isdir(d / kind)]
+    memo = search_memo()
+    if memo is None:
+        return [d / kind for d in roots() if _isdir(d / kind)]
+    key = ("layers", kind, state())  # (a search takes the directories as first looked at: a stat each otherwise, at every lookup)
+    if key not in memo:
+        memo[key] = tuple(d / kind for d in roots() if _isdir(d / kind))
+    return list(memo[key])
 
 def find_file(kind, *parts):
     """First existing config/<kind>/<parts...> across the layers, or None"""

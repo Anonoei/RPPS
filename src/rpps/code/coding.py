@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import _config, _memory, _strings, events
+from .. import _cache, _config, _memory, _strings, events
 from ..base import Digital, Mod, dtype
 from ..base.control import cut_short
 from ..base.device import BITS, SOFT, DeviceIn, bits_of, gpu_only, streamed
@@ -31,7 +31,13 @@ _KEEP = object() # control(): the definition left as it is
 FEC = ("block", "conv", "words") # What a profile's `code fec` step names
 
 def fec_folder(name):
-    """Which of config/fec's folders (`FEC`) holds the code `name`"""
+    """Which of config/fec's folders (`FEC`) holds the code `name`. Found, it is kept for the config as selected: looking
+    in the other two folders is a rescan of the whole tree each (a miss), and a profile asks at each code step it builds.
+    Not found (a code added later is looked for again) is not kept"""
+    return _fec_folder(name, _config.state())
+
+@_cache.cached("SMALL")
+def _fec_folder(name, state):
     have = [f for f in FEC if _config.find("fec", f"{f}/{name}") is not None]
     if len(have) > 1:
         raise ConfigError(_s.code_fec_is_in_give_one(name=name, and_join_fec=' and '.join(('fec/' + f for f in have))))
