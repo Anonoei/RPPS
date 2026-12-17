@@ -424,8 +424,45 @@ const HEARD = {
         if (msg.id === chosen) addMessages(msg.items, msg.reset);
     },
     error: msg => { $("note").textContent = msg.text; },
+    figure: msg => plotted(msg),
 };
 const handle = msg => HEARD[msg.type]?.(msg);
+
+// ---- plots of the run shown (rpps.ui.figures), asked for again while they are open and the run goes
+const RUN_PLOTS = {persistence: "persistence", bursts: "bursts", time_plan: "burst time plan", burst_stats: "burst statistics"};
+const AGAIN = 2000; // ms
+let run_plot = null; // {p, body, timer} while the dialog is open
+function ask_plot() {
+    if (run_plot && shell.online()) shell.send({type: "figure", plot: run_plot.p.type, opts: {...run_plot.p.opts[run_plot.p.type], view: run_plot.p.view ?? undefined}});
+}
+function plotted(msg) {
+    if (run_plot?.p.type !== msg.plot || !run_plot.body.isConnected) return;
+    figures.draw(run_plot.p, run_plot.body, new TextEncoder().encode(JSON.stringify(msg.figure)).buffer);
+}
+function plot_of(type) {
+    const p = {type, opts: run_plot.p?.opts ?? {}, view: null}, body = el("div", undefined, "content run-figure");
+    figures.mount(p, body, {changed: ask_plot, again: ask_plot, pick: {}, menu: () => []});
+    Object.assign(run_plot, {p, body});
+    return body;
+}
+function open_plots() {
+    run_plot = {timer: setInterval(() => {
+        if (!run_plot.body.isConnected || !run_plot.body.closest("dialog")?.open) { clearInterval(run_plot.timer); run_plot = null; }
+        else if (!monitor.ended) ask_plot();
+    }, AGAIN)};
+    const menu = el("select", undefined, "run-plot");
+    menu.append(...Object.entries(RUN_PLOTS).map(([value, text]) => Object.assign(el("option", text), {value})));
+    let body = plot_of("persistence");
+    menu.addEventListener("change", () => {
+        const next = plot_of(menu.value);
+        body.replaceWith(next);
+        body = next;
+        ask_plot();
+    });
+    sheet.show("Plots of this run", menu, body);
+    ask_plot();
+}
+$("run-plots").addEventListener("click", open_plots);
 
 // the spectrum and map at the next frame; the rest too, at most every SLOW unless it was asked for now
 function redraw(now = true) {
@@ -819,6 +856,8 @@ function detail() {
     const actions = document.createElement("div");
     actions.className = "actions";
     box.append(actions);
+    if (s.profile) actions.append(button(`About ${s.profile}`, () => shell.part("profiles").about(s.profile)));
+    if (s.baud || s.width) actions.append(button(s.profile ? "Why this profile?" : "What could this be?", () => ask_near(s)));
     if (going && monitor.folder === going && !s.profile && !received(s) && there(s)) { // (a run going has read nothing of it)
         const again = document.createElement("button");
         again.type = "button";
@@ -910,6 +949,7 @@ function entry_of(m) {
         if (!entry.open || entry.childElementCount > 1) return;
         const body = document.createElement("pre");
         body.textContent = JSON.stringify(m, null, 2);
+        if (frames.has(m)) entry.append(frames.opener(m, m.profile ?? signals.get(chosen)?.profile ?? undefined));
         entry.append(body);
     });
     return entry;
@@ -925,6 +965,39 @@ function listed_messages() {
 function counted() {
     const all = heard.get(chosen) ?? [], shown = all.filter(wanted).length;
     $("message-count").textContent = shown === all.length ? `${all.length}` : `${shown} of ${all.length}`;
+}
+
+// which profiles a signal as measured may be, and why it is not the nearest of the others
+let near_of = null;
+function ask_near(s) {
+    near_of = s.id;
+    sheet.show(`What could ${mhz(s)} ${unit()} be?`, el("p", "comparing with every profile…", "muted"));
+    shell.send({type: "near", key: s.id, baud: s.baud, bw: s.width, cf: monitor.cf && s.offset !== null ? monitor.cf + s.offset : null});
+}
+function near_heard(msg) {
+    if (msg.key !== near_of) return;
+    const s = signals.get(msg.key), title = s ? `What could ${mhz(s)} ${unit()} be?` : "What could this be?";
+    if (msg.type === "error") { sheet.show(title, el("p", msg.text, "warning")); return; }
+    const row = (name, why) => {
+        const li = el("li"), b = button(name, () => { sheet.close(); shell.part("profiles").about(name); });
+        li.append(b, el("span", why, "muted"));
+        return li;
+    };
+    const measured = [s?.width ? `${freq(s.width)} wide` : "", s?.baud ? freq(s.baud, "Bd") : "rate not measured"].filter(Boolean).join(" · ");
+    const FIRST = 8, fit = el("ul", undefined, "near"), not = el("ul", undefined, "near"), more = [];
+    const fits = [...msg.fits].sort((a, b) => (b === s?.profile) - (a === s?.profile));
+    const rows = names => names.map(name => row(name, name === s?.profile ? "what the Monitor read it as" : "nothing measured rules it out"));
+    fit.append(...rows(fits.slice(0, FIRST)));
+    if (fits.length > FIRST) {
+        const rest = el("ul", undefined, "near"), d = el("details", undefined, "more");
+        rest.append(...rows(fits.slice(FIRST)));
+        d.append(el("summary", `and ${fits.length - FIRST} more`), rest);
+        more.push(d);
+    }
+    not.append(...msg.near.map(([name, why]) => row(name, why)));
+    sheet.show(title, el("p", `Measured: ${measured}`, "muted"),
+        el("h4", msg.fits.length ? `May be (${msg.fits.length})` : "No profile fits these measurements"), fit, ...more,
+        ...(msg.near.length ? [el("h4", "Close, but not"), not] : []));
 }
 
 function addMessages(items, reset) {
@@ -1133,6 +1206,7 @@ if ([...$("span").options].some(o => o.value === asked.span)) $("span").value = 
 $("halt").addEventListener("click", () => { restarting = false; shell.send({type: "halt"}); });
 
 shell.view("monitor", {
+    near: msg => near_heard(msg),
     handle,
     link,
     reopen() { // (a server begun again shows another folder: the run and signal on the page are asked for)

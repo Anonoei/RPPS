@@ -6,6 +6,7 @@
     w.undo()                   # the chain as it was before the last change; w.redo() again
     w.save("mine/downlink")    # an ordinary profile into `dest`
 """
+import threading
 import functools
 import shlex
 from pathlib import Path
@@ -15,7 +16,7 @@ import numpy as np
 from .. import _config
 from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
-from . import plots, settings, source
+from . import figures, plots, settings, source
 from .. import _strings
 _s = _strings.of(__name__)
 
@@ -187,6 +188,7 @@ class Workbench(chain.Chain):
         self._tried = None # the last `show`: (the input, the steps then, the steps tried, found, the layer they gave)
         super().__init__(read)
         # the samples a symbol, where nothing said it (the default): until it is set, or a step is found that holds one
+        self._bursts_found, self._finding = None, threading.Lock()
         self._assumed_sps = self.input.sps if sps is None and self.input.kind == Kind.SAMPLES else None
 
     remove = _undoable(chain.Chain.remove)
@@ -458,6 +460,9 @@ class Workbench(chain.Chain):
         """Layer's data from `start` for a plot -> (what it is, the bytes). plot: "raster", "hex" or "table" (a layer of bits,
         packed, first bit the most significant), "spectrum", "waterfall", "iq" or "constellation" (rpps.ui.plots)"""
         Plot = plots.Plot
+        if plot in figures.FIGURES:
+            data = self._figure(layer, Plot(plot), int(start), int(count), opts or {})
+            return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], "count": len(data)}, data
         read = {Plot.FILE: self._view_file, Plot.RASTER: self._view_bits, Plot.HEX: self._view_bits, Plot.TABLE: self._view_bits,
                 Plot.SPECTRUM: self._view_spectrum, Plot.WATERFALL: self._view_waterfall,
                 Plot.IQ: self._view_iq, Plot.CONSTELLATION: self._view_constellation,
@@ -467,6 +472,42 @@ class Workbench(chain.Chain):
         takes = plot in (Plot.SLICER, Plot.SPECTRUM, Plot.WATERFALL)
         more, data = read(layer, start, count, mod, **({"opts": opts} if takes else {}))
         return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data
+
+    def _figure(self, layer, plot, start, count, opts):
+        """The bytes of a plot that is a figure (rpps.ui.figures), of layer's data from `start` (count: of those that
+        show a span, how much)"""
+        y, s, P = self.drawn()[layer], settings.figures, plots.Plot
+        x = y["data"]
+        most = {Kind.SYMBOLS: s.SYMBOLS, Kind.SAMPLES: s.SAMPLES}.get(y["rep"], settings.workbench.BITS)
+        source = (x,)
+        if plot in (P.BURSTS, P.HOPS, P.TIME_PLAN, P.BURST_STATS):
+            most = s.FILE
+            i = self.input
+            if layer == 0 and self.tried is None and i.kind == "samples" and i.total > len(x):
+                x = i.at(i.start, min(i.total - i.start, most)) # (bursts are looked for further than the chain runs)
+                source = (i, i.start, i.total)
+        start = max(0, min(start, len(x)))
+        x = x[start:start + (min(count, most) if count > 0 else most)] # (a long trace is thinned where it is drawn)
+        if y["rep"] not in (Kind.SAMPLES, Kind.SYMBOLS):
+            x = np.asarray(x, np.uint8)
+        def points(name):
+            from .. import symbol
+            name = name or self.mod_of(self.steps)
+            return np.asarray(symbol.load_or_generate(name).points, np.complex128).ravel()
+        look = figures.Look(x, y["Fs"] or 0.0, y["sps"] or 0.0, opts, y["messages"], points,
+                            tuple(forms().get("symbol", {}).get("constellation", {}).get("names", ())),
+                            start=start, found=lambda find: self._bursts_kept((*source, start, len(x), y["Fs"]), find),
+                            whole=y["data"][:s.SAMPLES] if y["rep"] == Kind.SAMPLES else None,
+                            assumed=self._assumed_sps is not None and self.input.sps == self._assumed_sps)
+        return figures.draw(plot, look)
+
+    def _bursts_kept(self, key, find):
+        """find()'s bursts, kept for as long as they are asked for of the same samples: several views show them"""
+        with self._finding:
+            had = self._bursts_found
+            if had is None or len(had[0]) != len(key) or not all(a is b or (isinstance(a, (int, float)) and a == b) for a, b in zip(had[0], key)):
+                had = self._bursts_found = (key, find())
+            return had[1]
 
     def _soft(self, layer):
         """Layer's samples or symbols; none of a layer of bits"""

@@ -4,7 +4,8 @@
 
 {
 const COLOURS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
-const colour = (k, light = 62) => k < 0 ? "hsl(0 0% 40%)" : `hsl(${COLOURS[k % COLOURS.length]} 55% ${light}%)`;
+const themed = name => getComputedStyle(document.documentElement).getPropertyValue(name); // (a canvas is told its colors: theme.css's)
+const color = (k, light = 62) => k < 0 ? themed("--highlight") : `hsl(${COLORS[k % COLORS.length]} 55% ${light}%)`;
 const LEFT = 62, BOTTOM = 16; // pixels of the axes
 
 let file = null, found = null, chosen = null, busy = null, refused = null; // the last thing the server would not do
@@ -56,7 +57,7 @@ function map() {
     }
     g.restore();
     g.globalAlpha = 1;
-    g.fillStyle = "hsl(0 0% 69%)";
+    g.fillStyle = themed("--text-muted");
     for (const f of ticks(f0, f1, 6)) g.fillText(hz(f + found.cf), 2, Math.max(10, y(f) + 4)); // (the top one within the canvas)
     for (const t of ticks(t0, t1, 8)) g.fillText(sec(t), x(t), h - 3);
 }
@@ -80,10 +81,10 @@ function fold() {
     }
     g.globalAlpha = 1;
     if (plan && Math.abs(plan.frame - period) < 1e-6 * period) {
-        g.strokeStyle = "hsl(0 0% 95%)";
+        g.strokeStyle = themed("--text");
         for (const s of plan.slots) g.strokeRect(x(s.start) + 0.5, y(row(s.freq)) + 0.5, x(s.start + s.length) - x(s.start), high - 1);
     }
-    g.fillStyle = "hsl(0 0% 69%)";
+    g.fillStyle = themed("--text-muted");
     const every = Math.max(1, Math.ceil(rows / ((h - BOTTOM) / 12)));
     for (let i = 0; i < rows; i += every) g.fillText(hz(system.channels[i]), 2, y(i) + high / 2 + 4);
     for (const t of ticks(0, period, 8)) g.fillText(sec(t), x(t), h - 3);

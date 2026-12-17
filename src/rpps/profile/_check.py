@@ -319,6 +319,11 @@ def send(name, params, spec, baud, sent):
     fields = {"fields": given} if "fields" in spec else {}
     branches = spec.get("branches")
     bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
+    payload = spec.get("payload")
+    if payload is not None:
+        if branches or spec.get("plan") is not None:
+            raise ConfigError(_s.profile_it_transmits_data_by_branch(name=name))
+        bits = 8*len(payload)
     if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
         planned = () if tx.plan is None else tx.plan.data # (without a plan: the branch step's counters)
         uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None] if planned else []
@@ -335,7 +340,7 @@ def send(name, params, spec, baud, sent):
             sent += data.values()
             yield from _kept([tx(data, rate=spec.get("rate", baud or 1.0), **fields)])
         else:
-            x = _data(kind, bits, rng)
+            x = _data(kind, bits, rng) if payload is None else np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
             sent.append(x)
             data = Data(np.packbits(x).tobytes() if bits % 8 == 0 else x, Fs=spec.get("rate", baud or 1e6), sps=1,
                         flush=k == frames - 1, **({"stream": data.stream} if k else {}))
@@ -353,7 +358,9 @@ def _stream(name, params, spec, baud, sent, rng):
     fields = spec.get("fields")
     yield from _kept([enc.fill(seconds=gap)])
     for k in range(int(spec.get("frames", 1))):
-        x = _data(kind, bits, rng)
+        payload = spec.get("payload")
+        x = _data(kind, bits, rng) if payload is None else np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
+        bits = len(x)
         sent.append(x)
         yield from _kept([enc.bits(np.packbits(x).tobytes() if bits % 8 == 0 else x, fields[k] if isinstance(fields, list) else fields), enc.fill(seconds=gap)])
     yield from _kept([enc.flush()])

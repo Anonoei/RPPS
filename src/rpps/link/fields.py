@@ -187,12 +187,23 @@ class Schema:
         vals, used = self._group(self.fields, b, 0, dict(scope or {}))
         return vals, used
 
+    def spans(self, bits, scope=None):
+        """[(name, first bit, bits)] of the fields `parse` reads from `bits`, in the order read: a group's as
+        "group.field", a repeated group's as "group[0].field". Those read before the bits end, when they end first"""
+        b = np.asarray(bits).astype(bool).reshape(-1)
+        seen: list = []
+        try:
+            self._group(self.fields, b, 0, dict(scope or {}), seen)
+        except Short:
+            pass
+        return seen
+
     def _eval(self, e, scope, at, n):
         if isinstance(e, (int, float)) and not isinstance(e, bool):
             return e
         return _config.evaluate(e, {**scope, "left": n - at}, self.name)
 
-    def _group(self, fields, b, start, outer):
+    def _group(self, fields, b, start, outer, seen=None, path=""):
         vals, at = {}, start
         for f in fields:
             # (the fields before as a scope only for a field with an expression to evaluate over them)
@@ -220,18 +231,18 @@ class Schema:
                     if "repeat" in f: # A list filling the bytes
                         items = []
                         while at < end:
-                            item, nxt = self._group(f["fields"], b[:end], at, scope)
+                            item, nxt = self._group(f["fields"], b[:end], at, scope, seen, f"{path}{name}[{len(items)}].")
                             if nxt <= at:
                                 raise ConfigError(_s.repeats_without_reading_any_bits(name=self.name, name_2=name))
                             items.append(item)
                             at = nxt
                         vals[name] = items
                     else:
-                        vals[name], _ = self._group(f["fields"], b[:end], at, scope)
+                        vals[name], _ = self._group(f["fields"], b[:end], at, scope, seen, f"{path}{name}.")
                     at = end
                     continue
                 if "repeat" not in f and "until" not in f:
-                    vals[name], at = self._group(f["fields"], b, at, scope)
+                    vals[name], at = self._group(f["fields"], b, at, scope, seen, f"{path}{name}.")
                     continue
                 rep = f.get("repeat")
                 count = None if rep in (None, "*") else int(self._eval(rep, scope, at, len(b)))
@@ -239,7 +250,7 @@ class Schema:
                 while count is None or len(items) < count:
                     if count is None and "until" not in f and at >= len(b):
                         break # "*": to the end of the bits
-                    item, at = self._group(f["fields"], b, at, scope)
+                    item, at = self._group(f["fields"], b, at, scope, seen, f"{path}{name}[{len(items)}].")
                     items.append(item)
                     if "until" in f and self._eval(f["until"], {**scope, **_flat(item)}, at, len(b)):
                         break
@@ -262,6 +273,8 @@ class Schema:
                 raise ValueError(_s.is_bits_long(name=self.name, name_2=name, n=n))
             if at + n > len(b):
                 raise Short(at + n)
+            if seen is not None:
+                seen.append((path + name, at, n))
             seg = b[at:at + n]
             at += n
             if kind in INTEGERS:

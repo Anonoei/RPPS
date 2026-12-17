@@ -270,6 +270,7 @@ class Chain(Searching):
                 layers.append(self._layer(layers[-1]["rep"], np.zeros(0, np.uint8), error=str(e) or type(e).__name__))
         for k in range(same, len(steps)):
             self._say_nothing(steps[k], layers[k], layers[k + 1])
+            self._say_idle(steps[k], layers[k + 1])
         if self.base is not None: # (a step that fails only until those after it are there is not an error)
             ran = max((k for k, y in enumerate(layers) if not y["error"]), default=0)
             for y in layers[:ran]:
@@ -285,6 +286,16 @@ class Chain(Searching):
         after["note"] = "gave nothing"
         if step.get("sync") == "timing": # (a rectangular pulse's |x|^2 is constant: there is no line to time by)
             after["note"] += (": no symbol timing found. Filter to the pulse shape first, or check the samples a symbol")
+
+    @staticmethod
+    def _say_idle(step, after):
+        """A note on the layer of a pulse that only shapes what is transmitted: its samples are the step before's"""
+        pulse = step.get("pulse") if step.get("wave") == "shape" else None
+        if after["error"] or after["note"] or not isinstance(pulse, str):
+            return
+        found = _config.find("pulse", pulse)
+        if found is not None and _config.read(found).get("kind", "symbol") != "symbol":
+            after["note"] = "transmit only: a frequency pulse has no receive filter, so these are the samples before it"
 
     def _profile(self, steps, sps):
         from ..errors import ConfigError, ConfigWarning
@@ -482,6 +493,7 @@ class Chain(Searching):
                 events.emit("trying", f"running step {len(new)}: {next((step[c] for c in CATEGORIES if c in step), '?')}")
                 layers.append(self._run(new))
                 self._say_nothing(step, layers[-2], layers[-1])
+                self._say_idle(step, layers[-1])
             self.steps, self.layers, self.found = new, layers, None
 
     def set_steps(self, steps):

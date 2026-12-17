@@ -463,3 +463,28 @@ class region: # rpps.analysis.survey.region
     RATE = 8.0 # The rate a band taken out is brought to, in its widths (searches read 34 of 40 cuts at 4, 39 at 8)
     RATIO = 1000 # Largest denominator of the resampling
     SPS = 4 # Samples a symbol taken of a band taken out, where the capture's would leave under half that
+
+class figures: # rpps.analysis.figures
+    TRACES = 400      # Traces of an eye
+    FLOOR = 5         # The percentile of the smoothed power taken for the noise's level
+    OVER = 2.5        # Times that level, a sample of a signal's has at least
+    SILENT = 1e-6     # Of the high (95th percentile) smoothed power, under which samples are nothing at all
+    AT_ONCE = 1 << 18 # Distances worked out at once between symbols and a constellation's points
+    SMOOTH = 32       # Samples the power is smoothed over to tell signal from noise
+    QUIET = 0.25      # Of an eye's trace, the most that may be under ON
+    CONSTANT = 1.15   # E|x|^4/E|x|^2^2 under which an envelope is constant
+    PEAK = 3.0        # Standard deviations over the median a peak of an autocorrelation is
+    SETTLED = 32      # Lags in a row an autocorrelation is down for, before a peak may be a repeat
+    FRAMES = 4096     # Spectra of a persistence plot, at most
+    RANGE = 90.0      # dB a persistence plot spans, at most
+    LONGEST = 1 << 20 # Samples a spectrum of lines is made of, at most
+    NEAR_DC = 0.002   # Of the sample rate, from 0: not looked at for a symbol rate
+    LINE_DB = 15.0    # dB over the median level about it a line is
+    FLOORS = 128      # Stretches of a spectrum each given its own median level
+    SYMBOLS = 600     # OFDM symbols of a resource grid, at most
+    JOIN = 0.0005     # Seconds of silence inside one burst, at most
+    CHANNEL = 0.5     # Of a burst's width: bursts nearer than this are on one channel
+    BINS = 1 << 14    # Steps of time the bursts' repetition is read in
+    APART = 0.3       # The correlation a lag is under once it is past the bursts themselves
+    REPEATS = 0.35    # and the least a period's is
+    NEARLY = 0.85     # A shorter lag this near the best is the period

@@ -4,10 +4,24 @@
 {
 
 const CATEGORIES = ["signal", "sync", "wave", "symbol", "code", "link"];
-// the views a layer can be seen in: a pane starts on the one at its place
-const SHOWN_AS = {file: "whole file", slicer: "slicer (by hand)", table: "table"};
-const VIEWS = {samples: ["spectrum", "waterfall", "iq", "slicer", "constellation", "file"], symbols: ["constellation", "iq", "spectrum"],
-               bits: ["raster", "hex", "messages", "table"], messages: ["messages", "table"]};
+// the views each kind of layer can be seen in: a view with no plot chosen yet opens on the one at its place
+const VIEWS = {samples: ["spectrum", "waterfall", "iq", "slicer", "constellation", "file", "amplitude", "phase", "frequency", "eye", "analog",
+                         "persistence", "lines", "cyclic", "autocorrelation", "ofdm", "bursts", "hops", "time_plan", "burst_stats"],
+               symbols: ["constellation", "iq", "spectrum", "evm", "soft", "symbol_raster", "impulse", "sync", "autocorrelation"],
+               bits: ["raster", "hex", "messages", "table", "columns", "autocorrelation", "sync"], messages: ["messages", "table", "timeline"],
+               read: ["messages", "raster", "hex", "table", "timeline", "columns", "autocorrelation", "sync"]}; // (bits a step has read messages from)
+// what a chain with no layer for a plot needs, by the first kind of layer that shows it
+const NEEDS = [["samples", "needs samples"], ["symbols", "needs symbols: add Recover timing"], ["bits", "needs bits: add Demap"],
+               ["read", "needs messages: add Deframe"], ["messages", "needs messages: add Deframe"]];
+// the plots read best off the recording as it came; the rest off the last layer that shows them
+const EARLIEST = new Set(["file", "spectrum", "waterfall", "persistence", "bursts", "hops", "time_plan", "burst_stats"]);
+// and those that belong on one layer: choosing one puts the view there, wherever the chain is being looked at
+const PLACED = new Set(["eye", "evm", "soft", "symbol_raster", "impulse", "file", "bursts", "hops", "time_plan", "burst_stats"]);
+// sets of views for a job
+const LAYOUTS = {"Bursty signal": ["waterfall", "bursts", "time_plan", "burst_stats"],
+                 "Check a PSK signal": ["constellation", "eye", "evm", "spectrum"],
+                 "Find the framing": ["raster", "autocorrelation", "sync", "columns"],
+                 "Look at a new recording": ["spectrum", "waterfall", "amplitude", "lines"]};
 const SEARCH = {samples: ["Identify signals", "the signals here, and the steps that give their symbols"],
                 symbols: ["Look for a code", "a code these symbols carry, or what each turn of them demaps to"],
                 bits: ["Search these bits", "codes, scramblers, HDLC and frames in what the last step gave"],
@@ -32,6 +46,9 @@ const read = text => { try { return JSON.parse(text); } catch { return null; } }
 const asked_panes = read(asked_of.hash.panes);
 let panes = (Array.isArray(asked_panes) && asked_panes.length ? asked_panes.slice(0, 8) : saved("views", [{}, {}])).map(p => pane(p ?? {}));
 let side_by_side = asked_of.query.side === undefined ? saved("side_by_side", false) : asked_of.query.side === "1";
+// where each view is (dock.js): as the address says, else as kept, else all of them in a row or a column
+const docked = dock($("panes"), {items: () => panes, changed: () => keep()});
+docked.restore(asked_panes ? read(asked_of.hash.dock) : saved("dock", null), side_by_side);
 // a file and the steps on it that the address (or the page, over a server begun again) had: offered, not done
 let offer = null;
 {
@@ -48,17 +65,21 @@ function saved(key, otherwise) {
     try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; }
 }
 // how views are laid out, as kept and as the address says it
-const layout = views => JSON.stringify(views.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})));
+const layout = views => JSON.stringify(views.map(({plot, pin, width, spans, bits, opts}) => ({plot, pin, width, spans, bits, opts})));
 function keep() {
     localStorage.setItem("views", layout(panes));
     localStorage.setItem("side_by_side", JSON.stringify(side_by_side));
+    localStorage.setItem("dock", JSON.stringify(docked.saved()));
 }
-// a view of one layer: pin null follows the layer chosen on the left. prefer: the view chosen for each kind of layer
-function pane({prefer = {}, pin = null, width = 256, spans = {iq: 400, constellation: 4000}, bits = ""} = {}) {
+// a view: a plot (null: none chosen yet) of a layer. pin null follows the layer chosen on the left, where that shows the plot
+function pane({plot = null, pin = null, width = 256, spans = {}, bits = "", opts = {}} = {}) {
+    if (!plotmenu.types().includes(plot)) plot = null;
+    spans = {iq: 400, constellation: 4000, slicer: 2000, ...spans};
+    for (const k of ["amplitude", "phase", "frequency"]) delete spans[k]; // (those are read whole, and thinned where they are drawn)
     // sel: a span dragged on a trace [first, last]; sl: the slicer's controls; ref: the table's reference row (null: none)
     // band: the share of the band zoomed to; tfrom: items past "From" this view begins at; tspan: samples a waterfall
     // shows (0: all); waiting: when the view not yet answered was asked for; dirty: to be asked again after it
-    return {id: 0, prefer, pin, width, spans: {slicer: 2000, ...spans}, bits, type: null, rep: null, shown: null, box: null,
+    return {id: 0, plot, pin, width, spans, bits, opts, why: null, at: 0, type: null, rep: null, shown: null, box: null,
             sel: null, sl: null, ref: null, only: false, picked: null, rows: null,
             band: [0, 1], tfrom: 0, tspan: 0, waiting: 0, dirty: false, sent: 0, msgs: null};
 }
@@ -257,7 +278,11 @@ function link() {
     const query = {source: shell.kind() === "file" ? "" : shell.kind(), side: side_by_side ? 1 : "",
                    survey: $("surveying").checked ? 1 : ""};
     const hash = {};
-    if (layout(panes) !== layout([pane(), pane()])) hash.panes = layout(panes); // (an address says only what was changed)
+    const place = JSON.stringify(docked.saved()), usual = JSON.stringify({split: "column", sizes: [1, 1], kids: [0, 1]});
+    if (layout(panes) !== layout([pane(), pane()]) || (place !== usual && !side_by_side)) { // (an address says only what was changed)
+        hash.panes = layout(panes);
+        hash.dock = place;
+    }
     if (at) {
         Object.assign(query, {capture: at.capture, file: at.file === at.capture ? "" : at.file, from: at.from});
         if (at.steps.length) hash.steps = JSON.stringify(at.steps);
@@ -364,7 +389,8 @@ function header() {
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
     $("clock").textContent = "";
-    $("counts").textContent = state.dest ? `saves to ${state.dest}` : "";
+    $("counts").textContent = state.dest ? `saves to …/${state.dest.split(/[\\/]/).filter(Boolean).at(-1)}` : "";
+    $("counts").title = state.dest ?? "";
 }
 
 function constellations() {
@@ -432,6 +458,11 @@ function source_card() {
         top.append(edit);
     }
     row.append(top);
+    if (l) {
+        row.dataset.layer = 0;
+        top.draggable = true; // (onto a view, as a step is)
+        top.addEventListener("dragstart", e => { e.dataTransfer.setData("text/x-layer", "0"); e.dataTransfer.effectAllowed = "copy"; });
+    }
     if (l) row.append(el("div", l.error ?? l.note ?? gave(l, state.assumed_sps), `gave ${l.error ? "warning" : "muted"}`));
     if (!shell.is("monitor")) { // (the Monitor has the card there, and keeps it)
         sourcebox.hidden = !open;
@@ -490,10 +521,12 @@ function chain() {
         if (l.preview) return tried(l, i);
         const near = i >= state.layers.length - 2 || i === layer || editing === i || l.error; // (the older steps are one line each)
         const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""} ${near ? "" : "compact"}`);
+        row.dataset.layer = i;
         const top = el("div", undefined, "title");
         const [verb, detail] = parts(l.step);
         const change = "branch" in l.step ? el("span") : button("Edit", () => { editing = editing === i ? null : i; chain(); });
         const take = button("Remove", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); });
+        take.className = "danger";
         change.title = "change its settings";
         take.title = "take it out of the chain";
         const found = String(l.step.comment ?? "").startsWith(FOUND); // (a search added it: the comment says so)
@@ -582,7 +615,11 @@ const try_step = step => { $("note").textContent = ""; shell.send({type: "previe
 // a step dragged onto another takes its place
 function drag(row, step) {
     row.draggable = true;
-    row.addEventListener("dragstart", e => { e.dataTransfer.setData("text/x-step", String(step)); e.dataTransfer.effectAllowed = "move"; });
+    row.addEventListener("dragstart", e => {
+        e.dataTransfer.setData("text/x-step", String(step));
+        e.dataTransfer.setData("text/x-layer", String(step + 1));
+        e.dataTransfer.effectAllowed = "copyMove";
+    });
     row.addEventListener("dragover", e => {
         if (!e.dataTransfer.types.includes("text/x-step")) return;
         e.preventDefault();
@@ -602,13 +639,15 @@ function drag(row, step) {
 
 // the strip over the panel: the stages, the one the chain is at marked, and how many steps each has (a click goes to its band)
 function stages() {
-    const end = last(), at = STAGES.findIndex(([k]) => k === stage_of(end)), count = {};
+    const end = last(), at = STAGES.findIndex(([k]) => k === stage_of(end)), count = {}, out = {};
     for (const l of chained(state.layers).slice(1)) count[stage_of(l)] = (count[stage_of(l)] ?? 0) + 1;
+    for (const l of chained(state.layers)) out[stage_of(l)] = l.error ? "failed here" : l.note ?? gave(l); // (what the stage's last step gave)
     $("stages").replaceChildren(...STAGES.flatMap(([stage, name, hint], i) => {
-        const pill = button(count[stage] ? `${name} ${count[stage]}` : name, () => $("chain").querySelector(`.band[data-stage="${stage}"]`)?.scrollIntoView({block: "nearest"}));
+        const pill = button("", () => $("chain").querySelector(`.band[data-stage="${stage}"]`)?.scrollIntoView({block: "nearest"}));
+        pill.append(el("b", name), el("small", out[stage] ?? (i > at ? "not yet" : "—")));
         pill.className = `stage ${i < at ? "done" : i === at ? "now" : ""}`;
         pill.dataset.stage = stage;
-        pill.title = `${name}: ${hint}`;
+        pill.title = `${name}: ${hint}${count[stage] ? ` (${count[stage]} step${count[stage] === 1 ? "" : "s"})` : ""}`;
         return i ? [el("span", "›", "muted"), pill] : [pill];
     }));
 }
@@ -616,6 +655,7 @@ function stages() {
 function adder() {
     const open = adding && state.layers.length > 0;
     $("adder").hidden = !open;
+    $("stages").hidden = !state.layers.length;
     if (state.layers.length) stages();
     $("next").textContent = open ? "Close" : "+ Add next step";
     if (!state.layers.length) return;
@@ -644,7 +684,9 @@ function adder() {
             if (f.profile) {
                 const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; pending = "profile"; shell.send({type: "open_found", layer: i}); });
                 open.title = "that profile's chain, on this signal";
-                row.append(open);
+                const about = button("About", () => shell.part("profiles").about(f.profile));
+                about.title = `what ${f.profile} does`;
+                row.append(open, about);
             }
             if (!f.detail && !f.report) return row;
             const more = el("details");
@@ -782,29 +824,95 @@ const fields = (step, go, label, trying) => stepform.form(step, kindOf(step), {g
 
 // ---- the views of the layers
 
+// the layer's own chip: which one a view is of, in its stage's color, and whether it follows the chain's
 function layers_of(p) {
-    const select = p.box.querySelector(".pin");
+    const select = p.box.querySelector(".pin"), follow = p.box.querySelector(".follow");
     if (!select) return; // (a pane with nothing to show yet)
-    const options = [el("option", "chosen layer")];
-    options[0].value = "";
-    state.layers.forEach((l, i) => {
-        const o = el("option", i ? `${i}. ${named(l.step)}` : "the file");
-        o.value = String(i);
-        options.push(o);
-    });
-    select.replaceChildren(...options);
-    select.value = p.pin === null || p.pin >= state.layers.length ? "" : String(p.pin);
+    const {at, type} = resolve(p);
+    select.replaceChildren(...state.layers.map((l, i) => {
+        const about = l.rep === "samples" && l.Fs ? `${Number((l.Fs / 1e3).toPrecision(3))} kS/s` : stage_of(l);
+        return Object.assign(el("option", `${i ? `${i} ${named(l.step)}` : "File"} · ${about}`), {value: String(i), disabled: !can(i, type)});
+    }));
+    select.value = String(at);
+    select.dataset.stage = stage_of(state.layers[at]);
+    follow.textContent = p.pin === null ? "following" : "pinned";
+    follow.classList.toggle("on", p.pin !== null);
+    follow.title = p.pin === null ? "shows the step chosen on the left, where that has this plot. Click to keep this view where it is"
+                                  : "stays on this step whatever is chosen on the left. Click to follow the chain";
+    const split = p.box.querySelector(".before-after");
+    split.disabled = before_of(at, type) === null;
 }
+
+const rep_of = l => l.rep === "bits" && l.messages ? "read" : l.rep;
+const can = (i, type) => VIEWS[rep_of(state.layers[i])].includes(type);
+function best_for(type) {
+    const all = state.layers.map((_, i) => i).filter(i => can(i, type));
+    return all.length ? all[EARLIEST.has(type) ? 0 : all.length - 1] : null;
+}
+function why_not(type) {
+    if (!state?.layers.length || best_for(type) !== null) return null;
+    const kind = NEEDS.find(([rep]) => VIEWS[rep].includes(type));
+    return kind[0] === "samples" && state.kind !== "samples" ? `this file holds ${state.kind}, and it needs samples` : kind[1];
+}
+// what a view shows now: {at: the layer, type: the plot, why: what it needs, where it can't be shown}
+function resolve(p) {
+    const chosen = p.pin === null || p.pin >= state.layers.length ? Math.min(layer, state.layers.length - 1) : p.pin;
+    if (p.plot === null) {
+        const views = VIEWS[rep_of(state.layers[chosen])];
+        return {at: chosen, type: views[Math.min(panes.indexOf(p), views.length - 1)], why: null};
+    }
+    if (can(chosen, p.plot)) return {at: chosen, type: p.plot, why: null};
+    const best = best_for(p.plot);
+    return best === null ? {at: chosen, type: p.plot, why: why_not(p.plot)} : {at: best, type: p.plot, why: null};
+}
+function choose_plot(p, type) {
+    const now = resolve(p), best = best_for(type);
+    p.plot = type;
+    if (best !== null && (p.pin === null ? PLACED.has(type) || !can(now.at, type) : !can(p.pin, type))) p.pin = best;
+    keep();
+    look_at(p);
+}
+// the layer before `at` that the same plot can be made of, to hold against it
+function before_of(at, type) {
+    for (let j = at - 1; j >= 0; j--) if (can(j, type)) return j;
+    return null;
+}
+function before_after(p) {
+    const {at, type} = resolve(p), j = before_of(at, type);
+    if (j === null) return;
+    p.plot = type;
+    p.pin = at;
+    const q = pane({plot: type, pin: j, spans: {...p.spans}, width: p.width, opts: structuredClone(p.opts)});
+    docked.beside(q, p, "left");
+    panes.splice(panes.indexOf(p), 0, q);
+    boxed_up(q);
+    docked.render();
+    keep();
+    look();
+}
+function lay_out(name) {
+    const types = LAYOUTS[name];
+    watched.disconnect();
+    panes = types.map(plot => pane({plot, pin: state && PLACED.has(plot) ? best_for(plot) : null}));
+    docked.restore({split: "row", sizes: [1, 1], kids: [{split: "column", sizes: [1, 1], kids: [0, 2]}, {split: "column", sizes: [1, 1], kids: [1, 3]}]});
+    keep();
+    build();
+}
+$("layouts").append(...Object.keys(LAYOUTS).map(name => Object.assign(el("option", name), {value: name})));
+$("layouts").addEventListener("change", () => {
+    if ($("layouts").value) lay_out($("layouts").value);
+    $("layouts").value = "";
+});
 
 function select(options, value, go) {
     const s = el("select");
-    s.append(...options.map(o => Object.assign(el("option", SHOWN_AS[o] || o), {value: o})));
+    s.append(...options.map(o => Object.assign(el("option", o), {value: o})));
     s.value = value;
     s.addEventListener("change", () => go(s.value));
     return s;
 }
 
-const layer_of = p => p.pin === null || p.pin >= state.layers.length ? layer : p.pin;
+const layer_of = p => resolve(p).at;
 
 // a pane that changes size is drawn again from what it holds; a raster, which asks for as much as fits, looks again
 const watched = new ResizeObserver(entries => {
@@ -816,35 +924,66 @@ const watched = new ResizeObserver(entries => {
     }
 });
 
+function boxed_up(p) {
+    p.id = next++;
+    p.shown = p.type = p.rep = null;
+    p.box = el("div", undefined, "pane");
+    const body = el("div", undefined, "content");
+    p.box.append(el("div", undefined, "toolbar"), body);
+    p.waiting = 0;
+    watched.observe(body);
+    plotting.readout(body, (x, y, e) => pointed(p, e));
+    p.box.addEventListener("dragover", e => {
+        if (!e.dataTransfer.types.includes("text/x-layer")) return;
+        e.preventDefault();
+        p.box.classList.add("layer-over");
+    });
+    p.box.addEventListener("dragleave", e => { if (!p.box.contains(e.relatedTarget)) p.box.classList.remove("layer-over"); });
+    p.box.addEventListener("drop", e => {
+        const from = e.dataTransfer.getData("text/x-layer");
+        if (from === "") return;
+        e.preventDefault();
+        e.stopPropagation();
+        p.box.classList.remove("layer-over");
+        const i = Number(from);
+        if (!(i >= 0 && i < state.layers.length)) return;
+        if (p.plot === null || !can(i, p.plot)) p.plot = VIEWS[rep_of(state.layers[i])][0];
+        p.pin = i;
+        keep();
+        look_at(p);
+    });
+    p.box.addEventListener("pointerenter", () => { if (state?.layers.length) light(resolve(p).at); });
+    p.box.addEventListener("pointerleave", () => light(null));
+}
+function light(i) {
+    for (const row of $("chain").querySelectorAll("[data-layer]")) row.classList.toggle("watched", Number(row.dataset.layer) === i);
+}
 function build() {
     watched.disconnect();
-    for (const p of panes) {
-        p.id = next++;
-        p.shown = p.type = p.rep = null;
-        p.box = el("div", undefined, "pane");
-        const body = el("div", undefined, "content");
-        p.box.append(el("div", undefined, "toolbar"), body);
-        p.waiting = 0;
-        watched.observe(body);
-        plotting.readout(body, (x, y, e) => pointed(p, e));
-    }
-    $("panes").replaceChildren(...panes.map(p => p.box));
-    $("panes").className = side_by_side ? "across" : "";
+    panes.forEach(boxed_up);
+    docked.render();
     $("arrange").textContent = side_by_side ? "Stacked" : "Side by side";
     if (state) look();
 }
 
 // a pane's bar and body for a kind of layer and the view of it chosen
-function frame(p, rep, type) {
+function frame(p, rep, type, why) {
     p.type = type;
     p.rep = rep;
+    p.why = why;
     p.shown = null;
     p.waiting = 0;
     p.dirty = false;
     const [head, body] = p.box.children;
     const pin = el("select", undefined, "pin");
-    pin.addEventListener("change", () => { p.pin = pin.value === "" ? null : Number(pin.value); keep(); look_at(p); });
-    head.replaceChildren(select(VIEWS[rep], type, chosen => { p.prefer[rep] = chosen; keep(); look_at(p); }), pin);
+    pin.title = "the step this view is of";
+    pin.addEventListener("change", () => { p.plot = type; p.pin = Number(pin.value); keep(); look_at(p); });
+    const follow = button("", () => { p.plot = type; p.pin = p.pin === null ? resolve(p).at : null; keep(); look_at(p); });
+    follow.className = "follow";
+    const split = button("Before | after", () => before_after(p));
+    split.className = "before-after";
+    split.title = "this plot of the step before, beside this one";
+    head.replaceChildren(docked.grip(p), plotmenu.opener(type, why_not, chosen => choose_plot(p, chosen)), pin, follow, split);
     const amount = (value, least, most, title, go) => {
         const input = el("input");
         input.type = "number";
@@ -873,19 +1012,56 @@ function frame(p, rep, type) {
     const picks = rep === "samples" && (type in BOXED || type === "file");
     if (turns) turner(p, head);
     else if (rep === "samples" && ["spectrum", "waterfall", "constellation"].includes(type)) head.append(inverter(p));
-    const close = button("✕", () => { panes = panes.filter(q => q !== p); keep(); build(); });
-    close.disabled = panes.length < 2;
-    close.classList.add("right");
-    head.append(el("span", "", "muted where"), close);
+    if (PICTURED.has(type)) {
+        const png = button("PNG", () => picture(p));
+        png.title = "save this plot as a picture" + (type in MEASURES ? "; Shift-drag on it measures" : "");
+        head.append(png);
+    }
+    measurable(p, body);
+    const close = button("✕", () => {
+        if (panes.length < 2) return;
+        watched.unobserve(p.box.children[1]);
+        panes = panes.filter(q => q !== p);
+        for (const q of panes) if (q.type) q.plot ??= q.type; // (an unchosen plot goes by the view's place: these keep theirs)
+        docked.render();
+        keep();
+    });
+    close.title = "close this view";
+    close.classList.add("dock-close");
+    const max = docked.maximizer(p);
+    max.classList.add("right");
+    head.append(el("span", "", "muted where"), max, close);
     body.className = `content ${type}${turns ? " turns" : ""}${picks ? " picks" : ""}`;
     body.replaceChildren();
     body.title = "";
     body.ondblclick = type in BOXED ? e => p.unzoom.click() : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
+    if (why) {
+        body.append(el("div", `${plotmenu.name(type)} ${why}`, "plot-needs muted"));
+        layers_of(p);
+        return;
+    }
     if (type in BOXED) body.onwheel = e => zoom(e, p);
     if (type === "table") body.title = "click a bit to start a field, shift-click to end it; click a row's number to compare the others with it";
     if (type === "hex") pick_bytes(p, body);
-    if (!["hex", "messages", "table"].includes(type)) {
+    if (figures.has(type)) {
+        figures.mount(p, body, {
+            changed: () => { keep(); look_at(p); },
+            again: () => look_at(p),
+            menu: figure_actions,
+            pick: {width: v => {
+                for (const q of panes) {
+                    q.width = Math.min(8192, Math.max(8, v));
+                    (q.opts.columns ??= {}).width = String(v);
+                    q.type = null; // (drawn again with it)
+                }
+                keep();
+                look();
+                $("note").textContent = `bits are laid out ${v.toLocaleString()} a row`;
+            }},
+        });
+        if (type in p.spans) body.onwheel = e => wheel(e, p);
+    } else if (!["hex", "messages", "table"].includes(type)) {
         body.append(el("canvas"));
         if (type === "iq" || type === "slicer") {
             body.title = "drag to pick a span to mute or delete" + (type === "slicer" ? "; drag the dashed line to move the threshold" : "");
@@ -911,6 +1087,101 @@ function frame(p, rep, type) {
             (type === "waterfall" ? ", ctrl and scroll to zoom the time" : "");
     }
     layers_of(p);
+}
+
+// what a place or a stretch of a figure can be made: where the views begin, the selection, the part of the file read
+const COUNTED = new Set(["symbol", "place", "sample"]); // axes that count the layer's items
+function figure_actions(p, {axis, x, span, of}) {
+    const at = layer_of(p), l = state.layers[at];
+    const clock = axis.unit === "s" && axis.label === "time" && l.Fs;
+    if (!clock && !COUNTED.has(axis.label)) return [];
+    const item = v => Math.max(0, Math.round(clock ? v * l.Fs : v));
+    const items = [["Set From here", () => {
+        $("start").value = item(x);
+        $("start").dispatchEvent(new Event("change"));
+    }]];
+    if (span) {
+        items.push([`Select ${of}`, () => pick_span(p, at, item(span[0]), Math.max(item(span[1]), item(span[0]) + 1))]);
+        if (clock && at === 0 && state.kind === "samples") items.push([`Read only ${of}`, () => {
+            $("note").textContent = "";
+            $("start").value = 0;
+            shell.send({type: "source", fs: l.Fs, sps: null, start: state.start / l.Fs + span[0], seconds: span[1] - span[0]});
+        }]);
+    }
+    return items;
+}
+
+// the time pointed at in a figure, across the waterfalls shown
+figures.cursor(t => {
+    document.querySelectorAll(".time-cursor").forEach(e => e.remove());
+    if (t === null || !state) return;
+    for (const p of panes) {
+        if (!["waterfall", "file"].includes(p.type) || !p.shown?.buffer || !p.shown.count && p.type !== "file") continue;
+        const Fs = state.layers[0].Fs;
+        if (!Fs) continue;
+        const y = share_at(p, t + state.start / Fs - (p.type === "file" ? 0 : state.start / Fs - looked().from));
+        const r = p.box.children[1].getBoundingClientRect();
+        if (!(y >= 0 && y <= 1) || !r.height) continue;
+        const rule = el("div", undefined, "time-cursor");
+        Object.assign(rule.style, {left: `${r.left}px`, width: `${r.width}px`, top: `${r.top + y * r.height}px`});
+        document.body.append(rule);
+    }
+});
+$("link-time").checked = figures.link();
+$("link-time").addEventListener("change", () => figures.link($("link-time").checked));
+
+// ---- the older views' plots: Shift-drag measures them as it does a figure, and each saves as a picture
+const MEASURES = {
+    spectrum: (p, a, b) => [`Δ frequency ${hz(Math.abs(offset_at(p, b.x) - offset_at(p, a.x)))}`],
+    waterfall: (p, a, b) => [`Δ frequency ${hz(Math.abs(offset_at(p, b.x) - offset_at(p, a.x)))}`, `Δ time ${duration(Math.abs(seconds_at(p, b.y) - seconds_at(p, a.y)))}`],
+    file: (p, a, b) => MEASURES.waterfall(p, a, b),
+    iq: (p, a, b) => {
+        const n = Math.round(Math.abs(b.x - a.x) * Math.max(0, p.shown.count - 1));
+        return [`Δ ${n.toLocaleString()} ${p.rep}`, ...(p.shown.Fs ? [`Δ time ${duration(n / p.shown.Fs)}`] : [])];
+    },
+    slicer: (p, a, b) => MEASURES.iq(p, a, b),
+};
+const PICTURED = new Set([...Object.keys(MEASURES), "constellation"]);
+function picture(p) {
+    const from = p.box.children[1].querySelector("canvas");
+    if (!from?.width) return;
+    const out = Object.assign(document.createElement("canvas"), {width: from.width, height: from.height}), g = out.getContext("2d");
+    g.fillStyle = getComputedStyle(document.body).getPropertyValue("--bg-dark");
+    g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(from, 0, 0);
+    Object.assign(document.createElement("a"), {href: out.toDataURL("image/png"), download: `${p.type}.png`}).click();
+}
+function measurable(p, body) {
+    // (ahead of what else a drag does on the view, which keeps every drag without Shift)
+    body.measure ??= (body.addEventListener("pointerdown", e => {
+        const how = MEASURES[p.type];
+        if (!how || !e.shiftKey || e.button || !p.shown?.buffer || !e.target.closest("canvas")) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const r = body.getBoundingClientRect();
+        const share = ev => ({x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))});
+        const a = share(e), frame_ = el("div", undefined, "measuring"), words = el("div", undefined, "measured");
+        document.body.append(frame_, words);
+        const move = ev => {
+            const b = share(ev);
+            Object.assign(frame_.style, {left: `${r.left + Math.min(a.x, b.x) * r.width}px`, top: `${r.top + Math.min(a.y, b.y) * r.height}px`,
+                                         width: `${Math.abs(b.x - a.x) * r.width}px`, height: `${Math.abs(b.y - a.y) * r.height}px`});
+            words.textContent = how(p, a, b).join("\n");
+            Object.assign(words.style, {left: `${Math.min(ev.clientX + 14, window.innerWidth - words.offsetWidth - 4)}px`, top: `${Math.min(ev.clientY + 16, window.innerHeight - words.offsetHeight - 4)}px`});
+            plotting.hide();
+        };
+        const done = () => {
+            frame_.remove();
+            words.remove();
+            removeEventListener("pointermove", move, true);
+            removeEventListener("pointerup", done, true);
+            removeEventListener("pointercancel", done, true);
+        };
+        addEventListener("pointermove", move, true);
+        addEventListener("pointerup", done, true);
+        addEventListener("pointercancel", done, true);
+        move(e);
+    }, true), true);
 }
 
 function rotate(p, degrees, invert = false) {
@@ -1027,9 +1298,11 @@ function look_at(p) {
         p.type = null;
         return;
     }
-    const at = layer_of(p), l = state.layers[at], rep = l.rep, views = VIEWS[rep];
-    const type = views.includes(p.prefer[rep]) ? p.prefer[rep] : views[Math.min(panes.indexOf(p), views.length - 1)];
-    if (p.type !== type || p.rep !== rep) frame(p, rep, type);
+    const {at, type, why} = resolve(p), l = state.layers[at], rep = rep_of(l);
+    p.at = at;
+    if (p.type !== type || p.rep !== rep || p.why !== why) frame(p, rep, type, why);
+    else layers_of(p);
+    if (why) return;
     const turned = p.box.querySelector(".angle");
     if (turned) turned.value = l.turned ?? 0;
     if (l.error) p.box.querySelector(".where").textContent = l.error;
@@ -1041,7 +1314,7 @@ function look_at(p) {
     const start = Math.max(0, first_shown() + p.tfrom);
     const count = type === "hex" ? 128 * 200 : type === "raster" ? p.width * Math.ceil((body.clientHeight || 400) / cell(p, body)) :
         type === "table" ? p.width * TABLE_ROWS : type === "waterfall" ? p.tspan : p.spans[type] ?? 0;
-    const opts = type === "slicer" ? slicer_ask(p, at) : type in BOXED ? {band: p.band} : undefined;
+    const opts = type === "slicer" ? slicer_ask(p, at) : type in BOXED ? {band: p.band} : figures.has(type) ? {...p.opts[type], view: p.view ?? undefined} : undefined;
     if (p.unzoom) p.unzoom.hidden = plotting.whole(p.band) && !p.tfrom && !p.tspan;
     p.waiting = performance.now();
     p.sent = start;
@@ -1103,6 +1376,11 @@ function draw(p, turn = 0) {
     const l = state.layers[p.shown.layer];
     if (!l) return;
     const where = p.box.querySelector(".where"), body = p.box.children[1];
+    if (figures.has(p.type)) {
+        where.textContent = l.error ?? "";
+        figures.draw(p, body, p.shown.buffer);
+        return;
+    }
     if (p.type === "hex" || p.type === "raster") {
         const {count, start, total, buffer} = p.shown;
         where.textContent = l.error ?? (count ? `bits ${start} to ${start + count} of ${total}` : `no bits (of ${total})`);
@@ -2073,8 +2351,12 @@ function listed_in(p) {
             (m.sample >= span[0] || !starts.some(s => s > m.sample && s <= span[0]));
         if (chosen || covered) { entry.classList.add("sel"); marked ??= entry; }
         const head = el("summary", text);
-        head.addEventListener("click", () => pick_span(p, msg.layer, 0, 1, i));
-        entry.append(head, el("pre", JSON.stringify(m, null, 2)));
+        head.addEventListener("click", e => {
+            e.preventDefault(); // (opened here: choosing it lists them again, before the browser would have)
+            entry.open = !entry.open;
+            pick_span(p, msg.layer, 0, 1, i);
+        });
+        entry.append(head, ...(frames.has(m) ? [frames.opener(m, state.profile ?? undefined)] : []), el("pre", JSON.stringify(m, null, 2)));
         shown.push(entry);
     });
     p.box.querySelector(".where").textContent = (all > msg.items.length ? `the first ${msg.items.length} of ${all} messages` : `${msg.items.length} messages`) +
@@ -2117,6 +2399,14 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape" && here() && !e.target.closest("input, select, textarea")) unselect();
 });
 $("profile-download").addEventListener("click", () => shell.download("profile", {name: $("name").value.trim() || "downloaded/chain"}));
+const WAYS = {
+    file: () => { shell.choose("file"); $("open").click(); },
+    capture: () => { shell.choose("capture"); $("captures").focus(); },
+    generator: () => shell.go("generator"),
+    profiles: () => shell.go("profiles"),
+};
+$("wb-empty").addEventListener("click", e => WAYS[e.target.closest("[data-way]")?.dataset.way]?.());
+$("profile-about").addEventListener("click", () => { if ($("profile").value.trim()) shell.part("profiles").about($("profile").value.trim()); });
 $("from").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -2178,11 +2468,20 @@ $("kept").addEventListener("submit", e => {
 });
 
 $("add-pane").addEventListener("click", () => {
-    panes.push(pane());
+    const p = pane();
+    docked.add(p);
+    panes.push(p);
+    boxed_up(p);
+    docked.render();
+    keep();
+    if (state) look_at(p);
+});
+$("arrange").addEventListener("click", () => {
+    side_by_side = !side_by_side;
+    docked.restore(null, side_by_side);
     keep();
     build();
 });
-$("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
 
 build();
 shell.view("workbench", {
@@ -2197,6 +2496,7 @@ shell.view("workbench", {
         for (const p of panes) p.waiting = 0;
     },
     shown() { if (state) { chain(); header(); look(); } },
+    opened: () => !!state?.layers.length,
 });
 }
 

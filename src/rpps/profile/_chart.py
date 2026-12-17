@@ -50,7 +50,7 @@ class Chart:
     def __repr__(self):
         return f"<Chart {self.data['ref']}>"
 
-def split(ref):
+def split_ref(ref):
     """(domain, name) of a reference: "<resource>/<name>", or a profile's name alone"""
     ref = str(ref).strip("/")
     domain, _, rest = ref.partition("/")
@@ -64,7 +64,7 @@ def chart(ref, **params):
     """The Chart of a definition: a profile by name ("dvbs2/normal"), any other by its path ("crc/crc32_ieee").
     params: values of its "params" """
     import rpps  # noqa: F401 (every domain registered)
-    domain, name = split(ref)
+    domain, name = split_ref(ref)
     file = _config.find(domain, name)
     obj = _config.expand(file)
     full = _ref(domain, name)
@@ -106,7 +106,7 @@ def _shown(file):
             return "config" + f[len(str(root)):] if root == _config.PATH_CONFIG else f
     return f
 
-def _first(comment, most=160):
+def first_sentence(comment, most=160):
     """A comment's first sentence"""
     s = re.split(r"(?<=[a-z0-9)\]])[.:;] ", " ".join(str(comment or "").split()), maxsplit=1)[0].rstrip(".")
     return s if len(s) <= most else s[:most - 3].rsplit(" ", 1)[0] + "..."
@@ -189,7 +189,7 @@ def _follow(ref, definitions, depth):
     if file is None:
         return
     raw = _config.expand(file)
-    entry = definitions[ref] = {"comment": raw.get("comment", ""), "about": _first(raw.get("comment")),
+    entry = definitions[ref] = {"comment": raw.get("comment", ""), "about": first_sentence(raw.get("comment")),
                                 "standard": raw.get("ref", ""), "file": _shown(file), "uses": []}
     if depth <= 0 or domain == "table":
         return
@@ -282,7 +282,7 @@ def _node(st, found, takes, gives):
     shown = {k: v for k, v in dict.items(st.spec)
                 if k not in (st.category, "id", "comment", "args", "message", "name", "method") and _short(v)}
     return {"category": st.category, "kind": st.kind, "id": st.id, "method": st.spec.get("method", ""),
-            "does": _first(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
+            "does": first_sentence(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
             "operator": type(obj).__name__ if obj is not None else "", "about": " ".join(doc.strip().split("\n\n")[0].split()),
             "takes": getattr(takes, "name", ""), "gives": getattr(gives, "name", ""),
             "spec": {k: v for k, v in dict.items(st.spec) if k != "comment"}, "comment": str(st.spec.get("comment", "")),
@@ -306,9 +306,41 @@ def _branch(spec, rep, build):
     branches = []
     for b in order:
         branches.append({"name": b, "take": _take(take.get(b)), "select": _select(select.get(b)),
+                         "items": take.get(b), "when": _rules(select.get(b)),
                          "steps": build(list(spec["branches"][b]), rep)})
+    _hang(branches)
     return {"category": "branch", "kind": str(spec["branch"]), "id": str(spec.get("id", spec["branch"])),
             "frame": spec.get("frame"), "branches": branches, "uses": [], "settings": {}}
+
+def _ids(steps):
+    for s in steps:
+        if s["category"] == "branch":
+            for b in s["branches"]:
+                yield from _ids(b["steps"])
+        else:
+            yield s["id"]
+
+def _hang(branches):
+    """What each branch is under, and when it runs: "under" is the name of the branch whose steps its select reads (p25's
+    tsbk under nid, which reads the duid; "" for one that hangs from the split itself), "if" its select in words, a step
+    of the branch above left unnamed"""
+    owner: dict = {}
+    for b in branches:
+        for i in _ids(b["steps"]):
+            owner.setdefault(i, b["name"])
+    under: dict = {}
+    for b in branches:
+        read = (owner.get(r["step"]) for rule in b["when"] for r in rule)
+        up = next((n for n in read if n is not None and n != b["name"]), None)
+        at = up
+        while at is not None and at != b["name"]:
+            at = under.get(at)
+        if up is not None and at is None: # (of two that read each other, neither is under the other)
+            under[b["name"]] = up
+    for b in branches:
+        b["under"] = under.get(b["name"], "")
+        b["if"] = " or ".join(" and ".join(r["when"] if b["under"] and owner.get(r["step"]) == b["under"] else
+                                           f"{r['step']}: {r['when']}" for r in rule) for rule in b["when"])
 
 def _take(t):
     if t is None:
@@ -322,6 +354,14 @@ def _take(t):
 
 def _value(v):
     return v.get("calc", v) if isinstance(v, dict) else v
+
+def _rules(s):
+    """A branch's select as data: [[{"step", "when"}, ...], ...], any of the outer list with all of an inner one"""
+    def chain(r):
+        while r:
+            yield {"step": str(r["step"]), "when": str(r["when"])}
+            r = r.get("and")
+    return [] if s is None else [list(chain(r)) for r in (s if isinstance(s, list) else [s])]
 
 def _select(s):
     if s is None:

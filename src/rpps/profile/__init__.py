@@ -74,7 +74,8 @@ the runner's output is that step's (DVB-S2's `pls` alone: no descrambling, LDPC 
 which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is a ConfigError.
 """
 from .profile import Profile, load, ls
-from ._chart import Chart, chart
+from ._chart import Chart, chart, split_ref, first_sentence
+from ._layout import layout
 from .message import Message, packets
 from .describe import summary
 from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, channels, lineage, unreachable

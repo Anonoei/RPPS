@@ -44,6 +44,24 @@ class plots: # rpps.ui.plots
     BOXES = 100 # Signals of a survey drawn, the strongest
     SLICE_SPS = 8.0 # Samples a bit the slicer starts from where the layer has none
 
+class figures: # rpps.ui.figures
+    ROOM = 0.06         # Of an axis' span, left free at each end
+    POINTS = 1 << 14    # Values of a line sent, at most
+    TRACES = 4000       # Traces of an eye, at most
+    LEVELS = 120        # Levels of a run's persistence plot
+    EYE = (192, 320)    # Levels and columns of an eye's picture
+    SAMPLES = 1 << 19   # Samples a figure reads of a layer, at most (bursts read more: FILE)
+    FILE = 1 << 24      # Samples of the file bursts are looked for in, at most
+    SYMBOLS = 1 << 17   # Symbols a figure reads, at most
+    ROWS = 600          # Rows of a symbol raster
+    LAGS = 8192         # Lags of an autocorrelation, unless asked for more
+    FOUND = 0.9         # Of a match, from which a word is taken to be there
+    BARS = 80           # Bars of a histogram
+    BOXES = 20000       # Bursts or dwells drawn, at most
+    ECHO = -25.0        # dB under the main path from which a tap is said to be an echo
+    LANES = 40          # Rows of a message timeline
+    HOP_SNR = 15.0      # dB a frame's peak is over its median bin to be a hop's
+
 class generator: # rpps.ui.generator
     SECONDS = 30.0 # Of samples a recording made holds, at most
     BYTES = 1 << 16 # Random bytes asked for, at most
@@ -65,3 +83,13 @@ class workbench: # rpps.ui.workbench (and source)
     UNDO = 100 # Changes of the chain that can be taken back
     VIEW = 1 << 19 # Bits sent to a browser at once, at most
     MESSAGES = 200 # Messages of a layer sent
+
+class profiles: # rpps.ui.profiles
+    TRY_SECONDS = 120.0 # A profile's loopback trace asked for by the page has at most
+    TRY_MESSAGES = 6    # Messages of each kind it shows
+    CORRELATION = 4096  # Bits of a sync word whose autocorrelation is drawn, at most
+    TAPS = 4096
+    SPS = 8
+    TRY_FRAMES = 32
+    TRY_BYTES = 4096
+    NOISE = {"none": 0.0, "low": 1e-3, "some": 0.03, "high": 0.1, "heavy": 0.3} # (of the signal's amplitude)         # Taps of a pulse drawn, at most

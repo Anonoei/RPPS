@@ -150,3 +150,8 @@ def test_trace_of_a_capture_takes_the_profiles_samples_a_symbol():
     x = np.concatenate((quiet, np.asarray(o.data), quiet))
     t = rp.profile.trace("ieee80211b/long", x, Fs=o.Fs)
     assert t.first_empty is None and t.messages["plcp"] == (1, 1)
+
+def test_trace_sends_a_payload_of_your_own():
+    t = rp.profile.trace("ais/vhf", loopback={"payload": b"my own test bytes 123", "frames": 2}, show=2)
+    assert t.messages["frame"] == (2, 2)
+    assert [bytes.fromhex(m["payload"]) for m in t.kept["frame"]] == [b"my own test bytes 123"]*2

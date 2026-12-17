@@ -131,3 +131,11 @@ def test_a_step_that_gives_nothing_says_so(rng):
     with Chain(np.repeat(s, 4).astype(np.complex64), "samples", Fs=1e6, sps=4) as c:
         c.add({"sync": "timing"})
         assert not len(c.layers[1]["data"]) and "no symbol timing" in c.layers[1]["note"]
+
+@pytest.mark.parametrize("pulse, idle", [("gaussian/bt0p4", True), ("rrc/0p35", False)])
+def test_a_pulse_with_no_receive_filter_says_so(rng, pulse, idle):
+    x = rng.standard_normal(4000).astype(np.float32)
+    with Chain(x, "samples", Fs=48e3, sps=5) as c:
+        c.add({"wave": "shape", "pulse": pulse, "sps": 5})
+        assert not c.layers[1]["error"]
+        assert ("transmit only" in (c.layers[1]["note"] or "")) == idle

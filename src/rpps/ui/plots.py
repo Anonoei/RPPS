@@ -17,6 +17,28 @@ class Plot(StrEnum):
     IQ = "iq"
     CONSTELLATION = "constellation"
     SLICER = "slicer"
+    # (figures: rpps.ui.figures)
+    AMPLITUDE = "amplitude"
+    PHASE = "phase"
+    FREQUENCY = "frequency"
+    EYE = "eye"
+    ANALOG = "analog"
+    PERSISTENCE = "persistence"
+    LINES = "lines"
+    CYCLIC = "cyclic"
+    OFDM = "ofdm"
+    AUTOCORRELATION = "autocorrelation"
+    SYNC = "sync"
+    COLUMNS = "columns"
+    EVM = "evm"
+    SOFT = "soft"
+    SYMBOL_RASTER = "symbol_raster"
+    IMPULSE = "impulse"
+    BURSTS = "bursts"
+    HOPS = "hops"
+    TIME_PLAN = "time_plan"
+    BURST_STATS = "burst_stats"
+    TIMELINE = "timeline"
 
 def _nfft(n, most):
     return min(most, 1 << (max(n, 1).bit_length() - 1))

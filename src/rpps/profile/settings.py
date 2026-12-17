@@ -37,6 +37,7 @@ class branch_tx: # rpps.profile.branch_tx
 class catalogue: # rpps.profile.catalogue
     BANDS = True # A search leaves out a profile whose "requires" bands the signal's carrier is outside
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
+    NEAR = 12 # Profiles a signal is not, given with why (`explain`)
 
 class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width

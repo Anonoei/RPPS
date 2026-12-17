@@ -6,10 +6,12 @@
     rpps serve                                   # the workbench (open a file in the page), the monitor on a stream
     rpps serve --work DIR                        # where the page's recordings and monitor runs go
 
+Its views: Monitor, Workbench, Generator, and Profiles (what each profile does).
+
 Which file does what: `folder` (a monitor's folder followed as it grows), `source` (what a workbench's file holds),
 `workbench` (the file, the steps applied to it and the searches), `bursts` (every burst of the workbench's file, its
 systems, their time plans and receive steps), `generator` (a message made into samples by a profile's transmitter, and
-sent), `download` (the files a browser is given to keep: pcaps, profiles, bits, samples), `work` (recordings and `rpps monitor` runs, each a
+sent), `profiles` (the profiles there are and each one's chart), `download` (the files a browser is given to keep: pcaps, profiles, bits, samples), `work` (recordings and `rpps monitor` runs, each a
 process of its own), `plots` (the numbers a plot takes), `views` (what each
 view says over the socket), `server` (the page and one websocket a browser), `static/` (the page: plain JavaScript,
 nothing to build; `shell.js` and a script a view). No signal processing is done here: the steps run as a profile, and the
@@ -61,6 +63,15 @@ Bursts (a part of the workbench page: its burst map and systems): "bursts_find" 
 {"group"} gives {"type": "plan"}, "bursts_try" {"group"} {"type": "trial"}, "bursts_save" {"group", "name"} writes the
 plan learned into `--dest`, "bursts_demod" {"group"} puts that system's receive steps in the workbench's chain, and
 "bursts_open" {"burst"} cuts that burst out in the workbench.
+Profiles (its own view): "profiles" gives {"type": "profiles", "profiles", "link", "tags"} (every profile with its link and
+tags, and what their values mean) and "definition" {"ref"} {"type": "definition", "ref", "chart", "source"} (`rp.profile.chart`'s
+data of a profile or of any definition it uses, the definition as written, and a "preview" of one that is easier seen
+than read). "definitions" gives {"type", "refs"} (the other definitions there are), "try" {"ref", and of what to send "kind", "text",
+"frames", "fields", "noise"} "tried" (the profile's receiver on what it transmits, step by step), "frame" {"key", "message"} {"type": "frame", "key", "layout"}
+(`rp.profile.layout`: a message's bits and where each field was read from), "near" {"key", "baud", "bw", "cf"} {"type":
+"near", "key", "fits", "near"} (the profiles a signal may be, and why the nearest others are not) and "new_profile"
+{"ref", "name"} {"type": "created", "name"} (a profile in `--dest` that extends it). What fails is {"type": "error",
+"view": "profiles", "asked", "text"} with the ref or key it was asked for.
 The page's address keeps its view and settings (`static/shell.js`, **the address**).
 With the server gone the page keeps what it was last told, and can still be looked through.
 **Downloads.** `GET /download/<kind>?...` gives a file (`download.Download` names the kinds and what each takes), under

@@ -12,7 +12,7 @@ from typing import Callable
 from .. import __version__, events
 from ..analysis import Region
 from ..analysis.chain import Kind
-from . import download, settings, work
+from . import download, profiles as library, settings, work
 from ._log import refused
 from .bursts import Finding
 from .generator import Generator
@@ -70,6 +70,7 @@ class Ask(StrEnum):
     RUN = "run"         # follow a run there is
     DEVICES = "devices"
     RECORD = "record"   # a stream, into a recording
+    FIGURE = "figure"   # a plot of the run shown
     FIND_BURSTS = "bursts_find" # (the bursts view's, from here)
     BURSTS_PLAN = "bursts_plan"
     BURSTS_TRY = "bursts_try"
@@ -82,6 +83,13 @@ class Ask(StrEnum):
     GEN_STEPS = "gen_steps"
     GEN_TAP = "gen_tap"
     GEN_UNTAP = "gen_untap"
+    PROFILES = "profiles"   # (the profiles view's, from here: what there is)
+    DEFINITION = "definition" # and one of them, or a definition one uses
+    DEFINITIONS = "definitions" # the other definitions there are
+    TRY = "try"             # a profile, run on what it transmits
+    FRAME = "frame"         # where a decoded message's fields are among its bits
+    NEAR = "near"           # which profiles a signal may be
+    NEW_PROFILE = "new_profile" # one of your own, from one there is
 
 class Say(StrEnum):
     """What the server says of the workbench"""
@@ -93,6 +101,7 @@ class Say(StrEnum):
     SAID = "said"
     DATA = "data"
     MESSAGES = "messages"
+    FIGURE = "figure" # a plot of the run shown
     SAVED = "saved"
     ERROR = "error"
     DEVICES = "devices"
@@ -111,6 +120,13 @@ class Say(StrEnum):
     CHECKED = "checked" # what bits picked are, as a check
     FIELDS = "fields" # the fields suggested for a layer's frames
     TRACED = "traced" # where a span is in every layer
+    PROFILES = "profiles" # the profiles there are
+    DEFINITION = "definition" # what one definition does and needs
+    DEFINITIONS = "definitions" # the other definitions there are
+    TRIED = "tried" # how a profile did on what it transmits
+    FRAME = "frame" # a decoded message's fields, placed
+    NEAR = "near" # the profiles a signal may be, and why not others
+    CREATED = "created" # a profile of your own is made
 
 # what of a "start" the page is told the run going was started with
 STARTED = ("from", "via", "device", "servers", "host", "port", "fmt", "cf", "fs", "gain", "lo", "blind", "name")
@@ -177,12 +193,22 @@ class Monitor:
         takes = {Ask.SELECT: self._select, Ask.START: self._start, Ask.HALT: self._halt, Ask.RUN: self._follow_run,
                  Ask.PAUSE: self._pause, Ask.RETRY: self._retry, Ask.TUNE: self._tune, Ask.RENAME: self._rename,
                  Ask.DELETE: self._delete, Ask.REOPEN: self._reopen, Ask.DEVICES: self._devices, Ask.TAKE: self._take,
-                 Ask.RECORD: self._record}
+                 Ask.RECORD: self._record, Ask.FIGURE: self._figure}
         try:
             await takes[msg.get("type")](ws, msg, server)
         except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
             refused(f"monitor {msg.get('type')}", e)
             await server.send(ws, {"type": Say.ERROR, "view": "monitor", "text": str(e) or type(e).__name__})
+
+    async def _figure(self, ws, msg, server):
+        from . import figures
+        plot, opts = str(msg.get("plot")), msg.get("opts")
+        if plot not in figures.RUN_FIGURES:
+            raise ValueError(_s.no_plot_of_a_run(plot=plot))
+        async with self._lock:
+            run = None if self.folder is None else self.folder.state()
+        made = await asyncio.to_thread(figures.of_run, plot, run, opts if isinstance(opts, dict) else {})
+        await server.send(ws, {"type": Say.FIGURE, "view": "monitor", "plot": plot, "figure": made})
 
     async def _select(self, ws, msg, server):
         key = msg.get("id")
@@ -993,6 +1019,48 @@ class Compose:
             if kind not in (Ask.GEN_FORM, Ask.GEN_STEPS):
                 self._busy = False
 
+class Catalogue:
+    """The profiles and definitions: which there are, what each does, and what can be asked of them (rpps.ui.profiles).
+    Nothing is read until a page asks, and what takes a while holds up none of the browser's other messages"""
+    def __init__(self, dest):
+        self.dest = dest
+        self._tasks = set()
+
+    async def start(self):
+        pass
+
+    async def join(self, ws, server):
+        await server.send(ws, {"type": Say.STATE, "view": "profiles"})
+
+    def leave(self, ws):
+        pass
+
+    def _created(self, msg):
+        if self.dest is None:
+            raise ValueError(_s.this_server_has_nowhere_to_save())
+        return library.created(msg.get("ref"), msg.get("name"), self.dest)
+
+    async def message(self, ws, msg, server):
+        does = {Ask.PROFILES: (Say.PROFILES, lambda m: library.listing()),
+                Ask.DEFINITION: (Say.DEFINITION, lambda m: library.shown(m.get("ref"))),
+                Ask.DEFINITIONS: (Say.DEFINITIONS, lambda m: library.definitions()),
+                Ask.TRY: (Say.TRIED, lambda m: library.tried(m.get("ref"), m)),
+                Ask.FRAME: (Say.FRAME, lambda m: {"key": m.get("key"), "layout": library.laid_out(m.get("message"))}),
+                Ask.NEAR: (Say.NEAR, lambda m: {"key": m.get("key"), **library.near(m)}),
+                Ask.NEW_PROFILE: (Say.CREATED, self._created)}
+        async def go():
+            try:
+                say, method = does[msg.get("type")]
+                said = {"type": say, **await asyncio.to_thread(method, msg)}
+            except Exception as e: # (what the library refuses is for whoever asked: any of its errors)
+                refused(f"profiles {msg.get('type')}", e)
+                said = {"type": Say.ERROR, "asked": msg.get("type"), "ref": msg.get("ref"), "key": msg.get("key"),
+                        "text": str(e) or type(e).__name__}
+            server.push(ws, {"view": "profiles", **said})
+        task = asyncio.create_task(go())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
 class App:
     """The views of a path: a folder is a monitor's, a file opens in the workbench, None: nothing yet"""
     def __init__(self, path=None, format=None, dest=None, work_folder="rpps_work", allow_tx=False, files=(), **held):
@@ -1009,7 +1077,8 @@ class App:
         self.bursts = Bursts(self.bench)
         self.compose = Compose(self.work, allow_tx)
         self.compose.dest = None if dest is None else Path(dest)
-        self.views = ((self.monitor, self.bench) if folder else (self.bench, self.monitor)) + (self.bursts, self.compose)
+        self.catalogue = Catalogue(None if dest is None else Path(dest))
+        self.views = ((self.monitor, self.bench) if folder else (self.bench, self.monitor)) + (self.bursts, self.compose, self.catalogue)
 
     async def start(self):
         for view in self.views:
@@ -1032,9 +1101,10 @@ class App:
 
     async def message(self, ws, msg, server):
         of = {self.monitor: (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.PAUSE, Ask.RETRY, Ask.TUNE, Ask.RUN, Ask.RENAME, Ask.DELETE, Ask.REOPEN,
-                           Ask.DEVICES, Ask.RECORD),
+                           Ask.DEVICES, Ask.RECORD, Ask.FIGURE),
               self.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD),
-              self.compose: (Ask.GEN_FORM, Ask.GEN_MAKE, Ask.GEN_SEND, Ask.GEN_STEPS, Ask.GEN_TAP, Ask.GEN_UNTAP)}
+              self.compose: (Ask.GEN_FORM, Ask.GEN_MAKE, Ask.GEN_SEND, Ask.GEN_STEPS, Ask.GEN_TAP, Ask.GEN_UNTAP),
+              self.catalogue: (Ask.PROFILES, Ask.DEFINITION, Ask.DEFINITIONS, Ask.TRY, Ask.FRAME, Ask.NEAR, Ask.NEW_PROFILE)}
         view = next((view for view, takes in of.items() if msg.get("type") in takes), self.bench)
         await view.message(ws, msg, server)
 

@@ -16,7 +16,8 @@ _s = _strings.of(__name__)
 STATIC = Path(__file__).parent/"static"
 FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
          "/workbench.js": ("workbench.js", "text/javascript"), "/bursts.js": ("bursts.js", "text/javascript"), "/generator.js": ("generator.js", "text/javascript"),
-         "/plots.js": ("plots.js", "text/javascript"), "/stepform.js": ("stepform.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+         "/profiles.js": ("profiles.js", "text/javascript"), "/frame.js": ("frame.js", "text/javascript"), "/code.js": ("code.js", "text/javascript"), "/dock.js": ("dock.js", "text/javascript"), "/figure.js": ("figure.js", "text/javascript"), "/plotmenu.js": ("plotmenu.js", "text/javascript"), "/resize.js": ("resize.js", "text/javascript"), "/palette.js": ("palette.js", "text/javascript"),
+         "/plots.js": ("plots.js", "text/javascript"), "/stepform.js": ("stepform.js", "text/javascript"), "/style.css": ("style.css", "text/css"), "/theme.css": ("theme.css", "text/css"),
          "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 # What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
 HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",

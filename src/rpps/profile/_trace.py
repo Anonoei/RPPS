@@ -68,6 +68,7 @@ class Trace:
     rows: list = field(default_factory=list) # [{"id", "kind", "items", "unit", "note"}]
     messages: dict = field(default_factory=dict) # {kind: (found, checked)} of the whole profile
     shown: dict = field(default_factory=dict) # {kind: [fields of its first messages]} (`show`)
+    kept: dict = field(default_factory=dict) # {kind: [its first messages whole, as Message.to_dict]} (`show`)
     out: object = None # what the last step run gave
     why: list = field(default_factory=list) # What the first empty step says of why (its estimates), a line each
     match: list = field(default_factory=list) # `align`'s best matches of the last step's bits with the bits expected
@@ -117,13 +118,15 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     (a 0/1 string, 0x hexadecimal or a list): the last step's output is matched against them, shifted, inverted or in
     another bit order, which names the mistake (Trace.match). `set`: {"step.key": value} changes a key of a step for this run
     alone ({"ac_wave.gate": 0.2}: try a setting without editing the profile). `show`: how many of the last step's messages
-    of each kind to keep, with their fields (Trace.shown). Returns a Trace"""
+    of each kind to keep, with their fields (Trace.shown) and whole (Trace.kept). `loopback` as a dict changes what is sent
+    from what the definition says: {"payload": bytes to send in each frame, "frames": how many, "fields": {header field: value}}.
+    Returns a Trace"""
     from .profile import Profile, load
     from . import _check
     p = load(name, **params)
     specs = list(p.obj["steps"])
     if loopback:
-        spec = dict(_config.read(_config.find("profile", name)).get("loopback") or {})
+        spec = {**(_config.read(_config.find("profile", name)).get("loopback") or {}), **(loopback if isinstance(loopback, dict) else {})}
         baud = _check.info(name, **params).requires.get("baud")
         parts = list(_check.send(name, {**spec.get("params", {}), **params}, spec, baud, []))
         if not parts:
@@ -176,6 +179,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                         t.messages[m.kind] = (n + 1, ok + (m.crc_ok is not False))
                         if show and len(t.shown.setdefault(m.kind, [])) < show:
                             t.shown[m.kind].append({"sample": m.sample, "crc_ok": m.crc_ok, **{k: v for k, v in m.fields.items()}})
+                            t.kept.setdefault(m.kind, []).append(m.to_dict())
             row["items"], row["unit"] = _size(got)
             if not row["items"] and t.first_empty == row["id"]:
                 t.why = _why(tg["kind"], tg["id"], got)

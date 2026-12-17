@@ -57,7 +57,7 @@ const context = (event, items) => {
 const shell = (() => {
     const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown(), link()}
     const here = new Set();  // the views the server has
-    let ws = null, active = null;
+    let ws = null, active = null, work = {}; // work: the recordings and runs there are, as last said
 
     const online = () => !!ws && ws.readyState === WebSocket.OPEN;
 
@@ -70,7 +70,7 @@ const shell = (() => {
 
     const params = text => Object.fromEntries(new URLSearchParams(text));
     const opened = {query: params(location.search), hash: params(location.hash.slice(1))};
-    let wanted = ["monitor", "workbench", "generator"].includes(opened.query.view) ? opened.query.view : null;
+    let wanted = ["monitor", "workbench", "generator", "profiles"].includes(opened.query.view) ? opened.query.view : null;
 
     function save(push = false) {
         if (!active || wanted) return; // (the view asked for has not come yet)
@@ -85,10 +85,11 @@ const shell = (() => {
     window.addEventListener("popstate", () => {
         const view = params(location.search).view;
         if (here.has(view) && view !== active) show(view);
+        if (here.has(view)) views.get(view).popped?.(params(location.search));
     });
 
     // the element each view is; a part (the bursts of the workbench's file) has no page of its own
-    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", generator: "view-generator"};
+    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", generator: "view-generator", profiles: "view-profiles"};
     const PARTS = {bursts: "workbench"}; // a part -> the view it is in
 
     function show(name) {
@@ -133,6 +134,7 @@ const shell = (() => {
             const msg = JSON.parse(e.data);
             if (msg.type === "show") { show(msg.view); save(true); return; }
             if (msg.type === "devices") { devices(msg); return; }
+            if (msg.type === "work") work = msg;
             if (msg.version) $("version").textContent = `RPPS ${msg.version}`;
             if (msg.type === "state" && !PARTS[msg.view]) {
                 here.add(msg.view);
@@ -511,6 +513,9 @@ const shell = (() => {
         paint();
     }
 
-    return {listed, folders, download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
+    // turn to a view, as a click on its tab does
+    const go = name => { show(name); save(true); };
+
+    return {go, work: () => work, listed, folders, download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

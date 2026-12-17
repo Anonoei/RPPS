@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rpps</title>
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
@@ -17,7 +18,9 @@
         <button type="button" data-tab="monitor">Monitor</button>
         <button type="button" data-tab="workbench">Workbench</button>
         <button type="button" data-tab="generator">Generator</button>
+        <button type="button" data-tab="profiles">Profiles</button>
     </span>
+    <button type="button" id="search-all" title="go to a profile, definition, recording or run (Ctrl+K)">Search… <kbd>Ctrl K</kbd></button>
     <span id="folder"></span>
     <span id="source" class="muted"></span>
     <span id="clock" class="muted"></span>
@@ -33,7 +36,7 @@
             <div class="actions">
                 <button type="button" id="start-run" class="primary">▶ Start</button>
                 <button type="button" id="pause" class="primary" hidden title="hold the run: the radio stays open, and nothing is read into it until it goes on">❚❚ Pause</button>
-                <button type="button" id="halt" hidden title="end the run; it stays under Runs">■ Stop</button>
+                <button type="button" id="halt" class="danger" hidden title="end the run; it stays under Runs">■ Stop</button>
             </div>
             <div id="run-status" role="status" hidden></div>
             <div id="changed" hidden>
@@ -60,7 +63,7 @@
             <summary>Runs <small>each Start is saved</small></summary>
             <div id="run-bulk" class="actions">
                 <label title="tick every run (shift-click a box: tick the range)"><input type="checkbox" id="run-all"> all</label>
-                <button type="button" id="run-delete" disabled>Delete…</button>
+                <button type="button" id="run-delete" class="danger" disabled>Delete…</button>
             </div>
             <ul id="run-list"></ul>
             <div id="run-actions" class="actions" hidden>
@@ -77,6 +80,7 @@
             <strong id="shown-name">no run shown</strong>
             <span id="shown-about" class="muted"></span>
             <span class="right muted" id="shown-counts"></span>
+            <button type="button" id="run-plots" title="persistence, and the signals' bursts in time and frequency">Plots</button>
             <button type="button" id="back-running" hidden>Back to the running run</button>
         </div>
         <div id="empty" class="muted">Nothing shown yet. Choose a source and press <strong>▶ Start</strong>, or pick an earlier run under <strong>Runs</strong>.</div>
@@ -193,6 +197,7 @@
                        title="a shipped profile's chain, or one of yours, to see how far this file gets">
                 <datalist id="profiles"></datalist>
                 <button>Open</button>
+                <button type="button" id="profile-about" title="what the profile named here does">About</button>
             </form>
             <form id="save">
                 <input id="name" placeholder="save as family/mode" required title="what to save these steps as">
@@ -224,7 +229,6 @@
         </details>
         </div>
         <div id="next-panel">
-            <div id="stages"></div>
             <div id="nexts">
                 <button type="button" id="next">+ Add next step</button>
             </div>
@@ -256,6 +260,17 @@
         </div>
     </div>
     <div class="main">
+        <div id="wb-empty">
+            <h2>Take a signal apart</h2>
+            <p class="muted">Open samples, symbols or bits, then add steps until messages come out.</p>
+            <div class="ways">
+                <button type="button" data-way="file"><b>Open a file</b><span>I/Q samples, symbols or bits. Or drop it on the page</span></button>
+                <button type="button" data-way="capture"><b>Open a recording</b><span>one made in the Monitor or the Generator</span></button>
+                <button type="button" data-way="generator"><b>Make a signal first</b><span>the Generator writes a recording to practise on</span></button>
+                <button type="button" data-way="profiles"><b>See what rpps knows</b><span>browse the profiles and what each one does</span></button>
+            </div>
+        </div>
+        <div id="stages" aria-label="where the chain has got to"></div>
         <details id="bursts-top" open hidden>
             <summary>Burst map</summary>
             <div class="toolbar">
@@ -279,6 +294,8 @@
         <div class="toolbar">
             <button type="button" id="add-pane">Add view</button>
             <button type="button" id="arrange">Side by side</button>
+            <select id="layouts" title="a set of views for a job, in place of the views shown"><option value="">Layouts</option></select>
+            <label title="zooming or pointing at a time in one plot does it in the others"><input type="checkbox" id="link-time"> link time</label>
             <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label>
             <span class="divider"></span>
             <button type="button" id="survey" title="find the signals in the spectra and waterfalls shown, and box each one">Survey</button>
@@ -294,12 +311,13 @@
     </div>
 </div>
 <div class="body" id="view-generator" hidden>
-    <div class="column">
+    <div class="column" id="gen-col-chain">
         <section class="card">
             <h4>Chain <small>what the data goes through</small></h4>
             <label class="stack"><span>Profile</span><input id="gen-profile" list="gen-profiles" placeholder="family/mode, as zwave/r2 (empty: your own steps)" autocomplete="off"
                 title="the transmitter whose steps the message goes through, as rpps tx"></label>
             <datalist id="gen-profiles"></datalist>
+            <div class="actions" id="gen-about" hidden><button type="button" title="what this profile does, in Profiles">About this profile</button></div>
             <small id="gen-chain-said" class="muted"></small>
             <ol id="gen-steps"></ol>
             <div class="actions">
@@ -308,7 +326,7 @@
             </div>
         </section>
     </div>
-    <div class="column">
+    <div class="column" id="gen-col-message">
         <form id="gen" class="rows">
             <section class="card">
                 <h4>Message <small>a recording of it</small></h4>
@@ -326,7 +344,7 @@
                         title="a frame for each value of a header field (rpps tx --sweep): all, edges, lo..hi, a,b,c; payload_bytes sweeps its length"></label>
                     <label><span>Made wrong</span><input id="gen-fuzz" type="number" min="0" value="0" title="this many frames made wrong at random (rpps tx --fuzz)"></label>
                 </details>
-                <div class="actions"><button id="gen-make">Make</button></div>
+                <div class="actions"><button id="gen-make" class="primary">Make</button></div>
                 <div id="gen-made" class="muted"></div>
                 <div class="actions" id="gen-after" hidden>
                     <button type="button" id="gen-open" title="look at the samples in the workbench: spectrum, waterfall, constellation, and the steps that read them back">Open in workbench</button>
@@ -334,7 +352,7 @@
             </section>
         </form>
     </div>
-    <div class="column">
+    <div class="column" id="gen-col-send">
         <section class="card" id="gen-tx" hidden>
             <h4>Radio <small>what transmits</small></h4>
             <div id="gen-radio" class="stream tune"></div>
@@ -356,7 +374,7 @@
                 <option value="rule">what the profile's capture rule takes of it</option></select></label>
             <div class="actions">
                 <button type="button" id="gen-tap" disabled>▶ Start</button>
-                <button type="button" id="gen-untap" hidden>■ Stop</button>
+                <button type="button" id="gen-untap" class="danger" hidden>■ Stop</button>
             </div>
             <div id="gen-tap-state" class="muted"></div>
             <pre id="gen-tap-log" hidden></pre>
@@ -368,17 +386,55 @@
         </section>
     </div>
 </div>
+<div class="body" id="view-profiles" hidden>
+    <div class="side" id="prof-side">
+        <div id="prof-kind" class="segments" role="group" aria-label="what to browse">
+            <button type="button" data-side="profiles" title="signals rpps can receive or transmit">Profiles</button>
+            <button type="button" data-side="definitions" title="what profiles are made of: constellations, codes, checks, sync words…">Definitions</button>
+        </div>
+        <input type="search" id="prof-filter" placeholder="find: gmsk, maritime, M.1371…" title="only those holding every word typed">
+        <div id="prof-levels" class="rows"></div>
+        <div id="prof-count" class="muted"></div>
+        <div id="prof-tree"></div>
+    </div>
+    <div class="main" id="prof-main">
+        <div id="prof-empty" class="muted">Choose a profile to see what it does.</div>
+        <div id="prof-head" hidden>
+            <div class="toolbar">
+                <strong id="prof-name"></strong>
+                <span id="prof-standard" class="muted"></span>
+                <span class="right" id="prof-actions">
+                    <button type="button" id="prof-new" title="a profile of your own that starts as this one">New from this…</button>
+                    <button type="button" id="prof-compare" title="this profile beside another: what differs">Compare…</button>
+                    <button type="button" id="prof-workbench">Open in Workbench</button>
+                    <button type="button" id="prof-generator">Open in Generator</button>
+                </span>
+            </div>
+            <div class="toolbar" id="prof-tabs"></div>
+        </div>
+        <div id="prof-said" class="muted" role="status"></div>
+        <div id="prof-body"></div>
+    </div>
+</div>
 <footer>
     <span id="dot" class="status disconnected"></span>
     <span id="link">connecting…</span>
     <span class="right muted" id="version"></span>
 </footer>
 <script src="shell.js"></script>
+<script src="frame.js"></script>
+<script src="code.js"></script>
 <script src="plots.js"></script>
+<script src="dock.js"></script>
+<script src="figure.js"></script>
+<script src="plotmenu.js"></script>
 <script src="stepform.js"></script>
 <script src="monitor.js"></script>
 <script src="workbench.js"></script>
 <script src="bursts.js"></script>
 <script src="generator.js"></script>
+<script src="profiles.js"></script>
+<script src="palette.js"></script>
+<script src="resize.js"></script>
 </body>
 </html>

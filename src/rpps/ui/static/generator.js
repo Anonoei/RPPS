@@ -11,6 +11,7 @@ const make = (tag, text, cls) => {
 };
 let wanted = ""; // what was asked last, for an error said
 let allowed = false, form = null, made = null, asked = null, tapping = false;
+const unfolded = new Set(); // the steps whose settings are shown
 let steps = [], edited = false, kinds = {}; // the chain as transmitted, whether it is no longer the profile's, step forms
 const radio = shell.stream($("gen-radio"), {view: "generator"});
 const profile = () => $("gen-profile").value.trim();
@@ -62,7 +63,17 @@ function draw() {
         : edited ? "your own chain" : "the profile's, as transmitted: change what you like";
     $("gen-steps").replaceChildren(...steps.map((step, i) => {
         const item = make("li"), head = make("div", undefined, "head"), cat = category(step), of = kinds[cat]?.[step[cat]];
-        head.append(make("b", `${i + 1}. ${cat}: ${step[cat] ?? ""}`)); // (as a definition writes it: the workbench's verbs say receiving)
+        item.dataset.cat = cat;
+        // (one line a step: a click on it shows its settings)
+        const name = make("button"), open = unfolded.has(i);
+        name.type = "button";
+        name.className = "name";
+        name.setAttribute("aria-expanded", open);
+        name.title = open ? "hide its settings" : "show its settings";
+        const value = step.name ?? step.pulse ?? "";
+        name.append(make("b", `${open ? "▾" : "▸"} ${i + 1}. ${cat}: ${step[cat] ?? ""}`), ...(typeof value === "string" && value ? [make("span", value, "muted")] : []));
+        name.addEventListener("click", () => { unfolded[open ? "delete" : "add"](i); draw(); });
+        head.append(name); // (as a definition writes it: the workbench's verbs say receiving)
         for (const [text, title, act, off] of [["↑", "earlier", () => steps.splice(i - 1, 0, ...steps.splice(i, 1)), !i],
                                                ["↓", "later", () => steps.splice(i + 1, 0, ...steps.splice(i, 1)), i === steps.length - 1],
                                                ["✕", "take it out", () => steps.splice(i, 1), false]]) {
@@ -74,6 +85,7 @@ function draw() {
             head.append(b);
         }
         item.append(head);
+        if (!open) return item;
         if (cat === "branch") {
             item.append(make("small", "frames of several kinds: as the profile has them", "muted"));
             return item;
@@ -199,6 +211,7 @@ const HEARD = {
 $("gen-kind").addEventListener("change", chosen);
 function load() {
     const name = profile();
+    $("gen-about").hidden = !name;
     if (name === asked) return;
     asked = name;
     edited = false;
@@ -207,6 +220,7 @@ function load() {
     ask_form();
 }
 $("gen-profile").addEventListener("change", load);
+$("gen-about").querySelector("button").addEventListener("click", () => shell.part("profiles").about(profile()));
 $("gen-revert").addEventListener("click", () => { asked = null; load(); });
 $("gen-add").addEventListener("change", () => {
     const [cat, kind] = $("gen-add").value.split("/");

@@ -669,3 +669,6 @@ needs_steps_the_chain_each_hypothesis = "{where}: needs \"steps\", the chain eac
 needs_frame_the_items_of_a = "{where}: needs \"frame\", the items of a frame"
 its_steps_have_no_receive_side = "{where}: its steps have no receive side"
 tx_is_the_number_of_a = "{where}: \"tx\" is the number of a hypothesis, 0 to {len_hyps}, not {at}"
+profile_it_transmits_data_by_branch = (
+    "profile {name}: it transmits data by branch or plan: a payload of your own has no one place to go"
+)

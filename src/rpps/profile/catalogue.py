@@ -230,6 +230,26 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
 
+def explain(baud=None, bw=None, cf=None, names=None, limit=SENTINEL):
+    """Which profiles a signal measured so may be, and why it is not the nearest of the others: {"fits": [names], "near":
+    [(name, why)]}. `fits` and the reasons are `fits`'s, with each profile's default params; the `limit` nearest of the
+    rest are given: those used at `cf` first, then by how far their rate (or bandwidth) is from the measured one"""
+    if limit is SENTINEL:
+        limit = settings.catalogue.NEAR
+    ok, near = [], []
+    for name in (_names() if names is None else names):
+        try:
+            why, r = fits(name, baud=baud, bw=bw, cf=cf), info(name).requires
+        except Exception: # (one that does not read is not tried)
+            continue
+        if why is None:
+            ok.append(name)
+            continue
+        here = bool(cf) and r["band"] is not None and any(a <= float(cf) <= b for a, b in r["band"])
+        far = min((abs(math.log(float(m)/r[k])) for k, m in (("baud", baud), ("bw", bw)) if m and r[k]), default=math.inf)
+        near.append(((not here, far, name), name, why))
+    return {"fits": ok, "near": [(name, why) for _, name, why in sorted(near)[:limit]]}
+
 def channels(cf, Fs, names=None):
     """[(name, offset, bandwidth)], in Hz: the fixed carriers ("requires" channels) of profiles `names` (default: those a
     search tries) whose channel a capture at `cf` of `Fs` samples a second holds whole; none where `cf` is 0 (not said)"""

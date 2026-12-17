@@ -391,6 +391,91 @@ fraction 0-1 or decibels) and how many times, all said: nothing is assumed. A re
 can be sent, once you tick that you may transmit it on that frequency. Transmit only where you may, at a level you have
 checked into a cable or a dummy load first.
 
+## What a profile does
+
+**Profiles** lists every profile there is, the shipped ones and your own, in a tree by what its link is: how the
+spectrum is shared (`access`), which end transmits (`role`), then the family. Each of the three levels can be changed
+to any other field of the link (`duplex`, `topology`, `hopping`, `adaptation`), to the standard or to nothing. The box
+above the tree finds profiles by name, description, standard or tag (`gmsk maritime`). A profile that is used more than
+one way is under each.
+
+A profile has these tabs:
+
+- **Overview**: what it is, its link with what each value means, the frequencies and rates it needs, its parameters, and
+  the definitions it uses and is used by (a CRC, a sync word, a code: each opens).
+- **Chain**: its steps in receive order, by where the data is (samples, symbols, channel bits, data bits), with its
+  branches as a tree: one that runs on what another read is under it, with its condition. A step opens to show its
+  settings. It is what `rpps graph family/mode` prints.
+- **Try it**: transmits the profile's own test data, or text or hex you type, with the noise, frames and header fields
+  you choose, and runs its receiver on that: what each step gave, the first that gave nothing if one did, and the
+  messages that came out, marked where they are what you sent.
+- **Source**: the definition as written.
+
+**Compare…** puts another profile beside it as a diff: their steps with each one's settings, their link, needs and
+parameters, or the two definitions as written.
+**New from this…** makes a profile of your own, in `--dest`, that extends it. From there it also opens in the Generator,
+or in the Workbench on the file open.
+
+**Definitions**, above the tree, browses what profiles are made of: constellations, codes, checks, sync words, pulses.
+A constellation is drawn, a sync word comes with its autocorrelation, a pulse with its taps, a header with its fields.
+
+## The Workbench's plots
+
+A view's bar says what it shows: the plot, then the step it is of, in that stage's color. Press the plot's name for all
+of them, each with a sketch; one the chain can't show yet says what it needs (*needs symbols: add Recover timing*).
+
+- A view **follows** the step chosen on the left, where that step has the plot; **pinned**, it stays where it is. Choosing
+  a plot that belongs on one step (an eye, EVM, bursts) pins it there, and a step dragged from the chain onto a view pins
+  that view to it.
+- **Before | after** puts the same plot of the step before beside it.
+- **Layouts** sets four views up for a job: a bursty signal, a PSK check, finding the framing, a new recording.
+
+A view's first menu says what it draws of its layer. Besides the spectrum, waterfall, constellation, raster and hex:
+
+| To find out | On | View |
+|---|---|---|
+| Whether it is AM, PSK or FSK | samples | amplitude, phase or frequency / time; analog demod |
+| Whether the timing and filter are right | samples | eye diagram |
+| The symbol rate or carrier offset | samples | rate and carrier lines; cyclic spectrum |
+| Whether something weak or intermittent is under a signal | samples | persistence |
+| Where an OFDM signal's pilots, data and empty carriers are | samples | OFDM resource grid |
+| How long a frame is | samples, bits | autocorrelation (click a peak to lay the bits out that wide) |
+| Whether a sync word is there, and how far apart | symbols, bits | sync word search |
+| Which bits are header fields, counters or scrambled | bits | bits by column |
+| Whether it is bad everywhere or loses lock | symbols | EVM / time; soft values |
+| Whether there is multipath | symbols | impulse response |
+| Who transmits when | samples | bursts; message timeline on messages |
+| What a hopper's channels and dwell are | samples | frequency hops |
+| What a TDMA network's frame looks like | samples | burst time plan, folded at the period found or one you type; burst statistics |
+
+A view's own settings are over its plot, and pointing at it reads the axes. The computations are
+`rpps.analysis.figures`, for a script or a notebook.
+
+Time is shared between them (**link time** turns that off): zooming to a stretch in one zooms the others, and the time
+under the pointer is marked in the others and on the waterfalls. Right-click a plot to drop markers, which show the time
+between them, to set From there, to select the stretch between two markers or a burst, or to read only that part of the
+file. Monitor's **Plots** button shows persistence and the burst plots of the run.
+
+On these plots, drag a box to zoom into it, scroll to zoom along x (with Shift, along y), and double-click or press Fit
+to see all of it again. Shift-drag measures: the distance along each axis, and for a time its frequency. A name in a
+plot's legend hides that line, and PNG saves the plot as a picture.
+
+## Getting around
+
+- Panels resize by the edge between them, and a sidebar collapses by the button on that edge or by dragging it shut.
+  A double click on the edge gives the usual size back.
+- The Workbench's views are laid out like an editor's: drag one by its **⠿** to the edge of another to split it, or to
+  its middle to change places, drag the lines between them to resize, and **⤢** fills the space with one. The layout is
+  kept.
+- **Ctrl+K**, or **Search…** in the toolbar, goes to a profile, a definition, a recording or an earlier run by name.
+- **About** on a signal the Monitor has identified, beside a profile the Workbench found or has named, and in the
+  Generator opens that profile's page as a panel beside what you are doing. **Open as a page** takes it to Profiles.
+- **What could this be?** (or **Why this profile?**) on a signal compares it as measured with every profile: those that
+  fit, and why the nearest of the others do not.
+- **View frame** on a message, in the Monitor, the Workbench or a profile's **Try it**, draws the frame's bits with each
+  field colored where it was read from. Point at a field to light its bits, or at a bit to light its field. In a
+  program it is `rp.profile.layout(message)`.
+
 ## A signal nobody has named
 
 A monitor says what it can of a signal it has no profile for ("unknown: demodulate: FM, FSK or CPM"). To go on from

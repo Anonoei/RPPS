@@ -60,6 +60,29 @@ what to use instead.
 ### APRS
 - New profile `aprs/afsk1200`: AX.25 addresses with the digipeater path, packet type and text, both directions
 
+### `rpps serve`
+- A **Profiles** page: profiles in a tree by what their link is, each with its steps, a **Try it**, **Compare** and
+  **New from this**; the other definitions too, with constellations, sequences and pulses drawn
+- **Try it** sends data of your own too (`rp.profile.trace(..., loopback={"payload": ...})`), and **Compare** is a side by
+  side diff of two profiles' steps, links or definitions
+- **View frame** on a message: its bits, colored by the field each was read into (`rp.profile.layout`)
+- **What could this be?** on a signal: the profiles that fit it as measured, and why the nearest others do not
+- **Ctrl+K** goes to a profile, definition, recording or run by name; **About** opens a profile beside the current view
+- The Workbench's views drag into splits, resize and maximize; every page's panels resize, and its sidebars collapse
+- 21 new Workbench plots: eye, phase and frequency against time, persistence, autocorrelation, sync search, EVM, OFDM grid,
+  bursts, frequency hops, burst time plans, message timelines and more (their numbers: `rpps.analysis.figures`)
+- Plots zoom, measure with Shift-drag and save as PNG; time zoom and cursor are linked between them, and a right click
+  drops markers or reads only a burst
+- A Workbench view's plot is chosen first, from a menu with a sketch of each, and finds its own step; a step drags onto
+  a view, **Before | after** shows a plot on both sides of a step, and **Layouts** sets up the views for a job
+- Monitor: persistence, burst time plan and burst statistics of a run
+- A step that only shapes what is transmitted (a Gaussian pulse after FM, as in AIS) says so, instead of looking like a filter
+- The page's colors are in one `theme.css`; buttons, tags and a step's stage look the same on every page
+- The Workbench's stages run across its top, and empty it offers the ways in; the Generator's steps open folded
+
+### Profile charts
+- `rpps graph` draws a profile's branches as a hierarchy: a branch that runs on what another read is under it
+
 ### Breaking
 - Profile `demo/hdlc_header` is removed; `aprs/afsk1200` is a header inside an HDLC frame
 
