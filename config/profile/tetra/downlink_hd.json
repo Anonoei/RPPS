@@ -41,7 +41,8 @@
       "word": "tetra_normal_training_2",
       "gate": 0.5,
       "correct": true,
-      "search": {"expr": "search*sps"}, "offset_samples": {"expr": "-(search+256)*sps"}
+      "search": {"expr": "search*sps"},
+      "offset_samples": {"expr": "-(search+256)*sps"}
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing"},
