@@ -130,6 +130,10 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **Decoders return status, never keep it** (`decode(x, status=True)`), so one loaded code serves many threads.
 - **Read the standard** when a decode does not work, instead of guessing.
 - **Statistical tests** assert with a margin measured over many seeds.
+- **No `out=` on a reduction or an accumulation** (`np.sum`, `max`, `mean`, `any`, `median`, `cumsum`, `cumprod`, `.reduce`,
+  `.reduceat`, `.accumulate`): numpy 2.3.0 to 2.3.4 never free that array, and a long `rpps monitor` grows until it is
+  killed. Assign the result (`c[1:] = np.cumsum(x)`), even where `out=` looks like the obvious saving
+  (`tests/unit/policy/test_numpy_out.py`).
 - **Docs live with what they describe:** concepts in the package/module docstring, usage in a guide that embeds an
   example script. Python blocks in README.md and `docs/` run in the tests (mark untestable ones
   `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased: a line or

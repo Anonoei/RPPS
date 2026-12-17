@@ -45,7 +45,7 @@ def box_mean(x, k, axis=-1, dtype=np.float64, zeros=False):
     x = np.moveaxis(x, axis, -1)
     n = x.shape[-1]
     c = np.zeros(x.shape[:-1] + (n + 1,), dtype)
-    np.cumsum(x, axis=-1, out=c[..., 1:])
+    c[..., 1:] = np.cumsum(x, axis=-1, dtype=dtype) # (no out=: numpy 2.3.0-2.3.4 leak it. tests/unit/policy/test_numpy_out.py)
     i = np.arange(n)
     lo = np.clip(i - k//2, 0, n)
     hi = np.clip(i - k//2 + k, 0, n)

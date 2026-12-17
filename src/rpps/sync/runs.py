@@ -101,7 +101,7 @@ class RunTiming(Stage):
         else:
             mark = np.where(y > lo + 0.55*(hi - lo), 1, np.where(y < lo + 0.45*(hi - lo), 0, -1))
             last = np.where(mark >= 0, np.arange(len(y)), -1)
-            np.maximum.accumulate(last, out=last)
+            last = np.maximum.accumulate(last) # (no out=: numpy 2.3.0-2.3.4 leak it. tests/unit/policy/test_numpy_out.py)
             state = np.where(last >= 0, mark[np.maximum(last, 0)], st.level).astype(np.int8)
         st.level = int(state[-1])
         # Runs: the open one ([value, length, start]) goes on until the level changes

@@ -121,7 +121,7 @@ def _row_lengths(words, hold):
     if longest < 8:
         return ()
     run = np.zeros((B, N + 1), np.uint8)
-    run[:, 1:] = np.bitwise_xor.accumulate(words, axis=1) # (not out=: numpy 2.3 keeps every array it writes into through a slice)
+    run[:, 1:] = np.bitwise_xor.accumulate(words, axis=1) # (no out=: numpy 2.3.0-2.3.4 leak it. tests/unit/policy/test_numpy_out.py)
     run = run.ravel()
     lengths, starts, ends, bounds = _prescreen(B, N, longest, 512)
     rows = np.diff(np.append(bounds, len(starts)))
@@ -180,7 +180,7 @@ def _runs_from(even, L, step, least):
     rows = -(-len(even)//step)
     bad = np.zeros((rows + 1, step), np.int32)
     bad[1:].reshape(-1)[:len(even)] = ~even
-    np.cumsum(bad, axis=0, out=bad)
+    bad = np.cumsum(bad, axis=0, dtype=np.int32) # (no out=: numpy 2.3.0-2.3.4 leak it. tests/unit/policy/test_numpy_out.py)
     at = np.arange(L)
     k, c = np.divmod(at, step)
     return np.nonzero(bad[k + least, c] == bad[k, c])[0]

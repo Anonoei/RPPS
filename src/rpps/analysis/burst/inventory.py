@@ -342,15 +342,16 @@ class BurstFinder:
         # Each run's sums: the excess power over the noise (for the level and the centroid), the ratio (the SNR), cells
         ex = np.maximum(P - mu, 0)
         nb = P.shape[1]
+        # (the running sums are assigned, not written with out=: numpy 2.3.0-2.3.4 leak it. tests/unit/policy/test_numpy_out.py)
         cE = np.zeros((len(P), nb + 1), np.float64)
-        np.cumsum(ex, axis=1, out=cE[:, 1:])
+        cE[:, 1:] = np.cumsum(ex, axis=1, dtype=np.float64)
         cB = np.zeros((len(P), nb + 1), np.float64)
-        np.cumsum(ex*np.arange(nb, dtype=np.float32), axis=1, out=cB[:, 1:])
+        cB[:, 1:] = np.cumsum(ex*np.arange(nb, dtype=np.float32), axis=1, dtype=np.float64)
         b2 = np.arange(nb, dtype=np.float64)**2
         cB2 = np.zeros((len(P), nb + 1), np.float64)
-        np.cumsum(ex*b2, axis=1, out=cB2[:, 1:])
+        cB2[:, 1:] = np.cumsum(ex*b2, axis=1, dtype=np.float64)
         cZ = np.zeros((len(P), nb + 1), np.float64)
-        np.cumsum(Z, axis=1, out=cZ[:, 1:])
+        cZ[:, 1:] = np.cumsum(Z, axis=1, dtype=np.float64)
         E = cE[rows, stops] - cE[rows, starts]
         B = cB[rows, stops] - cB[rows, starts]
         B2 = cB2[rows, stops] - cB2[rows, starts]

@@ -227,6 +227,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Fixed
 
 #### Profiles and definitions
+- A long `rpps monitor` grew by hundreds of MB an hour on numpy 2.3.0 to 2.3.4, which never free an array given as `out=` to `np.cumsum` and other reductions.
 - `rpps serve` prints its address at once (it first read every profile, 5-9 s), and Ctrl-C stops it at once: it waited for what
   was still being worked on, and pressing Ctrl-C again then printed a traceback.
 - Identify names keyed FSK bursts (Z-Wave) where the survey's box was one tone of the signal, a sliver of it, or only
