@@ -41,3 +41,15 @@ def test_random_rows_share_nothing_deep(rng):
     finally:
         _accel.native = nat
     assert gf2.pgcd_ends(D, 4, 3) == want
+
+
+@pytest.mark.parametrize("zero", [(0,), (2,), (0, 1), (0, 1, 2, 3, 4)])
+def test_rows_of_zeros(rng, zero):
+    D = _rows(rng, 130, 0x11021)
+    D[list(zero)] = 0
+    nat, _accel.native = _accel.native, None
+    try:
+        want = gf2.pgcd_ends(D, 4, 3)
+    finally:
+        _accel.native = nat
+    assert gf2.pgcd_ends(D, 4, 3) == want
