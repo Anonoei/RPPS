@@ -97,10 +97,23 @@ def _by_messages(run, clean):
     total = sum(ref.values())
     return lambda y: (sum((_good(run(y)[1]) & ref).values()), total)
 
-def _profile_link(name, params, like, x, sent):
+def _by_text(run, clean, piece=8):
+    """A text mode prints what it makes of the noise before and after too: the pieces of the clean run's text that are
+    in what came out"""
+    text = lambda y: b"".join(bytes(m.payload) for m in run(y)[1])
+    ref = max((bytes(m.payload) for m in run(clean)[1]), key=len, default=b"")[piece:-piece]
+    pieces = [ref[k:k + piece] for k in range(0, len(ref) - piece + 1, piece)]
+    if not pieces:
+        return None
+    def receive(y):
+        got = text(y)
+        return sum(p in got for p in pieces), len(pieces)
+    return receive
+
+def _profile_link(name, params, like, x, sent, text=False):
     run = lambda y: _run(name, params, like, y)
     clean = _quiet_noise(x)
-    receive, unit = _by_messages(run, clean), "frames"
+    receive, unit = (_by_text(run, clean), "text pieces") if text else (_by_messages(run, clean), "frames")
     if receive is None:
         found = _check._found(sent, *run(clean)) if sent else None
         if not found or not found[0]:
@@ -113,7 +126,7 @@ def _profile_link(name, params, like, x, sent):
     symbols = lambda y: _symbols(name, params, like, y)
     return Link(x, float(like.Fs), float(baud), receive, unit, symbols=symbols)
 
-def _from_loopback(name, spec):
+def _from_loopback(name, spec, lead=0):
     params = dict(spec.get("params") or {})
     baud = catalog.info(name, **params).requires.get("baud")
     sent = []
@@ -121,7 +134,9 @@ def _from_loopback(name, spec):
     if not parts:
         raise ValueError("nothing was transmitted")
     x = np.concatenate([np.asarray(p.data).reshape(-1) for p in parts]).astype(np.complex64)
-    return _profile_link(name, params, _check._like(parts[0]), x, sent)
+    like = _check._like(parts[0])
+    x = np.concatenate((np.ones(int(lead*(like.sps or 1)), np.complex64), x)) # (the carrier alone first, where a receiver needs that)
+    return _profile_link(name, params, like, x, sent, text=spec.get("data") == "text")
 
 def _from_bench_profile(name):
     import bench_profile as bp
@@ -166,7 +181,12 @@ def _dvbs2():
     like = SimpleNamespace(Fs=o.Fs, sps=o.meta.sps, REP=Rep.SAMPLES)
     return _profile_link(name, {}, like, np.asarray(o.data, np.complex64), [])
 
-SPECIAL = {"ax25/afsk1200": _ax25, "ais/vhf@independent": _ais_independent, "dvbs2/normal": _dvbs2}
+def _tc_pm():
+    """Its residual carrier is estimated before anything else: the carrier alone first (CCSDS CMM-1)"""
+    name = "ccsds/tc_pm"
+    return _from_loopback(name, catalog._definition(name)["loopback"], lead=4096)
+
+SPECIAL = {"ccsds/tc_pm": _tc_pm, "ax25/afsk1200": _ax25, "ais/vhf@independent": _ais_independent, "dvbs2/normal": _dvbs2}
 
 def cases():
     """{case: how its Link is made}, the core ones first"""
@@ -184,7 +204,8 @@ def _names():
             obj = catalog._definition(name)
         except Exception:
             continue
-        if obj.get("loopback") is not None and not obj.get("abstract") and not obj.get("receive_only"):
+        loop = obj.get("loopback")
+        if loop is not None and not loop.get("unframed") and not obj.get("abstract") and not obj.get("receive_only"):
             out.append(name)
     return out
 
