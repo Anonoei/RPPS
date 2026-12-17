@@ -172,6 +172,9 @@ class signalfile: # rpps.analysis.signalfile (a stream followed)
     STEADY = 0.8   # A piece found in this share of the last LOOKS surveys is a carrier of its own
     LOOKS = 30     # (3 s of them: settings.monitor.PERIOD)
     EXTENT = 0.05  # How far a signal's offset and width move toward each box of it
+    TOGETHER = 0.2 # A steady piece is a carrier of its own when its signal was boxed whole in this share of the piece's looks (a tone
+                   # on a wide signal is there with it; an FM station's carrier while its audio is quiet is there instead of it),
+    ALONE = 150    # ... or when its signal has not been boxed whole for this many surveys (15 s)
 
 class monitor: # rpps.analysis.monitor
     SPECTRUM_EVERY = 0.1  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
@@ -198,6 +201,8 @@ class monitor: # rpps.analysis.monitor
     HOLD_BY = {"continuous": 1.0, # ... and after: by the "emission" of its link's access (rp.links). One that is always on is gone when it is off,
                "burst": 4.0,      # one of bursts is quiet between them,
                "either": 5.0}     # and a push-to-talk channel between overs
+    FLAP = 15.0        # A signal back within this many seconds of being gone is at the threshold: its hold doubles each time,
+    FLAP_HOLD = 30.0   # ... up to this many seconds (not where `hold` is given). Away for longer, it has its usual hold again
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
     STALE = 10.0       # Seconds a receiver may give nothing good before its signal is identified again (0: never)
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)

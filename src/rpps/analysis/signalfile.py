@@ -107,7 +107,8 @@ class SignalFile:
         self.signals, self.config = [dict(s) for s in signals], [str(c) for c in config]
         self.path = None if path is None else Path(path)
         self._high = 0 # (ids given: one is not given again while this object lives)
-        self._looked, self._steady = 0, [] # `_follow`'s: surveys taken, and pieces seen: [[lo, hi], [the surveys]]
+        self._looked, self._steady = 0, [] # `_follow`'s: surveys taken, and pieces seen: [(lo, hi), [the surveys], [those with their signal whole]]
+        self._whole = {} # ... and {id: the survey that last boxed it whole}
         check(self.to_dict())
 
     @classmethod
@@ -290,6 +291,8 @@ class SignalFile:
                 continue
             self._high = max([self._high, *(s["id"] for s in self.signals), *found]) + 1
             found[self._high] = {"id": self._high, **entry}
+            if near:
+                self._whole[self._high] = self._looked
             self.found.add(self._high)
         self.signals = sorted([*found.values(), *kept], key=lambda s: s["id"])
         return self
@@ -327,21 +330,25 @@ class SignalFile:
                 box[key] = was[key] if was.get("demod") is not None else was[key] + s.EXTENT*(box[key] - was[key])
             found[was["id"]] = _again(was, box)
             taken.add(i)
+            self._whole[was["id"]] = self._looked
+        whole = set(found)
         new = []
         for i, box in enumerate(boxes):
             if i in taken:
                 continue
             of = [was for was in old if _both(box, was) >= s.INSIDE*box["width"]]
-            if of and not self._stays(box):
-                was = min(of, key=lambda s: s["width"])
+            was = min(of, key=lambda s: s["width"]) if of else None
+            if was is not None and not self._stays(box, was["id"], was["id"] in whole):
                 found.setdefault(was["id"], was)
             else:
                 new.append(box)
         self._steady = [p for p in self._steady if p[1][-1] > self._looked - s.LOOKS]
         return found, new
 
-    def _stays(self, box):
-        """Whether a piece of a signal has been where it is for most of the last surveys: a carrier of its own"""
+    def _stays(self, box, of, whole):
+        """Whether a piece of signal `of` is a carrier of its own: where it is for most of the last surveys, and there
+        with that signal (`whole`: boxed whole in this survey) or long after it. One that is only there instead of it is
+        that signal as it sometimes looks"""
         s = settings.signalfile
         lo, hi = box["offset"] - box["width"]/2, box["offset"] + box["width"]/2
         for p in self._steady:
@@ -349,12 +356,18 @@ class SignalFile:
             if both > 0 and both >= 0.5*(hi - lo + p[0][1] - p[0][0] - both):
                 break
         else:
-            p = [(lo, hi), []]
+            p = [(lo, hi), [], []]
             self._steady.append(p)
         if not p[1] or p[1][-1] != self._looked:
             p[1].append(self._looked)
+            if whole:
+                p[2].append(self._looked)
         p[1] = p[1][-s.LOOKS:]
+        p[2] = [n for n in p[2] if n >= p[1][0]]
         if sum(n > self._looked - s.LOOKS for n in p[1]) < s.STEADY*s.LOOKS:
+            return False
+        last = self._whole.get(of) # (None: never boxed whole here, as one from an earlier run's file)
+        if len(p[2]) < s.TOGETHER*len(p[1]) and last is not None and self._looked - last < s.ALONE:
             return False
         self._steady.remove(p)
         return True

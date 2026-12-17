@@ -604,3 +604,19 @@ def test_one_that_comes_and_goes_is_identified_from_a_burst(tmp_path):
         y[a:a + n] += (0.2*x/np.std(x)*np.exp(2j*np.pi*A/Fs*np.arange(n))).astype(np.complex64)
     mon, events = follow(y, tmp_path, answers={"profile": None, "unsolved": "at fec"})
     assert [i["unsolved"] for e, _, i in events if e == "identified"] == ["at fec"]
+
+def test_a_signal_that_keeps_coming_back_is_held_longer(tmp_path):
+    from rpps.analysis.monitor.tracks import Track
+    s = rp.analysis.settings.monitor
+    mon = rp.analysis.Monitor(1e6, out=tmp_path, live=False)
+    try:
+        e, track = {"id": 1}, Track()
+        assert mon._holds(e, track) == s.HOLD
+        track.flaps = 2
+        assert mon._holds(e, track) == 4*s.HOLD
+        track.flaps = 16
+        assert mon._holds(e, track) == s.FLAP_HOLD
+        mon._hold_given = True
+        assert mon._holds(e, track) == mon.hold
+    finally:
+        mon.close()

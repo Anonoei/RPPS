@@ -270,6 +270,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
 
 #### Monitor and `rpps serve`
+- A weak signal in `rpps monitor` appeared and disappeared every few seconds, and an FM station could get a second id for its
+  carrier while its audio was quiet
 - Signals that come and go were never identified
 - Bursts and spectrum rows were stamped a block early
 - A strong burst's side lines showed as separate signals

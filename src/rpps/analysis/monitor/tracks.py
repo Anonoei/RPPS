@@ -13,6 +13,8 @@ class Track:
     # Where it is
     since: int = None       # where this appearance began (None: not here)
     seen: int = None        # where it was last there
+    left: int = None        # where it was last found to be gone
+    flaps: int = 0          # how many times in a row it has come back soon after
     looks: list = field(default_factory=list) # (position, whether the survey found it) of the last `capture` seconds
     burst: tuple = None     # (from, to) of its newest burst that can be read, of one that comes and goes
     blip: int = None        # where its newest burst ended, however short it was

@@ -160,3 +160,22 @@ def test_a_stream_followed_gives_a_steady_carrier_inside_another_its_own_id():
     for k in range(n):
         f.update([box(1e6, 1e6), box(1.2e6, 3e4)], near=True, keep={1})
     assert [s["id"] for s in f.signals] == [1, 2] and f.found == {1, 2}
+
+def test_a_stream_followed_keeps_one_id_for_a_signal_that_is_sometimes_narrow():
+    """An FM station is its carrier alone while its audio is quiet: steady, inside its band, and never there with it"""
+    s = rp.analysis.settings.signalfile
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 2e5)], near=True)
+    for _ in range(3):
+        for _ in range(s.LOOKS + 10):
+            f.update([box(1.01e6, 1e4)], near=True, keep={1})
+            assert [e["id"] for e in f.signals] == [1] and f.found == {1}
+        for _ in range(10):
+            f.update([box(1e6, 2e5)], near=True, keep={1})
+            assert [e["id"] for e in f.signals] == [1]
+
+def test_a_stream_followed_gives_a_carrier_left_behind_by_a_wider_signal_its_own_id():
+    s = rp.analysis.settings.signalfile
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 2e5)], near=True)
+    for _ in range(s.ALONE + s.LOOKS):
+        f.update([box(1.01e6, 1e4)], near=True, keep={1})
+    assert [e["id"] for e in f.signals] == [1, 2]

@@ -8,6 +8,7 @@ import pytest
 import rpps as rp
 from rpps.analysis.monitor import ask, links
 from rpps.analysis.monitor.monitor import Monitor
+from rpps.analysis.monitor.tracks import Track
 from rpps.profile._check import send
 
 
@@ -70,9 +71,9 @@ def test_what_a_trial_has_to_read(checks, held, hops):
 
 def test_how_long_a_signal_is_held(tmp_path):
     mon = SimpleNamespace(hold=2.0, _hold_given=False)
-    of = lambda profile: Monitor._holds(mon, {"demod": {"profile": profile}})
+    of = lambda profile: Monitor._holds(mon, {"demod": {"profile": profile}}, Track())
     s = rp.analysis.settings.monitor.HOLD_BY
-    assert of(None) == Monitor._holds(mon, {}) == 2.0
+    assert of(None) == Monitor._holds(mon, {}, Track()) == 2.0
     assert of("dvbs2/normal") == s["continuous"] and of("dect/rfp") == s["burst"]
     mon._hold_given = True
     assert of("dect/rfp") == 2.0

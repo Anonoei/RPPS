@@ -277,14 +277,15 @@ class Monitor:
 
     # ---- the survey
 
-    def _holds(self, e):
+    def _holds(self, e, track):
         """Seconds signal `e` stays when it is not found again: the hold given, or by how its profile's link says it is on
-        (settings.monitor.HOLD_BY, the longest where it may be several)"""
-        profile = (e.get("demod") or {}).get("profile")
-        if self._hold_given or not profile:
+        (settings.monitor.HOLD_BY, the longest where it may be several), longer for one that keeps coming back"""
+        if self._hold_given:
             return self.hold
         s = settings.monitor
-        return max((s.HOLD_BY[x] for x in links.of(profile)["emission"]), default=self.hold)
+        profile = (e.get("demod") or {}).get("profile")
+        usual = max((s.HOLD_BY[x] for x in links.of(profile)["emission"]), default=self.hold) if profile else self.hold
+        return max(usual, min(usual*2**track.flaps, s.FLAP_HOLD))
 
     def _with_pairs(self):
         """A signal that is the other direction of another, on its channel, is there while that one is: no box is its own"""
@@ -318,7 +319,7 @@ class Monitor:
         here = set()
         for e in self.file.signals:
             track = self.tracks.get(e["id"])
-            if track is None or track.seen is None or now - track.seen > self._holds(e)*self.Fs:
+            if track is None or track.seen is None or now - track.seen > self._holds(e, track)*self.Fs:
                 continue
             here.add(e["id"])
             # (weak, or merged into a neighbor's box: not boxed, and still on)
@@ -332,12 +333,16 @@ class Monitor:
                 looks.pop(0)
         for key in sorted(here):
             if self.tracks[key].since is None:
-                self.tracks[key].since = now
+                track = self.tracks[key]
+                soon = track.left is not None and now - track.left < s.FLAP*self.Fs
+                track.flaps = min(track.flaps + 1, 16) if soon else 0
+                track.since = now
                 e = self._entry(key)
                 self._tell("appeared", key, offset=e["offset"], width=e["width"], snr=e.get("snr"))
         self._report_bursts(boxes)
         for key in sorted(k for k, _ in self.tracks.here() if k not in here):
             self.tracks[key].gone()
+            self.tracks[key].left = now
             self._tell("gone", key)
 
     def _report_bursts(self, boxes):
