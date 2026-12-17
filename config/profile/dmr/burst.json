@@ -47,7 +47,7 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.27, "step": 0.894427191},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
     {"wave": "shape", "pulse": "rc/0p20_frequency"},
     {"sync": "timing"},
     {

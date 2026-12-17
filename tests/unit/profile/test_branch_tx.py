@@ -168,6 +168,19 @@ def test_dmr_lc_after_a_quiet_longer_than_a_timing_window(lead):
     msgs, _ = _receive("dmr/lc", y, 65536, 48000, 10)
     assert sum(m.crc_ok is not False for m in msgs) == 12
 
+@pytest.mark.parametrize("lead", [2573, 5502, 1040])
+def test_dmr_burst_wherever_the_carrier_comes_up(lead):
+    """The discriminator's click as the carrier came up got past the squelch and mistimed the first two bursts"""
+    from rpps.profile import _check
+    from rpps.profile.catalogue import _definition
+    spec = _definition("dmr/burst")["loopback"]
+    x = np.concatenate([np.asarray(o.data) for o in _check.send("dmr/burst", {}, spec, 4800.0, [])]).astype(np.complex64)
+    noise_rng = np.random.default_rng(3)
+    y = np.concatenate((np.zeros(lead), x, np.zeros(8000))).astype(np.complex64)
+    y += (1e-3*(noise_rng.standard_normal(len(y)) + 1j*noise_rng.standard_normal(len(y)))).astype(np.complex64)
+    msgs, _ = _receive("dmr/burst", y, 65536, 48000, 10)
+    assert sum(m.crc_ok is not False for m in msgs) == 12
+
 def test_bits_for_a_branch_the_fields_leave_out(rng):
     frames, fields, _, _ = dmr(rng, 1)
     with pytest.raises(ValueError, match="don't select"):

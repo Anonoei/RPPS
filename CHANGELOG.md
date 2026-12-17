@@ -221,6 +221,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Fixed
 
 #### Profiles and definitions
+- DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.
+  `dmr/burst` uses the squelch now.
 - `dmr/lc` lost messages depending on how much quiet came before the signal
 - A message's `sample` was late by the receive filters' delay when the profile syncs on a preamble
 - A message's position depended on block size while a preamble was still being searched for

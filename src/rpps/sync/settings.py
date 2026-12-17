@@ -109,6 +109,8 @@ class squelch: # rpps.sync.squelch
                  # and under -6 dB, where it opens, at most once in 2500 spans)
     SPAN = 8 # NoiseSquelch: symbols the level is averaged over
     TAPS = 121 # NoiseSquelch: the highpass's length
+    CLICK = 3.5 # NoiseSquelch: a sample at or over this many deviations is a click, silenced (a carrier coming up or dropping
+                # gets past the level, and outweighs a window of signal in a timing estimate)
 
 class om: # rpps.sync.time.om
     HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger;

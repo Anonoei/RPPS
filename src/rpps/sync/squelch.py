@@ -170,6 +170,7 @@ class NoiseSquelch(Stage):
         is_open = (is_open > 0.5) & (after > 0.5) & (before > 0.5)
         out = self._delayed(st, "x", x, st.delay)
         meta.delay += st.delay/meta.Fs
+        is_open &= np.abs(out) < settings.squelch.CLICK
         return np.where(is_open, out, np.zeros((), out.dtype))
 
     @staticmethod
