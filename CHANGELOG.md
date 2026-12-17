@@ -140,8 +140,6 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - `rpps trace --until STEP --out FILE.npy` saves a step's output, and `trace` says why a step gave nothing
 - Sample rate, frequency and format are read from a capture's file name (`filename` definitions)
 - Commands say when the compiled kernels are not built
-- `rpps build` shows its progress: the files compiled of how many, those being compiled and how long it has taken. What pip and
-  the compiler print is shown when a build fails, or with `-v`.
 
 #### Identify, monitor and analysis
 - A profile match in one line, `1251.2500MHz:1.3333MBd:RRC_0.35:QPSK:CONV_K7_3/4:RS_204.188`, in `identify`, `monitor`,
@@ -204,8 +202,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Changed
 
 #### Receiving
-- `ais/vhf` reads more frames in noise, with a narrower low-pass once the carrier offset is off
-- `ais/vhf` reads carriers 1.2 kHz off frequency, where it lost half its frames
+- `ais/vhf` reads more frames in noise, and carriers 1.2 kHz off frequency, where it lost half its frames
 - DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency
 - `rpps tx ax25/afsk1200` sends its audio over FM, which `rpps rx` reads at its defaults; `center=0` sends the bare tones
 
@@ -214,10 +211,9 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Looks for a product code before other blind codes, including in idle frames, and names the scrambler over idle data in one
 - Product code search finds extended double-error BCH axes
 - No longer names a profile on check passes that noise would give
-- A signal held in `monitor` is kept for a time that suits how it is on (always, bursts, push-to-talk)
 
 #### Speed
-- Identifying a capture of many signals is faster, with the same results: what each profile needs is worked out once a search.
+- Identifying a capture of many signals is faster, with the same results
 - LTE receivers that only take messages read subframes in batches: about 3x faster
 - Blind CRC search is about 4x faster on long frames
 - Identify skips the blind burst search when a shipped profile verifies, and is 30-40% faster on a narrowband carrier it
@@ -227,17 +223,19 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 
 #### Monitor and `rpps serve`
 - A radio's monitor identifies one signal at a time unless `--jobs` says more
+- How long `monitor` holds a signal depends on how it is on: always, in bursts or push-to-talk
 - Monitor's signal table sorts, filters, and says what became of each signal
 - Workbench chain laid out by stage, with named steps, suggested next steps and right-click menus
 - The Workbench opens no radio; recording moved to the Monitor
 - `rpps serve --allow-tx` works with any `--host` (the page has no password)
 - `rpps graph` draws a profile's branches as a hierarchy
 
+#### Commands
+- `rpps build` shows its progress, and compiler output only on failure or with `-v`
+
 ### Fixed
 
 #### Profiles and definitions
-- Identify names keyed FSK bursts (Z-Wave) where the survey's box was one tone of the signal, a sliver of it, or only
-  its preamble's tone.
 - DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.
   `dmr/burst` uses the squelch now.
 - `dmr/lc` lost messages depending on how much quiet came before the signal
@@ -257,7 +255,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Header compression fields named like reserved ones were silently misread
 - `hdlc_nrzi` restarted the line level on every call
 - An `Encoder` failed for a profile with a parameter of its own called `rate`
-- A step key that does nothing (an old name, a misspelling) is now warned about
+- A misspelled step key is warned about instead of ignored
 
 #### Commands
 - `rpps trace` crashed on a `find_word` that reinserts its word
@@ -266,7 +264,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - A signals file with keys this version doesn't know opens, with a warning
 
 #### Identify and analysis
-- FSK with its tones far apart was tried off frequency, so was not named (Z-Wave R1)
+- Wide FSK (Z-Wave) was not named when its box was off frequency, one of its tones or only its preamble
 - A profile is named again when its convolutional code is also shipped with the generators in the other order
 - A frequency picks the signal that holds it, not the nearest
 - Scrambled, differentially encoded idle data was reported as an LDPC code
@@ -275,12 +273,11 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
 
 #### Monitor and `rpps serve`
-- A long `rpps monitor` grew by hundreds of MB an hour on numpy 2.3.0 to 2.3.4, which leak arrays that RPPS no longer
-  hands them.
-- `rpps serve` prints its address at once (it first read every profile, 5-9 s), and Ctrl-C stops it at once: it waited for what
-  was still being worked on, and pressing Ctrl-C again then printed a traceback.
-- A weak signal in `rpps monitor` appeared and disappeared every few seconds, and an FM station could get a second id for its
-  carrier while its audio was quiet
+- A long `rpps monitor` leaked hundreds of MB an hour on numpy 2.3.0 to 2.3.4
+- `rpps serve` took 5-9 s to print its address
+- Ctrl-C on `rpps serve` waited for running work, and a second one printed a traceback
+- A weak signal in `rpps monitor` appeared and disappeared every few seconds
+- An FM station in `rpps monitor` could get a second id while its audio was quiet
 - Signals that come and go were never identified
 - Bursts and spectrum rows were stamped a block early
 - A strong burst's side lines showed as separate signals
