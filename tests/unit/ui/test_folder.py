@@ -40,6 +40,19 @@ def test_a_folder_is_followed_as_it_grows(tmp_path):
     write(tmp_path/"status.jsonl", {"event": "end", "id": 1, "time": 4.0, "state": "locked"})
     assert f.poll()["monitor"]["ended"] and f.signals[1]["state"] == "stopped"
 
+def test_an_analog_station_is_named(tmp_path):
+    write(tmp_path/"status.jsonl", APPEARED,
+          {"event": "identified", "id": 1, "time": 1.0, "profile": None, "unsolved": None, "analog": "FM broadcast"})
+    f = Folder(tmp_path)
+    f.poll()
+    assert f.signals[1]["analog"] == "FM broadcast" and f.signals[1]["profile"] is None
+
+def test_a_signal_a_station_took_in_is_marked(tmp_path):
+    write(tmp_path/"status.jsonl", APPEARED, {**APPEARED, "id": 2}, {"event": "gone", "id": 2, "time": 2.0, "folded": True})
+    f = Folder(tmp_path)
+    f.poll()
+    assert (f.signals[1]["folded"], f.signals[2]["folded"]) == (False, True)
+
 def test_the_spectrums_rows_are_followed_through_a_rewrite(tmp_path, monkeypatch):
     monkeypatch.setattr(settings.folder, "ROWS", 4)
     row = lambda t: {"time": t, "lo": -90.0, "hi": -20.0, "mean": "AAA=", "peak": "//8="}

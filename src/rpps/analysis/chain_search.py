@@ -91,9 +91,16 @@ class Searching:
         x, Fs = layer["data"], layer["Fs"]
         if not np.iscomplexobj(x):
             raise ValueError(_s.only_i_q_samples_are_searched())
-        # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces)
-        if found := self._search_keyed(x, Fs, region, band):
-            return found
+        stations = self._stations(x, Fs, band)
+        named = [self._item(f"FM broadcast, {c/1e3:+.1f} kHz: analog audio, nothing to receive",
+                            why=_s.analog_audio_has_no_symbols(), offset=c,
+                            detail=f"stereo pilot at {p/1e3:.2f} kHz, {db:.0f} dB over its guard bands")
+                 for c, p, db in stations if half is None or abs(c) <= half]
+        # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces; a
+        # station's audio is keyed by none of them)
+        if found := [f for f in self._search_keyed(x, Fs, region, band)
+                     if all(abs(f["offset"] - c) > settings.broadcast.REACH for c, _, _ in stations)]:
+            return named + found
         found = []
         inside = None if band is None else survey(x, Fs, band=band)
         for s in identify.signals(sources.Memory(x, Fs=Fs), blind=False, seconds=len(x)/Fs, survey=inside,
@@ -102,6 +109,8 @@ class Searching:
             offset = getattr(s.signal, "mid", 0.0)
             if half is not None and abs(offset) > half:
                 continue
+            if s.analog:
+                continue # (named above)
             what = ("signal" if not steps else "OFDM" if s.ofdm is not None else
                     f"{s.det.mod.upper()} at {_rate(s.det.baud)}")
             what += f", {offset/1e3:+.1f} kHz"
@@ -111,7 +120,17 @@ class Searching:
             found.append(self._item(what, steps or (), why=why, detail=s.text(), name=s.profile_name,
                                     sps=None if sps is None else round(sps*self.input.Fs/Fs, 4),
                                     profile=s.profile_name, offset=offset))
-        return found
+        return named + found
+
+    @staticmethod
+    def _stations(x, Fs, band=None):
+        """The FM broadcast stations among the samples: [(center [Hz], pilot [Hz], dB)]"""
+        from .identify.capture import _broadcast
+        from .survey import survey
+        if Fs < settings.broadcast.MIN_RATE:
+            return []
+        boxes = [s for s in survey(x, Fs, band=band) if s.width and s.width <= settings.broadcast.WIDEST]
+        return _broadcast.in_samples(x, Fs, boxes) if boxes else []
 
     def _search_keyed(self, x, Fs, region=None, band=None):
         """The FSK and on-off keyed signals among the samples (burst.keyed), each with the steps that give its bits"""

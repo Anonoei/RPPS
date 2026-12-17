@@ -1411,33 +1411,33 @@ function draw(p, turn = 0) {
     canvas.width = body.clientWidth;
     canvas.height = body.clientHeight;
     const g = canvas.getContext("2d"), style = getComputedStyle(document.body);
-    const colour = name => style.getPropertyValue(`--${name}`);
+    const color = name => style.getPropertyValue(`--${name}`);
     g.font = "11px monospace";
     const {count, start, total, buffer} = p.shown;
     where.textContent = l.error ?? (count ? "" : `nothing to draw`);
     if (!count || !canvas.width || !canvas.height) return;
-    PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, colour, turn);
+    PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, color, turn);
     if (p.type in p.spans) where.textContent = `${l.rep} ${start} to ${start + count} of ${total}`;
-    if (p.type === "iq" || p.type === "slicer") { marked(p, g, canvas.width, canvas.height, colour); traced_on(p, g, canvas.width, canvas.height, colour); }
-    if (p.type === "waterfall" || p.type === "file") traced_time(p, g, canvas.width, canvas.height, colour);
+    if (p.type === "iq" || p.type === "slicer") { marked(p, g, canvas.width, canvas.height, color); traced_on(p, g, canvas.width, canvas.height, color); }
+    if (p.type === "waterfall" || p.type === "file") traced_time(p, g, canvas.width, canvas.height, color);
     boxed(p);
 }
 
-// the centre [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
-const centre = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
+// the center [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
+const center = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
 const offset_at = (p, k) => { // the offset [Hz] a fraction k of the way across the plot
     const [lo, hi] = p.shown.band ?? [0, 1];
     return (lo + k * (hi - lo) - 0.5) * (p.shown.Fs ?? 1);
 };
 const across = (p, k) => { // and as words
-    const f = centre(p) + offset_at(p, k);
-    return centre(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
+    const f = center(p) + offset_at(p, k);
+    return center(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
 };
 
 const ANSWER = 5000; // ms a view asked for is waited on before it is asked again
 // ---- the boxes: round the signals, drawn by hand or found by a survey
 
-// A box is a band [Hz from the centre] and a time [seconds of the file; null: all of it] of a layer's samples. They are
+// A box is a band [Hz from the center] and a time [seconds of the file; null: all of it] of a layer's samples. They are
 // kept while those samples are the same ones: cut one out, go back, and the others are still there
 const BOXED = {spectrum: false, waterfall: true}; // the views a survey is of: whether they show time
 const first_shown = () => Math.max(0, Math.floor(Number($("start").value) || 0));
@@ -1779,7 +1779,7 @@ function editor(p, head) {
 }
 
 // the span picked, drawn over a trace, and what the editor may do with it
-function marked(p, g, w, h, colour) {
+function marked(p, g, w, h, color) {
     const e = p.edit;
     if (e) {
         let said = "drag across the trace to pick a span";
@@ -1794,29 +1794,29 @@ function marked(p, g, w, h, colour) {
     if (!p.sel || !p.shown) return;
     const {start, count} = p.shown, n = Math.max(1, count - 1), x = i => (i - start) / n * w;
     g.globalAlpha = 0.25;
-    g.fillStyle = colour("warning");
+    g.fillStyle = color("warning");
     g.fillRect(x(p.sel[0]), 0, Math.max(2, x(p.sel[1]) - x(p.sel[0])), h);
     g.globalAlpha = 1;
     const parts = Math.round(Number(e?.parts.value) || 1);
     if (parts < 2 || (x(p.sel[1]) - x(p.sel[0])) / parts < 3) return;
-    g.strokeStyle = colour("warning");
+    g.strokeStyle = color("warning");
     for (let k = 0; k <= parts; k++) line(g, 2, () => x(p.sel[0] + k * e.period()), i => i * h);
 }
 
 // what is selected elsewhere, over a trace
-function traced_on(p, g, w, h, colour) {
+function traced_on(p, g, w, h, color) {
     const span = selected(p);
     if (!span || !p.shown || (p.sel && traced.pane === p)) return; // (the pane it was dragged on draws its own)
     const {start, count} = p.shown, x = i => (i - start) / Math.max(1, count - 1) * w;
     if (x(span[1]) < 0 || x(span[0]) > w) return;
     g.globalAlpha = 0.25;
-    g.fillStyle = colour("success");
+    g.fillStyle = color("success");
     g.fillRect(x(span[0]), 0, Math.max(2, x(span[1] - 1) - x(span[0])), h);
     g.globalAlpha = 1;
 }
 
 // and over a waterfall, across it
-function traced_time(p, g, w, h, colour) {
+function traced_time(p, g, w, h, color) {
     let top, bottom;
     if (p.type === "file") { // (of the input, at its place in the whole file)
         const span = traced?.spans[0];
@@ -1828,7 +1828,7 @@ function traced_time(p, g, w, h, colour) {
         [top, bottom] = span.map(n => (n - p.shown.from) / p.shown.span);
     }
     if (bottom < 0 || top > 1) return;
-    g.strokeStyle = colour("success");
+    g.strokeStyle = color("success");
     g.lineWidth = 2;
     g.strokeRect(1, top * h, w - 2, Math.max(2, (bottom - top) * h));
     g.lineWidth = 1;
@@ -2158,7 +2158,7 @@ function table(p, body, rows, first, at = null) {
 }
 
 const PLOTS = {
-    spectrum(p, g, w, h, buffer, colour) {
+    spectrum(p, g, w, h, buffer, color) {
         const db = new Float32Array(buffer);
         // a column of pixels shows the strongest bin that falls in it: a narrow signal is not lost
         const cols = Math.min(w, db.length), top = new Float32Array(cols).fill(-Infinity);
@@ -2168,8 +2168,8 @@ const PLOTS = {
         }
         const hi = top.reduce((a, b) => Math.max(a, b)) + 5, lo = db.reduce((a, b) => Math.min(a, b)) - 2;
         const y = v => (h - 16) * (hi - v) / (hi - lo);
-        g.strokeStyle = colour("border-muted");
-        g.fillStyle = colour("text-muted");
+        g.strokeStyle = color("border-muted");
+        g.fillStyle = color("text-muted");
         for (let v = Math.ceil(lo / 10) * 10; v < hi; v += 10) {
             line(g, 2, i => i * w, () => y(v));
             g.fillText(`${v} dB`, 4, y(v) - 2);
@@ -2179,7 +2179,7 @@ const PLOTS = {
             line(g, 2, () => x, i => i * (h - 16));
             g.fillText(text, Math.max(0, Math.min(w - g.measureText(text).width, x - g.measureText(text).width / 2)), h - 3);
         }
-        g.strokeStyle = colour("info");
+        g.strokeStyle = color("info");
         line(g, cols, i => i * w / cols, i => y(top[i]));
     },
     waterfall(p, g, w, h, buffer) {
@@ -2188,18 +2188,18 @@ const PLOTS = {
         p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downward`;
     },
     // the whole file, however long, with the part being looked at marked
-    file(p, g, w, h, buffer, colour) {
+    file(p, g, w, h, buffer, color) {
         PLOTS.waterfall(p, g, w, h, buffer);
         const [a, b] = p.shown.taken;
         if (b - a < 0.999) {
-            g.strokeStyle = colour("success");
+            g.strokeStyle = color("success");
             g.lineWidth = 2;
             g.strokeRect(1, a * h, w - 2, Math.max(2, (b - a) * h));
             g.lineWidth = 1;
         }
         p.box.querySelector(".where").textContent += `, ${Number((state.total / p.shown.Fs).toPrecision(4))} s in all`;
     },
-    slicer(p, g, w, h, buffer, colour) {
+    slicer(p, g, w, h, buffer, color) {
         const {count, bits: n, offset, sps, threshold, opening, modes, mode, start} = p.shown, s = p.sl;
         const y = new Float32Array(buffer, 0, count), bits = new Uint8Array(buffer, count * 4, n ?? 0);
         if (s.mode.options.length !== modes.length) s.mode.replaceChildren(...modes.map(m => el("option", m)));
@@ -2223,8 +2223,8 @@ const PLOTS = {
         // the bits: a tick where each is decided, its digit above when there is room
         if (offset !== null) {
             const room = sps * w / Math.max(1, count - 1);
-            g.strokeStyle = colour("border-muted");
-            g.fillStyle = colour("text");
+            g.strokeStyle = color("border-muted");
+            g.fillStyle = color("text");
             g.textAlign = "center";
             g.font = "12px monospace";
             for (let k = 0; k < n; k++) {
@@ -2235,10 +2235,10 @@ const PLOTS = {
             g.textAlign = "left";
             g.font = "11px monospace";
         }
-        g.strokeStyle = colour("info");
+        g.strokeStyle = color("info");
         line(g, count, i => x(i), i => at(y[i]));
         if (threshold !== null) {
-            g.strokeStyle = colour("warning");
+            g.strokeStyle = color("warning");
             g.setLineDash([5, 4]);
             line(g, 2, i => i * w, () => at(threshold));
             g.setLineDash([]);
@@ -2247,31 +2247,31 @@ const PLOTS = {
         } else {
             s.line = undefined;
         }
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         const read = {real: "as it is", amplitude: "amplitude", frequency: "frequency (Hz)", phase: "phase (rad)", differential: "cos of the phase change a bit"}[mode];
         g.fillText(`${read}${n !== undefined && offset !== null ? `  ${n} bits, eye ${Math.round(100 * Math.max(0, opening))}% open` : ""}`, 4, h - 2);
     },
-    iq(p, g, w, h, buffer, colour) {
+    iq(p, g, w, h, buffer, color) {
         const v = new Float32Array(buffer), step = p.shown.complex ? 2 : 1, n = v.length / step, top = reach(v);
         const y = a => h / 2 * (1 - a / top);
-        g.strokeStyle = colour("border");
+        g.strokeStyle = color("border");
         line(g, 2, i => i * w, () => h / 2);
         for (let k = 0; k < step; k++) {
-            g.strokeStyle = colour(k ? "warning" : "info");
+            g.strokeStyle = color(k ? "warning" : "info");
             line(g, n, i => i * w / Math.max(1, n - 1), i => y(v[step * i + k]));
         }
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         g.fillText(`±${Number(top.toPrecision(3))}${p.shown.complex ? "  I blue, Q yellow" : ""}`, 4, 12);
     },
-    constellation(p, g, w, h, buffer, colour, turn) {
+    constellation(p, g, w, h, buffer, color, turn) {
         const v = new Float32Array(buffer), cplx = p.shown.complex, step = cplx ? 2 : 1, labels = p.shown.labels ?? [];
         const top = Math.max(reach(v), ...labels.map(([i, q]) => 1.2 * Math.max(Math.abs(i), Math.abs(q))));
         const size = Math.min(w, h), left = (w - size) / 2, upper = (h - size) / 2;
         const at = a => size / 2 * (1 + a / top);
-        g.strokeStyle = colour("border-muted");
+        g.strokeStyle = color("border-muted");
         line(g, 2, i => left + i * size, () => h / 2);
         line(g, 2, () => w / 2, i => upper + i * size);
-        g.fillStyle = colour("info");
+        g.fillStyle = color("info");
         g.globalAlpha = v.length / step > 2000 ? 0.35 : 0.8;
         const cos = Math.cos(turn * Math.PI / 180), sin = Math.sin(turn * Math.PI / 180);
         for (let i = 0; i < v.length; i += step) {
@@ -2282,7 +2282,7 @@ const PLOTS = {
         g.globalAlpha = 1;
         const span = selected(p);
         if (span) {
-            g.fillStyle = colour("success");
+            g.fillStyle = color("success");
             for (let i = Math.max(0, span[0] - p.shown.start) * step; i < Math.min(v.length, (span[1] - p.shown.start) * step); i += step) {
                 const re = v[i], im = cplx ? v[i + 1] : ((i % 41) / 40 - 0.5) * top / 4;
                 g.fillRect(left + at(re * cos - im * sin) - 2, upper + size - at(re * sin + im * cos) - 2, 4, 4);
@@ -2292,20 +2292,20 @@ const PLOTS = {
         g.font = `${labels.length > 64 ? 9 : labels.length > 16 ? 11 : 15}px monospace`;
         g.textAlign = "center";
         g.lineWidth = 3;
-        g.strokeStyle = colour("bg-dark");
+        g.strokeStyle = color("bg-dark");
         for (const [i, q, bits] of labels) {
             const x = left + at(i), y = upper + size - at(q);
-            g.fillStyle = colour("warning");
+            g.fillStyle = color("warning");
             g.fillRect(x - 3, y, 7, 1);
             g.fillRect(x, y - 3, 1, 7);
-            g.fillStyle = colour("text");
+            g.fillStyle = color("text");
             g.strokeText(bits, x, y - 7);
             g.fillText(bits, x, y - 7);
         }
         g.textAlign = "left";
         g.lineWidth = 1;
         g.font = "11px monospace";
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         g.fillText(`±${Number(top.toPrecision(3))}${labels.length ? `  bits of ${p.shown.mod}` : ""}`, 4, 12);
     },
 };

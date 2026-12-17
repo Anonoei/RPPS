@@ -18,7 +18,12 @@ def stations(source, boxes):
     boxes = [b for b in boxes if b.width and b.width <= S.WIDEST]
     if not boxes or Fs < S.MIN_RATE:
         return []
-    x = _head(source, int(S.SECONDS*Fs))
+    return in_samples(_head(source, int(S.SECONDS*Fs)), Fs, boxes)
+
+def in_samples(x, Fs, boxes):
+    """`stations`, of the first settings.broadcast.SECONDS of the samples x (rate Fs) alone"""
+    S = settings.broadcast
+    x = np.asarray(x, np.complex64)[:int(S.SECONDS*Fs)]
     n = len(x)
     m = int(round(min(S.RATE, Fs)*n/Fs))
     if m < 2*S.NFFT:

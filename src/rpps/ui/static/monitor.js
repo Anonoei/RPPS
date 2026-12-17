@@ -8,13 +8,13 @@ const MESSAGES = 300;  // messages kept on the page
 const ROWS_HELD = 600; // rows of the spectrum
 const TICKS = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600, 7200]; // seconds between the map's times
 const SLOW = 500;      // ms between the table's redraws while a run goes: the spectrum is drawn as it comes
-const SPAN = [20, 45]; // dB the waterfall's colours span, at least and at most (stronger is all one colour)
+const SPAN = [20, 45]; // dB the waterfall's colors span, at least and at most (stronger is all one color)
 const signals = new Map(); // id -> signal
 const spans = new Map();   // n -> span of presence
 const heard = new Map();   // id -> its messages as last had: shown at once when it is chosen again
 let rows = [];             // the spectrum's, oldest first: {time, mean, peak} (dB, from -Fs/2 up)
 const image = document.createElement("canvas"); // their waterfall, a pixel a bin and row, the newest at the bottom
-let drawn = null;          // what it was coloured with {floor, span}; null: to be made
+let drawn = null;          // what it was colored with {floor, span}; null: to be made
 let fresh = 0;             // rows not yet in it
 let held = null;           // {max, min} of the spectrum since each was last begun
 const dropped = new Set(); // ids of signals gone whose held boxes were cleared
@@ -355,7 +355,7 @@ function build_controls(list) {
 // a count as people read it: 2.40 M, 512 k
 const short = n => n >= 1e9 ? `${(n / 1e9).toFixed(2)} G` : n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} k` : `${n.toFixed(0)} `;
 
-// the source's state as the run last said it, a problem in colour
+// the source's state as the run last said it, a problem in color
 function health() {
     const h = monitor.health, box = $("health");
     box.hidden = !h;
@@ -485,9 +485,9 @@ function redraw(now = true) {
 }
 
 const received = s => s.folder !== null;
-const kindOf = s => received(s) ? "received" : s.profile ? "identified" : "";
+const kindOf = s => received(s) ? "received" : s.profile || s.analog ? "identified" : "";
 const there = s => s.present && !monitor.ended;
-// with no centre frequency said, offsets in kHz
+// with no center frequency said, offsets in kHz
 const unit = () => monitor.cf ? "MHz" : "kHz";
 const at = offset => monitor.cf ? ((monitor.cf + offset) / 1e6).toFixed(4) : (offset / 1e3).toFixed(1).replace(/^-(0\.0)$/, "$1"); // (no "-0.0")
 const mhz = s => s.offset === null ? "?" : at(s.offset);
@@ -500,6 +500,7 @@ const why = (text, s = null) => text.startsWith("fec") && s && s.baud ? `modulat
 
 function what(s) {
     if (s.profile) return s.state && s.state !== "locked" ? `${s.profile} (${s.state})` : s.profile;
+    if (s.analog) return s.analog;
     if (s.unsolved) return why(s.unsolved, s);
     return going && going === monitor.folder && !monitor.ended && there(s) ? "identifying…" : ""; // (a run going has not looked at it yet)
 }
@@ -515,8 +516,9 @@ function header() {
     const length = monitor.folder ? [(monitor.time < 1 ? `${(monitor.time * 1e3).toFixed(0)} ms` : `${monitor.time.toFixed(0)} s`) + (monitor.ended ? ", ended" : "")] : [];
     $("shown-about").textContent = [...when ? [when] : [], ...rate, ...length].join(" · ");
     let now = 0, got = 0;
-    for (const s of signals.values()) { now += there(s); got += received(s); }
-    $("shown-counts").textContent = monitor.folder ? `${signals.size} signal${signals.size === 1 ? "" : "s"}, ${now} there now, ${got} received` : "";
+    const kept = [...signals.values()].filter(s => !s.folded); // (one a station took in is not one more)
+    for (const s of kept) { now += there(s); got += received(s); }
+    $("shown-counts").textContent = monitor.folder ? `${kept.length} signal${kept.length === 1 ? "" : "s"}, ${now} there now, ${got} received` : "";
     $("empty").hidden = !!monitor.folder;
     $("back-running").hidden = !going || !runs.includes(going) || monitor.folder === going;
 }
@@ -528,7 +530,7 @@ const SORTS = {id: s => s.id, offset: s => s.offset ?? -Infinity, width: s => s.
 let sorted = {key: null, down: false}; // the column the table is sorted by (none: the best first)
 function table() {
     const show = $("show").value, words = $("signal-filter").value.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = [...signals.values()].filter(s => (show === "all" || (show === "present" ? there(s) : show === "identified" ? s.profile || received(s) : received(s)))
+    const list = [...signals.values()].filter(s => !s.folded && (show === "all" || (show === "present" ? there(s) : show === "identified" ? s.profile || s.analog || received(s) : received(s)))
         && words.every(w => `${s.id} ${mhz(s)} ${what(s)}`.toLowerCase().includes(w)));
     if (sorted.key) {
         const by = SORTS[sorted.key];
@@ -557,7 +559,7 @@ function table() {
             lines.set(s.id, row);
         }
         keep.add(row);
-        const name = `${there(s) || monitor.ended ? "" : "gone"} ${s.id === chosen ? "chosen" : ""} ${s.profile || received(s) ? "" : "unknown"}`;
+        const name = `${there(s) || monitor.ended ? "" : "gone"} ${s.id === chosen ? "chosen" : ""} ${s.profile || s.analog || received(s) ? "" : "unknown"}`;
         if (row.className !== name) row.className = name;
         const cells = [s.id, mhz(s), s.width === null ? "" : (s.width / 1e3).toFixed(1), s.snr === null ? "" : s.snr.toFixed(0),
             what(s), s.messages || "", s.failed || ""];
@@ -575,8 +577,8 @@ function table() {
     for (const row of [...body.children]) if (!keep.has(row)) row.remove();
 }
 
-const colour = name => getComputedStyle(document.body).getPropertyValue(name);
-const colours = () => ({received: colour("--success"), identified: colour("--info"), "": colour("--highlight")});
+const color = name => getComputedStyle(document.body).getPropertyValue(name);
+const colors = () => ({received: color("--success"), identified: color("--info"), "": color("--highlight")});
 
 // a canvas as large as it is shown, cleared -> [its context, width, height, pixels a CSS pixel]
 function cleared(canvas) {
@@ -595,7 +597,7 @@ const offset_at = x => (band[0] + x * (band[1] - band[0]) - 0.5) * monitor.Fs;
 
 // the frequencies across, along the bottom
 function frequencies(g, w, h, ratio) {
-    g.fillStyle = colour("--text-muted");
+    g.fillStyle = color("--text-muted");
     const fine = Math.max(2, Math.ceil(Math.log10(4e6 / ((band[1] - band[0]) * monitor.Fs))));
     for (let i = 0; i <= 4; i++) {
         g.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
@@ -608,7 +610,7 @@ function frequencies(g, w, h, ratio) {
 
 const middle = values => Float32Array.from(values).sort()[values.length >> 1];
 
-const boxed = () => [...signals.values()].filter(s => {
+const boxed = () => [...signals.values()].filter(s => !s.folded).filter(s => {
     if (there(s)) dropped.delete(s.id); // (back: its box is held again when it next goes)
     return s.offset !== null && (there(s) || $("hold-boxes").checked && !dropped.has(s.id));
 });
@@ -624,9 +626,9 @@ function spectrum() {
     // (the scale in steps of 5 dB: it holds still while the numbers move)
     const strongest = rows.slice(-50).reduce((a, r) => Math.max(a, r.top), most ? most.reduce((a, b) => Math.max(a, b)) : -Infinity);
     const lo = 5 * Math.floor((middle(least ?? mean) - 6) / 5), hi = 5 * Math.ceil(Math.max(lo + SPAN[0], strongest + 3) / 5);
-    const y = v => foot * (hi - v) / (hi - lo), paint = colours();
-    g.fillStyle = colour("--text-muted");
-    g.strokeStyle = colour("--border-muted");
+    const y = v => foot * (hi - v) / (hi - lo), paint = colors();
+    g.fillStyle = color("--text-muted");
+    g.strokeStyle = color("--border-muted");
     const step = [10, 20, 50, 100].find(d => (hi - lo) / d <= 6) ?? 200; // (as many lines as can be read)
     for (let v = Math.ceil(lo / step) * step; v < hi; v += step) {
         g.beginPath();
@@ -646,7 +648,7 @@ function spectrum() {
             top[c] = Math.max(top[c], values[first + i]);
         }
         g.globalAlpha = alpha;
-        g.strokeStyle = colour(name);
+        g.strokeStyle = color(name);
         g.beginPath();
         top.forEach((v, i) => i ? g.lineTo((i + 0.5) * w / cols, y(v)) : g.moveTo(0.5 * w / cols, y(v)));
         g.stroke();
@@ -660,7 +662,7 @@ function spectrum() {
 // a signal that comes and goes is boxed burst by burst, as measured; another from when it appeared to when it went
 function boxed_as(span) {
     const s = signals.get(span.id);
-    return !!s && span.offset !== null && (span.burst || !s.bursty);
+    return !!s && !s.folded && span.offset !== null && (span.burst || !s.bursty);
 }
 
 function boxes(g, w, foot, ratio, y, paint) {
@@ -672,7 +674,7 @@ function boxes(g, w, foot, ratio, y, paint) {
         if (left > w || left + wide < 0) continue;
         const strongest = (there(s) ? mean : held.max).subarray(bin(s.offset - s.width / 2), bin(s.offset + s.width / 2) + 1).reduce((a, b) => Math.max(a, b));
         const top = Math.max(1, Math.min(foot - 8 * ratio, y(strongest) - 6 * ratio));
-        g.strokeStyle = g.fillStyle = s.id === chosen ? colour("--text") : paint[kindOf(s)];
+        g.strokeStyle = g.fillStyle = s.id === chosen ? color("--text") : paint[kindOf(s)];
         g.setLineDash(there(s) ? [] : [4 * ratio, 3 * ratio]);
         g.globalAlpha = s.id === chosen ? 0.25 : 0.08;
         g.fillRect(left, top, wide, foot - top);
@@ -691,12 +693,12 @@ function boxes(g, w, foot, ratio, y, paint) {
     g.lineWidth = 1;
 }
 
-const SHADES = Uint32Array.from({length: 256}, (_, v) => { // (the colours as an image's pixels, little end first; plots.js loads first)
+const SHADES = Uint32Array.from({length: 256}, (_, v) => { // (the colors as an image's pixels, little end first; plots.js loads first)
     const [r, gr, b] = shell.shade(v);
     return (255 << 24 | b << 16 | gr << 8 | r) >>> 0;
 });
 
-// the waterfall brought up to the rows held: the new ones added at its foot, all coloured again only when the noise
+// the waterfall brought up to the rows held: the new ones added at its foot, all colored again only when the noise
 // floor or the strongest of them has moved
 function waterfall() {
     const bins = rows.at(-1).peak.length;
@@ -730,11 +732,11 @@ function times() {
 function ages(g, h, ratio, from, to) {
     const step = TICKS.find(s => (to - from) / s <= 6) ?? TICKS.at(-1);
     const said = (text, y) => {
-        g.fillStyle = colour("--bg-dark");
+        g.fillStyle = color("--bg-dark");
         g.globalAlpha = 0.7;
         g.fillRect(0, y - 11 * ratio, g.measureText(text).width + 8 * ratio, 14 * ratio);
         g.globalAlpha = 1;
-        g.fillStyle = colour("--text");
+        g.fillStyle = color("--text");
         g.fillText(text, 4 * ratio, y);
     };
     const length = to - from;
@@ -742,7 +744,7 @@ function ages(g, h, ratio, from, to) {
     for (let ago = step; ago < length; ago += step) {
         const y = h * ago / length;
         if (y > h - 20 * ratio) break;
-        g.fillStyle = colour("--text");
+        g.fillStyle = color("--text");
         g.fillRect(0, y, 6 * ratio, ratio);
         said(`-${ago} s`, y - 2 * ratio);
     }
@@ -751,7 +753,7 @@ function ages(g, h, ratio, from, to) {
 function map() {
     const canvas = $("map"), [g, w, h, ratio] = cleared(canvas);
     if (!monitor.Fs || !monitor.time) return;
-    const [from, to] = times(), paint = colours();
+    const [from, to] = times(), paint = colors();
     const x = f => across(f, w), y = t => (to - t) / (to - from) * h; // (the newest at the top)
     if (rows.length) {
         waterfall();
@@ -774,7 +776,7 @@ function map() {
         const wide = Math.max(2, across(span.offset + span.width, w) - across(span.offset, w)), top = y(Math.min(span.to ?? to, rows.length ? rows[rows.length - 1].time : to));
         const box = [x(span.offset) - wide / 2, top, wide, Math.max(2, y(Math.max(from, span.from)) - top)];
         g.globalAlpha = kind ? 1 : rows.length ? 0.7 : 0.35;
-        g.fillStyle = g.strokeStyle = span.id === chosen ? colour("--text") : paint[kind];
+        g.fillStyle = g.strokeStyle = span.id === chosen ? color("--text") : paint[kind];
         g.lineWidth = (span.id === chosen ? 2 : 1) * ratio;
         if (rows.length) g.strokeRect(...box); // (over the waterfall: round the signal, which shows)
         else {
@@ -800,6 +802,7 @@ const ADVICE = {acquire: "No symbol rate or modulation was found. It may be nois
 const origin = s => `From the Monitor: signal ${s.id} of ${monitor.folder ? named(monitor.folder).what : "the run"}, ${mhz(s)} ${unit()}` +
     (s.width !== null ? `, ${freq(s.width)} wide` : "") + (s.snr !== null ? `, SNR ${s.snr.toFixed(0)} dB` : "") + ". " +
     (s.profile ? `The Monitor read it as ${s.profile}: Options will offer that profile.`
+     : s.analog ? `The Monitor read it as ${s.analog}: an analog signal, with no data to receive.`
      : s.unsolved ? `The Monitor could not identify it (${why(s.unsolved, s)}): try Options, or pick steps.` : "The Monitor has not identified it yet: try Options.");
 
 const open_signal = s => { $("note").textContent = ""; shell.handoff = {text: origin(s), at: Date.now()}; shell.send({type: "take", id: s.id}); };
@@ -815,12 +818,12 @@ function detail() {
     const got = !received(s) ? [] : [["Messages", `${s.messages}`], ["Good", `${s.good}`, s.good > 0 && "received"],
         ["Failed", `${s.failed}`, s.failed > 0 && "danger"], ["Bits", `${s.bits}`], ["Dropped", s.dropped && `${s.dropped} samples`, "warning"]];
     const advice = !s.profile && s.unsolved ? (ADVICE[s.unsolved.split(":")[0]] ?? s.unsolved) : "";
-    const hint = s.capture ? (s.profile ? "" : "The Workbench can search for what is missing.")
+    const hint = s.capture ? (s.profile || s.analog ? "" : "The Workbench can search for what is missing.")
         : s.source ? "No samples of it were kept: the Workbench opens the file the run read, cut to this signal."
         : there(s) ? "No samples of it yet: they are kept once the run has identified it."
         : "No samples of it were kept, so it cannot be opened in the Workbench. Run rpps monitor with --keep, or start the run from this page.";
     const badges = [there(s) ? "there now" : "gone", ...s.state ? [s.state] : []];
-    const now = JSON.stringify([mhz(s), s.id, s.profile, badges, s.why, measured, got, s.summary, advice, hint, s.capture, s.source, s.messages > 0]);
+    const now = JSON.stringify([mhz(s), s.id, s.profile, s.analog, badges, s.why, measured, got, s.summary, advice, hint, s.capture, s.source, s.messages > 0]);
     if (now === detailed) { plot_signal(); return; } // (a button drawn again while pressed would miss its click)
     detailed = now;
     box.className = "";
@@ -837,13 +840,13 @@ function detail() {
     };
     const fields = rows => {
         const list = make("dl");
-        for (const [label, value, colour] of rows)
-            if (value) list.append(make("dt", "", label), make("dd", colour || "", value));
+        for (const [label, value, color] of rows)
+            if (value) list.append(make("dt", "", label), make("dd", color || "", value));
         return list;
     };
     const head = make("header");
     const title = make("h3", "", `${mhz(s)} ${unit()}`);
-    const who = make("div", `profile ${kindOf(s) || "muted"}`, s.profile ?? "not identified");
+    const who = make("div", `profile ${kindOf(s) || "muted"}`, s.profile ?? s.analog ?? "not identified");
     const tags = make("div", "tags");
     tags.append(make("span", "muted", `Signal ${s.id}`),
         ...badges.map(text => make("span", `tag${text === "failed" ? " danger" : text === "there now" ? " received" : ""}`, text)));
@@ -869,7 +872,7 @@ function detail() {
     box.append(actions);
     if (s.profile) actions.append(button(`About ${s.profile}`, () => shell.part("profiles").about(s.profile)));
     if (s.baud || s.width) actions.append(button(s.profile ? "Why this profile?" : "What could this be?", () => ask_near(s)));
-    if (going && monitor.folder === going && !s.profile && !received(s) && there(s)) { // (a run going has read nothing of it)
+    if (going && monitor.folder === going && !s.profile && !s.analog && !received(s) && there(s)) { // (a run going has read nothing of it)
         const again = document.createElement("button");
         again.type = "button";
         again.textContent = "Try again";
@@ -909,13 +912,13 @@ function plot_signal() {
     const x = i => (i + 0.5) * w / values.length, y = v => h * (hi - v) / (hi - lo);
     for (const [line, alpha] of [[tops, 0.35], [values, 1]]) {
         g.globalAlpha = alpha;
-        g.strokeStyle = colour("--info");
+        g.strokeStyle = color("--info");
         g.beginPath();
         line.forEach((v, i) => i ? g.lineTo(x(i), y(v)) : g.moveTo(x(i), y(v)));
         g.stroke();
     }
     g.globalAlpha = 1;
-    g.strokeStyle = colour("--highlight");
+    g.strokeStyle = color("--highlight");
     for (const edge of [s.offset - (s.width ?? 0) / 2, s.offset + (s.width ?? 0) / 2]) {
         const px = ((at(edge) - first) + 0.5) * w / values.length;
         g.beginPath();

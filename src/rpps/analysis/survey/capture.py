@@ -129,7 +129,19 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
             for s in sv:
                 estimate(s)
         reject_spur_bauds(sv)
+        _drop_analog_bauds(sv, head, Fs)
     return sv
+
+def _drop_analog_bauds(sv, head, Fs):
+    """An FM broadcast station has no symbol rate: its pilot and stereo subcarrier only look like symbol clocks"""
+    from ..identify.capture import _broadcast
+    S = settings.broadcast
+    boxes = [s for s in sv if s.baud_est and s.width and s.width <= S.WIDEST]
+    if boxes and Fs >= S.MIN_RATE:
+        found = _broadcast.in_samples(head, Fs, boxes)
+        for s in boxes:
+            if _broadcast.on(s, found) is not None:
+                s.baud_est = None
 
 def _within(x, Fs, band):
     """The samples of x in `band` (low, high [Hz]) alone, at about its width: those bins of one FFT, transformed back.

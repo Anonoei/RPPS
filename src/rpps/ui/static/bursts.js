@@ -3,14 +3,14 @@
 // frequency, their systems, and one system's bursts folded on its frame
 
 {
-const COLOURS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
+const COLORS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
 const themed = name => getComputedStyle(document.documentElement).getPropertyValue(name); // (a canvas is told its colors: theme.css's)
 const color = (k, light = 62) => k < 0 ? themed("--highlight") : `hsl(${COLORS[k % COLORS.length]} 55% ${light}%)`;
 const LEFT = 62, BOTTOM = 16; // pixels of the axes
 
 let file = null, found = null, chosen = null, busy = null, refused = null; // the last thing the server would not do
 const plans = new Map(), trials = new Map(); // system -> what the server said
-let view = null; // [t0, t1, f0, f1] of the map: seconds, Hz from the centre
+let view = null; // [t0, t1, f0, f1] of the map: seconds, Hz from the center
 
 const make = (tag, text, cls) => {
     const e = document.createElement(tag);
@@ -51,7 +51,7 @@ function map() {
     g.clip();
     for (const [a, b, f, width, , k, artifact] of found.bursts) {
         if (b < t0 || a > t1 || f + width / 2 < f0 || f - width / 2 > f1) continue;
-        g.fillStyle = colour(artifact ? -1 : k);
+        g.fillStyle = color(artifact ? -1 : k);
         g.globalAlpha = chosen === null || k === chosen ? 1 : 0.25;
         g.fillRect(x(a), y(f + width / 2), Math.max(1, x(b) - x(a)), Math.max(1, y(f - width / 2) - y(f + width / 2)));
     }
@@ -71,7 +71,7 @@ function fold() {
     const row = f => channels.reduce((best, c, i) => Math.abs(c - f) < Math.abs(channels[best] - f) ? i : best, 0);
     const x = t => LEFT + t / period * (w - LEFT), high = (h - BOTTOM) / rows, y = i => (rows - 1 - i) * high;
     const phase = t => ((t - origin) % period + period) % period;
-    g.fillStyle = colour(chosen);
+    g.fillStyle = color(chosen);
     g.globalAlpha = 0.45;
     for (const [a, b, f, , , k] of found.bursts) {
         if (k !== chosen) continue;
@@ -98,7 +98,7 @@ function side() {
     $("systems").replaceChildren(...(found?.groups ?? []).map((s, k) => {
         const b = make("button", undefined, k === chosen ? "system chosen" : "system"), swatch = make("span", undefined, "swatch");
         b.type = "button";
-        swatch.style.background = colour(k);
+        swatch.style.background = color(k);
         b.append(swatch, make("span", `${s.bursts} bursts, ${s.channels.length > 1 ? `${s.channels.length} channels ${hz(s.spacing)} apart` : hz(s.channels[0])}`),
             make("small", `${hz(s.width)} wide${s.lengths.length ? `, ${s.lengths.slice(0, 2).map(([t]) => sec(t)).join(" and ")} long` : ""}`, "muted"));
         b.addEventListener("click", () => choose(k === chosen ? null : k));

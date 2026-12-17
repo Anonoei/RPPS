@@ -67,6 +67,7 @@ step_fails = "step {bad} fails: {layers_bad_error}"
 # ---- analysis/chain_search.py
 
 only_i_q_samples_are_searched = "only I/Q samples are searched: pick a step for a demodulated level"
+analog_audio_has_no_symbols = "an analog station has no symbol rate or bits: demodulate it with a wave step to listen"
 only_complex_symbols_are_searched_pick = "only complex symbols are searched: pick a step for levels"
 
 # ---- analysis/code/block/ldpc.py

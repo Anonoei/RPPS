@@ -343,7 +343,7 @@ tbody tr.unknown { color: var(--text-muted); }
 .part { margin: 12px 0 4px; padding-top: 6px; border-top: 1px solid var(--border-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; }
 .stream .radios { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 4px 0; }
 
-/* the stages a chain goes through, one colour each: in the strip, the chain's bands and the steps' marks */
+/* the stages a chain goes through, one color each: in the strip, the chain's bands and the steps' marks */
 [data-stage=samples] { --stage: var(--stage-samples); } [data-stage=symbols] { --stage: var(--stage-symbols); }
 [data-stage=bits] { --stage: var(--stage-bits); } [data-stage=messages] { --stage: var(--stage-messages); }
 #stages { display: flex; align-items: center; justify-content: space-between; gap: 2px; font-size: 0.75rem; margin-bottom: 6px; }
@@ -374,7 +374,7 @@ tbody tr.unknown { color: var(--text-muted); }
 .context button:hover:not(:disabled), .context button:focus-visible { background: var(--border-muted); }
 .context button:disabled { color: var(--text-muted); }
 
-/* the scrollbars: thin, in the page's colours */
+/* the scrollbars: thin, in the page's colors */
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track { background: transparent; }

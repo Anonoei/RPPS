@@ -482,12 +482,12 @@ const shell = (() => {
             mark();
             kept();
         };
-        // another centre frequency [Hz], as if typed
+        // another center frequency [Hz], as if typed
         settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
         return settings;
     }
 
-    // a waterfall's colours, weakest (0) to strongest (255)
+    // a waterfall's colors, weakest (0) to strongest (255)
     const SCALE = [[8, 8, 20], [38, 50, 110], [40, 120, 140], [140, 180, 90], [250, 230, 120]];
     const shade = v => {
         const at = v / 255 * (SCALE.length - 1), i = Math.min(SCALE.length - 2, Math.floor(at)), f = at - i;

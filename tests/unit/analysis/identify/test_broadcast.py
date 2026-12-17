@@ -70,3 +70,17 @@ def test_identify_says_fm_broadcast():
     named = [p for p in out if p.analog == "FM broadcast"]
     assert named and all(not p.carries_data for p in named)
     assert "FM broadcast" in named[0].summary
+
+def test_the_workbench_search_names_a_station_and_adds_nothing():
+    with rp.analysis.chain.Chain(_fm(_stereo(1.0)), "samples", Fs=FS) as chain:
+        found = chain.search()
+    named = [f for f in found if "FM broadcast" in f["what"]]
+    assert named and all(not f["steps"] for f in named)
+    assert not [f for f in found if "on-off" in f["what"] or "FSK" in f["what"]]
+
+def test_a_survey_gives_a_station_no_symbol_rate():
+    from rpps.analysis.survey.capture import _drop_analog_bauds
+    station, other = Box(108e3, 150e3), Box(-300e3, 20e3)
+    station.baud_est = other.baud_est = 19e3
+    _drop_analog_bauds([station, other], _fm(_stereo()), FS)
+    assert station.baud_est is None and other.baud_est == 19e3

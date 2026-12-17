@@ -496,7 +496,8 @@ class Identifier:
                 self.tracks[mine].since = position if track.since is None else track.since
             self._held(mine, e if n == 0 else self.file.signals[-1], of=key)
             self.tracks[mine].made = True
-            self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"))
+            self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"),
+                      analog=s["demod"].get("analog"))
         if (e.get("demod") or {}).get("analog"):
             self._fold(key)
 
@@ -509,7 +510,7 @@ class Identifier:
                 if job is not None:
                     job.cancel()
             if track is not None and track.since is not None:
-                self.tell("gone", k)
+                self.tell("gone", k, folded=True)
         if keep != key and key in gone and (kept := self.tracks.get(keep)) is not None:
             kept.made = True
 

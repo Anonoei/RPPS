@@ -95,7 +95,7 @@ class Folder:
                      "health" (None until said: "samples" read, "rate" [S/s] of late, "lost", "peak_dbfs", "overload" (the
                      share at full scale), "gain_db", "unlocked", "paused"),
                      "controls" (the radio's, pysdrlib.controls' as data), "control" (what came of the last one set)},
-         "signals": [{"id", "offset", "width", "snr", "baud", "duty", "present", "state", "profile", "unsolved",
+         "signals": [{"id", "offset", "width", "snr", "baud", "duty", "present", "state", "profile", "unsolved", "analog" (what analog signal it is: "FM broadcast"), "folded" (an FM station took it in),
                       "why", "folder", "capture" (its samples are kept), "messages", "good", "failed", "bits",
                       "dropped"}],
          "spans": [{"n", "id", "from", "to" (None: still there), "offset", "width"}],
@@ -127,7 +127,7 @@ class Folder:
     def _signal(self, key):
         if key not in self.signals:
             self.signals[key] = {"id": key, "offset": None, "width": None, "snr": None, "baud": None, "duty": None,
-                                 "present": False, "state": None, "profile": None, "unsolved": None, "why": None,
+                                 "present": False, "state": None, "profile": None, "unsolved": None, "analog": None, "folded": False, "why": None,
                                  "folder": None, "capture": False, "source": False, **dict.fromkeys(COUNTS, 0)}
         return self.signals[key]
 
@@ -226,7 +226,7 @@ class Folder:
                 self._captures[entry["id"]] = found.as_posix()
                 s["capture"] = True
             if demod := entry.get("demod"):
-                s.update(profile=demod.get("profile"), unsolved=demod.get("unsolved"))
+                s.update(profile=demod.get("profile"), unsolved=demod.get("unsolved"), analog=demod.get("analog"))
             for k, v in (entry.get("received") or {}).items():
                 if k in COUNTS:
                     s[k] = max(s[k], v) # (over every time it was received: a running receiver's own may be less)
@@ -285,10 +285,12 @@ class Folder:
 
     def _gone(self, s, key, e, spans):
         s["present"] = False
+        if e.get("folded"): # (an FM station took it in: not a signal of its own)
+            s["folded"] = True
         self._close(key, e.get("time"), spans)
 
     def _identified(self, s, key, e, spans):
-        s.update(profile=e.get("profile"), unsolved=e.get("unsolved"), summary=e.get("summary"))
+        s.update(profile=e.get("profile"), unsolved=e.get("unsolved"), analog=e.get("analog"), summary=e.get("summary"))
 
     def _received(self, s, key, e, spans):
         if e.get("folder"): # (by name: the folder may have been copied from the machine that wrote it)
