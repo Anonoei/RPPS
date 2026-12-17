@@ -4,10 +4,11 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## Unreleased
+## 0.12.0 (2026-12-17)
 
 ### Highlights
 
+- Python 3.10 to 3.15, with wheels for each.
 - New profiles: GLONASS, VDL2, HFDL, Inmarsat Aero, APRS, TETRA downlink and many ISM sensors and meters.
 - More transmitters: LTE and NR cells up to SIB1, NB-IoT, TETRA with random access, and continuous transmit.
 - Receivers read further off frequency: AIS, DMR, P25, NXDN, YSF, M17 and dPMR.
@@ -15,6 +16,14 @@ what to use instead.
 - `rpps identify` and `rpps monitor` describe a signal in one line, and follow links: both directions, hopping, MF-TDMA.
 - New tools: `rpps compare`, `rpps check --fields`, `rpps syncword`, `tools/bench_snr.py`.
 - Fewer, clearer profile step names (breaking: see below).
+
+### Upgrading
+
+- RPPS needs pysdrlib 0.11.1 or later: `pip install -U rpps` brings it.
+- A profile or other definition of your own may use a step or argument name that changed. Loading it says which and what
+  the new name is; the tables under Breaking have them all, and `rpps check <profile>` checks one.
+- Keys spelled `centre` or `labelled` are now `center` and `labeled`.
+- `demo/hdlc_header` and `demo/mftdma` are gone: use `aprs/afsk1200`, and `dvbrcs2/return` with a plan.
 
 ### Breaking
 
@@ -83,7 +92,6 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Added
 
 #### Profiles
-- Python 3.10, 3.11 and 3.15 (3.10 to 3.15 now), with wheels for each.
 - GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
 - VDL Mode 2 (`vdl2/avlc`), HF Data Link (`hfdl/aircraft`), Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`)
 - APRS (`aprs/afsk1200`): AX.25 addresses with the digipeater path, packet type and text, both directions
@@ -132,6 +140,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - `rpps trace --until STEP --out FILE.npy` saves a step's output, and `trace` says why a step gave nothing
 - Sample rate, frequency and format are read from a capture's file name (`filename` definitions)
 - Commands say when the compiled kernels are not built
+- `rpps build` shows its progress: the files compiled of how many, those being compiled and how long it has taken. What pip and
+  the compiler print is shown when a build fails, or with `-v`.
 
 #### Identify, monitor and analysis
 - A profile match in one line, `1251.2500MHz:1.3333MBd:RRC_0.35:QPSK:CONV_K7_3/4:RS_204.188`, in `identify`, `monitor`,
@@ -194,8 +204,6 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Changed
 
 #### Receiving
-- `rpps build` shows its progress: the files compiled of how many, those being compiled and how long it has taken. What pip and
-  the compiler print is shown when a build fails, or with `-v`.
 - `ais/vhf` reads more frames in noise, with a narrower low-pass once the carrier offset is off
 - `ais/vhf` reads carriers 1.2 kHz off frequency, where it lost half its frames
 - DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency
@@ -228,9 +236,6 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Fixed
 
 #### Profiles and definitions
-- A long `rpps monitor` grew by hundreds of MB an hour on numpy 2.3.0 to 2.3.4, which never free an array given as `out=` to `np.cumsum` and other reductions.
-- `rpps serve` prints its address at once (it first read every profile, 5-9 s), and Ctrl-C stops it at once: it waited for what
-  was still being worked on, and pressing Ctrl-C again then printed a traceback.
 - Identify names keyed FSK bursts (Z-Wave) where the survey's box was one tone of the signal, a sliver of it, or only
   its preamble's tone.
 - DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.
@@ -270,6 +275,10 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
 
 #### Monitor and `rpps serve`
+- A long `rpps monitor` grew by hundreds of MB an hour on numpy 2.3.0 to 2.3.4, which leak arrays that RPPS no longer
+  hands them.
+- `rpps serve` prints its address at once (it first read every profile, 5-9 s), and Ctrl-C stops it at once: it waited for what
+  was still being worked on, and pressing Ctrl-C again then printed a traceback.
 - A weak signal in `rpps monitor` appeared and disappeared every few seconds, and an FM station could get a second id for its
   carrier while its audio was quiet
 - Signals that come and go were never identified
