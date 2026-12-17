@@ -70,7 +70,9 @@ def build(dst, only=None):
 
     want = lambda f: not only or f in only
     tm = json.loads((_config.PATH_CONFIG / "profile/ccsds/tm_rs.json").read_text())
-    tail = [s for s in tm["steps"] if s.get("sync") == "delimit" or s.get("code")]
+    # (what follows the symbols, whatever it is called: the word search and the codes, kept as the shipped profile has them)
+    mapped = max(i for i, s in enumerate(tm["steps"]) if s.get("symbol") == "constellation")
+    tail = tm["steps"][mapped + 1:]
     if want("blk_rs"):
         write("profile/mine/blk_rs", {"comment": "RS(255,223) behind the ASM", "params": {**params, "depth": tm["params"]["depth"], "rs": tm["params"]["rs"]},
                                   "requires": {**req, "min_samples": "4*sps*(32 + 8*255*depth)"}, "steps": front + tail})
