@@ -22,12 +22,12 @@ filter has no history) is not used, so the first D bits of a copy are not checke
 that is the filter's output of the first (`direction` 1), or the first the output of the copy's (-1)."""
 import numpy as np
 
+from ... import _strings, _work
 from ..._sentinel import SENTINEL
-from .. import settings
-from ... import _work
 from ...math import gf2
+from .. import settings
 from ..result import Hypothesis
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class ReplicaFit:

@@ -3,9 +3,10 @@ import heapq
 
 import numpy as np
 
+from ... import _strings
 from ...math.gf2 import eliminate_packed, pack_rows, unpack_rows
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def _segments(checks, rows):

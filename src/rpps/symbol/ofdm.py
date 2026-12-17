@@ -1,13 +1,14 @@
 import numpy as np
 
-from .modulation import Modulation
-from .resource import load_map, DATA
-from ..errors import StreamError
-from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align_csi, align_weighted, FLUSH
-from ..base.control import anchor
 from .. import _strings
+from ..base import Mod, dtype
+from ..base.control import anchor
+from ..base.rpps import FLUSH, align_csi, align_weighted
+from ..base.types import Category, Rep
+from ..errors import StreamError
+from .modulation import Modulation
+from .resource import DATA, load_map
+
 _s = _strings.of(__name__)
 
 class Carriers(Modulation):

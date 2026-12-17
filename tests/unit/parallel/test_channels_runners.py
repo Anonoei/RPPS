@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps import _accel
 
+
 def _dvbs2(rng):
     p = rp.profile.load("dvbs2/normal")
     frames = [{"modcod": (4, 12)[i % 2], "pilots": 1} for i in range(4)]

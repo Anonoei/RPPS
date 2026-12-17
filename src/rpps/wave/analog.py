@@ -1,21 +1,22 @@
 """Analog demodulation, carrier modulation to baseband: AM envelope and SSB as stream stages (FM is `FMDemod`), and `demod`,
 one block at a time with its measurements (FM deviation, AM depth, SINAD)"""
-from typing import Any
 from dataclasses import replace
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
-from ..base import Stage
-from ..base.device import DeviceForm, SAMPLES
-from ..base.rows import Rows
-from ..signal.filters.iir import RunningMean
-from ..signal.filters.filter import FIR
-from ..signal.filters.impl.designer import designer
-from .fm import discriminate
-from . import settings
-from ..math.fft import fft, ifft, rfft
 from .. import _strings
+from ..base import Stage
+from ..base.device import SAMPLES, DeviceForm
+from ..base.rows import Rows
+from ..math.fft import fft, ifft, rfft
+from ..signal.filters.filter import FIR
+from ..signal.filters.iir import RunningMean
+from ..signal.filters.impl.designer import designer
+from . import settings
+from .fm import discriminate
+
 _s = _strings.of(__name__)
 
 class AMDemod(Stage):

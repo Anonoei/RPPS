@@ -3,12 +3,14 @@ a row's leftovers and state there, so a stream of any block sizes gives what one
 bit, or None, flush) gives Rows_ of the same. The host stages are the reference: rpps.sync.Align and the forney,
 Reed-Solomon and additive scrambler codes"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from .. import settings
 from .core import operation
 from .stage import RowStage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 

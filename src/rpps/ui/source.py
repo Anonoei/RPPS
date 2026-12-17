@@ -3,10 +3,11 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import _strings
 from ..analysis.chain import INPUTS, Input, Kind
 from ..source import read_bits
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, count=None):
@@ -64,6 +65,7 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
 def center(path):
     """The center frequency [Hz] of what a file holds, None: it says none"""
     from pysdrlib.file.sigmf import is_sigmf
+
     from .. import source
     return (source.SigMF(str(path)).cf or None) if is_sigmf(str(path)) else None
 

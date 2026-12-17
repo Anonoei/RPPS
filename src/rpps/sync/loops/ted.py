@@ -5,6 +5,7 @@ loop moves it later). Decision-directed Mueller & Muller is part of rpps.sync.lo
 """
 import numpy as np
 
+
 def zx(early, mid, late):
     """Zero crossing (Gardner): `early` and `late` the instants of two symbols in a row, `mid` the sample half way between"""
     return np.real(mid*(np.conj(early) - np.conj(late)))

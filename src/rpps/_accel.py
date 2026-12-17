@@ -18,8 +18,8 @@ graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vend
 import os
 import threading
 
-from . import _env
-from . import _strings
+from . import _env, _strings
+
 _s = _strings.of(__name__)
 
 def _load():
@@ -93,7 +93,7 @@ _APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no 
 def _adapter(wgpu):
     """The adapter to use: a discrete GPU before an integrated one, and of each Vulkan before Metal and Direct3D 12
     (WGPU_BACKEND_TYPE names a backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
-    if not os.environ.get("WGPU_BACKEND_TYPE") and not os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
+    if not _env.outside("WGPU_BACKEND_TYPE") and not _env.outside("WGPUPY_WGPU_ADAPTER_NAME"):
         found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["backend_type"] in _APIS]
         if found:
             return min(found, key=lambda a: (_KINDS.index(a.info["adapter_type"]) if a.info["adapter_type"] in _KINDS
@@ -103,6 +103,7 @@ def _adapter(wgpu):
 def _open(want):
     try:
         import wgpu
+
         from ._gpu.webgpu import Backend
         adapter = _adapter(wgpu)
         if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):

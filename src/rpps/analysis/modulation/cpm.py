@@ -33,14 +33,14 @@ Limits: h = 1/2 binary CPM only; the coarse carrier must leave under about baud/
 the bits of a spectrally inverted signal come out inverted.
 """
 from typing import Any
+
 import numpy as np
 
+from ... import _accel, _strings
+from ...math.fft import fft
 from ...math.interp import interpolate, parabolic_offset
 from ...wave.cpm import Modulation, load
 
-from ... import _accel
-from ...math.fft import fft
-from ... import _strings
 _s = _strings.of(__name__)
 
 SCHEMES = ("fsk/msk", "gmsk/bt0p25", "gmsk/bt0p3", "gmsk/bt0p5", "gmsk/gsm", "soqpsk/rect", "soqpsk/tg")

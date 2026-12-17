@@ -4,6 +4,7 @@ import pathlib
 
 import rpps as rp
 
+
 def test_rpps_never_imports_scipy():
     """scipy is a test oracle only: nothing under src/ may import it"""
     for path in pathlib.Path(rp.__file__).parent.rglob("*.py"):

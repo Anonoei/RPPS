@@ -1,9 +1,10 @@
 import numpy as np
 
 from ... import _accel
-from .code_type import CodeType, register, as_llr
-from .conv import termination_of, generators_of
+from .code_type import CodeType, as_llr, register
+from .conv import generators_of, termination_of
 from .trellis import Trellis
+
 
 @register("viterbi")
 class viterbi(CodeType):

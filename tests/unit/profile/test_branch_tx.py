@@ -7,6 +7,7 @@ import rpps as rp
 from rpps.errors import ConfigError
 from support.lmr import field_bits, fm4, lead_levels
 
+
 def _bytes(bits):
     return np.packbits(np.asarray(bits).astype(np.uint8)).tobytes()
 
@@ -244,7 +245,7 @@ def test_dvbsh_tdm(rng):
 
 @pytest.mark.kernels
 def test_dvbsh_ofdm(rng):
-    from unit.standards.test_dvbsh import CONTINUAL_1K, TPS_1K, packets_in, ofdm
+    from unit.standards.test_dvbsh import CONTINUAL_1K, TPS_1K, ofdm, packets_in
     reference, packets = ofdm(rng, 2, signalled=True)
     payload = np.unpackbits(np.frombuffer(b"".join(packets), np.uint8))
     frames = [{"data": part} for part in np.split(payload, 2)]
@@ -268,7 +269,7 @@ def test_dvbsh_ofdm(rng):
 @pytest.mark.kernels
 def test_dvbsh_hierarchical(rng):
     """Two branches taking each cell's high and low priority bits, a take step's padding in each"""
-    from unit.standards.test_dvbsh import packets_in, ofdm
+    from unit.standards.test_dvbsh import ofdm, packets_in
     reference, (high, low) = ofdm(rng, 2, alpha=2)
     bits = {k: np.split(np.unpackbits(np.frombuffer(b"".join(v), np.uint8)), 2) for k, v in (("hp", high), ("lp", low))}
     params = {"mode": "1k", "common_multiplier": 1, "hierarchy": "2"}

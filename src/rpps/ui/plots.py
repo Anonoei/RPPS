@@ -1,10 +1,11 @@
 """What the page draws of a layer of samples or symbols: the numbers a plot takes, as float32 or bytes. Spectra are the
 library's (rpps.analysis.survey); here they are only cut to what a screen can show"""
-from rpps._compat import StrEnum
-
 import numpy as np
 
+from rpps._compat import StrEnum
+
 from . import settings
+
 
 class Plot(StrEnum):
     """The views a browser asks for (Workbench.view)"""

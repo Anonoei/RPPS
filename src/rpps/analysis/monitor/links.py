@@ -4,6 +4,7 @@ import functools
 from ... import _config
 from ..._config.links import PAIRS, link_of, link_properties
 
+
 def _link(profile):
     try:
         return link_of("profile", profile)

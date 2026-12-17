@@ -1,6 +1,7 @@
 """The step kinds and their keys as text (`python -m rpps steps sync timing`) and as Markdown (the reference page)"""
-from ._core import REGISTRY, METHODS, KEYS, METHOD_KEYS
 from ... import _strings
+from ._core import KEYS, METHOD_KEYS, METHODS, REGISTRY
+
 _s = _strings.of(__name__)
 
 COMMON_HELP = ('Every step also takes "id" (what controls call it; its kind otherwise), "comment", "per_channel" (run on '

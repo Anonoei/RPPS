@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def nibbles_to_bits(nibbles):
     """A nibble stream as sent: each nibble's bits least significant first"""
     return np.array([(n >> k) & 1 for n in nibbles for k in range(4)], bool)

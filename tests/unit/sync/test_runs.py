@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def keyed(units, dot, Fs=1000.0, seed=0, jitter=0.0):
     rng = np.random.default_rng(seed)
     edge = np.flatnonzero(np.diff(units)) + 1

@@ -13,10 +13,10 @@ import functools
 
 import numpy as np
 
-from ... import settings
-from ...result import Hypothesis, Guess
-from .linear import primitive_polys
 from ....math.gf2 import pmod
+from ... import settings
+from ...result import Guess, Hypothesis
+from .linear import primitive_polys
 
 
 def _remainders(lines, poly):

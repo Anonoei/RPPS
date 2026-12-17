@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import settings
 
+
 def powers(row):
     """-> (mean, peak) [dB] of a row"""
     lo, step = row["lo"], (row["hi"] - row["lo"])/255

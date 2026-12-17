@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.signals import two_bands
 
+
 def test_signal_fields_and_survey_pick(rng):
     Fs = 1e6
     x = two_bands(rng, 1 << 17, Fs, -200e3, 150e3, 60e3)

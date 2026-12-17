@@ -5,11 +5,13 @@ import os
 import re
 import sys
 from pathlib import Path
+
 from rpps._sentinel import SENTINEL
 from rpps._terminal import EventView, ProfileTable, outcome
-from .common import (_configured, _json_line, _capture_args, _options, _source, _hz, _time, _count, _hold, _baud,
-                     _bits_format_arg)
+
 from .. import _strings
+from .common import _baud, _bits_format_arg, _capture_args, _configured, _count, _hold, _hz, _json_line, _options, _source, _time
+
 _s = _strings.of(__name__)
 
 def cmd_survey(args):
@@ -157,8 +159,8 @@ def _signal_file(rp, args, src, sv):
 def _watch(rp, args, src, said):
     """`survey --watch`: the signals a survey `Finder` holds over about half a second, as the source is read"""
     from rpps._terminal import SignalList
-    from rpps.analysis.survey import Finder
     from rpps.analysis.monitor.monitor import survey_nfft
+    from rpps.analysis.survey import Finder
     nfft = survey_nfft(src.Fs)
     finder = Finder(src.Fs, nfft=nfft, frames=max(32, min(256, int(src.Fs/nfft/2))), hold=args.hold,
                                 **({} if args.pfa is None else {"pfa": args.pfa}))
@@ -530,6 +532,7 @@ def _read_samples(rp, path, fmt):
 def _symbols(args):
     """Which configured code symbols carry (rp.analysis.identify.symbols), with --blind what no definition covers"""
     import numpy as np
+
     import rpps as rp
     A = rp.analysis.identify
     try:
@@ -566,6 +569,7 @@ def _bits(args):
     scrambler.additive_search); symbols (a complex .npy) are framed first (rpps.analysis.framing.frames)"""
     import numpy as np
     from pysdrlib.file.sigmf import is_sigmf
+
     import rpps as rp
     A = rp.analysis
     # (--fmt, or a SigMF recording: complex symbols, to be framed)

@@ -2,11 +2,12 @@
 framed code"""
 import numpy as np
 
-from ...math.fft import autocorrelation
 from ...math import bits as bitops
+from ...math.fft import autocorrelation
 from ...math.prob import deviance_z, z_critical
 from .. import settings
 from ..result import Hypothesis
+
 
 def find_sync(bits, markers=(0x47, 0xB8), period=204):
     """Bit offset and byte phase at which `markers` repeat every `period` bytes. Returns (fraction, bit offset, phase)"""

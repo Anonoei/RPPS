@@ -25,9 +25,10 @@ from collections import deque
 
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from . import settings, work
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 SENTINEL = object()
@@ -104,8 +105,8 @@ class Generator:
             if not name:
                 raise ValueError(_s.a_profile_or_steps_of_your())
             return name
-        from ..profile.profile import Profile
         from .. import _config
+        from ..profile.profile import Profile
         obj = definition(name, steps)
         while True:
             try:
@@ -157,8 +158,8 @@ class Generator:
 
     def _write(self, label, blocks, Fs, said, seconds=SENTINEL):
         """Blocks of samples into a recording of the work folder -> (its name, a line about it)"""
-        from ..source import Sink
         from ..base.data import Data
+        from ..source import Sink
         out = [np.asarray(b.data if hasattr(b, "data") else b, np.complex64) for b in blocks]
         x = np.concatenate(out) if out else np.zeros(0, np.complex64)
         if not len(x):
@@ -208,6 +209,7 @@ class Generator:
     def _test(self, name, rate, fields, repeat, gap):
         """The transmission the profile's "loopback" says, `repeat` times with `gap` of quiet between"""
         import rpps as rp
+
         from .. import _config
         from ..profile.catalogue import info
         spec = dict(_config.read(_config.find("profile", name)).get("loopback") or {})

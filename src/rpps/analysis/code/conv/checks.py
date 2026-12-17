@@ -15,6 +15,7 @@ import numpy as np
 from ....math import gf2
 from ... import settings
 
+
 class Checks:
     """taps: tuple of index arrays into a window (sent bits from a period's first); parity: what each check XORs to (the
     code's inverted outputs); period: sent bits in a puncture period; span: sent bits a window holds"""

@@ -1,10 +1,12 @@
 """Samples sent up in their own bytes and turned into complex floats on the device (wire.wgsl), so the host converts
 nothing and a narrow format uploads less"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from .core import DeviceArray, operation
 from ... import _strings
+from .core import DeviceArray, operation
+
 _s = _strings.of(__name__)
 
 _KINDS = {"u": 0, "i": 1, "f": 2}

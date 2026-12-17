@@ -5,6 +5,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def test_a_product_code_with_an_offset_loads_and_decodes(tmp_path, config_layer):
     d = tmp_path/"fec"/"block"/"product"
     d.mkdir(parents=True)

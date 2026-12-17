@@ -3,15 +3,17 @@
 Both are symbols -> symbols, work on whole blocks, and carry the symbols' reliability weights (Data.weights) with them.
 """
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from .modulation import Modulation
-from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align_weighted, FRAME, STREAM
-from ..base.control import of, anchor
-from ..errors import ConfigError
 from .. import _strings
+from ..base import Mod, dtype
+from ..base.control import anchor, of
+from ..base.rpps import FRAME, STREAM, align_weighted
+from ..base.types import Category, Rep
+from ..errors import ConfigError
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class _Cells(Modulation):

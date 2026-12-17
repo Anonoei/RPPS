@@ -24,9 +24,11 @@ Schell & Gardner 1990), need reference branches that are not shifts of the same 
 done here.)
 """
 import numpy as np
-from .. import settings
-from ...math.fft import fft
+
 from ... import _strings
+from ...math.fft import fft
+from .. import settings
+
 _s = _strings.of(__name__)
 
 def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):

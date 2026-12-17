@@ -18,11 +18,11 @@ import types
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from ._chart_render import text, mermaid, html
 from . import settings
-from .. import _strings
+from ._chart_render import html, mermaid, text
+
 _s = _strings.of(__name__)
 
 class Chart:
@@ -206,8 +206,8 @@ def _follow(ref, definitions, depth):
 
 def _profile(data, name, obj, values):
     from . import steps as _steps
-    from .profile import load
     from .catalogue import info
+    from .profile import load
     try:
         p = load(name, **values)
         data["requires"] = {k: v for k, v in info(name, **values).requires.items() if v not in (None, {}, "")}

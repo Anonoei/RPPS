@@ -6,6 +6,7 @@ import rpps as rp
 from support.dvbs2 import KNOWN
 from support.parallel import FRAMES
 
+
 @pytest.fixture(scope="module")
 def s2():
     p = rp.profile.load("dvbs2/normal", sync=KNOWN)

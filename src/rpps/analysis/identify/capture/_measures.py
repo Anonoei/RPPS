@@ -1,7 +1,9 @@
 """The measures that decide which of the chain's steps to take (rpps.analysis.identify.capture)"""
 import numpy as np
-from ... import settings
+
 from ....math.fft import fft
+from ... import settings
+
 
 def esn0_gap(sig, det):
     """(expected Es/N0, gap) in dB: what the survey's in-band SNR (over the noise beside the signal) gives at the acquired

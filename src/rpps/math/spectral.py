@@ -10,10 +10,11 @@ import functools
 import numpy as np
 from pysdrlib.fft import framed_psd
 
-from .interp import parabolic_offset
-from . import settings
-from .fft import fft, rfft, kernel_takes
 from .. import _strings
+from . import settings
+from .fft import fft, kernel_takes, rfft
+from .interp import parabolic_offset
+
 _s = _strings.of(__name__)
 
 def bins_for(n, nfft):

@@ -25,11 +25,11 @@
 """
 from pathlib import Path
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .encap import CRC, Frame
 from .compression import Compression
-from .. import _strings
+from .encap import CRC, Frame
+
 _s = _strings.of(__name__)
 
 KINDS = ("crc", "frame", "header", "compression")

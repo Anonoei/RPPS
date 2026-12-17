@@ -67,9 +67,9 @@ find (from the forward link's clock reference, or from the bursts' preambles).
 """
 from dataclasses import dataclass, field
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 COUNT_MOD = 1 << 16 # superframe_count wraps
@@ -397,9 +397,10 @@ class Plan:
                               for s in self.sequences.values()}}
 
 
-from .air import Builder # (after Plan: a builder makes one)
-from .periodic import PeriodicPlan
+from .air import Builder  # (after Plan: a builder makes one)
 from .follow import Follower
+from .periodic import PeriodicPlan
+
 
 def _builder(name, obj):
     return (Follower if "follow" in obj else Builder)(name, obj)

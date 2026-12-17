@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.errors import ConfigError
 from support.gridref import lte, nr
 
+
 def lte_signal(frames=6):
     sib = np.random.default_rng(1).integers(0, 2, 224).astype(np.uint8)
     y = lte.tx.downlink(pci=77, ports=2, n_rb=6, frames=frames, sib=sib)

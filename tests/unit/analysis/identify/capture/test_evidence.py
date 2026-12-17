@@ -6,6 +6,7 @@ from rpps.analysis.identify import capture as SP
 from rpps.analysis.identify.capture import _framed as F
 from rpps.analysis.result import Hypothesis
 
+
 def test_candidates_are_one_per_code_with_softmax_weights():
     h = lambda z, stream, g=((1, 0, 1), (1, 1, 1)): Hypothesis("conv", "rate 1/2 K=3", z, {"g": {0: g[0], 1: g[1]}, "stream": stream})
     c = SP.weights([h(4.0, ("abs", 0)), h(3.9, ("abs", 2)), h(2.0, ("abs", 1), ((1, 1, 1), (1, 1, 0)))])

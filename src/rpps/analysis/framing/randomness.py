@@ -19,14 +19,15 @@ with high byte entropy that fails some test is "high entropy": compressed, or a 
 cannot tell either well: the tests' input-size recommendations are kept (each test needs at least 100 bits, the block,
 serial and entropy lengths grow with n).
 """
-from typing import Any
 from math import erfc, log, sqrt
+from typing import Any
 
 import numpy as np
 
+from ..._sentinel import SENTINEL
 from ...math.prob import igamc
 from .. import settings
-from ..._sentinel import SENTINEL
+
 
 def _phi(x):
     """Standard normal CDF"""

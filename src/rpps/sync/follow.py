@@ -27,14 +27,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
+from .. import _strings, events
 from ..base.control import anchor
 from ..base.rpps import Stage
-from . import track
-from .pattern_search import PatternSearch, gamma_threshold
-from . import settings
 from ..math.fft import fft, ifft
-from .. import _strings
+from . import settings, track
+from .pattern_search import PatternSearch, gamma_threshold
+
 _s = _strings.of(__name__)
 
 

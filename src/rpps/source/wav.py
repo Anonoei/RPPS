@@ -8,8 +8,9 @@ import wave
 
 import numpy as np
 
-from .source import Source
 from .. import _strings
+from .source import Source
+
 _s = _strings.of(__name__)
 
 def _pcm(x, peak=None):

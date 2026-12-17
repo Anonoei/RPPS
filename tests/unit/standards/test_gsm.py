@@ -365,7 +365,7 @@ def mcs5_block(header, data):
 
 def c0(sps):
     """The linearized GMSK pulse of TS 45.004 3.5, sampled sps a symbol over 0..5T, from its formulas"""
-    from math import erfc, sqrt, pi, log
+    from math import erfc, log, pi, sqrt
     fine = 64
     t = np.arange(0, 4*sps*fine + 1)/(sps*fine)
     Q = lambda v: 0.5*np.array([erfc(a/sqrt(2)) for a in v])

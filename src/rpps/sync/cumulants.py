@@ -14,9 +14,9 @@ C42 -2, QPSK -1, 8PSK -1 with C40 0, 16QAM -0.68, 64QAM -0.62, OFDM and noise 0.
 `theory` computes them for any point set. `classify` fits, for each of `candidates()`, the signal's share of the measured
 power (what the noise does not have) and compares; the share is an Es/N0.
 """
-from typing import Any
 import math
 from functools import lru_cache
+from typing import Any
 
 import numpy as np
 
@@ -122,9 +122,8 @@ EXTRAS = (("16PSK", "PSK", 16), ("64QAM", "QAM", 64), ("256QAM", "QAM", 256), ("
 _CANDIDATES = {} # config search state -> candidates()
 
 def _candidates():
-    from .. import symbol
-    from .. import _config
-    from .acquire import candidates as configured # Late: acquire imports this module
+    from .. import _config, symbol
+    from .acquire import candidates as configured  # Late: acquire imports this module
     where = _config.state()
     out = _CANDIDATES.get(where)
     if out is None:

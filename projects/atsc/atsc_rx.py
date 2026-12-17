@@ -344,7 +344,7 @@ class Receiver:
     def start(self, backlog_seconds=6.0):
         """Run as three threads (front end, regions, decode): push() the radio's blocks, they never wait for the DSP. Everything heavy is in C or BLAS, which release the GIL."""
         self.threaded = True; self.stop_flag = threading.Event(); self.overruns = 0; self.busy = dict(front=0.0, region=0.0, decode=0.0); self.air = dict(front=0.0, region=0.0, decode=0.0)
-        self.in_q = queue.Queue(maxsize=max(4, int(backlog_seconds*self.fs/(1 << 20)))); self._pend = []; self._pend_n = 0; self.z_q = queue.Queue(maxsize=4); # bounded: the front end may run only ~0.2 s ahead of the regions, so a clock correction reaches samples that have not been processed yet
+        self.in_q = queue.Queue(maxsize=max(4, int(backlog_seconds*self.fs/(1 << 20)))); self._pend = []; self._pend_n = 0; self.z_q = queue.Queue(maxsize=4) # bounded: the front end may run only ~0.2 s ahead of the regions, so a clock correction reaches samples that have not been processed yet
         self.dec_q = queue.Queue() # unbounded: a skipped region would break the de-interleaver's history; `lag` shows a backlog
         self.threads = [threading.Thread(target=f, daemon=True, name=f.__name__) for f in (self._front_loop, self._region_loop, self._decode_loop)]
         for t in self.threads:

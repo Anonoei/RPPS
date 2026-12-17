@@ -8,6 +8,7 @@ import numpy as np
 
 from . import settings
 
+
 def _turns(v):
     v = v - v.mean() # (LO leakage is no part of how the frequency goes)
     d = v[1:]*np.conj(v[:-1])

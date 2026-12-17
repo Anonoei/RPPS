@@ -4,7 +4,8 @@ import pytest
 
 import rpps as rp
 from rpps.base.types import Rep
-from support.signals import hard, as_data_bits, as_llr, Mod
+from support.signals import Mod, as_data_bits, as_llr, hard
+
 
 def load():
     return rp.code.load("block/codebook/wmbus_3of6")

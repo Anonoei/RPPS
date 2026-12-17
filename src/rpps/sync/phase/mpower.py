@@ -4,11 +4,11 @@ import numpy as np
 
 from ... import _accel
 from ...base import Stage
-from ...base.device import DeviceIn, streamed, SYMBOLS
-from .. import track
-from ...math.interp import peak
+from ...base.device import SYMBOLS, DeviceIn, gpu_only, streamed
 from ...math.fft import fft
-from ...base.device import gpu_only
+from ...math.interp import peak
+from .. import track
+
 
 class MPower(Stage):
     """Carrier frequency and phase of M-fold symmetric symbols by the M-th power, block estimation tracked across windows

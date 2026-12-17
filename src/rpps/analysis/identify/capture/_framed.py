@@ -4,14 +4,13 @@ import json
 import math
 from collections import Counter, OrderedDict
 
-from ....profile.catalogue import lineage
-from ....sync.rolloff import measured_rolloff
-
 import numpy as np
 
-from ...survey import centre_band
 from .... import _work, events
+from ....profile.catalogue import lineage
+from ....sync.rolloff import measured_rolloff
 from ... import settings
+from ...survey import centre_band
 
 _BUILT: OrderedDict = OrderedDict() # (config state, name, params) -> (`_config.seen` of its definitions, the profile)
 
@@ -511,10 +510,11 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     ran on (the same center and width found there, the same samples: another box of the same signal) gives what it gave
     then, and is not run again"""
     from fractions import Fraction
+
     from .... import profile, signal
+    from ....base import Data
     from ....signal.sample import resample_poly
     from ....wave import FMDemod
-    from ....base import Data
     x = np.asarray(x)
     spectra = {} if spectra is None else spectra
     tried = [] # (name, params, requires, the channel it takes: (bandwidth, samples of the capture))

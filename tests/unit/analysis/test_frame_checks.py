@@ -4,6 +4,7 @@ import numpy as np
 from rpps.analysis.identify.capture._result import SignalID
 from rpps.analysis.identify.capture._waveforms import _ofdm_profile, frame_checks
 
+
 def crc16(data):
     r = 0
     for byte in data:
@@ -42,9 +43,10 @@ def test_framed_symbols_payload_crc_and_header_are_found():
     """Continuous frames (a unique word, then uncoded payload: a constant, a counter, data and a CRC): identify's framed
     step looks at the payloads as the burst step does (`_frames.payload_checks`)"""
     from types import SimpleNamespace
+
+    from rpps import symbol
     from rpps.analysis.framing import frames
     from rpps.analysis.identify.capture._frames import payload_checks
-    from rpps import symbol
     rng = np.random.default_rng(5)
     c = symbol.load_or_generate("qpsk")
     pts = np.asarray(c.points)/np.sqrt(np.mean(np.abs(c.points)**2))

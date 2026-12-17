@@ -7,6 +7,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.fixture(autouse=True)
 def _mftdma(config_layer):
     """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""

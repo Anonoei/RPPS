@@ -1,11 +1,37 @@
 """sync steps (receive only) and the methods of the sync kinds that have them"""
 import numpy as np
 
-from ... import _config
+from ... import _config, _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, ENCODE, register_step, register_sync_method, sync_class, _by_method, _sync_method, _need, _given, _complex, _word, _one, word_name, ARGS, SPS, MAP, LAYOUT, WINDOW, BW, GATE, BURST_TX, declare, declare_steps, declare_methods, declare_merged
-from ... import _strings
+from ._core import (
+    ARGS,
+    BURST_TX,
+    BW,
+    ENCODE,
+    GATE,
+    LAYOUT,
+    MAP,
+    SPS,
+    STAGE,
+    WINDOW,
+    _by_method,
+    _complex,
+    _given,
+    _need,
+    _one,
+    _sync_method,
+    _word,
+    declare,
+    declare_merged,
+    declare_methods,
+    declare_steps,
+    register_step,
+    register_sync_method,
+    sync_class,
+    word_name,
+)
+
 _s = _strings.of(__name__)
 
 def _layout_source(spec):
@@ -73,7 +99,7 @@ def _staggered(m, rep, ctx):
     """Offset QPSK's carrier off before its rails are realigned. "sequence" and "index": half-sine pulses, the preamble's
     repeating symbol, its chips even on I and odd on Q (rpps.sync.phase.StaggeredCarrier). Or "word": no preamble of its
     own, matched-filtered, a unique word sent on both rails at once (rpps.sync.phase.StaggeredWordCarrier)"""
-    from ... import sync, sequence
+    from ... import sequence, sync
     if m.get("word"):
         bits = np.asarray(sequence.load(m["word"]).bits, float)
         return sync.phase.StaggeredWordCarrier(1 - 2*bits, name=m.get("id", "staggered"), gate=m.get("gate"),
@@ -86,7 +112,7 @@ def _staggered(m, rep, ctx):
 def _dd(m, rep, ctx):
     """From decisions on a constellation, block estimation (rpps.sync.phase.DDCarrier): "constellation" (a name),
     "window" (symbols)"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     _need(m, "constellation", "carrier dd")
     return sync.phase.DDCarrier(symbol.load(m["constellation"]).points, **_given(m, ("window_symbols:window", "bw", "id:name")))
 
@@ -97,7 +123,7 @@ def _ls(m, rep, ctx):
     """Block least squares per window (rpps.sync.equalize.BlockLS): "constellation", "taps", "window", "blind" (constant
     modulus until the eye opens); known symbols to train on: "layout" (rpps.symbol.layout; "data", "repeat", "scramble");
     "feedback" taps (decision feedback)"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     try:
         return sync.equalize.BlockLS(symbol.load(_need(m, "constellation", "equalize ls")), scramble=_scramble(m),
                                      **_given(m, ("taps", "window_s:window", "min_symbols", "iters", "blend", "gate", "id:name",
@@ -180,7 +206,7 @@ def _training(m):
 def _lms(m, rep, ctx):
     """The LMS, per symbol (second class, rpps.sync.loops.LMS): "taps", "mu", "constellation" (decisions after training),
     "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the center tap leads)"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     pts = symbol.load(m["constellation"]).points if "constellation" in m else None
     return sync.loops.LMS(points=pts, training=_training(m), **_given(m, ("taps", "mu")))
 
@@ -223,7 +249,8 @@ def _bursts(spec):
     "plan", "tol": s, "lock": bursts, "margin": s, "pad": s kept either side of a burst}: bursts on many carriers,
     placed in a plan (rpps.sync.Bursts);
     transmitting, a plan places them (rpps.sync.PlanTx: "origin", "cf", "Fs", "ramp_s")"""
-    from ... import sync, plan as _plan
+    from ... import plan as _plan
+    from ... import sync
     p = spec.get("plan")
     if isinstance(p, str):
         p = _plan.load(p) if p else None # ("": no plan, detection only)
@@ -349,8 +376,8 @@ def _confirm(steps, beacon):
         return values.get(v, v) if isinstance(v, str) else v
 
     def confirm(samples, ident, n_fft):
-        from ..profile import Profile
         from ...base.data import Data
+        from ..profile import Profile
         key = (int(ident), int(n_fft))
         prof = made.get(key)
         if prof is None:
@@ -432,7 +459,7 @@ def _runs(m, rep, ctx):
 def _puncture_phase(m, ctx):
     """Where a punctured convolutional code's pattern starts, and the constellation's turn, found by re-encoding
     (rpps.sync.Puncture); the depuncturing itself is the code"""
-    from ... import sync, code
+    from ... import code, sync
     c = ctx["objects"].get("constellation") # The constellation step's: its turns tried with the offsets (an M-th power
     rot = None                               # carrier leaves the M-fold phase)
     if c is not None and m.get("rotations", True):
@@ -468,7 +495,7 @@ def _agc(m, rep, ctx):
 def _quality(m, ctx):
     """Es/N0, Eb/N0 and EVM of locked symbols, published to est[name] (sync.quality.Monitor); the symbols pass unchanged.
     constellation: the definition they sit on (default: the one Acquire detected)"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     pts = m.get("constellation")
     pts = None if pts is None else symbol.load(pts).points
     return sync.quality.Monitor(pts, **_given(m, ("bits", "rate", "history_symbols:history", "minimum", "id:name")))
@@ -627,7 +654,7 @@ def _frame(m, ctx):
     `unaligned` (the bits a symbol): a word of bits that may start on any bit of a symbol (framing laid over a bit stream
     that the modulator pairs up as it comes), looked for from each; a find_word step on the bits then finds the frame's
     first bit (`before`: 1 keeps the symbol it may start in)"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     if "layout" in m:
         if {"header", "word", "words", "zc", "cpm"} & set(m):
             raise ConfigError(_s.sync_find_word_a_layout_gives())
@@ -673,7 +700,7 @@ def _frame(m, ctx):
 def _inversion(m, ctx):
     """Spectral inversion found by known symbols that turn, and the symbols conjugated back (rpps.sync.Inversion): the
     preamble of a physical header ("header"), or a complex `word`; `window`, `threshold`, `evidence`, `hold`"""
-    from ... import sync, symbol
+    from ... import symbol, sync
     if ("header" in m) == ("word" in m):
         raise ConfigError(_s.sync_inversion_a_header_or_the())
     if "header" in m:

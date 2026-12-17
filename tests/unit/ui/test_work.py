@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 
 pytest.importorskip("websockets")
-from websockets.asyncio.client import connect
-
 import pysdrlib
 import pysdrlib.remote
+from websockets.asyncio.client import connect
+
 import rpps as rp
 from rpps.ui.folder import Folder
 from rpps.ui.server import Server

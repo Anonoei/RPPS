@@ -51,9 +51,9 @@ nothing above the link layer is read. No match: the frame goes out whole, as exp
 import numpy as np
 from pysdrlib import units
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 # ---- link types

@@ -3,23 +3,23 @@ import copy
 
 import numpy as np
 
-from ...code.coding import puncture_period, cached
-from ..result import Hypothesis, Report, pick
-from ..code.conv.mother import scan_defined_conv, guess_conv
+from ... import events
+from ...code.coding import cached, puncture_period
+from .. import settings
+from ..code.block import linear as blind_block
 from ..code.block.linear import recover_dual
+from ..code.conv.mother import guess_conv, scan_defined_conv
 from ..framing.bits import frame_markers, scan_hdlc
 from ..framing.marked import layer, layer_info
-from ._window import digest, keep, upright
-from ..code.block import linear as blind_block
-
-from ._blind import _blind, _llrs, bits
 from ..framing.repeat import repeat_period
+from ..result import Hypothesis, Report, pick
+from ._blind import _blind, _llrs, bits
 from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
 from ._streams import _constellation, bit_streams, diff_alphabets
-from ... import events
-from .. import settings
+from ._window import digest, keep, upright
+
 
 def symbols(x, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it

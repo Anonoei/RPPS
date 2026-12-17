@@ -1,16 +1,15 @@
 """Looking at files: listings, fingerprints, and the config tree kept as one file (`rpps cache`) (rpps._config)"""
-from pathlib import Path
 import contextlib
 import json
 import os
 import sys
 import time
-from . import current
-from . import paths
-from . import settings
+from pathlib import Path
+
+from .. import _env
+from . import current, paths, settings
 from .common import PATH_CONFIG
 from .paths import roots
-from .. import _env
 
 SNAPSHOT_FORMAT = 1
 
@@ -38,11 +37,12 @@ def cache_dir():
     if v := _env.get("RPPS_CACHE_DIR"):
         return Path(v)
     if sys.platform == "win32":
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "rpps" / "cache"
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "rpps"
+        return Path(_env.outside("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "rpps" / "cache"
+    return Path(_env.outside("XDG_CACHE_HOME") or Path.home() / ".cache") / "rpps"
 
 def _snapshot_file(roots):
     import hashlib
+
     from .. import __version__
     key = json.dumps([SNAPSHOT_FORMAT, __version__, [str(r) for r in roots]])
     return cache_dir() / f"config-{hashlib.sha1(key.encode()).hexdigest()[:16]}.json"

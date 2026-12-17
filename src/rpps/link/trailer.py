@@ -20,14 +20,14 @@ is the sender's: what an ISSY field counts (the modulator's clock) is the expres
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
 from ..base.control import anchor
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from .fields import Schema
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "bits", "fields", "values", "delete", "limit", "trailer"}

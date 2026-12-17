@@ -13,9 +13,9 @@ that holds puts its "branch" in the frame, gives the "fields" of the steps it na
 an earlier's) and names with "data" the bits the branch carries, which the caller gives by that name. A branch without
 "data" sends what its headers make of none. A rule may give fields alone, without a "branch".
 """
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _RULE_KEYS = {"branch", "only", "fields", "data", "comment"}

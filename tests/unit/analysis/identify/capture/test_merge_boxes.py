@@ -5,8 +5,11 @@ import numpy as np
 
 import rpps as rp
 from rpps.analysis.survey import join_boxes
+
+
 class R: join_boxes = staticmethod(join_boxes)
 from rpps.analysis.survey import Signal
+
 
 def _up(v, u):
     n = len(v)

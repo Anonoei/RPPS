@@ -19,6 +19,7 @@ Kaiser    |  3 |  3 |  1 |
 """
 import numpy as np
 
+
 def rect(n: int): # 1st-order B-spline / 0th power-of-sine
     return np.ones(n)
 

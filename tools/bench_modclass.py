@@ -63,12 +63,11 @@ were named just below the threshold):
 """
 import argparse
 import json
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-
-import os
 
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one BLAS thread a worker)
     os.environ.setdefault(_v, "1")
@@ -76,12 +75,11 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+import _bench  # noqa: E402
 import rpps as rp  # noqa: E402
 from rpps import symbol  # noqa: E402
-from rpps.sync import cumulants  # noqa: E402
 from rpps.signal.filters.shaping import rrc_pulse  # noqa: E402
-
-import _bench  # noqa: E402
+from rpps.sync import cumulants  # noqa: E402
 
 DETECTORS = ("cumulants-blind", "cumulants-aided", "cumulants-est", "detect", "detect-baud")
 MODS = ("BPSK", "QPSK", "8PSK", "16PSK", "16QAM", "32QAM", "64QAM", "256QAM", "16APSK", "32APSK", "4ASK", "8ASK")

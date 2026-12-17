@@ -6,11 +6,11 @@ decoded together (on several threads in the kernels).
 """
 import numpy as np
 
-from .code_type import CodeType, register, word_errors, as_llr
-from .trellis import Trellis, siso
-from ... import _effort
+from ... import _effort, _strings
 from .. import settings
-from ... import _strings
+from .code_type import CodeType, as_llr, register, word_errors
+from .trellis import Trellis, siso
+
 _s = _strings.of(__name__)
 
 def qpp(K, f1, f2):

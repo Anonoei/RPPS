@@ -7,7 +7,9 @@ longer, run a chunk of that many bits at a time. Self-synchronizing scramblers (
 linear recurrences of rpps.sequence are these.
 """
 import numpy as np
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def parity_to_gh(n: int, k: int, p: np.ndarray):

@@ -1,19 +1,20 @@
 """A capture surveyed: its signals found, measured and their symbol rates estimated"""
-import os
 import contextvars
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from ... import _strings
+from ..._sentinel import SENTINEL
+from ...math.fft import fft, ifft
+from ...math.spectral import spectrogram
 from .. import settings
 from .finder import find
 from .floor import fit_floor
-from ...math.spectral import spectrogram
 from .frames import _nfft_at, _nfft_for
 from .types import Signal, _whole
-from ..._sentinel import SENTINEL
-from ...math.fft import fft, ifft
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):

@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from support.signals import as_data_bits, hard
 
+
 def crc(bits):
     reg = 0xFFFF
     for b in bits:

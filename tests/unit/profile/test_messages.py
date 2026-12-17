@@ -6,6 +6,7 @@ import pytest
 
 import rpps as rp
 
+
 def run(p, x, Fs, sps, delay=0.0, cuts=None, cf=0.0, kinds=None):
     """The messages of a capture through a profile's receiver, cut into blocks"""
     rx, st, msgs, i = p.rx(kinds=kinds), None, [], 0

@@ -1,6 +1,8 @@
 """What byte stuffing and HDLC share: frames between flags, read from a stream that arrives in pieces"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
+
 
 class FlaggedStream:
     """A code whose frames lie between flags, to decode as bits arrive. The class gives `consumed(bits)` (how many bits are

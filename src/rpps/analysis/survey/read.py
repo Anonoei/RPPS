@@ -41,11 +41,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ...math.mask import runs
-from .. import settings
 from ...math.spectral import periodogram_dof
+from .. import settings
 from .frames import _run_min
 from .timing import _on
 from .types import Signal
+
 
 @dataclass
 class Region:

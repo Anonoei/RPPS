@@ -2,17 +2,16 @@
 
 Rerun owns the checkpoints (`ckpts`) and the span's input kept back (`buf`).
 """
-from typing import TYPE_CHECKING, Any
 import copy
 from enum import Enum
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from ..base import control as _control
 from ..base.rpps import FLUSH, failed_of, join_weights
-from . import blocks
-from . import settings
+from . import blocks, settings
 
 _AS_IS = frozenset((int, float, complex, str, bytes, bool, type(None)))
 

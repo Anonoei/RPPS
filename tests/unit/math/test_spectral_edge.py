@@ -3,6 +3,7 @@ import numpy as np
 
 from rpps.math import spectral
 
+
 def test_a_slope_at_the_band_edge_stays_in_the_band():
     """The strongest bin in the band on the flank of a line outside it: the parabola through its neighbors has no vertex
     there, and once put the line far below the band"""

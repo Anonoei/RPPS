@@ -103,6 +103,7 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     """C/N0 from Es/N0 and the rate where demodulated (a gap to the spectrum's named), dBFS, and dBm at the port only
     with a level calibration in the context"""
     from types import SimpleNamespace as NS
+
     from rpps.analysis.identify.capture._receive import level
     sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     assert sig.cn0 == pytest.approx(80.0) and sig.carrier == pytest.approx(-30.0 + 10*np.log10(100/101))
@@ -120,6 +121,7 @@ def test_the_level_step_gives_dbm_at_the_antenna_through_a_chain():
     """With a chain between the antenna and the radio the level is the antenna's (`antenna_level_offset`), the radio's
     connector where the chain's gain isn't known"""
     from types import SimpleNamespace as NS
+
     from rpps.analysis.identify.capture._receive import level
     sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)

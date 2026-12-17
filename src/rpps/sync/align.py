@@ -2,15 +2,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
+from .. import _strings, events
 from ..base import BitStage, Digital, dtype
-from ..base.rpps import Pipe, align as _whole
+from ..base.control import anchor, publish
+from ..base.device import BITS, bits_of, gpu_only
+from ..base.rpps import Pipe
+from ..base.rpps import align as _whole
 from ..base.types import Category, Rep
-from ..base.device import bits_of, BITS
-from ..base.control import publish, anchor
 from .checks import build as build_check
-from ..base.device import gpu_only
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Align(BitStage):

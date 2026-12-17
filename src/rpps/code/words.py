@@ -31,14 +31,14 @@ can fail the next one too. A frame start (`control(name=...)`, `mark_frame()`) b
 from types import SimpleNamespace
 
 import numpy as np
-from ..math import gf2
 
-from .. import _config
+from .. import _config, _strings
 from ..base.rpps import STREAM
 from ..errors import ConfigError
+from ..math import gf2
 from .coding import Coding, _impl
 from .types.code_type import CodeType
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _int(v):

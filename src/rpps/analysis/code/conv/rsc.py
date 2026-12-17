@@ -24,14 +24,15 @@ The forward search keeps a small beam, so one wrong pick doesn't take every late
 The check's weight w = |g_f| + |g_b| bits sets the noise it takes: its soft value falls as (1 - 2 BER)^w, so the frames
 needed grow as (1 - 2 BER)^(-2w) log K (3GPP's w = 6: about 100 frames of 1000 bits at 4% bit errors).
 """
-from typing import Any
 import functools
+from typing import Any
 
 import numpy as np
 
+from .... import _strings
 from ....math.gf2 import fwht
 from .tcm import label_windows
-from .... import _strings
+
 _s = _strings.of(__name__)
 
 def _poly_str(p):

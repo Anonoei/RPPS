@@ -3,9 +3,10 @@ import pytest
 
 import rpps as rp
 from rpps.math import GF
-from rpps.math.gf2 import nullspace, systematic
-from rpps.math.prob import logsumexp, deviance_z, z_critical
 from rpps.math.bits import reflect
+from rpps.math.gf2 import nullspace, systematic
+from rpps.math.prob import deviance_z, logsumexp, z_critical
+
 
 @pytest.mark.parametrize("m,poly", [(4, 0x13), (8, 0x11D), (16, 0x1002D)])
 def test_gf_field_axioms(m, poly, rng):

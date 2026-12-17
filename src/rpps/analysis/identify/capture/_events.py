@@ -1,6 +1,8 @@
 """The events rp.analysis.identify.signals gives its `progress` (rpps.events)"""
 from pysdrlib import units
+
 from ....events import Event
+
 
 class SignalEvent(Event):
     """An event of work on the signals of a capture. Beside Event's: `signal` (its survey index) and `freq` (its center

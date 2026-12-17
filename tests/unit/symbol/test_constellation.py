@@ -3,9 +3,10 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.symbol import Mapping, mapping as mapping_mod
-from rpps.symbol import shapes
+from rpps.symbol import Mapping, shapes
+from rpps.symbol import mapping as mapping_mod
 from support.signals import awgn
+
 
 def test_bits_per_symbol_follows_the_points():
     for M, bps in ((2, 1), (4, 2), (8, 3), (16, 4), (64, 6)):

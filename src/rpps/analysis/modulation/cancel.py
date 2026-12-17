@@ -19,11 +19,13 @@ lock is lost or a burst of interference arrives). The residual is also how a sec
 found: the strong one taken off, survey the rest.
 """
 from typing import Any
+
 import numpy as np
 
-from ..spectrum.cyclic import spectrum_floor
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from ..spectrum.cyclic import spectrum_floor
+
 
 class Cancelled:
     """Result of `cancel`. residual: x less the regenerated signal; model: the regenerated signal; excess_db: residual

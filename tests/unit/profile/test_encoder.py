@@ -8,6 +8,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def received(p, x, Fs, sps):
     rx = p.rx()
     rx(rp.Data(x, Fs=Fs, sps=sps, flush=True))
@@ -134,8 +135,9 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
     transmitted from a thread while the receiver streams, received and captured again to the same bytes"""
     pytest.importorskip("pysdrlib.air")
     import threading
-    from pysdrlib.sim import Sim
+
     from pysdrlib.air import Air
+    from pysdrlib.sim import Sim
     p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + t for t in (b">over the air", b">and again")]
@@ -165,9 +167,11 @@ def test_a_burst_leaves_at_the_time_it_is_given(tmp_path):
     """DeviceSink(bursts=True).write(x, at=T) between two simulated radios in an air: pysdrlib's timed transmit puts the
     burst's first sample at T (plus the air's own delay) of the receiver's clock, whatever block the receiver reads"""
     pytest.importorskip("pysdrlib.air")
-    import threading, time
-    from pysdrlib.sim import Sim
+    import threading
+    import time
+
     from pysdrlib.air import Air
+    from pysdrlib.sim import Sim
     Fs, lag = 100e3, 0.1
     air = Air("timed", directory=str(tmp_path), latency=lag)
     burst = np.full(2000, 0.5, np.complex64)

@@ -49,6 +49,7 @@ import rpps as rp
 from rpps.base.data import Data
 from rpps.base.types import Rep
 from rpps.profile import _check, settings
+
 catalog = importlib.import_module("rpps.profile.catalogue") # (the package's `catalogue` is a function)
 
 import _bench

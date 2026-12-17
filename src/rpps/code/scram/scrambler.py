@@ -1,23 +1,21 @@
 """Scramblers: how a sequence is applied to bits (the `scramble` resource; the sequences are rpps.sequence)"""
 from abc import abstractmethod
+
 import numpy as np
 
-from ...logger import Logger
-
-from . import base
-from . import _config
-from .. import settings
-from ...base import Digital, Mod, dtype
-from ...base.data import Data
-from ...base.device import bits_of, BITS
-from ...base.types import Category, Rep
-from ...base.data import expect
-from ...base.rpps import FRAME, FLUSH
-from ...errors import ConfigError
-from ...sequence import lfsr
-from ...math import gf2
-from ...base.device import gpu_only
 from ... import _strings
+from ...base import Digital, Mod, dtype
+from ...base.data import Data, expect
+from ...base.device import BITS, bits_of, gpu_only
+from ...base.rpps import FLUSH, FRAME
+from ...base.types import Category, Rep
+from ...errors import ConfigError
+from ...logger import Logger
+from ...math import gf2
+from ...sequence import lfsr
+from .. import settings
+from . import _config, base
+
 _s = _strings.of(__name__)
 
 

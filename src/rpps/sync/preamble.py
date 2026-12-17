@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base.control import anchor
 from ..base.data import Data
 from ..base.device import DeviceForm
@@ -19,7 +20,7 @@ from ..base.rows import Rows
 from ..base.rpps import Stage
 from ..math.fft import fft, ifft, padded_length
 from ..signal.filters.convolve import correlate, fft_pays
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

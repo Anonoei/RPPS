@@ -11,7 +11,6 @@ kernels), and a radio is drained while the stages work:
 
     src(16384).threaded(drop=True).pipelined(agc + timing + carrier) >> sink
 """
-from typing import TYPE_CHECKING, Any
 import collections
 import contextvars
 import queue
@@ -21,19 +20,18 @@ import time
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pysdrlib import units
 
-from .. import _memory
-from .. import base
-from .. import events
-from ..base import Stream, Data
+from .. import _memory, _strings, base, events
+from ..base import Data, Stream
 from ..base.types import Rep
 from ..errors import StreamError
 from . import formats as fmts
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _close(it):
@@ -743,7 +741,7 @@ class Sink:
                                        context=context, digital_gain=digital_gain, extra=extra,
                                        description=description)
         self.fmt = self._sink.fmt
-        from .sigmf import Followed # (sigmf builds on this module)
+        from .sigmf import Followed  # (sigmf builds on this module)
         self._followed = Followed() if self._sink.sigmf else None
         self._given_cf = cf is not None
         self._sent = events.Tally("sent", "Sink")

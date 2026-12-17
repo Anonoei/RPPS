@@ -1,9 +1,11 @@
 """The receive front's operations (front.wgsl; the callers: rpps.sync). `hold` puts a stream's samples on the device once a
 call; what is read from them comes back as numpy. Instants are relative to the first sample held, and step by step"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import operation
+
 
 def _fixed(v):
     """Instants as (lo, hi) words of 32.32 fixed point"""

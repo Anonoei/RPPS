@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support import oracle  # (the old receivers, as profiles)
 from support.gridref import nr
-from support import oracle # (the old receivers, as profiles)
 
 FS, NFFT = 7.68e6, 512
 

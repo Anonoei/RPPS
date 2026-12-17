@@ -2,8 +2,9 @@
 import numpy as np
 
 from ..._sentinel import SENTINEL
-from .. import settings
 from ...math.fft import fft, ifft
+from .. import settings
+
 
 def repeat_period(symbols, agree=SENTINEL, periods=3):
     """The period (symbols) the symbol stream repeats with, or None: fill, a test pattern or one frame sent again and again

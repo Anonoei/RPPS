@@ -1,4 +1,5 @@
 import json
+
 import numpy as np
 import pytest
 
@@ -6,6 +7,7 @@ import rpps as rp
 from rpps.errors import ConfigError
 from rpps.signal.filters import iir
 from support.refs import gain_db, lfilter_ref
+
 
 @pytest.fixture
 def user(tmp_path, config_layer):

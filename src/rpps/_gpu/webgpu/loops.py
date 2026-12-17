@@ -2,13 +2,15 @@
 a stream of any block sizes gives what one call does. The host stages are the reference: rpps.sync.time.OerderMeyr and
 rpps.sync.phase.MPower"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from ...math.interp import REACH
 from ...sync import settings as sync_settings
 from .core import DeviceArray, operation
-from .stage import RowStage, Rows_
-from ... import _strings
+from .stage import Rows_, RowStage
+
 _s = _strings.of(__name__)
 
 

@@ -1,7 +1,8 @@
 """Steps of vestigial sideband signals and their framing: the pilot's lock, the matched filter, timing and equalization
 by a periodic word and a frame's known symbols, and trellis encoders taking the symbols in turn"""
 from ...base.types import Rep
-from ._core import STAGE, DECODE, ENCODE, register_step, register_sync_method, _need, _given, SPS, BW, GATE, declare_steps, declare_methods
+from ._core import BW, DECODE, ENCODE, GATE, SPS, STAGE, _given, _need, declare_methods, declare_steps, register_step, register_sync_method
+
 
 @register_step("sync", "tone")
 def _tone(kind, spec, rep, ctx):

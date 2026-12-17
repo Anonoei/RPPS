@@ -5,10 +5,12 @@ A stage declares what a row keeps with `state_of`, and `kept()` and `restart()` 
 positions all its rows share, and `counters()` and `set_counters()` follow from that. Its `push` takes its input with
 `rows_in` or `samples_in` and builds its dispatches with `step`, whose bind groups live and die with the stage."""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from .core import DeviceArray
 from ... import _strings
+from .core import DeviceArray
+
 _s = _strings.of(__name__)
 
 

@@ -2,8 +2,9 @@
 import sys
 from pathlib import Path
 
-from .common import _bits_format_arg, _hz
 from .. import _strings
+from .common import _bits_format_arg, _hz
+
 _s = _strings.of(__name__)
 
 def cmd_serve(args):

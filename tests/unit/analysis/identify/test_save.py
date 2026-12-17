@@ -7,8 +7,8 @@ from rpps import _config
 from rpps.analysis import identify as F
 from rpps.analysis.code.block import rs as blind_rs
 from rpps.analysis.framing import frames
-from rpps.analysis.sequence.scrambler import additive_search
 from rpps.analysis.result import Guess, Hypothesis
+from rpps.analysis.sequence.scrambler import additive_search
 from rpps.cli import main
 from rpps.errors import ConfigError
 from support.blind import rs_bits, scramble

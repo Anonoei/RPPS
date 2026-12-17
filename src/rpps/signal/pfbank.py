@@ -22,10 +22,10 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from ..math.fft import fft, ifft
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Span(NamedTuple):

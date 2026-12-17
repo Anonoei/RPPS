@@ -6,6 +6,7 @@ import threading
 from collections import deque
 from time import perf_counter
 
+
 def forward(to, name, doc=None):
     """A read-only property that reads `name` of the object in attribute `to`: self.Fs is self.state.Fs"""
     return property(lambda self: getattr(getattr(self, to), name), doc=doc)

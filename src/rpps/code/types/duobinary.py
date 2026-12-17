@@ -7,10 +7,11 @@ the next.
 """
 import numpy as np
 
-from .code_type import CodeType, word_errors, as_llr
-from .trellis import Trellis, siso, bit_llrs
-from .turbo import iterate, in_batches, effort_of, _poly_bits
 from ... import _strings
+from .code_type import CodeType, as_llr, word_errors
+from .trellis import Trellis, bit_llrs, siso
+from .turbo import _poly_bits, effort_of, in_batches, iterate
+
 _s = _strings.of(__name__)
 
 COUPLES = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=np.uint8) # Input symbol 2A + B -> (A, B)

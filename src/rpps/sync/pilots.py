@@ -2,12 +2,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import settings
-from ..base import Stage
-from ..base.rpps import FRAME
-from ..base.control import anchor
-from ..math.interp import parabolic_offset
 from .. import _strings
+from ..base import Stage
+from ..base.control import anchor
+from ..base.rpps import FRAME
+from ..math.interp import parabolic_offset
+from . import settings
+
 _s = _strings.of(__name__)
 
 _SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)

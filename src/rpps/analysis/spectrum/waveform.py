@@ -17,14 +17,16 @@ Each test is cheap and says why it holds:
   envelope: E|x|^4/E|x|^2^2: 1 for a constant envelope (FM, FSK, CPM, a carrier), 1.3-1.7 for filtered PSK, 2 for noise
       or OFDM
 """
-from typing import Any
 import functools
+from typing import Any
 
 import numpy as np
-from .. import settings
+
 from ... import _config
 from ...math.fft import fft, ifft, padded_length, zoom
 from ...math.interp import parabolic_offset
+from .. import settings
+
 
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""

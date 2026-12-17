@@ -3,12 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
-from ..base import settings
-from ..base.device import DeviceForm, SAMPLES
+from .. import _strings
+from ..base import Stage, settings
+from ..base.device import SAMPLES, DeviceForm
 from ..base.pieces import in_pieces
 from ..base.rows import Rows
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class FM(Stage):

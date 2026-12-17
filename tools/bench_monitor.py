@@ -26,9 +26,8 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 
-import rpps as rp
-
 import _bench
+import rpps as rp
 
 FS, BLOCK = 4e6, 65536
 STEADY, COMING = -1.35e6, 1.35e6     # [Hz] the two carriers

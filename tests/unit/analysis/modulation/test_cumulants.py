@@ -8,6 +8,7 @@ import rpps as rp
 from rpps import _config
 from rpps.sync import cumulants as C
 
+
 def noisy(rng, pts, esn0, n=20000, phase=0.7):
     pts = np.asarray(pts)/np.sqrt(np.mean(np.abs(pts)**2))
     s = pts[rng.integers(0, len(pts), n)]*np.exp(1j*phase)

@@ -1,9 +1,9 @@
 """The declared keys of definitions (`rpps._config.declare_definition`) as text (`python -m rpps keys fec/block rs`), as
 Markdown (the reference page) and as JSON Schemas (`python -m rpps schema fec/block`, an editor's)"""
-from . import _config
+from . import _config, _strings
 from ._config import Key
 from .errors import ConfigError
-from . import _strings
+
 _s = _strings.of(__name__)
 
 COMMON_HELP = ('Every definition also takes "comment", "ref", "tags", "extends", "abstract", "params", "derive", "define", '

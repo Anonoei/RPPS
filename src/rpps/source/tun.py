@@ -29,8 +29,9 @@ import socket
 import struct
 import sys
 
-from ..errors import ConfigError
 from .. import _strings
+from ..errors import ConfigError
+
 _s = _strings.of(__name__)
 
 TUNSETIFF, TUNSETLINK = 0x400454CA, 0x400454CD

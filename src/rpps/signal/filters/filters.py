@@ -1,8 +1,9 @@
 import numpy as np
 
+from .filter import FIR
 from .impl.designer import designer
 from .impl.remez import remez as _remez
-from .filter import FIR
+
 
 class ConvFilter(FIR):
     __slots__ = ("filt")

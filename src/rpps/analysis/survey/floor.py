@@ -1,13 +1,14 @@
 """Step 2: the noise floor as a function of frequency, fitted to a spectrogram"""
 import numpy as np
 
-from ...math.mask import runs
-from .detect import _Detector
-from ...math.prob import gamma_isf
-from ...math.spectral import periodogram_dof
-from ...math.rolling import box_mean
-from .frames import _paint, _run_min
 from ... import _strings
+from ...math.mask import runs
+from ...math.prob import gamma_isf
+from ...math.rolling import box_mean
+from ...math.spectral import periodogram_dof
+from .detect import _Detector
+from .frames import _paint, _run_min
+
 _s = _strings.of(__name__)
 
 class _Floor:

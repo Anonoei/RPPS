@@ -15,10 +15,9 @@ import os
 import numpy as np
 from pysdrlib import fft as _fft
 
-from .. import _accel, _env
-from .. import _batcher
+from .. import _accel, _batcher, _env, _strings
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _SET = None # the threads pysdrlib.fft was given

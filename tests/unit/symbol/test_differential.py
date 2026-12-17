@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.symbol import Differential
 
+
 def hard(d):
     return np.asarray(d.data) < 0
 

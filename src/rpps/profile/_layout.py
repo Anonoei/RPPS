@@ -10,6 +10,7 @@ import numpy as np
 
 from .message import Message
 
+
 def _bits(data, n=None):
     b = np.unpackbits(np.frombuffer(data or b"", np.uint8)).astype(bool)
     return b if n is None else b[:n]

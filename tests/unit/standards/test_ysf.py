@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from support.radio_tx import field, octets, value, conv, crc, remainder, rrc, fsk, receive
+from support.radio_tx import conv, crc, field, fsk, octets, receive, remainder, rrc, value
 
 SYNC = bytes.fromhex("D471C9634D")
 WHITE = bytes.fromhex("93D751219C2F6CD0EF0FF83DF1732094ED1E7CD8")

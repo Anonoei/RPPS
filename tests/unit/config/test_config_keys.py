@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigWarning
 
+
 def test_a_definition_key_nothing_reads_warns():
     obj = {"base": "fir", "type": "windowed", "pass": "lowpass", "cutof": 0.1, "cutoff": 0.1, "taps": 31}
     with pytest.warns(ConfigWarning, match=r"filter/t/typo: 'cutof' not used"):

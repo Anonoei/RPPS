@@ -44,20 +44,18 @@ Eb/N0 (dB) at BER 1e-4, read between the measured points:
 import argparse
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor
 import time
-
+from concurrent.futures import ProcessPoolExecutor
 
 for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"): # (a point is one thread's work: BLAS threads in nine processes only fight)
     os.environ.setdefault(_v, "1")
 
 import numpy as np
 
-import rpps as rp
-from rpps.math.interp import interpolate
-from rpps.analysis.modulation import cpm as offline
-
 import _bench
+import rpps as rp
+from rpps.analysis.modulation import cpm as offline
+from rpps.math.interp import interpolate
 
 MODS = ("soqpsk/irig106", "soqpsk/milstd188181", "gmsk/bt0p3", "fsk/msk", "fsk/pcmfm", "multih/artm")
 LINEAR = {"soqpsk/irig106": "oqpsk", "soqpsk/milstd188181": "oqpsk", "gmsk/bt0p3": "msk", "fsk/msk": "msk"}

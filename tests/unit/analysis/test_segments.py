@@ -47,6 +47,7 @@ def test_whole_packets_behind_a_header_are_no_fragments():
 
 def test_identify_notes_them_on_bursts_with_a_crc():
     from types import SimpleNamespace
+
     from rpps.analysis.identify.capture._waveforms import _compression
     rows = [np.concatenate((np.unpackbits(np.frombuffer(p, np.uint8)), np.ones(16, np.uint8))) for p in cut(1, 0, 1)]
     steps = []

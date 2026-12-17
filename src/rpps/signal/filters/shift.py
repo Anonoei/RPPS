@@ -3,8 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ... import _accel
+from .filter import FIR, Filter
 
-from .filter import Filter, FIR
 
 def _cdtype(samples):
     """Complex type that keeps the precision of the samples (real ones become complex64)"""

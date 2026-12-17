@@ -1,10 +1,12 @@
 """Operations on rows of one length, a channel each (rows.wgsl): a FIR filter, and the search for periodic units"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from .core import DeviceArray, operation
 from .stage import RowStage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 MOST_TAPS = 257

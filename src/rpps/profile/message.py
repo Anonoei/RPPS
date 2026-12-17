@@ -15,6 +15,7 @@ import copy
 
 import numpy as np
 
+
 class Message:
     """One decoded frame
 

@@ -16,12 +16,13 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base.data import Data
+from ..base.device import DeviceForm
 from ..base.meta import Meta
 from ..base.rows import Rows
-from ..base.device import DeviceForm
 from ..signal.filters.filter import FIR
 from ..signal.sample.up import Interpolate
 from . import settings
+
 
 class Shape(Interpolate):
     """Symbols to `sps` samples a symbol, each carrying `pulse` (an FIR stage, a pulse definition)

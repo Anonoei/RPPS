@@ -70,7 +70,8 @@ def test_a_change_to_it_is_seen(define):
     define("outer", {"steps": [{"profile": "t/inner"}]})
     assert len(_steps("t/outer")) == 2
     define("inner", {"steps": [{"code": "line", "name": "nrzm"}]})
-    import os, time
+    import os
+    import time
     f = _config.find("profile", "t/inner")
     os.utime(f, (time.time() + 5, time.time() + 5))
     assert [s["name"] for s in _steps("t/outer")] == ["nrzm"]

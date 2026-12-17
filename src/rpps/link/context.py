@@ -118,9 +118,10 @@ the context once the given value "ticks" is 4000 or more past what it was at the
 a layer before, says: it is under "given" and set as a control). Receiving needs nothing of it.
 
 Shipped: `vj_ppp` and `vj_slip` (RFC 1144, Van Jacobson TCP/IP)."""
+from .. import _strings
 from ..errors import ConfigError
 from .compression import Compression
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = ("contexts", "header", "length", "valid", "codes", "types", "update", "verify", "lost", "lead", "tx")

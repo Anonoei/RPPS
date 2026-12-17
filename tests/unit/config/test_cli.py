@@ -124,6 +124,7 @@ def test_rx_gives_the_branch_asked_for(tmp_path, capsys):
 def test_rx_prints_the_messages(tmp_path, capsys):
     """--messages: every frame decoded, a JSON line each (the MIB, the CFI, the DCI, SIB1 of an LTE cell)"""
     import json
+
     from support.gridref import lte
     sib = np.random.default_rng(2).integers(0, 2, 224).astype(np.uint8)
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4, sib=sib), delay=700, snr_db=20)
@@ -137,6 +138,7 @@ def test_rx_prints_the_messages(tmp_path, capsys):
 
 def test_rx_only_the_kinds_asked_for(tmp_path, capsys):
     import json
+
     from support.gridref import lte
     x = lte.tx.channel(lte.tx.downlink(pci=10, ports=1, n_rb=6, frames=4), delay=700, snr_db=20)
     x.tofile(tmp_path/"lte.cf32")

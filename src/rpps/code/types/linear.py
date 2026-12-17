@@ -1,9 +1,10 @@
 import numpy as np
-from ...math import gf2
 
-from .code_type import CodeType, register
-from ...math.gf2 import parity_to_gh
 from ... import _strings
+from ...math import gf2
+from ...math.gf2 import parity_to_gh
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 def parity_rows(parity, n, k):

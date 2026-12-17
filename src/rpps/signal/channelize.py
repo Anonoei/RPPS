@@ -7,6 +7,7 @@ from .filters.filter import FIRDecimate, ShiftDecimate
 from .filters.filters import low_pass
 from .filters.shift import ShiftFreq
 
+
 def _factors(D, largest=16):
     """Split D into stage factors of at most `largest`, largest first"""
     primes, d, p = [], D, 2

@@ -3,7 +3,6 @@ import numpy as np
 import pytest
 
 import rpps as rp
-
 from rpps.analysis.framing import telemetry as T
 
 FS = 1e6

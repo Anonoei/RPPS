@@ -2,6 +2,7 @@
 and bit destuffing over many spans (`unstuff`), in C++ when rpps._native is built"""
 import numpy as np
 
+
 def entropy(bits):
     """Entropy of a bit stream [bits per bit]: H = -p0 log2 p0 - p1 log2 p1 (0 log 0 = 0)"""
     bits = np.asarray(bits)

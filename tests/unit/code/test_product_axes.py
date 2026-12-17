@@ -4,6 +4,7 @@ import pytest
 
 from rpps.code import serial
 
+
 def ham(n, k, poly, shorten=0):
     return {"type": "cyclic", "n": n, "k": k, "poly": poly, "extend": True, "shorten": shorten, "t": 1}
 

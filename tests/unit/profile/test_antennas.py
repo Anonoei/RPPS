@@ -1,10 +1,10 @@
 """A multi-antenna profile, transmitted and received: per-port maps, per-channel prefix steps, the detector"""
 import numpy as np
 import pytest
+from tests.support.mimo import cn, cuts
+from tests.unit.sync.test_spatial import TAPS, multipath, ofdm_map
 
 import rpps as rp
-from tests.support.mimo import cn, cuts
-from tests.unit.sync.test_spatial import ofdm_map, multipath, TAPS
 
 M = ofdm_map("cover")
 

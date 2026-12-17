@@ -29,15 +29,16 @@ column_delays: bits are rows of `cols` bits, `rows` to a frame, and each column 
 checks are found from all the columns (most are right), then each column's shift is the one they hold best at.
 """
 from typing import Any
+
 import numpy as np
 
-from .block.linear import find_length, sparse_checks, deficiency
-from ..sequence import recurrence
+from ... import _config, _strings
 from ...code.types.interleave import rowcol
 from ...code.types.permutation import permutation
 from .. import settings
-from ... import _config
-from ... import _strings
+from ..sequence import recurrence
+from .block.linear import deficiency, find_length, sparse_checks
+
 _s = _strings.of(__name__)
 
 def recurrence_z(bits, max_degree=14, n=200000):

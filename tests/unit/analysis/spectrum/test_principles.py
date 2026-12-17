@@ -7,7 +7,6 @@ import pytest
 
 import rpps as rp
 from rpps.analysis.survey import Finder
-
 from support.signals import psd_noise, rc
 
 FS = 20e6

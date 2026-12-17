@@ -33,11 +33,12 @@ Manchester as a pulse (first half +1, second -1, at the sample level) is `rp.sig
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
-from ..base.rpps import Pipe, align, frame_pieces, FLUSH
-from ..base.types import Category, Rep
-from ..base.control import anchor
 from .. import _strings
+from ..base import Digital, Mod, dtype
+from ..base.control import anchor
+from ..base.rpps import FLUSH, Pipe, align, frame_pieces
+from ..base.types import Category, Rep
+
 _s = _strings.of(__name__)
 
 NAMES = ("invert", "nrzi", "nrzm", "manchester", "thomas", "biphase_m", "biphase_s", "miller")

@@ -67,12 +67,28 @@ The kinds:
              (name, step), layers (name, args), spatial_demap (constellation, layers, noise), carriers (map, ports);
              "per_channel": true on any step runs its single-channel operators on each channel (receive antennas, ports)
 """
-from . import _core
-from ._core import (STAGE, DECODE, ENCODE, Step, REGISTRY, METHODS, register_step, register_sync_method, kinds, methods,
-                    context, build, Key, declare, step_keys)
-from . import _signal, _sync, _transform, _cpm, _search, _vestigial, _spatial, _try # (each registers its kinds on import)
+from . import _core, _cpm, _search, _signal, _spatial, _sync, _transform, _try, _vestigial  # (each registers its kinds on import)
+from ._core import (
+                    DECODE,
+                    ENCODE,
+                    METHODS,
+                    REGISTRY,
+                    STAGE,
+                    Key,
+                    Step,
+                    build,
+                    context,
+                    declare,
+                    kinds,
+                    methods,
+                    register_step,
+                    register_sync_method,
+                    step_keys,
+)
+
 _core.MERGED.update(METHODS) # (a kind with methods takes its settings from defaults and overrides too)
-from ._describe import text as describe, markdown as reference
-from ._core import tuned, word_name, code_kind, timing_for
+from ._core import code_kind, timing_for, tuned, word_name
+from ._describe import markdown as reference
+from ._describe import text as describe
 from ._sync import frame_words, split_word
 from ._transform import constellation

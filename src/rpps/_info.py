@@ -88,7 +88,7 @@ def _config():
 def info():
     """{"rpps", "kernels", "machine", "gpu", "libraries", "config", "environment"}: each a dict of plain values"""
     return {"rpps": _installation(), "kernels": _kernels(), "machine": _machine(), "gpu": _gpus(), "libraries": _libraries(),
-            "config": _config(), "environment": {k: os.environ[k] for k in _env.VARIABLES if k in os.environ}}
+            "config": _config(), "environment": {k: v for k in _env.VARIABLES if (v := _env.get(k)) is not None}}
 
 
 def _size(n):

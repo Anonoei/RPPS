@@ -7,6 +7,7 @@ import rpps as rp
 from rpps.math import bits
 from support.native import both
 
+
 @pytest.mark.parametrize("L", [1, 7, 8, 32, 63, 64, 65, 128, 129, 328])
 def test_distance_at_every_position(L):
     rng = np.random.default_rng(L)

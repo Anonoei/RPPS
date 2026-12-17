@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps import events
 
+
 def test_a_stretch_of_a_radio(tmp_path):
     src = rp.source.Device("sim", cf=100e6, Fs=1e6)
     seen = []

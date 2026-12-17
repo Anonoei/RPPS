@@ -7,6 +7,7 @@ from rpps.analysis.code.block.product import find_product
 from rpps.analysis.framing.frames import find_repeated
 from rpps.code import serial
 
+
 def ham(n, k, poly, shorten=0):
     return {"type": "cyclic", "n": n, "k": k, "poly": poly, "extend": True, "shorten": shorten, "t": 1}
 
@@ -159,6 +160,7 @@ def test_runs_of_even_rows_are_those_a_table_of_them_gives(L, step, least):
 
 def test_prescreening_row_lengths_holds_no_memory():
     import tracemalloc
+
     from rpps.analysis.code.block.product import _row_lengths
     words = np.random.default_rng(3).integers(0, 2, (64, 3000)).astype(np.uint8)
     _row_lengths(words, 0.9)

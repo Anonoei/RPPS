@@ -4,11 +4,12 @@ from functools import lru_cache
 
 import numpy as np
 
+from ..math.fft import fft, ifft, rfft
 from ..math.interp import parabolic_offset
 from ..math.rolling import box_mean
-from . import settings
-from ..math.fft import fft, ifft, rfft
 from ..math.spectral import periodogram
+from . import settings
+
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line

@@ -1,5 +1,6 @@
 import numpy as np
 from matplotlib.lines import Line2D
+
 from ..base import axes
 
 LIM = 1.6 # Axis limit: the unit-rms symbols sit near 1 with noise around them, and the margin keeps their markers (which have a size) from clipping

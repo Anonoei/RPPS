@@ -18,9 +18,9 @@ a part indexes by an array, `choose(c, a, b)` picks item by item. The result is 
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

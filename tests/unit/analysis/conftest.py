@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.fixture(scope="module")
 def hdlc():
     rng = np.random.default_rng(1)

@@ -20,9 +20,9 @@ from pathlib import Path
 
 import numpy as np
 
-from ... import events
+from ... import _strings, events
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 _DIR = Path(__file__).resolve().parent

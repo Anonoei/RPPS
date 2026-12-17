@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.gpu import needs_gpu
 
+
 def _signal(esn0=15.0, sps=4, n=60000, seed=1):
     rng = np.random.default_rng(seed)
     s = np.exp(1j*(np.pi/2*rng.integers(0, 4, n) + np.pi/4))

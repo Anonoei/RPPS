@@ -1,7 +1,9 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
 import rpps as rp
 import rpps.viz
-import numpy as np
-import matplotlib.pyplot as plt
+
 
 def main():
     N = 128 # number of samples to simulate

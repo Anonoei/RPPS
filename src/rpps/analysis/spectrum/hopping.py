@@ -11,12 +11,14 @@ set is the frequencies the dwells visit, clustered; the spacing is the greatest 
 the smallest differences, then refined over all of them).
 """
 from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
 from ...math.mask import clusters
-from .cyclic import spectrum_floor
 from ...math.spectral import spectrogram
+from .cyclic import spectrum_floor
+
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")

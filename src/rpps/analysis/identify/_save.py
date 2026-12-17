@@ -1,8 +1,8 @@
 """`save`: what `bits` found, as definitions and, where every layer can be run, a profile"""
 import numpy as np
 
-from ... import _config
-from ... import _strings
+from ... import _config, _strings
+
 _s = _strings.of(__name__)
 
 LSB = [7, 6, 5, 4, 3, 2, 1, 0] # A byte's bits, last first

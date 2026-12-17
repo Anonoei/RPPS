@@ -41,11 +41,12 @@ significant bit first), and the arranged code's `num` and `den` are bits.
 """
 import numpy as np
 
+from ... import _strings
 from .code_type import CodeType
 from .ldpc import ldpc
 from .permutation import permutation
 from .rs import rs
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 KNOWN = 1e3 # The LLR of a bit the receiver knows (a shortened 0)

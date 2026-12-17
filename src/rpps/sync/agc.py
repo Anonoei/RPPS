@@ -7,8 +7,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
 from .. import _strings
+from ..base import Stage
+
 _s = _strings.of(__name__)
 
 class PeakAGC(Stage):

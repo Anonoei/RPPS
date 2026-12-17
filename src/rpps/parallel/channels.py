@@ -7,16 +7,16 @@ the channels as tasks of one batcher (rpps._batcher), so that the array work sev
 batch."""
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from .._batcher import Batcher
 from ..base.data import Data
-from ..base.device import DeviceIn, BITS, SOFT, SAMPLES
+from ..base.device import BITS, SAMPLES, SOFT, DeviceIn
 from ..base.rows import gpu_form
 from ..base.rpps import FLUSH
 from ..code.coding import sharing
 from ..profile.runner import Runner
 from .batched import Cutter
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _head(runner):

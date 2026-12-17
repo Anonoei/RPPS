@@ -1,12 +1,14 @@
 """The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl, osd.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from .. import settings
+from ... import _strings
 from ...math import settings as math_settings
+from .. import settings
 from .core import DeviceArray, operation
 from .stage import Rows_
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 

@@ -4,12 +4,12 @@ import json
 
 import numpy as np
 import pytest
+from tests.support.signals import rrc_psk
 
 import rpps as rp
 from rpps import _config
 from rpps.analysis.chain import Chain
 from rpps.ui.workbench import Workbench, profiles
-from tests.support.signals import rrc_psk
 
 FRONT = {"params": {"sps": {"default": 4}}, "steps": [
     {"wave": "shape", "pulse": "rrc/0p35", "sps": {"param": "sps"}}, {"sync": "timing"},

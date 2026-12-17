@@ -31,10 +31,13 @@ offset, a longer record); the detector then works on timing and phase difference
 coincide in timing and phase as well is genuinely ambiguous. Signal 0 is the lower carrier.
 """
 from typing import Any
+
 import numpy as np
+
+from ... import _strings
 from ...math.fft import fft
 from ...math.interp import parabolic_offset
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class Params:

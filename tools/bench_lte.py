@@ -18,9 +18,8 @@ from pathlib import Path
 
 import numpy as np
 
-import rpps as rp
-
 import _bench
+import rpps as rp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (the reference transmitter)
 from support.gridref import lte  # noqa: E402

@@ -11,6 +11,7 @@ import rpps as rp
 from rpps.link import lzs
 from support.packets import feed
 
+
 def text(rng, n):
     words = [b"link", b"packet", b"0123456789", b" ", b"\0\0\0\0", bytes(rng.integers(0, 256, 6).astype(np.uint8))]
     out = b""

@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.signals import hard, as_data_bits
+from support.signals import as_data_bits, hard
+
 
 @pytest.mark.parametrize("name", ["hdlc", "hdlc_nrzi"])
 def test_hdlc_streams_frames_across_any_block_cut(name, rng):

@@ -226,6 +226,7 @@ def test_a_copy_shares_the_chains_and_reads_alike():
     """A burst profile's receiver is copied each burst (rpps.profile.burst): the copy shares the chains made for the
     hypotheses (they hold no stream's state; copied, they were made again) and has live values of its own"""
     import copy
+
     from rpps.profile.search import Try
     rng = np.random.default_rng(3)
     bits, payloads = frames(rng, [MASKS[1], MASKS[2], MASKS[0]])

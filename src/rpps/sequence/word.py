@@ -9,8 +9,9 @@ import re
 
 import numpy as np
 
-from ..errors import ConfigError
 from .. import _strings
+from ..errors import ConfigError
+
 _s = _strings.of(__name__)
 
 def word_literal(v):

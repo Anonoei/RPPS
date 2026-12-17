@@ -7,7 +7,7 @@ import numpy as np
 
 from ..base.data import Digital, Mod
 from ..base.kernel import Form, Kernel
-from ..base.types import dtype, Rep
+from ..base.types import Rep, dtype
 from ..errors import RPPSError
 from . import settings
 from .types.layout import KNOWN

@@ -17,15 +17,16 @@ Output positions are the serial runner's: the first block's input position times
 (from its operators when they say, else measured on the first frame that gives items), then counted from the items given.
 A dropped frame gives no items and no gap, as in the serial runner. Latency is a frame, declared in `stream.est["parallel"]`.
 """
-from typing import TYPE_CHECKING, Any
 import contextvars
 import copy
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .. import _strings
 from ..base.rpps import FLUSH
 from ..errors import StreamError
 from ..profile import blocks
@@ -33,10 +34,10 @@ from ..profile.control import rate_of as _rate_of
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
 from . import settings
-from .frame import Frame, DROPPED
+from .frame import DROPPED, Frame
 from .scheduler import Scheduler
 from .worker import PlanWorker
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 @dataclass

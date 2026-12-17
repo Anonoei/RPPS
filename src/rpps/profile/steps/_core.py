@@ -2,13 +2,12 @@
 from dataclasses import dataclass, field, replace
 from operator import attrgetter
 
-from ... import _config
-from ... import _work
+from ... import _config, _strings, _work
 from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
 from ...sequence.word import word_literal
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 STAGE, DECODE, ENCODE = "+", "/", "*" # How an operator is applied: data + op, data / op, data * op
@@ -212,6 +211,7 @@ def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`
     whose CATEGORY, when it says one, is the step's"""
     import importlib
+
     from ...base.types import Category
     mod, _, name = str(path).rpartition(".")
     try:
@@ -231,7 +231,7 @@ def _class_step(kind, spec, rep, ctx):
     """Your own operator, by its class's module path, in the category it does: {"<category>": "class", "class": "mypkg.X",
     "args": {...}}. signal and sync: a Stage, receive only. wave: a Stage on receive, "tx_class" (and "tx_args") the one
     on transmit. symbol, code, link: a Pipe, decoding on receive and encoding on transmit (one of each, from "args")"""
-    from ...base import Stage, Pipe
+    from ...base import Pipe, Stage
     cat = next(k for k in ("signal", "sync", "wave", "symbol", "code", "link") if spec.get(k) == "class")
     path, args = _need(spec, "class", f"{cat} class"), spec.get("args", {})
     if cat in ("signal", "sync", "wave"):

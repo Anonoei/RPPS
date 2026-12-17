@@ -31,20 +31,18 @@ fragmented where they don't fit (`{"link": "encapsulation", "name": "gse"}`).
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """
-from .crc import crc
-from .hdlc import hdlc
-from . import check
-from .checksum import checksum
+from . import capture, check, lzs
 from .bytestuff import bytestuff
-from .encap import Encap, CRC, Frame
-from .header import Header
-from . import lzs
+from .capture import Capture, Captures, LinkType, Packet, linktype
+from .checksum import checksum
 from .compression import Compression
 from .context import HeaderCompression
-from .payload import PayloadCompression
-from .serial import ls, load, root
-from .text import Alphabet, Text, alphabet
-from . import capture
-from .trailer import Trailer
+from .crc import crc
+from .encap import CRC, Encap, Frame
 from .encapsulation import Encapsulation, load_encapsulation
-from .capture import LinkType, linktype, Capture, Captures, Packet
+from .hdlc import hdlc
+from .header import Header
+from .payload import PayloadCompression
+from .serial import load, ls, root
+from .text import Alphabet, Text, alphabet
+from .trailer import Trailer

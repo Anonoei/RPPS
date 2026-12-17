@@ -1,10 +1,11 @@
 """`import rpps` is cheap, free of side effects and needs no optional package (docs/guide/integrating.md)"""
+import os
 import subprocess
 import sys
-import os
 from pathlib import Path
 
 import rpps as rp
+
 
 def test_import_rpps_loads_no_heavy_packages():
     code = ("import sys, rpps; print(' '.join(m for m in ('scipy', 'matplotlib', 'numba', 'torch') "

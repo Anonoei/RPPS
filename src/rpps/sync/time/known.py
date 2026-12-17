@@ -7,6 +7,7 @@ from ... import _accel
 from ...base import Stage
 from ...signal.filters.convolve import convolve
 
+
 class Known(Stage):
     """Timing that is known, not estimated (a loopback, a source whose timing is given): one sample per symbol at the pulse
     peaks, which the group delay so far (meta.delay) places. Tracks the absolute input index of the next peak, so any block

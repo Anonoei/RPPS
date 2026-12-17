@@ -3,16 +3,17 @@ import multiprocessing
 import os
 import signal
 import threading
-from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait as first_of
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import wait as first_of
 
 import numpy as np
 
 from ... import _config, _env, _memory
-from .. import settings
 from ...profile.ring import InPieces
+from .. import settings
 from ..signalfile import SignalFile
 from . import links
-from .channels import narrow, channel_bytes, length, trimmed
+from .channels import channel_bytes, length, narrow, trimmed
 from .tracks import ranked
 
 NOTHING = "not found in the samples taken" # (an answer of identify's that read nothing)
@@ -41,7 +42,7 @@ def _start(state, effort, nice, threads, parent):
     rp.set_effort(effort)
 
 def _ready():
-    from .. import identify # noqa: F401
+    from .. import identify  # noqa: F401
 
 def _shifted(entry, shift):
     """The entry with its frequencies [Hz from the center] `shift` more: it was read in a channel of the stream"""
@@ -130,18 +131,11 @@ class Identifier:
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         context = multiprocessing.get_context(method)
         self._parent, self._stop = context.Pipe(duplex=False) # (the processes' end, and the one whose closing ends them)
-        had = {v: os.environ.get(v) for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
-        for v in had:
-            os.environ.setdefault(v, "1")
-        try:
+        with _env.one_thread():
             threads = settings.monitor.IDENTIFY_THREADS if live else 0
             start = (_start, (_config.state(), level(), nice, threads, self._parent))
             self.pool = ProcessPoolExecutor(self.jobs, context, *start)
             self.tries = ProcessPoolExecutor(1, context, *start) # (never behind identify)
-        finally:
-            for v, value in had.items():
-                if value is None:
-                    os.environ.pop(v, None)
         for _ in range(self.jobs): # (the processes started, and rpps loaded, before the first signal waits for one)
             self.pool.submit(_ready)
         self.tries.submit(_ready)

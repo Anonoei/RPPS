@@ -33,10 +33,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from ..base.rpps import Stage
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

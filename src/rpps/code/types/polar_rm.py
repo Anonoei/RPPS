@@ -31,11 +31,11 @@ import functools
 
 import numpy as np
 
-from ... import _effort
-from .code_type import CodeType, register, as_llr, word_errors
-from .polar import encode_u, scl
+from ... import _effort, _strings
+from .code_type import CodeType, as_llr, register, word_errors
 from .layout import KNOWN
-from ... import _strings
+from .polar import encode_u, scl
+
 _s = _strings.of(__name__)
 
 @functools.lru_cache(maxsize=None)

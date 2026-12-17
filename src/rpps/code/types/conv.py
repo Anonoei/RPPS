@@ -1,8 +1,9 @@
 import numpy as np
-from ...math import gf2
 
-from .code_type import CodeType, register
 from ... import _strings
+from ...math import gf2
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 

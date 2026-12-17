@@ -1,6 +1,7 @@
 """Measured features to named systems (rpps.analysis.catalogue)"""
 from rpps.analysis import catalogue as C
 
+
 def test_gsm_from_a_cpm_result_and_tdma_frame():
     f = C.features(cpm="gmsk/bt0p3", baud=270830, frame=4.6153e-3, slots=8, frequency=947e6)
     m = C.match(f)

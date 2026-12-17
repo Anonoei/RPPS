@@ -23,10 +23,11 @@ import queue
 import threading
 import time
 
-from . import settings
+from .. import _strings
 from .._sentinel import SENTINEL
 from ..errors import ConfigError
-from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 class ContinuousTx:

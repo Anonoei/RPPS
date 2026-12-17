@@ -2,8 +2,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .sample import Sample
 from ... import _strings
+from .sample import Sample
+
 _s = _strings.of(__name__)
 
 class Downsample(Sample):

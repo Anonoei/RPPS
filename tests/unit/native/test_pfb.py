@@ -5,6 +5,7 @@ import pytest
 from rpps import _accel
 from rpps.signal.pfbank import _fold, _overlap
 
+
 def noise(*shape, seed=0):
     rng = np.random.default_rng(seed)
     return (rng.standard_normal(shape) + 1j*rng.standard_normal(shape)).astype(np.complex64)

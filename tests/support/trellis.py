@@ -5,6 +5,7 @@ import numpy as np
 
 from rpps.code.types import Trellis
 
+
 def random_trellis(rng, S, M, P=1, C=None, regular=True):
     """A random trellis with C labels; regular: M branches into every state"""
     nxt = np.empty((P, S, M), dtype=np.int64)

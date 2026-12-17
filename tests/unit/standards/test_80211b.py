@@ -5,8 +5,10 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.signal import channel as ch
+from support.dvbs2 import KNOWN
+from support.dvbs2 import seeded_bits as bits
 from support.signals import hard
-from support.dvbs2 import KNOWN, seeded_bits as bits
+
 
 @pytest.mark.parametrize("rate,noise", [("1m", 0.4), ("2m", 0.28)]) # DQPSK needs about 3 dB more than DBPSK
 def test_80211b_loopback_through_noise(rate, noise):

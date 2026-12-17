@@ -1,8 +1,9 @@
 """A block made of parts side by side: each a code of its own, or bits sent as they are"""
 import numpy as np
 
-from .code_type import CodeType, register
 from ... import _strings
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 @register("concat")

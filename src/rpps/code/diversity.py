@@ -22,11 +22,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base.rpps import FLUSH, STREAM
 from ..errors import ConfigError
 from .coding import Coding
 from .types.code_type import CodeType, as_llr
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class _diversity(CodeType):
@@ -126,8 +127,8 @@ class Diversity(Coding):
     CONTROLS = {}
 
     def __init__(self, unit, step, copies, weight=None, fill=None, lead=0):
-        from ..logger import Logger
         from .. import _config
+        from ..logger import Logger
         code = _diversity(Logger().Child("Coding", _config.LOG_CODING), unit, step, copies, weight, fill, lead)
         super().__init__(code, code)
 

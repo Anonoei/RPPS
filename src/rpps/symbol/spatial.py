@@ -1,13 +1,14 @@
 """Joint detection of spatially multiplexed layers: the demapper that searches every combination of symbols"""
 import numpy as np
 
-from ..errors import StreamError
-from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align
-from .modulation import Modulation
-from .layers import load_layers
 from .. import _strings
+from ..base import Mod, dtype
+from ..base.rpps import align
+from ..base.types import Category, Rep
+from ..errors import StreamError
+from .layers import load_layers
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class SpatialDemap(Modulation):

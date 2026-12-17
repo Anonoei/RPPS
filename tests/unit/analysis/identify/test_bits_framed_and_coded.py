@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps.analysis.identify as identify
 
+
 def _crc(data):
     c = 0xFFFF
     for b in data:

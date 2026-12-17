@@ -21,11 +21,13 @@ Below the stream's own structure (no bias in the data: compressed, encrypted, or
 of a code under a feedthrough scrambler are f(D) h(D), and `gcd` of several gives f (Han, Zhang et al., IEEE 2018).
 """
 from typing import Any
+
 import numpy as np
 
-from ...math.gf2 import pmod, berlekamp_massey, fwht
-from ...code.scram.scrambler import Feedthrough
 from ... import _strings
+from ...code.scram.scrambler import Feedthrough
+from ...math.gf2 import berlekamp_massey, fwht, pmod
+
 _s = _strings.of(__name__)
 
 class Recurrence:

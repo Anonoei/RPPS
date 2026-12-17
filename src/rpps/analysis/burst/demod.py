@@ -1,13 +1,15 @@
 """Each burst acquired on its preamble and demodulated (`acquire`, `retime`, `demodulate`), and the TDMA frame and slots
 the bursts' starts show. See rpps.analysis.burst"""
 from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
-from ..framing import frames
-from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
-from .plan import learn_plan
 from ... import _strings
+from ..framing import frames
+from .plan import learn_plan
+from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
+
 _s = _strings.of(__name__)
 
 class BurstResult:

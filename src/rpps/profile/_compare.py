@@ -14,11 +14,13 @@ are wrong don't move it (a least-squares fit over everything would leave every f
 compared one by one. With a profile whose receiver has an OFDM step, a frame is that step's frame, and a frame that
 differs is taken apart into the OFDM symbols and subcarriers that do."""
 import numpy as np
+
+from .. import _strings
+from ..errors import ConfigError
 from . import settings
 from ._compare_clock import onto
 from ._compare_spectrum import Spectrum
-from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _lag(x, ref, max_lag):

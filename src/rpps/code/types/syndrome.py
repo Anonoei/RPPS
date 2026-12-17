@@ -2,11 +2,12 @@ import itertools
 from math import comb
 
 import numpy as np
-from ...math import gf2
 
-from .code_type import CodeType, register
-from .. import settings
 from ... import _strings
+from ...math import gf2
+from .. import settings
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 @register("syndrome")

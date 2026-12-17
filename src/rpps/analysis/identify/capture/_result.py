@@ -1,15 +1,16 @@
 """A signal profile's steps and how sure each is (rpps.analysis.identify.capture)"""
 import json
 import textwrap
-from ....profile.steps import code_kind
 from fractions import Fraction
 
 import numpy as np
 
-from ... import settings
-from ....events import WIDTH
-from . import _tone
 from .... import _strings
+from ....events import WIDTH
+from ....profile.steps import code_kind
+from ... import settings
+from . import _tone
+
 _s = _strings.of(__name__)
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"

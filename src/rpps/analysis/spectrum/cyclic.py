@@ -26,14 +26,16 @@ mask), so the noise outside the signal does not dilute the lines.
 `scf` is the spectral correlation function (FFT accumulation method) for a picture of all cyclic frequencies at once.
 """
 from typing import Any
+
 import numpy as np
 
+from ... import _strings
 from ...math import spectral
+from ...math.fft import fft, ifft
+from ...math.spectral import bins_for, periodogram
 from .. import settings
 from .waveform import envelope
-from ...math.fft import fft, ifft
-from ...math.spectral import periodogram, bins_for
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
@@ -192,8 +194,8 @@ def symbol_instants(x, Fs, baud, beta=0.35, taps=8):
     """Matched-filtered samples at the symbol instants: an RRC at the baud (roll-off `beta`, a guess: a mismatch only
     leaves a little ISI), timing from the phase of the |y|^2 line (its cyclic component peaks at the instants).
     Returns (symbols, first instant in samples)"""
-    from ...signal.filters.shaping import rrc_pulse
     from ...signal.filters.convolve import convolve
+    from ...signal.filters.shaping import rrc_pulse
     sps = Fs/baud
     span = 8
     t = np.arange(-int(np.ceil(span*sps)), int(np.ceil(span*sps)) + 1)/sps

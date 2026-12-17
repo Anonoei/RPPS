@@ -6,6 +6,7 @@ import pysdrlib
 
 import rpps as rp
 
+
 def test_a_radio_without_a_clock_dates_blocks_as_a_transmission_is_started():
     sdr = pysdrlib.device("sim", transmit=True, realtime=False)
     sdr.open()

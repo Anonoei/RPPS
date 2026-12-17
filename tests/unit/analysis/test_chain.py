@@ -6,6 +6,7 @@ from rpps import events
 from rpps.analysis import Region
 from rpps.analysis.chain import Chain, turn_step, turned
 
+
 def test_search_all_from_samples(rng, tmp_path, config_layer):
     """FSK frames in samples: demodulated, cut at their sync word, saved as a profile"""
     Fs, sps = 1e6, 20

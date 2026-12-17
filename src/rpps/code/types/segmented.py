@@ -23,9 +23,10 @@ payload: the words' corrected bits together, -1 where any of them failed.
 """
 import numpy as np
 
+from ... import _strings
 from .code_type import CodeType, register
 from .layout import arranged, message_positions
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def _shares(total, words):

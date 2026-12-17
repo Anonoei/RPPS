@@ -5,9 +5,10 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from support.signals import hard
-from support.profiles import names
 from support.dvbs2 import KNOWN
+from support.profiles import names
+from support.signals import hard
+
 
 def test_listed():
     assert {"ieee802154", "ieee80211b"} <= set(rp.profile.ls())

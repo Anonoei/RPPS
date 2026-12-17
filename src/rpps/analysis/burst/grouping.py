@@ -26,8 +26,9 @@ from pysdrlib import units
 
 from ..._sentinel import SENTINEL
 from ...math.mask import clusters
-from ..spectrum.hopping import spacing as grid_step
 from .. import settings
+from ..spectrum.hopping import spacing as grid_step
+
 
 class Group:
     """Bursts of one system (see the module). channels (Hz, absolute, ascending), spacing (Hz; 0 for one channel), width

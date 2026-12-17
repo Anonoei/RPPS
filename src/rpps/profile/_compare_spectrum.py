@@ -8,6 +8,7 @@ from pysdrlib import units
 
 from . import settings
 
+
 def _psd(x, n):
     """Welch's power spectrum of x in n bins, 0 Hz in the middle, summing to 1"""
     w = np.hanning(n + 1)[:n]

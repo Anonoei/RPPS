@@ -14,7 +14,9 @@ As a definition (a preamble a profile's `sync find_word` step names): {"base": "
 from math import gcd
 
 import numpy as np
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def zadoff_chu(u, N, shift=0):

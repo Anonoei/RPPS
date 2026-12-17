@@ -35,6 +35,6 @@ The blind, offline GMSK / SOQPSK detector (per-survivor carrier loops, its own s
 carrier estimate better than decision directed, so a frequency offset beyond what `CPMSync` and the search's `fmax`
 cover is not found, and a large P (ARTM, PCM/FM at h 0.7) tolerates less of it.
 """
-from .modulation import Modulation, Precoder, Modulator, load
-from .trellis import Receiver
+from .modulation import Modulation, Modulator, Precoder, load
 from .stages import CPM, CPMDemod
+from .trellis import Receiver

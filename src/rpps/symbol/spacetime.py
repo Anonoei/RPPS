@@ -17,13 +17,13 @@ import re
 
 import numpy as np
 
-from .. import _config
-from ..errors import ConfigError, StreamError
+from .. import _config, _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
 from ..base.rpps import align, align_csi
+from ..base.types import Category, Rep
+from ..errors import ConfigError, StreamError
 from .modulation import Modulation
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _TERM = re.compile(r"\s*([+-])?\s*(\d+(?:\.\d*)?)?\s*(j)?\s*s(\d+)\s*(\*)?")

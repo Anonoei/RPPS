@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def blocks(op, x, how, cuts):
     rng = np.random.default_rng(cuts)
     ctx, out, errors, i = None, [], [], 0

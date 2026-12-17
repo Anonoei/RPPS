@@ -14,9 +14,10 @@ first capture's `core:sample_start` and take its `core:frequency` as cf; later c
 """
 import dataclasses
 
-from .source import File
-from . import formats as fmts
 from .. import _strings
+from . import formats as fmts
+from .source import File
+
 _s = _strings.of(__name__)
 
 class Followed:

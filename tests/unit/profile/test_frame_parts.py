@@ -7,6 +7,7 @@ import pytest
 
 import rpps as rp
 
+
 def run(p, x, Fs, sps, delay=0.0, cuts=None):
     rx, st, msgs, i = p.rx(), None, [], 0
     cuts = cuts or [len(x)]

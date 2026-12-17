@@ -8,6 +8,7 @@ from rpps.analysis.framing import payload as PL
 from rpps.analysis.framing import randomness as R
 from rpps.math.prob import igamc
 
+
 def bits(s):
     return np.array([int(c) for c in s], np.uint8)
 

@@ -8,6 +8,7 @@ from rpps.signal.sample.fractional import design_bank, read_python
 from support.native import both
 from support.signals import noise
 
+
 # ---------------------------------------------------------------- stages: IIR, demod, equalizers
 def stage_run(make, x, cut, **rates):
     stage, stream, outs, i = make(), None, [], 0

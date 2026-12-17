@@ -1,10 +1,10 @@
 """signal level and signal erase: the same output however the input is cut, and as a profile's steps"""
 import numpy as np
 import pytest
+from tests.support.blocks import run
 
 import rpps as rp
 from rpps.profile import Profile
-from tests.support.blocks import run
 
 X = (np.arange(300, dtype=np.float32) % 17) + 1.0
 CUTS = ([300], [100]*3, [77]*3 + [69], [1]*50 + [250], [0, 150, 0, 150])

@@ -8,6 +8,7 @@ from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.sync.checks import build
 
+
 def fire(bytes_):
     """The check word of TS 102 563 5.2, a bit at a time: x^16+x^14+x^13+x^12+x^11+x^5+x^3+x^2+x+1 from zero"""
     reg = 0

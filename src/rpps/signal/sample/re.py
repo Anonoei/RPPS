@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Meta
-from .sample import Sample
 from ..filters.impl.designer import designer
+from .sample import Sample
+
 
 class Resample(Sample):
     __slots__ = (

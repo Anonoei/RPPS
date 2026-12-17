@@ -156,7 +156,7 @@ def test_a_profile_says_its_resource_map_once():
 
 def test_timing_feeds_a_fractionally_spaced_equalizer():
     """A timing step gives the equalizer right after it its samples a symbol, unless it says `out` itself"""
-    from rpps.profile.steps._core import timing_for, context
+    from rpps.profile.steps._core import context, timing_for
     eq, ctx = {"sync": "equalize", "sps": 2}, context()
     assert timing_for({"sync": "timing"}, eq, ctx)["out"] == 2
     for spec, after in (({"sync": "timing", "out": 1}, eq), ({"sync": "timing"}, {"sync": "equalize"}),

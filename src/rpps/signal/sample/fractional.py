@@ -3,10 +3,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
-from .sample import Sample
+from ... import _accel, _strings
 from .. import settings
-from ... import _strings
+from .sample import Sample
+
 _s = _strings.of(__name__)
 
 _NATIVE = (np.float32, np.complex64) # What rpps._native.polyphase_read takes

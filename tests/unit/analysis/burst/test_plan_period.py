@@ -4,6 +4,7 @@ import pytest
 
 from rpps.analysis.burst import check_plan, learn_plan
 
+
 def bursts(slots, frame, btu, frames=60, filled=0.85, seed=1):
     """Bursts of a plan: slots [(carrier Hz, BTU in the frame, length s)], each used in `filled` of the frames"""
     rng = np.random.default_rng(seed)

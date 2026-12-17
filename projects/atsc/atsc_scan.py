@@ -73,7 +73,8 @@ def main(argv=None):
         r = ap.recover(xx, FS, (lo + 9)*1e6, lo*1e6, verbose=False)
         tss = []
         if r.fs_seg is not None:
-            import contextlib, io
+            import contextlib
+            import io
             with contextlib.redirect_stdout(io.StringIO()):
                 tss.append(atsc_decode.ts_from_soft(r.soft, r.fs_seg))
         del xx

@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.link.fields import Schema
 
+
 def test_spans_of_fields_groups_and_conditions():
     s = Schema([{"name": "n", "bits": 4}, {"name": "skip", "bits": 4, "if": "n == 0"},
                 {"name": "items", "repeat": "n", "fields": [{"name": "v", "bits": 3}]}])

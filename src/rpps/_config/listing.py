@@ -2,14 +2,15 @@
 from ..errors import ConfigError
 from . import current
 from .current import search_memo
-from .paths import _check_paths, path_name, roots
-from .registry import EXAMPLE
-from .disk import _fingerprint, _subdirs
-from .reading import _head
-from .selection import expand_tags, selected_paths, selected_tags, state
-from .files import _files, _real, _roots
 from .definitions import STEP_KINDS, _parent, expand
+from .disk import _fingerprint, _subdirs
+from .files import _files, _real, _roots
 from .params import examples, resolve
+from .paths import _check_paths, path_name, roots
+from .reading import _head
+from .registry import EXAMPLE
+from .selection import expand_tags, selected_paths, selected_tags, state
+
 
 def ls(domain, path=None, all=False, blind=False):
     """Definitions of a domain: {"<category>[/<group>]": [names]}, merged across layers (files straight in the domain are under the domain's name).

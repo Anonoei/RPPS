@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 # --- channel ---
 @pytest.mark.parametrize("db", [0, 6, 15])
 def test_awgn_sets_the_snr(db, rng):

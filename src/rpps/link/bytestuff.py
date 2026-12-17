@@ -1,8 +1,9 @@
 import numpy as np
 
+from .. import _strings
 from ..code.types.code_type import CodeType
 from ._flagged import FlaggedStream
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class bytestuff(CodeType, FlaggedStream):

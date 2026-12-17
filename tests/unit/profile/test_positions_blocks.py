@@ -6,6 +6,7 @@ import rpps as rp
 from unit.standards.test_tetra_downlink import CODE, carrier
 from unit.standards.test_tetra_uplink import SPS, symbols, wave
 
+
 @pytest.mark.parametrize("block", [2040, 7*2040])
 def test_blocks_shorter_than_the_preamble_search(block):
     _, _, want, _ = carrier(30)

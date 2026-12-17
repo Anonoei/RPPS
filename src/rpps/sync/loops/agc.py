@@ -17,6 +17,7 @@ import numpy as np
 from ... import _accel
 from ...base import Stage
 
+
 class PeakAGC(Stage):
     """Gain from the peak, followed sample by sample: |x| is followed instantly upward and decays by `decay` per sample,
     and the signal is scaled so that peak sits at `target`"""

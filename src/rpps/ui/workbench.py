@@ -6,18 +6,18 @@
     w.undo()                   # the chain as it was before the last change; w.redo() again
     w.save("mine/downlink")    # an ordinary profile into `dest`
 """
-import threading
 import functools
 import shlex
+import threading
 from pathlib import Path
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
 from . import figures, plots, settings, source
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 TRANSMIT_ONLY = set() # steps that only a transmitter takes (the receiving picker leaves them out)
@@ -146,6 +146,7 @@ def usually(top=8):
     (or "" for the first of a chain): [["category kind" that follows it, how many chains have it], ...] most first}. A
     profile that does not load is left out"""
     from collections import Counter
+
     from ..profile import steps as step_kinds
     known = {category: set(kinds) for category, kinds in step_kinds.kinds().items() if category in chain_steps.CATEGORIES}
     follows = {}

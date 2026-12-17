@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from support.dect import literal
 
+
 def x_crc(scrambled, m=80, skip=48):
     """x^4 + 1 over r_i = b_(i + skip (1 + i div 16)) (b_i for the half slot), i < m, the remainder as the X-field"""
     reg = 0

@@ -89,48 +89,37 @@ turns and symbol slips right; `est["fec"].rx()` decodes. With `blind=True` the b
 definition fits; what they find is a `Guess`, a definition that decodes once saved.
 """
 from .. import _config
-
-
-from .acquire import Acquire, Detection, Lock, detect, track_timing
-from .time.mat import best_tau, matrix_mf, centers_in, centres_in
-from . import rate, quality, cumulants
-from .rate import find_baud, find_rate
-from .acquire_fec import AcquireFEC
-from .align import Align, AlignTx
-from .skip import Skip
-from .spread import SpreadSync
-from .puncture import Puncture
-
-from . import phase
-from . import time
-
-from . import agc
-from .agc import AGC, PeakAGC
-from . import equalize
-from .squelch import NoiseSquelch, Squelch
-from . import loops
-from .pilots import PilotEqualizer, PilotPhase
-from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
-from .frame import FrameSync, Delimiter, word_errors
-from .solve import solve_word, WordRule, WordSolution
-from . import inversion
-from .inversion import Inversion
-from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, find_symbol, SymbolHit
-from .repeated import RepeatedPreambleSync
-from .burst import Burst, BurstTx
-from .tone import ToneLock
-from .cancel import CancelTones
-from .preamble import Preamble, PreambleTx
-from .plan import Bursts, PlanTx
-from .cpm import CPMSync
-from .subtract import cancel, successive, Cancelled
-from .pattern_search import PatternSearch, PatternHit, SearchTx, search
-from .follow import PatternTrack, FollowTx, Pilot, PilotTx
-from .beacon import Beacon, beacons, load_beacon
-from . import checks
-from .startstop import StartStop, StartStopTx
-from .runs import RunTiming, RunTimingTx
-
 from ..base.rpps import tag_stages as _tag_stages
 from ..base.types import Category as _Category
+from . import agc, checks, cumulants, equalize, inversion, loops, phase, quality, rate, time
+from .acquire import Acquire, Detection, Lock, detect, track_timing
+from .acquire_fec import AcquireFEC
+from .agc import AGC, PeakAGC
+from .align import Align, AlignTx
+from .beacon import Beacon, beacons, load_beacon
+from .burst import Burst, BurstTx
+from .cancel import CancelTones
+from .cpm import CPMSync
+from .follow import FollowTx, PatternTrack, Pilot, PilotTx
+from .frame import Delimiter, FrameSync, word_errors
+from .inversion import Inversion
+from .ofdm import CPSync, OFDMFrameSync, OFDMWordSync, PilotAlign, SymbolHit, cp_modes, find_symbol
+from .pattern_search import PatternHit, PatternSearch, SearchTx, search
+from .pilots import PilotEqualizer, PilotPhase
+from .plan import Bursts, PlanTx
+from .preamble import Preamble, PreambleTx
+from .puncture import Puncture
+from .rate import find_baud, find_rate
+from .repeated import RepeatedPreambleSync
+from .runs import RunTiming, RunTimingTx
+from .skip import Skip
+from .solve import WordRule, WordSolution, solve_word
+from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
+from .spread import SpreadSync
+from .squelch import NoiseSquelch, Squelch
+from .startstop import StartStop, StartStopTx
+from .subtract import Cancelled, cancel, successive
+from .time.mat import best_tau, centers_in, centres_in, matrix_mf
+from .tone import ToneLock
+
 _tag_stages("rpps.sync", _Category.SYNC)

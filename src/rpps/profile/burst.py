@@ -24,11 +24,11 @@ plans learned and checked: its docstring maps it all).
 """
 import logging
 
-from .. import events
-from .runner import Reporting
-from . import settings
+from .. import _strings, events
 from ..errors import ConfigError
-from .. import _strings
+from . import settings
+from .runner import Reporting
+
 _s = _strings.of(__name__)
 
 _log = logging.getLogger("rpps.profile")
@@ -126,8 +126,8 @@ class BurstRunner(Reporting):
     @staticmethod
     def _preamble_at(run, b):
         """Where the burst's frame sync found its preamble [s from the capture's first sample], or None"""
-        from ..sync import FrameSync
         from ..base.control import of
+        from ..sync import FrameSync
         log = of(run._stream).log if run._stream is not None else []
         for e in log:
             slots = run.step_slots.get(e["step"], [])

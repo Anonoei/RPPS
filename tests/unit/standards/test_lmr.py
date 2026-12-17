@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from support.lmr import dmr_bursts, field_bits, fm4, lead_levels
 
+
 def _receive(name, x, block):
     rx, msgs = rp.profile.load(name).rx(), []
     for blk in rp.source.Memory(x, Fs=48000, sps=10)(block):
@@ -140,6 +141,7 @@ def test_p25_channel_follows_the_phase(rng, block):
 def test_a_followed_param_is_not_written_into_the_demod():
     """identify found one phase: the receiver is left free to find the other"""
     from types import SimpleNamespace
+
     from rpps.analysis.identify.capture._result import SignalID
     q = SimpleNamespace(signal=SimpleNamespace(mid=1e3, width=12e3, Fs=1e6), profile_name="p25/channel",
                         profile_params={"phase": "4800"}, inverted=False, _inverted=False, fec=None, det=None)

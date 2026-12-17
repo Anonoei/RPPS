@@ -108,13 +108,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
-from ..base.rpps import Pipe, FRAME, failed_of, frame_pieces
+from ..base.control import anchor, emit, publish
+from ..base.rpps import FRAME, Pipe, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..errors import ConfigError
-from ..base.control import publish, anchor, emit
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Mode(Enum):

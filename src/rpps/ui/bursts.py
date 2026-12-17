@@ -2,10 +2,12 @@
 time and frequency plan learned from them. All of it is rpps.analysis's: here is what the page is told"""
 import numpy as np
 
-from ..analysis import burst, settings as analysis_settings
+from .. import _strings
+from ..analysis import burst
+from ..analysis import settings as analysis_settings
 from . import settings
 from .folder import plain
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class _File:

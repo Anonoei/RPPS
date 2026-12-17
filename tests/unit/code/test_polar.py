@@ -1,10 +1,12 @@
 """Polar codes (rpps.code.types.polar) and their frozen positions, blind (rpps.analysis.code.block.polar)"""
+import importlib
+
 import numpy as np
 import pytest
 
 import rpps as rp
 from rpps.analysis.code.block import polar
-import importlib
+
 pc = importlib.import_module("rpps.code.types.polar") # (rpps.code.types.polar is the class: the module by its path)
 
 def code(rng, N, frozen, W):

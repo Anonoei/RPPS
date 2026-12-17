@@ -5,6 +5,7 @@ that need a capture, a radio or a display (e2e, e2e_mat, e2e_profile, live_profi
 import runpy
 
 import pytest
+
 from support.paths import ROOT
 
 EXAMPLES = ROOT/"examples"

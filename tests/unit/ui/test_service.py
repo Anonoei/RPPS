@@ -6,6 +6,7 @@ import pytest
 
 from rpps.cli import main, service
 
+
 @pytest.fixture
 def systemd(tmp_path, monkeypatch):
     """A machine with systemctl, whose user units go in tmp_path and which a user may write (no sudo)"""

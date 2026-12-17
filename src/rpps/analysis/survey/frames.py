@@ -4,9 +4,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-
 from ...math.mask import runs
 from .. import settings
+
 
 def _close(m, gap=3):
     """A mask with its holes of up to `gap` points filled (where widths' detections meet they can leave a bin out)"""

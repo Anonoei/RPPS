@@ -15,9 +15,10 @@ length or bytes, the check. Fields inside groups, and text and byte fields, are 
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Variant:

@@ -73,11 +73,11 @@ Burst code elsewhere: what a receiver runs is in the data path, which may not im
   - rpps.profile.burst: the runners for a profile's `burst` step (receive and transmit)
   - rpps.plan: burst time plans as definitions; rpps.viz.plots.bursts draws bursts against them
 """
-from . import preamble, demod, plan, inventory, grouping, trials
-from .preamble import shared_preamble, preamble_symbols, Segment, shared_segments, periodic_word, burst_kinds
-from .demod import BurstResult, Bursts, acquire, retime, demodulate
-from .plan import Units, units, NoPlan, learn_plan, PlanCheck, check_plan
-from .inventory import Inventory, BurstFinder, find
+from . import demod, grouping, inventory, plan, preamble, trials
+from .demod import BurstResult, Bursts, acquire, demodulate, retime
 from .grouping import Group, group
-from .trials import Trial, BurstLook, trial
+from .inventory import BurstFinder, Inventory, find
 from .keyed import Keyed, keyed
+from .plan import NoPlan, PlanCheck, Units, check_plan, learn_plan, units
+from .preamble import Segment, burst_kinds, periodic_word, preamble_symbols, shared_preamble, shared_segments
+from .trials import BurstLook, Trial, trial

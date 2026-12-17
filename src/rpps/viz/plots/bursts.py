@@ -1,9 +1,10 @@
 """A burst time plan and the bursts detected, on the time-frequency plane: whether the plan explains them"""
 import numpy as np
 
-from ..base import axes, styled, subplots
-from ...math.spectral import spectrogram
 from ... import _strings
+from ...math.spectral import spectrogram
+from ..base import axes, styled, subplots
+
 _s = _strings.of(__name__)
 
 # Tx types: categorical hues, in order (none of the status hues); a burst's place: status hues, each with its own hatch
@@ -30,9 +31,9 @@ def bursts(ax, check, fold=False, x=None, Fs=None, nfft=256, span=None):
         return _draw(ax, check, x, Fs, nfft, span)
 
 def _draw(ax, check, x, Fs, nfft, span):
-    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Rectangle
     ax = axes(ax, layout="constrained")
     c, plan = check, check.plan
     if not np.isfinite(c.origin):
@@ -99,8 +100,8 @@ def _draw(ax, check, x, Fs, nfft, span):
 
 def _legend(ax, c, colour, types, filled, solid):
     """Tx types (shaded or outlined) and the bursts' places (solid or outlined), and the counts in the title"""
-    from matplotlib.patches import Patch
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Patch
     cnt, plan = c.counts, c.plan
     handles = [Patch(facecolor=to_rgba(colour[t], 0.4) if filled else "none", edgecolor="black" if filled else colour[t],
                      label=f"tx type {t}" + (f" ({_kind(plan, t)})" if _kind(plan, t) else "")) for t in types]
@@ -113,9 +114,9 @@ def _legend(ax, c, colour, types, filled, solid):
 
 def _raster(ax, c):
     """fold=True: one row per superframe, one block of rows per carrier (see `bursts`)"""
-    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Rectangle
     ax = axes(ax, layout="constrained")
     plan = c.plan
     if not np.isfinite(c.origin):

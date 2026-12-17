@@ -8,6 +8,7 @@ import rpps as rp
 from rpps.ui import settings
 from rpps.ui.folder import Folder, Lines
 
+
 def write(path, *objs, mode="a"):
     with open(path, mode) as f:
         for o in objs:

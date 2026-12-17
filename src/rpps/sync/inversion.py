@@ -13,10 +13,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..base.control import publish
 from ..signal.filters.convolve import correlate
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _steps(known):

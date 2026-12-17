@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def run(stage, x, cuts=None, flush=True):
     """The aligned output and the stream; cuts: seed of random block lengths"""
     sizes = [len(x)]

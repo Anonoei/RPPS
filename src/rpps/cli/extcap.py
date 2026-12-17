@@ -18,7 +18,9 @@ import signal
 import sys
 import warnings
 from pathlib import Path
-from .. import _strings
+
+from .. import _env, _strings
+
 _s = _strings.of(__name__)
 
 INTERFACE, MONITOR = "rpps", "rpps-monitor"
@@ -111,7 +113,7 @@ def capture(a):
     except ValueError as e:
         print(_s.rpps_extcap(e=e), file=sys.stderr)
         return 1
-    os.environ.setdefault("PYTHONWARNINGS", "ignore") # (workers it starts inherit it: their warnings are not Wireshark's errors)
+    _env.default("PYTHONWARNINGS", "ignore") # (workers it starts inherit it: their warnings are not Wireshark's errors)
     from . import parser as cli_parser
     args = cli_parser().parse_args(argv)
     if a.spectrum:
@@ -178,7 +180,7 @@ def shim():
 def install(where):
     """Write the program Wireshark runs into its extcap folder (`where`, or its personal one)"""
     name, text = shim()
-    d = Path(where) if where else (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "extcap"
+    d = Path(where) if where else (Path(_env.outside("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "extcap"
                                    if sys.platform == "win32" else Path.home() / ".local" / "lib" / "wireshark" / "extcap")
     d.mkdir(parents=True, exist_ok=True)
     f = d / name

@@ -1,7 +1,8 @@
 import numpy as np
 
-from .filter import FIR
 from ... import _strings
+from .filter import FIR
+
 _s = _strings.of(__name__)
 
 def rrc_pulse(t, beta=0.35):

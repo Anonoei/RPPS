@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.code.types.soft import information
 
+
 def noisy(rng, tx, rate, ebn0_db):
     var = 1/(2*rate*10**(ebn0_db/10))
     return 2*(1 - 2.0*tx + np.sqrt(var)*rng.standard_normal(len(tx)))/var

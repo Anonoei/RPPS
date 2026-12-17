@@ -17,9 +17,10 @@ the sign over from the carrier before, from +1) and scrambled (a 1 of the scramb
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from ..math.fft import ifft
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Repeated:

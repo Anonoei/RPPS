@@ -1,7 +1,7 @@
 """The steps of a chain (rpps.analysis.chain): the kinds of layer between them, and a step said, turned or measured"""
-from rpps._compat import StrEnum
-
 import numpy as np
+
+from rpps._compat import StrEnum
 
 from . import settings
 

@@ -24,10 +24,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..signal.filters.convolve import convolve
 from ..signal.filters.shaping import rrc_pulse
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _pulse(sps, rolloff, span):

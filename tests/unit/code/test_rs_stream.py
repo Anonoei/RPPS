@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.signals import bits
 
+
 def stream(data, op, encode, cuts, cls=None):
     """data through the operator a piece at a time (no flush): what comes out, and the context left"""
     ctx, out, at = {}, [], 0

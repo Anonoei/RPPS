@@ -92,6 +92,7 @@ def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
     """AX.25 on an FM channel at 8 dB a symbol, in a capture twice its audio rate: its tones stand apart over the floor, its
     skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds"""
     import numpy as np
+
     import rpps as rp
     def survey(seed):
         rng = np.random.default_rng(seed)

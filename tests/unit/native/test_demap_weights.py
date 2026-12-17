@@ -6,6 +6,7 @@ from rpps.math import demap
 from support.native import both
 from support.signals import named, noisy_symbols
 
+
 def llr(c, y, **kw):
     lab = c.labels().astype(bool)
     return demap.llr_rows(np, y, c.points, lab, demap.mask_matrix(lab), **kw)

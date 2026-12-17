@@ -14,8 +14,9 @@ with status DROPPED, which keeps its place and its output position.
 """
 from collections import OrderedDict, deque
 
-from .executor import make
 from .. import _strings
+from .executor import make
+
 _s = _strings.of(__name__)
 
 class Scheduler:

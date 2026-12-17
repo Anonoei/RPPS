@@ -51,12 +51,11 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one
 
 import numpy as np
 
+import _bench
+import bench_profile as pb
 import rpps as rp
 from rpps import _memory
 from rpps.signal import channel as ch
-
-import _bench
-import bench_profile as pb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.lmr: the P25 and DMR builders)
 

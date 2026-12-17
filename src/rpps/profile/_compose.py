@@ -31,10 +31,10 @@ bits with what follows it cut to the frame ("<id>.delimit"), and the word taken 
 """
 import contextvars
 
-from .. import _config
+from .. import _config, _strings
 from .._config.definitions import step_id as _id
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _FRAMED = {"constellation", "mapping", "word", "bits", "symbols", "length", "threshold", "errors", "unaligned", "frame",

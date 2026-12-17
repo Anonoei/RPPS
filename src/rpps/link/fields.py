@@ -46,9 +46,9 @@ the rest of its bits); build(values) gives the bits (transmit), fields not given
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Short(Exception):

@@ -16,26 +16,25 @@ the frame's channel estimates (`csi`) and weights.
 With `all`, hypotheses that read one place give one message each only when they name different message kinds
 (`"kind"` in a hypothesis: the runner hands out one message a place and kind): a header whose whitening is not known
 checks under several of them, and each is shown."""
-from types import SimpleNamespace
-
 import copy
 import itertools
 import re
+from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
-from ..code import sharing
-from ..base.rpps import Pipe, FLUSH
-from ..base.types import Category, Rep, dtype
+from .. import _config, _strings
+from ..base.control import emit, publish
 from ..base.data import Digital
-from ..base.control import publish, emit
-from ..base.meta import timed, Stream
+from ..base.meta import Stream, timed
+from ..base.rpps import FLUSH, Pipe
+from ..base.types import Category, Rep, dtype
+from ..code import sharing
 from ..errors import ConfigError
 from ..logger import Logger
 from .batch import alone
-from .steps._core import STAGE, DECODE
-from .. import _strings
+from .steps._core import DECODE, STAGE
+
 _s = _strings.of(__name__)
 
 

@@ -6,6 +6,7 @@ import shutil
 
 import numpy as np
 import pytest
+from tests.support.signals import rrc_psk
 
 from rpps._config import PATH_CONFIG
 from rpps.errors import ConfigError
@@ -13,7 +14,6 @@ from rpps.ui.generator import Generator
 from rpps.ui.server import Server
 from rpps.ui.work import Work
 from rpps.ui.workbench import Workbench, forms, profiles
-from tests.support.signals import rrc_psk
 
 pytestmark = pytest.mark.usefixtures("without_shipped")
 

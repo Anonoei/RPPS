@@ -39,14 +39,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
+from ..base.data import Data
+from ..base.meta import Stream
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.meta import Stream
-from ..base.data import Data
 from ..signal.pfbank import PFBank
 from . import settings, track
 from .burst import Burst, BurstTx
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Bursts(Pipe):

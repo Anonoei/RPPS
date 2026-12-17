@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.analysis.modulation import slicer
 from rpps.profile import Profile
 
+
 def keyed(rng, n, sps, hi=0.7, lo=-0.2, smooth=0.7, noise=0.05):
     """n random bits as two levels, a bit sps samples, smoothed by a moving average of `smooth` bits, and noise"""
     bits = rng.integers(0, 2, n)

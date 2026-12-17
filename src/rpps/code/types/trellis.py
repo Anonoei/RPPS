@@ -23,11 +23,11 @@ from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
-from ...math import gf2
 
-from ... import _accel
+from ... import _accel, _strings
+from ...math import gf2
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 LIMIT = 1e30        # Metrics beyond this (infinities included) are clipped to it

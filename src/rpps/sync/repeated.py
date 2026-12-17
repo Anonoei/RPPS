@@ -3,10 +3,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
-from ..base.control import anchor, publish, emit
-from ..math.fft import fft
 from .. import _strings
+from ..base import Stage
+from ..base.control import anchor, emit, publish
+from ..math.fft import fft
+
 _s = _strings.of(__name__)
 
 class RepeatedPreambleSync(Stage):

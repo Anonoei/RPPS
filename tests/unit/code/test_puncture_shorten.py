@@ -6,8 +6,8 @@ import pytest
 
 import rpps as rp
 from rpps.code import serial
-from rpps.code.types.ldpc import gallager, ldpc
 from rpps.code.types.layout import arranged
+from rpps.code.types.ldpc import gallager, ldpc
 from rpps.code.types.sparse import Substitution
 from rpps.math.gf2 import rref, systematic, to_checks
 

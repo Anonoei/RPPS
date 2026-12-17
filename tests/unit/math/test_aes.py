@@ -31,9 +31,9 @@ def test_rfc_3610_packet_vector_1():
 @pytest.mark.parametrize("seed", range(6))
 def test_the_cryptography_package_agrees(seed):
     pytest.importorskip("cryptography")
-    from cryptography.hazmat.primitives.ciphers.aead import AESCCM
     from cryptography.hazmat.primitives import cmac as _cmac
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    from cryptography.hazmat.primitives.ciphers.aead import AESCCM
     rng = np.random.default_rng(seed)
     key = bytes(rng.integers(0, 256, (16, 24, 32)[seed % 3], dtype=np.uint8))
     data = bytes(rng.integers(0, 256, int(rng.integers(0, 70)), dtype=np.uint8))

@@ -7,7 +7,7 @@ import pytest
 
 import rpps as rp
 from rpps.symbol import Layout, Run
-from rpps.sync.equalize import BlockLS, ProbeDFE, ProbeDemap
+from rpps.sync.equalize import BlockLS, ProbeDemap, ProbeDFE
 
 FS = 2400.0
 QPSK = rp.symbol.load("psk/qpsk")

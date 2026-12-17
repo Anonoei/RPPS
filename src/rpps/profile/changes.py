@@ -4,15 +4,16 @@ ChangeControl owns the changes waiting (`changes`), the publications already see
 operators as built. It decides how each change is taken (live, rebuilt, refused) and applies it where the runner's
 slots reach its position.
 """
-from typing import TYPE_CHECKING, Any
 import copy
 from collections import OrderedDict
+from typing import TYPE_CHECKING, Any
 
+from .. import _strings
 from ..base import control as _control
 from ..errors import ConfigError
 from . import control as _ctl
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 DEFINITION = ("name", "mapping", "params") # With load arguments in use, these build the step again too

@@ -3,7 +3,9 @@ import contextlib
 import json
 import sys
 import textwrap
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 # name -> (title, function of the rpps module giving {group: [names]}). Static, so --help needs no import of rpps
@@ -147,6 +149,7 @@ def _radio_args(p, what, gain="receive gain: a fraction 0-1 of its range, decibe
 def _radio(args, want=None):
     """The radio --device and pysdrlib's options name, opened (`pysdrlib.options.request`); --fmt: a stream's sample format, and of nothing else. ValueError: what is wrong"""
     from pysdrlib import err, options, targets
+
     from rpps.source.source import program_name
     req = options.request(args, args.device)
     stream = targets.is_stream(args.device)

@@ -3,6 +3,7 @@ the implicit-header frame of the shipped lora/implicit profile (coding rate 4/8,
 explicit-header frame of any coding rate. Used by tests/unit/standards/test_lora.py and tests/unit/analysis/burst"""
 import numpy as np
 
+
 def whitening(n):
     state, out = 0xFF, []
     for _ in range(n):

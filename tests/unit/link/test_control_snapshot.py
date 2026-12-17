@@ -1,6 +1,7 @@
 """What a control changes is put back by restoring a snapshot (rpps.base.Pipe.params_snapshot), as a profile runner's re-run does"""
 import rpps as rp
 
+
 def test_restoring_undoes_what_a_compression_control_marked():
     op = rp.link.PayloadCompression("t", {"type": "lzs"})
     before = op.params_snapshot()

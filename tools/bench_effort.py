@@ -48,10 +48,9 @@ import time
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps import _accel, _effort
-
-import _bench
 
 # name: (code ref, load params, constellation, words a batch, starting bracket of Es/N0 (dB))
 CHAINS = {

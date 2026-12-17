@@ -18,6 +18,7 @@ def test_a_step_that_says_nothing_of_chance_is_as_it_was():
 
 def test_a_try_step_counts_what_noise_would_pass():
     from types import SimpleNamespace
+
     from rpps.profile.search import Try
     hyps = [{"slice": [0, 8*n + 16]} for n in range(10)]
     step = Try(hyps, SimpleNamespace(spec=[]), None, 96, None, params=("unused",))

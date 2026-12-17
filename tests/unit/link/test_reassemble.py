@@ -10,6 +10,7 @@ from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.link.reassemble import Reassemble
 
+
 def bits(v, n):
     return ((int(v) >> np.arange(n - 1, -1, -1)) & 1).astype(bool)
 

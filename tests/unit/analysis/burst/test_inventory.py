@@ -8,6 +8,7 @@ import pytest
 from rpps.analysis import burst, settings
 from support.bursts import scene
 
+
 def hits(inv, truth, kind):
     """(found, of) truth bursts of `kind` that an inventory has: over half its time, at its frequency"""
     T = [t for t in truth if t.kind == kind]

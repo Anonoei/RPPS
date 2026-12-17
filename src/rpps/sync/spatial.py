@@ -4,11 +4,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..errors import ConfigError, StreamError
-from .pilots import PilotEqualizer, _Wiener, turn_of
 from . import settings
-from .. import _strings
+from .pilots import PilotEqualizer, _Wiener, turn_of
+
 _s = _strings.of(__name__)
 
 def _two(samples):

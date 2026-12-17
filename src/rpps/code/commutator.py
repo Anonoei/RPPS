@@ -29,11 +29,12 @@ import copy
 
 import numpy as np
 
+from .. import _strings
 from ..base import Digital, Mod, dtype
-from ..base.rpps import Pipe, align, FLUSH
+from ..base.rpps import FLUSH, Pipe, align
 from ..base.types import Category, Rep
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Commutator(Pipe):

@@ -1,7 +1,9 @@
 import itertools
 
 import numpy as np
+
 from ... import _strings
+
 _s = _strings.of(__name__)
 
 def ira_checks(n, k, table, group=360, m1=None):

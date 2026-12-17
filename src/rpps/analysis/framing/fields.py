@@ -24,9 +24,10 @@ what chance gives over that many frames:
 """
 import numpy as np
 
+from ... import _strings
 from ...math.mask import runs
 from ..result import Guess
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class Field:

@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...base import Stage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class _Equalizer(Stage):

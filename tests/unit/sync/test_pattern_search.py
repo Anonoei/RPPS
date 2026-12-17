@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def noise(rng, n, sigma=1.0):
     return sigma*(rng.standard_normal(n) + 1j*rng.standard_normal(n))/np.sqrt(2)
 

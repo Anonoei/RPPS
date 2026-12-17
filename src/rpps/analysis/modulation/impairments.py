@@ -19,11 +19,12 @@ these say why:
               spectrum drops to the floor between them: one that does not overlaps the signal
 """
 from typing import Any
+
 import numpy as np
 
+from ...math.spectral import bins_for, periodogram
+from ...sync.quality import decide, fit_scale
 from ..spectrum.cyclic import spectrum_floor
-from ...sync.quality import fit_scale, decide
-from ...math.spectral import periodogram, bins_for
 
 
 class Amplifier:

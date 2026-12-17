@@ -1,13 +1,15 @@
 """A definition file read, and the variants a parent writes as rows of it (rpps._config)"""
-from typing import Any
-from pathlib import Path
 import json
 import re
+from pathlib import Path
+from typing import Any
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import _copy
 from .disk import _isfile, _snap
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def read_raw(path) -> Any:

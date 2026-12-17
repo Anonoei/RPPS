@@ -1,5 +1,6 @@
 """Rows mapped item by item, nothing kept from push to push (map.wgsl)"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import DeviceArray, operation

@@ -45,12 +45,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from ... import _effort
+from ...math.spectral import spectrogram
 from .. import settings
 from .detect import _Detector
 from .floor import fit_floor
+from .frames import _close, _nfft_for, _Spectrum
 from .join import join_keyed, join_tones
-from ...math.spectral import spectrogram
-from .frames import _Spectrum, _close, _nfft_for
 from .read import Memory, boxes
 from .types import Burst, Signal, Survey
 

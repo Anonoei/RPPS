@@ -1,10 +1,10 @@
 """Signals profiled in processes of their own (rpps.analysis.identify.capture)"""
-from .... import _memory
-from .... import events
+from .... import _memory, events
 from ....code import sharing
 from ... import settings
-from ._reading import _prepare, _profile, bank_length
 from ._events import SignalEvent
+from ._reading import _prepare, _profile, bank_length
+
 
 def processes(wanted, samples):
     """How many of `wanted` processes, each identifying from `samples` samples, memory holds (rpps._memory.fits)"""
@@ -17,6 +17,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
     batches cost alike"""
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
+
     from .... import _config, _effort
     method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
     start = getattr(source, "cur_samp", None)

@@ -4,11 +4,11 @@ from math import gcd
 
 import numpy as np
 
-from ... import _config
+from ... import _config, _strings
 from ...errors import ConfigError
 from ...signal.filters import shaping
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def _lcm(a, b):

@@ -12,6 +12,7 @@ import numpy as np
 from .. import _accel
 from ..base import Stage
 
+
 def _double(x):
     x = np.asarray(x)
     return x.astype(np.complex128 if x.dtype.kind == "c" else np.float64)

@@ -1,8 +1,10 @@
 """A profile that syncs on a unique word is tried where the frames found are as long as its own, and named when its checks pass"""
 import json
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
+
 import rpps as rp
 from rpps.analysis.identify.capture._framed import worded
 

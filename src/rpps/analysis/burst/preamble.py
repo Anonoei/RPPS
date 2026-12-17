@@ -6,6 +6,7 @@ import numpy as np
 from ...math.mask import runs
 from ..framing import frames
 
+
 def shared_preamble(burst_list, search=8, win=12, agree=0.8, max_len=512):
     """The leading run of symbols the bursts share, as phase steps: (length in steps, steps, where it starts in each
     burst's symbols), or (0, None, None). Like rpps.analysis.framing.frames.preamble, but aligned on a short window (`win` steps
@@ -90,7 +91,7 @@ def shared_segments(burst_list, search=24, min_len=12, agree=0.8, refs=6, M=4, f
     # How many must agree: all of 3, all but one of 4 or more (a weak burst's decision error), at most `agree`; and so
     # how long a run chance would not make: M-PSK steps of random data agree that well at a position with probability
     # about M P(Binomial(K, 1/M) >= need), over every position of two alignments
-    from math import comb, ceil, log
+    from math import ceil, comb, log
     K = len(S)
     need = K if K < 4 else max(int(np.ceil(agree*K)), K - 1) if agree*K <= K - 1 else K - 1
     need = min(need, K)

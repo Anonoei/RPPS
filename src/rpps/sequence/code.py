@@ -20,11 +20,12 @@
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
+from ..math.fft import fft, ifft
 from .recurrence import _Component
 from .waveforms import Waveforms, options
-from ..math.fft import fft, ifft
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Code(Waveforms):

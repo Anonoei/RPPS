@@ -1,7 +1,9 @@
 """Rolling statistics of a 1-D array"""
 import numpy as np
-from . import settings
+
 from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 def percentile_filter(x, percentile, size, mode="nearest"):

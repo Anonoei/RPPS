@@ -1,16 +1,15 @@
 """Encapsulation parent classes"""
 import numpy as np
 
-from ..logger import Logger
-from ..errors import ConfigError
-
-from .. import _config
-from ..code.coding import Coding
+from .. import _config, _strings
 from ..base.rpps import FLUSH
 from ..base.types import Category, Rep
+from ..code.coding import Coding
+from ..errors import ConfigError
+from ..logger import Logger
 from .crc import crc as _crc_code
 from .hdlc import hdlc as _hdlc_code
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 
@@ -99,7 +98,7 @@ PART_KEYS = {"crc", "input", "output", "previous", "comment"}
 
 def _composite(log, name, obj):
     from . import serial
-    from .check import composite, Part
+    from .check import Part, composite
     parts = []
     for i, p in enumerate(obj.get("parts") or []):
         if not isinstance(p, dict) or "crc" not in p:
@@ -233,7 +232,7 @@ class Frame(Encap):
         """`bits / frame`: the good frames' payloads; every frame, good or not, also emitted as a message from its opening
         flag (rpps.profile.message: bytes, crc_ok the FCS's verdict)"""
         out = super().decode(data)
-        from ..base.control import emit, publish, anchor
+        from ..base.control import anchor, emit, publish
         n_out = 0 # Where each good frame's payload starts in the output (they come out in order)
         for s, p, ok, fcs in out.ctx.pop((self, "frames"), []):
             bits = np.unpackbits(np.frombuffer(p, np.uint8)).astype(bool)

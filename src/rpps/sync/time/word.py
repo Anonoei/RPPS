@@ -3,15 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import events
+from ... import _strings, events
 from ...base import Stage
 from ...errors import ConfigError
 from ...math import interp
 from ...math.interp import parabolic_offset
 from ...signal.filters.convolve import correlate
-from .. import track
-from .. import settings
-from ... import _strings
+from .. import settings, track
+
 _s = _strings.of(__name__)
 
 class WordTiming(Stage):

@@ -3,8 +3,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.sync.time.mat import best_tau, _best_tau_rows
+from rpps.sync.time.mat import _best_tau_rows, best_tau
 from support.signals import rrc_psk as psk
+
 
 @pytest.mark.parametrize("sps", [2.0, 3.37, 7.91])
 def test_best_tau_by_convolution_matches_the_filter_matrix(sps):

@@ -18,12 +18,12 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base.data import Data
 from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
 from ._check import hard_bits
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def expected(value):
@@ -93,7 +93,7 @@ class Trace:
             out.append(f"  the last step's bits {what} the expected ones: {e} errors in {n} bits, {'inverted, ' if inv else ''}"
                        f"{'shifted ' + str(sh) + ' bits, ' if sh else ''}expected taken {order}".rstrip(", "))
             if (e or inv or sh or order != "as is") and len(self.match) > 1:
-                e2, n2, sh2, inv2, order2 = next((m for m in self.match if m[3] == (False) and m[4] == "as is" and m[2] == 0), self.match[1])
+                e2, n2, sh2, inv2, order2 = next((m for m in self.match if not m[3] and m[4] == "as is" and m[2] == 0), self.match[1])
                 out.append(f"  (as they are: {e2} errors in {n2})")
         if self.messages:
             out.append("  messages: " + ", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in self.messages.items()))
@@ -121,8 +121,8 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     of each kind to keep, with their fields (Trace.shown) and whole (Trace.kept). `loopback` as a dict changes what is sent
     from what the definition says: {"payload": bytes to send in each frame, "frames": how many, "fields": {header field: value}}.
     Returns a Trace"""
-    from .profile import Profile, load
     from . import _check
+    from .profile import Profile, load
     p = load(name, **params)
     specs = list(p.obj["steps"])
     if loopback:

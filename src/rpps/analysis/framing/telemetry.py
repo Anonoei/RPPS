@@ -19,14 +19,16 @@ apart from the others. Per subcarrier:
      it, and counters (a field that steps by one every frame)
 """
 from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
-from ..modulation import pm as _pm
-from .. import settings
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from .. import settings
+from ..modulation import pm as _pm
+
 
 class TelemetryFrame:
     """period (bits), fixed (bits constant over the frames), frames (how many folded), counters [(bit, width, step)]"""

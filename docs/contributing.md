@@ -362,17 +362,21 @@ their own `src` first on the path). It warns when a commit is good after one tha
 
 ## Changelog
 
-A change a user can see gets an entry in CHANGELOG.md under the "(Unreleased)" heading, in the change that makes it. It
+A change a user can see gets an entry in CHANGELOG.md under the `## Unreleased` heading, in the change that makes it. It
 is written for someone upgrading, not for whoever wrote the code.
 
 A release has these sections, in this order, leaving out those with nothing in them:
 
 ```markdown
-## X.Y.Z (Unreleased)
+## Unreleased
 
 ### Highlights
 
 - The few things someone deciding whether to upgrade should know, a line each.
+
+### Upgrading
+
+- What to do when upgrading, where there is more to it than the entries under Breaking.
 
 ### Breaking
 
@@ -421,9 +425,9 @@ passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second
 Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
 (`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
 
-To release: check CHANGELOG.md's section against [Changelog](#changelog) and give its "(Unreleased)" heading its
-date; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
-`src/rpps/__init__.py`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
+To release: check CHANGELOG.md's section against [Changelog](#changelog) and rename its `## Unreleased` heading to
+`## X.Y.Z (date)`; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
+`src/rpps/__init__.py` and `docker/Dockerfile`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
 
 
 ## Conventions

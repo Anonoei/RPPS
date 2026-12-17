@@ -7,7 +7,9 @@ import re
 import shutil
 import sys
 from pathlib import Path
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 PACKAGE = Path(__file__).resolve().parents[1]

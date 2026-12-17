@@ -10,6 +10,7 @@ from rpps.analysis.identify import capture as SP
 from rpps.analysis.identify.capture import _framed as F
 from support.captures import SHORT, capture
 
+
 @pytest.mark.kernels
 def test_a_dvbs_capture_profiles_to_its_shipped_profile(dvbs_capture):
     profiles = rp.analysis.identify.signals(dvbs_capture, blind=False)
@@ -81,6 +82,7 @@ def test_a_profile_only_a_fixed_rate_one_names_is_returned_named(dvbs_capture, m
 def test_a_cleanly_held_signal_is_not_tried_as_a_far_wider_one(held, monkeypatch):
     """_Shipped bounds the channels tried by the signal's box once a linear chain says it holds it"""
     from types import SimpleNamespace
+
     from rpps.analysis.identify.capture._verify import _Shipped
     asked = []
     monkeypatch.setattr(F, "shipped", lambda *a, **kw: asked.append(kw["widest"]) or [])

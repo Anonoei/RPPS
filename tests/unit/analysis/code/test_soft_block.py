@@ -5,6 +5,7 @@ from rpps.analysis.code.block import linear as LIN
 from rpps.code.types.bchgf import bchgf
 from rpps.logger import Logger
 
+
 def bch_llr(seed, ebn0, W=1500):
     """BCH(63,51) words through BPSK and AWGN at Eb/N0 (dB): (hard bits, LLRs)"""
     code = bchgf(Logger().Child("t", 0), 63, 51, 6, 0x43, 2)

@@ -72,11 +72,11 @@ fork), on the host without one.
   Intel and Metal are untested.
   `rpps bench compute` measures a machine.
 """
-from .frame import Frame, Result, OK, DROPPED
-from .executor import Executor, InlineExecutor, ThreadExecutor, ProcessExecutor, make
-from .scheduler import Scheduler
+from .channels import Channels
+from .executor import Executor, InlineExecutor, ProcessExecutor, ThreadExecutor, make
+from .frame import DROPPED, OK, Frame, Result
 from .kernel import LoopKernel
 from .plan import BatchPlan, compile
-from .worker import PlanWorker
 from .runner import Parallel, ParallelRunner
-from .channels import Channels
+from .scheduler import Scheduler
+from .worker import PlanWorker

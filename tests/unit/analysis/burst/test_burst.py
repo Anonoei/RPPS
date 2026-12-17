@@ -7,6 +7,7 @@ from rpps.analysis import burst
 from rpps.analysis.burst import demod as D
 from rpps.analysis.framing import frames as FR
 
+
 def tdma(rng, frames=3, slots=(0, 2, 3, 5), fs=2e6, baud=250e3, frame=4.8e-3, slot=0.6e-3, noise=0.08):
     q = rp.symbol.load("qpsk").points
     pre = q[rng.integers(0, 4, 26)]

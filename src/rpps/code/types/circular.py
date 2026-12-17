@@ -26,9 +26,10 @@ signal's, written in its definition (`"derive"` works out rows and buffer sizes 
 """
 import numpy as np
 
-from .code_type import CodeType, register, as_llr
-from .layout import KNOWN
 from ... import _strings
+from .code_type import CodeType, as_llr, register
+from .layout import KNOWN
+
 _s = _strings.of(__name__)
 
 

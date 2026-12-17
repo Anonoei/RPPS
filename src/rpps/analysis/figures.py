@@ -11,15 +11,16 @@ matplotlib, `rpps serve`'s Workbench in the browser
 
 Levels and thresholds are rpps.analysis.settings.figures'."""
 from dataclasses import dataclass
-from rpps._compat import StrEnum
 
 import numpy as np
 
-from .. import _config
+from rpps._compat import StrEnum
+
+from .. import _config, _strings
 from ..math.fft import autocorrelation as _acf
 from . import settings
 from .spectrum.waveform import autocorr as _autocorr
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Part(StrEnum):

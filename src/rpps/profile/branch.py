@@ -155,16 +155,15 @@ import threading
 
 import numpy as np
 
-from .. import _config, events
-from ..errors import ConfigError
-from ..base import Stage
+from .. import _config, _strings, events
+from ..base import Stage, control
 from ..base.meta import Stream
 from ..base.rpps import join_weights
-from .control import field_key
-from ..base import control
-from .runner import Runner, Reporting
+from ..errors import ConfigError
 from . import settings
-from .. import _strings
+from .control import field_key
+from .runner import Reporting, Runner
+
 _s = _strings.of(__name__)
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
@@ -367,6 +366,7 @@ class TakeRule:
         """(items of a frame of `length` the branch reads by these fields, None), or (None, why it can't be read).
         read: the frames the branch has read before"""
         import numpy as np
+
         from .. import _config
         if not fields:
             return None, "no fields yet"

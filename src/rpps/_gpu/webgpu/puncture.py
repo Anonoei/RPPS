@@ -2,9 +2,10 @@
 stage rpps.sync.Puncture is the reference"""
 import numpy as np
 
+from ... import _strings
 from .core import operation
 from .stage import RowStage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 

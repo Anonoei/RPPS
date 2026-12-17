@@ -5,18 +5,19 @@ settings.marked.MAX_ERRORS bits, either polarity; then none or each additive scr
 byte RS code dividing the frame, behind each block interleaver with a `depth`, scored by the words that decode within t
 against a random word's chance (`chance`). Returns `Frames`, whose `steps` are the profile steps that read it (CCSDS
 TM: ASM, randomizer, RS interleaved to depth I)."""
-from typing import Any
 import functools
 import math
 from collections import Counter
+from typing import Any
 
 import numpy as np
 
+from ..._sentinel import SENTINEL
 from ...events import checkpoint
 from ...math import bits as mbits
 from ...math.prob import deviance_z
 from .. import settings
-from ..._sentinel import SENTINEL
+
 
 @functools.lru_cache(maxsize=None)
 def _markers(state):
@@ -155,7 +156,8 @@ def _rs_codes():
 
 def _interleavers(nbytes, n):
     """[(name, depth, encoder)] of the block interleavers with a depth that fit `nbytes` as `nbytes/n` codewords"""
-    from ... import code as coding, _config
+    from ... import _config
+    from ... import code as coding
     if nbytes % n:
         return []
     I = nbytes//n

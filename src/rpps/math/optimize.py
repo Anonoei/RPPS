@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+
 def _jacobian(fun, x, f0):
     """Forward-difference Jacobian (len(f0), len(x))"""
     J = np.empty((len(f0), len(x)))

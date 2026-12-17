@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import BitStage
-from ..base.device import DeviceIn, streamed, SOFT
-from ..code.coding import puncture_period, mismatch
-from ..base.device import gpu_only
 from .. import _strings
+from ..base import BitStage
+from ..base.device import SOFT, DeviceIn, gpu_only, streamed
+from ..code.coding import mismatch, puncture_period
+
 _s = _strings.of(__name__)
 
 class Puncture(BitStage):

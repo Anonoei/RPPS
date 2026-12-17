@@ -33,10 +33,10 @@ frame's samples once the packets after it fill it, the rest with `flush()`.
 import numpy as np
 from pysdrlib import units
 
-from .._sentinel import SENTINEL
-
-from ..errors import ConfigError
 from .. import _strings
+from .._sentinel import SENTINEL
+from ..errors import ConfigError
+
 _s = _strings.of(__name__)
 
 class Encoder:
@@ -57,9 +57,9 @@ class Encoder:
                 raise TypeError(_s.encoder_give_the_data_rate())
             data_rate = params.pop("rate")
         rate = data_rate
-        from .profile import Profile, load
-        from .burst import BurstTxRunner
         from .branch_tx import BranchTxRunner
+        from .burst import BurstTxRunner
+        from .profile import Profile, load
         self.profile = profile if isinstance(profile, Profile) else load(profile, **params)
         self.rate, self.fields, self.gap = float(rate), dict(fields or {}), gap
         self.tx = self.profile.tx(continuous=bool(continuous))
@@ -133,6 +133,7 @@ class Encoder:
         if override or spoil:
             return self._forced(dict(override or {}), spoil, lambda: self.bits(bits, fields, last))
         import rpps as rp
+
         from .branch_tx import BranchTxRunner
         if isinstance(bits, (bytes, bytearray)):
             bits = np.unpackbits(np.frombuffer(bytes(bits), np.uint8)).astype(bool)

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 
 from rpps import _accel
 
+
 class Counting:
     """rpps._native, counting the kernel calls (a native run that silently fell back to Python would compare equal)"""
     def __init__(self, mod):

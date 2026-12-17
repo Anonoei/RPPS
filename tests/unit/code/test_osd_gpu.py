@@ -6,6 +6,7 @@ from rpps import _accel, _batcher
 from rpps.code.types.osd import osd
 from rpps.logger import Logger
 
+
 def _code(rng, n, k):
     return osd(Logger(), np.concatenate((np.eye(k, dtype=np.uint8), rng.integers(0, 2, (k, n - k), dtype=np.uint8)), axis=1),
                order=3)

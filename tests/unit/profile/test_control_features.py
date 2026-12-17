@@ -5,10 +5,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps._config import format_json
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from rpps._config import format_json
 from support.blocks import cuts
+
 
 def put(root, path, obj):
     f = root / f"{path}.json"

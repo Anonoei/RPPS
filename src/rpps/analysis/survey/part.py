@@ -3,8 +3,9 @@ import copy
 
 import numpy as np
 
-from .capture import survey
 from ...math.spectral import spectrogram
+from .capture import survey
+
 
 def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
     """The carriers in box `sig` that a fine spectrum of `samples` (its channel: centered on it, at `Fs`) shows apart: the box's

@@ -6,9 +6,8 @@ import rpps as rp
 from rpps.analysis.survey import Finder, find
 from rpps.analysis.survey.frames import _run_min
 from rpps.math.prob import gamma_isf, norm_isf
+from support.signals import psd_noise, rc, shaped
 
-from support.signals import shaped
-from support.signals import psd_noise, rc
 
 def test_statistics():
     assert norm_isf(0.5) == pytest.approx(0.0, abs=1e-9)

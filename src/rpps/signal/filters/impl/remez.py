@@ -13,9 +13,11 @@ weighted approximation of D by P. Each pass of the exchange fits P through r poi
 the error alternating in sign, then moves the extremals to the extrema of the weighted error on a dense grid. The error equioscillates at the optimum.
 """
 import numpy as np
-from ... import settings
-from ...._sentinel import SENTINEL
+
 from .... import _strings
+from ...._sentinel import SENTINEL
+from ... import settings
+
 _s = _strings.of(__name__)
 
 def _check(taps, bands, desired, weight, kind):

@@ -1,5 +1,6 @@
 """Effort levels (rpps._effort) and the timing interpolation they choose (rpps.math.interp.fractional)"""
 import threading
+
 import numpy as np
 import pytest
 

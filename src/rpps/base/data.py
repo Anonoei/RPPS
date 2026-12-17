@@ -13,11 +13,12 @@ Every block carries three tags (see rpps.base.types):
 
 import numpy as np
 
-from .types import Category, Rep, dtype, REP_OF
+from .. import _strings
+from ..errors import StreamError
 from .meta import Meta, forward, timed
 from .rpps import FLUSH
-from ..errors import StreamError
-from .. import _strings
+from .types import REP_OF, Category, Rep, dtype
+
 _s = _strings.of(__name__)
 
 class DataBlock:

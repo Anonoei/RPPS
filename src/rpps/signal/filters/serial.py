@@ -35,17 +35,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _config
+from ... import _config, _strings
 from ...base import Meta
 from ...errors import ConfigError
+from . import iir as _iir
+from . import shaping as _shaping
 from .filter import FIR, Filter
 from .filters import kaiser_params, kaiser_window
+from .impl import window as _windows
 from .impl.designer import designer
 from .impl.remez import remez
-from .impl import window as _windows
-from . import shaping as _shaping
-from . import iir as _iir
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 FIR_TYPES = ("taps", "windowed", "remez")

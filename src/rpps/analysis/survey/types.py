@@ -3,9 +3,11 @@ from collections import namedtuple
 
 import numpy as np
 from pysdrlib import units
+
+from ... import _strings
 from ...math.fft import fft, ifft
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
@@ -86,9 +88,9 @@ class Signal:
         the decimation lets through: passband to `guard`*width/2 (the pulse skirts reach past the 99% width).
         Returns Channel(front, Fs, decimation, delay, settle): `block + channel.front`.
         """
-        from ...signal.filters import low_pass_kaiser
-        from ...signal import channelize as _channel
         from ...base import Pipeline
+        from ...signal import channelize as _channel
+        from ...signal.filters import low_pass_kaiser
         if self.Fs is None:
             raise ValueError(_s.this_signal_doesn_t_know_its())
         front, Fs, D = _channel(self.mid, self.width, self.Fs, oversample)
@@ -301,7 +303,7 @@ class Survey(list):
             raise ValueError(_s.no_signals_to_choose_from())
         backend = matplotlib.get_backend().lower()
         try:
-            from matplotlib.backends import backend_registry, BackendFilter
+            from matplotlib.backends import BackendFilter, backend_registry
             headless = backend in backend_registry.list_builtin(BackendFilter.NON_INTERACTIVE)
         except ImportError: # Matplotlib before 3.9
             headless = backend in matplotlib.rcsetup.non_interactive_bk

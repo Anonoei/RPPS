@@ -21,6 +21,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main():
     os.environ.setdefault("PYSDRLIB_SHM_DIR", tempfile.mkdtemp(prefix="rpps-shm-")) # (a directory of its own, for the example)
     Fs, cf, M = 400e3, 100e6, 4

@@ -6,15 +6,17 @@ import json
 import re
 import tempfile
 import zipfile
-from rpps._compat import StrEnum
 from pathlib import Path
 
 import numpy as np
 
-from ..profile import packets as packets_of
-from ..source import Sink, PcapSink
-from . import settings
+from rpps._compat import StrEnum
+
 from .. import _strings
+from ..profile import packets as packets_of
+from ..source import PcapSink, Sink
+from . import settings
+
 _s = _strings.of(__name__)
 
 class Download(StrEnum):

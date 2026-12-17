@@ -1,12 +1,14 @@
 """The scheduler and executors"""
 import threading
 import time
+
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.parallel import Frame, Result, Scheduler, ThreadExecutor, DROPPED
+from rpps.parallel import DROPPED, Frame, Result, Scheduler, ThreadExecutor
 from support.parallel import frames, halve
+
 
 def drain(sch, fs):
     out = []

@@ -1,14 +1,14 @@
 from types import SimpleNamespace
 
-from ...base import Meta
-from .sample import Sample
-from ... import _accel
+import numpy as np
 
+from ... import _accel
+from ...base import Meta
 from ..filters import shaping
 from ..filters.filter import FIR
 from ..filters.filters import ConvFilter
+from .sample import Sample
 
-import numpy as np
 
 class Upsample(Sample):
     __slots__ = ("ratio")

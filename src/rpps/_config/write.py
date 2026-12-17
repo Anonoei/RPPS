@@ -1,18 +1,20 @@
 """Definitions written (rpps._config)"""
-from pathlib import Path
 import json
 import logging
 import re
+from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
-from .paths import config_paths
-from .disk import _Snap, _save_snapshot, _snap
 from .common import hint, suggest
+from .definitions import base_of
+from .disk import _save_snapshot, _Snap, _snap
 from .files import _drop, find
 from .listing import ls
-from .definitions import base_of
+from .paths import config_paths
 from .reading import read_raw
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _FIRST = ("base", "extends", "abstract", "type", "comment", "ref", "tags") # Header keys, in this order ("base" only in code: a file's folder says it)

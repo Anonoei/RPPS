@@ -4,20 +4,19 @@ import functools
 
 import numpy as np
 
-from ...profile.steps import code_kind
+from ... import _accel, _work
+from ...code.coding import cached, mismatch, puncture_period
 from ...events import checkpoint
 from ...math.fft import autocorrelation
-from ... import _accel
-from ... import _work
 from ...math.gf2 import systematic
 from ...math.prob import deviance_z
-from ...code.coding import puncture_period, mismatch, cached
-from ..result import Hypothesis, Report, Guess
-from ..code.conv.mother import scan_conv
-from ..code.block.linear import recover_dual
-from ..framing.bits import frame_length
-from ..sequence.scrambler import descramblers
+from ...profile.steps import code_kind
 from .. import settings
+from ..code.block.linear import recover_dual
+from ..code.conv.mother import scan_conv
+from ..framing.bits import frame_length
+from ..result import Guess, Hypothesis, Report
+from ..sequence.scrambler import descramblers
 
 # --- Block / LDPC ---------------------------------------------------------------------------------
 
@@ -197,7 +196,8 @@ def _block_names(state):
 def _length_hint(name, state):
     """At most the bits a word of block code `name` has, when its definition says so without building it (an "n" or a
     "length" that is a number, or a quasi-cyclic matrix of "shifts" lifted by "z"), else None"""
-    from ... import _config, code as coding
+    from ... import _config
+    from ... import code as coding
     try:
         obj = _config.expand(coding.serial.find(f"block/{name}")) # (a child takes its parent's length)
     except Exception:
@@ -487,8 +487,8 @@ def scan_rs(bits, names=None, interleavers=True):
 def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
     _work.count("scan_rs_runs")
-    from ..framing.marked import chance
     from ...math.prob import z_critical
+    from ..framing.marked import chance
     streams = {} # The bytes behind each deinterleaver, made once for both passes
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False,
                                   settings.scans.RS_PROBE, streams)

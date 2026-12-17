@@ -7,6 +7,7 @@ import rpps as rp
 from rpps.errors import ConfigError
 from rpps.symbol import Layout, Run, load_layout
 
+
 def cplx(n, seed=0):
     rng = np.random.default_rng(seed)
     return (rng.normal(size=n) + 1j*rng.normal(size=n)).astype(np.complex64)

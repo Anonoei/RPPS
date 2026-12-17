@@ -1,12 +1,12 @@
 """wave, symbol, code and link steps: transmit / receive pairs"""
 import numpy as np
 
-from ... import _config
+from ... import _config, _strings
 from ...base.types import Rep
 from ...errors import ConfigError
 from ...link import delimited, packets, reassemble
-from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, _complex, _word, ARGS, SPS, MAP, LAYOUT, declare_steps
-from ... import _strings
+from ._core import ARGS, DECODE, ENCODE, LAYOUT, MAP, SPS, STAGE, _complex, _given, _need, _word, declare_steps, register_step
+
 _s = _strings.of(__name__)
 
 def _pulse(name):
@@ -32,7 +32,7 @@ def _squelch(given):
     return [(STAGE, sync.NoiseSquelch(**args))]
 
 def _wave_shape(kind, spec, rep, ctx):
-    from ... import wave, signal
+    from ... import signal, wave
     sps = spec.get("sps", ctx["params"].get("sps"))
     if ("pulse" in spec) == ("filter" in spec):
         raise ConfigError(_s.wave_shape_a_pulse_config_pulse())
@@ -51,7 +51,7 @@ def _wave_stagger(kind, spec, rep, ctx):
     return [(STAGE, wave.Stagger("i", d))], [(STAGE, wave.Stagger("q", d))], Rep.SAMPLES
 
 def _wave_fm(kind, spec, rep, ctx):
-    from ... import wave, signal
+    from ... import signal, wave
     sps = spec.get("sps", ctx["params"].get("sps"))
     squelch = _squelch(spec.get("squelch"))
     if "deviation" in spec: # Analog: the levels in, the levels out (audio), nothing per symbol
@@ -144,14 +144,14 @@ def _symbol_differential(kind, spec, rep, ctx):
     return _pair(make(), make(), Rep.SYMBOLS)
 
 def _symbol_spread(kind, spec, rep, ctx):
-    from ... import symbol, sequence
+    from ... import sequence, symbol
     code = sequence.load(_need(spec, "sequence", "symbol spread"), **spec.get("args", {}))
     make = lambda: symbol.Spread(code)
     return _pair(make(), make(), Rep.SYMBOLS)
 
 def _symbol_keying(kind, spec, rep, ctx):
     # {"symbol": "keying", "name": a waveform set, "phase": a constellation, ...}: rpps.symbol.Keying
-    from ... import symbol, sequence
+    from ... import sequence, symbol
     s = sequence.load(_need(spec, "name", "symbol keying"), **spec.get("args", {}))
     make = lambda: symbol.Keying(s, **_given(spec, ("phase", "coherent", "noise", "pair", "method")))
     return _pair(make(), make(), Rep.CHANNEL)
@@ -191,7 +191,7 @@ def _symbol_puncture(spec):
 
 def _symbol_marker(spec):
     # Known symbols before each frame: a sequence with symbols, or a Zadoff-Chu length + root (controlled)
-    from ... import symbol, sequence
+    from ... import sequence, symbol
     def make():
         syms = None
         if "word" in spec:
@@ -205,7 +205,7 @@ def _symbol_marker(spec):
     return _pair(make(), make(), Rep.SYMBOLS)
 
 def _symbol_scramble(spec):
-    from ... import symbol, sequence
+    from ... import sequence, symbol
     ref = spec.get("sequence") if "phases" in spec else _need(spec, "sequence", "code scramble")
     def make():
         seq = None if ref is None else sequence.load(ref, **spec.get("args", {}))

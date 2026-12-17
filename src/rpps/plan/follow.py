@@ -42,10 +42,10 @@ else. Times are the downlink capture's: an uplink capture that did not start wit
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
 from . import Plan
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _KEYS = {"kind", "slot", "slots", "delay", "at", "frame", "symbol_rate", "bw", "when", "reserve", "count", "comment"}

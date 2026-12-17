@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def run(make, x, blocks, **rates):
     """x cut into `blocks`, each as a block of one stream, through a fresh stage"""
     stage = make()

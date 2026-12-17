@@ -1,8 +1,8 @@
 """What `rpps serve` says as it goes (the "rpps.ui" log: `rpps serve --log`, `--log-file`)"""
 import traceback
 
-from .. import logger
-from .. import _strings
+from .. import _strings, logger
+
 _s = _strings.of(__name__)
 
 log = logger.Logger("ui")

@@ -105,14 +105,14 @@ profile's capture rule then sends them on.
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit, publish
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
 from .fields import Schema, Short
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def filler(bits, head="0x", fill=0):

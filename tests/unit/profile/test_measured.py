@@ -10,7 +10,8 @@ import pytest
 import rpps as rp
 from rpps import _config
 from rpps.analysis.identify import capture as SP
-from rpps.analysis.identify import symbols as identify, match_profile
+from rpps.analysis.identify import match_profile
+from rpps.analysis.identify import symbols as identify
 
 MEASURED = {
     "comment": "test: PSK of a measured modulation and roll-off",

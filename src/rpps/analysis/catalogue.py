@@ -28,14 +28,14 @@ bandwidth), or one strong one (baud, chip_rate, scs, code_length, profile, subca
 or a modulation alone, names nothing. Systems the features can't tell apart are reported `tied`, not ordered. A blind tool reads some modulations as
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
+import functools
 from typing import Any
 
-import functools
-
 from pysdrlib import units
-from .. import _config
+
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 # feature: (weight, default relative tolerance)

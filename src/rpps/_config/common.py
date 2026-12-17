@@ -1,9 +1,9 @@
 """Constants and the small helpers every other part uses (rpps._config)"""
-from typing import Any
-from pathlib import Path
 import difflib
 import re
 import sys
+from pathlib import Path
+from typing import Any
 
 BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # Definitions (mod/coding/scram/encap/chain) ship with the package. A directory in $RPPS_CONFIG, or

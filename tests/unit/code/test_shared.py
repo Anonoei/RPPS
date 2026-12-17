@@ -6,6 +6,7 @@ import pytest
 
 import rpps as rp
 
+
 def _codes(profile):
     return [op.encoder for st in profile.steps for _, op in st.rx if getattr(op, "folder", None) == "block"]
 

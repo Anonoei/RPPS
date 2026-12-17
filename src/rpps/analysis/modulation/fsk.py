@@ -15,18 +15,18 @@ pulse-amplitude signal whose levels are the tones. So:
           symbol's frequency toward its neighbors'; rectangular pulses (CPFSK, MSK) do not
 """
 from typing import Any
+
 import numpy as np
 
+from ... import _strings
 from ...math import spectral
-from ..spectrum.cyclic import spectrum_floor
-
-from ..spectrum.cyclic import comb_rate
-from ..spectrum.waveform import envelope
+from ...math.fft import fft, ifft
+from ...math.spectral import bins_for, periodogram
 from ...wave.fm import discriminate
 from .. import settings
-from ...math.fft import fft, ifft
-from ...math.spectral import periodogram, bins_for
-from ... import _strings
+from ..spectrum.cyclic import comb_rate, spectrum_floor
+from ..spectrum.waveform import envelope
+
 _s = _strings.of(__name__)
 
 class FSK:

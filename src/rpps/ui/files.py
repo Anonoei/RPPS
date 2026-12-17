@@ -6,8 +6,9 @@ anything outside them, and no path of the machine's told
     folders.file(0, "lte/a.sigmf-meta")  # -> its Path"""
 from pathlib import Path
 
-from . import settings
 from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 class Folders:

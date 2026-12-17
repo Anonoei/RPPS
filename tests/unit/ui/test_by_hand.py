@@ -352,6 +352,7 @@ def test_what_is_made_goes_out_of_a_simulated_radio_where_it_may(made, tmp_path,
 def test_the_socket_makes_and_refuses(tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
 
     async def run():

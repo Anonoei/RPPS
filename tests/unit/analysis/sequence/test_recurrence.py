@@ -3,7 +3,6 @@ import numpy as np
 import pytest
 
 import rpps as rp
-
 from rpps.analysis.sequence import recurrence as R
 from rpps.math import gf2
 

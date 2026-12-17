@@ -125,6 +125,7 @@ def cases(only, mods=MODS):
 
 def signal(name, params, seed):
     import numpy as np
+
     import rpps as rp
     from rpps.profile import _check
     if name == "mine/blk_dvbs2":
@@ -190,6 +191,7 @@ def main(argv=None):
         n = int(subprocess.run([sys.executable, __file__, "--build", cfg, *(["--only", *a.only] if a.only else [])], check=True, capture_output=True, text=True).stdout.split()[-1])
         os.environ.update(RPPS_CONFIG=cfg, RPPS_CONFIG_SHIPPED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         import numpy as np
+
         import rpps as rp
         rp.add_config_path(cfg)  # (rpps may be imported already, by _bench's job count: the environment is read at import)
         rp.use_shipped(False)
@@ -204,7 +206,8 @@ def main(argv=None):
                     rows.append(r.get(a.timeout))
                 except Exception as e:
                     if a.verbose:
-                        import traceback; traceback.print_exception(e)
+                        import traceback
+                        traceback.print_exception(e)
                     rows.append({"name": w[0][0], "params": w[0][1], "esn0": w[1], "got": f"{type(e).__name__}", "seconds": None, "named": False})
         rec = _bench.Record("catalogue")
         if a.verbose:

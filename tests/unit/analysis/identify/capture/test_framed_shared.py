@@ -8,6 +8,7 @@ from rpps.analysis.identify import capture as SP
 from rpps.analysis.identify.capture import _framed
 from rpps.sync import inversion
 
+
 def test_profiles_with_one_preamble_search_for_it_once(rng, monkeypatch):
     sent = np.asarray(symbol.load_header("dvbs2_pl").preamble)
     z = ((rng.choice([-1, 1], 40000) + 1j*rng.choice([-1, 1], 40000))/np.sqrt(2)).astype(np.complex64)

@@ -1,6 +1,8 @@
 """Interpolation"""
 import numpy as np
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def parabolic_offset(a, b, c, peak_only=False, clip=None):

@@ -55,10 +55,11 @@ transmission, so a one-shot transmission is what the framing's `encode` sends: s
 """
 import numpy as np
 
+from .. import _strings
 from ..base.data import Data, DataBlock
 from ..base.meta import Meta
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 CARRIER_KEYS = {"carrier", "comment"}

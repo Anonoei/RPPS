@@ -3,14 +3,14 @@ statistics", IEEE Trans. IT 41, 1995): any binary linear code from its generator
 from math import comb
 
 import numpy as np
-from ...math import gf2
 
-from ... import _accel, _batcher, _config
-from .code_type import CodeType, register, word_errors, as_llr
-from .soft import accepted
-from ...math.gf2 import pack_rows, unpack_rows, eliminate_packed, rref
+from ... import _accel, _batcher, _config, _strings
+from ...math import gf2
+from ...math.gf2 import eliminate_packed, pack_rows, rref, unpack_rows
 from .. import settings
-from ... import _strings
+from .code_type import CodeType, as_llr, register, word_errors
+from .soft import accepted
+
 _s = _strings.of(__name__)
 
 MAX_ORDER = 3

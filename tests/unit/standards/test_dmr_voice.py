@@ -4,8 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-
-from support.radio_tx import crc, field, octets, fsk, receive
+from support.radio_tx import crc, field, fsk, octets, receive
 
 VOICE = {"bs": 0x755FD7DF75F7, "ms": 0x7F7D5DD57DFD} # the voice sync words
 LEVEL = {(0, 1): 3, (0, 0): 1, (1, 0): -1, (1, 1): -3}

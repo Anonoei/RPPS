@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.analysis.framing import crc as C
 
+
 def crc_of(name):
     return rp.link.load(f"crc/{name}").encoder
 

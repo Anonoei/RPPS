@@ -17,10 +17,10 @@ symbol n then lies (L - Lr)/2 symbols later in the samples (`delay`).
 """
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...code.types import Trellis
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class Receiver:

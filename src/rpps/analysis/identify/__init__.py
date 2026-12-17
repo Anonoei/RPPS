@@ -20,12 +20,12 @@ The tests are about structure, not about being right: a noisy channel weakens th
 is None when nothing stands out.
 """
 from ..framing.repeat import repeat_period
-from ._streams import diff_alphabets, bit_streams
-from ._scans import repeat_check, scan_frames, scan_block, config_blocks, whiteness, detect_fec, decode_tail, scan_rs, guess_block
-from ._profiles import match_profile, window_symbols
-from ._detection import CodeDetection, _named
-from ._blind import bits, bits_framed, Framed, _distinct
-from ._save import save, save_product
+from ._blind import Framed, _distinct, bits, bits_framed
 from ._core import symbols
+from ._detection import CodeDetection, _named
+from ._profiles import match_profile, window_symbols
+from ._save import save, save_product
+from ._scans import config_blocks, decode_tail, detect_fec, guess_block, repeat_check, scan_block, scan_frames, scan_rs, whiteness
+from ._streams import bit_streams, diff_alphabets
+from .capture import SignalEvent, SignalID, signals
 from .capture._reading import nearest
-from .capture import signals, SignalID, SignalEvent

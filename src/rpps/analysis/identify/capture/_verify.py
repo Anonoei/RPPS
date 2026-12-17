@@ -3,9 +3,11 @@ import copy
 
 import numpy as np
 from pysdrlib import units
+
 from .... import events
 from ... import settings
-from ._result import FOUND, GUESS, SignalID, UNSOLVED
+from ._result import FOUND, GUESS, UNSOLVED, SignalID
+
 
 class _Shipped:
     """The shipped profiles of a fixed rate that verify on a signal of `source` (_framed.shipped), each signal's worked

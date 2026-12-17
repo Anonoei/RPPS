@@ -17,9 +17,8 @@ import time
 
 import numpy as np
 
-from rpps import _accel
-
 import _bench
+from rpps import _accel
 
 CASES = {} # {name: setup() -> (call, ...)}
 

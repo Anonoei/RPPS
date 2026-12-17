@@ -60,13 +60,13 @@ import logging
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base.data import Data, DataBlock
 from ..base.types import Category
 from ..errors import ConfigError
 from . import blocks, settings
-from .branch import TakeRule, Counters, signalled, take_spec, take_index, select_rules, select_holds
-from .. import _strings
+from .branch import Counters, TakeRule, select_holds, select_rules, signalled, take_index, take_spec
+
 _s = _strings.of(__name__)
 
 _log = logging.getLogger("rpps.profile")

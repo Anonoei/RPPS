@@ -4,11 +4,12 @@ import runpy
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
-from rpps.analysis.survey import Signal, centre_band
 from rpps.analysis.identify.capture import _framed as F
+from rpps.analysis.survey import Signal, centre_band
+from support.paths import ROOT
+
 
 def _adsb(rng, n=40):
     """Extended squitters (DF 17) of random messages from adsb/mode_s's own transmit side, a quarter reply apart"""

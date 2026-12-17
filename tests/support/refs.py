@@ -3,6 +3,7 @@ import numpy as np
 
 from rpps.signal.filters import iir
 
+
 def lfilter_ref(b, a, x):
     """y[n] = (sum b[k] x[n-k] - sum a[k] y[n-k]) / a[0], one sample at a time"""
     b, a = np.asarray(b, float), np.asarray(a, float)

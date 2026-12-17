@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.11,<1"]
+requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.11.1,<1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -36,16 +36,16 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
 ]
 keywords = ["anonoei", "dsp", "sdr", "software-radio", "modulation", "fec", "demodulator", "signal-analysis"]
-dependencies = ["numpy>=2.0", "pysdrlib>=0.11,<1", "tomli>=1.1; python_version < '3.11'"]
+dependencies = ["numpy>=2.0", "pysdrlib>=0.11.1,<1", "tomli>=1.1; python_version < '3.11'"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]
 gpu = ["wgpu>=0.31"]
-ui = ["websockets>=13", "pysdrlib[remote]>=0.11,<1"] # `rpps serve` (remote: finding radios on servers)
+ui = ["websockets>=13", "pysdrlib[remote]>=0.11.1,<1"] # `rpps serve` (remote: finding radios on servers)
 test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema", "async-timeout; python_version < '3.11'"] # jsonschema: the definitions against `rpps schema`
 oracle = ["scipy"] # only the tests that check against it: RPPS itself must not need it
-docs = ["zensical>=0.1.3", "mkdocstrings-python>=2.0"]
-dev = ["rpps[viz,ui,test,oracle,docs]", "twine", "build", "bumpver"]
+docs = ["zensical>=0.1.3; python_version >= '3.11'", "mkdocstrings-python>=2.0"]
+dev = ["rpps[viz,ui,test,oracle,docs]", "twine", "build", "bumpver", "ruff==0.17.6"] # (ruff: the version CI checks with)
 
 [project.scripts]
 rpps = "rpps.cli:main"
@@ -84,6 +84,7 @@ push = false
     'version = "{version}"'
 ]
 "src/rpps/__init__.py" = ["{version}"]
+"docker/Dockerfile" = ['ARG RPPS_VERSION={version}']
 
 
 [tool.cibuildwheel]
@@ -102,12 +103,24 @@ source = ["rpps"]
 patch = ["subprocess"] # the xdist workers, and the examples and CLI the tests start
 
 # Errors and pyflakes only: real mistakes (an undefined name, a definition twice), no style
+[tool.ruff]
+line-length = 140
+src = ["src", "tests", "tools", "examples"]
+
 [tool.ruff.lint]
-select = ["E9", "F"]
-ignore = ["F841"] # (unused locals: often a named part of an unpacking)
+# The same set in pysdrlib, RPPS and pyspecan
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["E701", "E702", "E731", "E741",
+          "F841"] # (unused locals: often a named part of an unpacking)
+
+[tool.ruff.lint.isort]
+known-first-party = ["rpps"]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401", "F403", "F811"] # (re-exports)
+"__init__.py" = ["F401", "F403", "F811", "E402"] # (re-exports, some after what they need)
+"tests/**" = ["E402"]
+"tools/**" = ["E402"]
+"projects/**" = ["E402", "I001"] # (scripts put their folder on sys.path, or set BLAS threads, between imports: the order is meant)
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]

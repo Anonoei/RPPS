@@ -9,6 +9,7 @@ import importlib.util
 import re
 
 import pytest
+
 from support.paths import ROOT
 
 DOCS = ROOT / "docs"

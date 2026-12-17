@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def noisy(rng, tx, rate, ebn0_db):
     """BPSK over white noise at Eb/N0: LLRs"""
     var = 1/(2*rate*10**(ebn0_db/10))

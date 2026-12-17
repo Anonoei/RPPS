@@ -28,14 +28,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Mod, dtype
+from ..base.control import anchor, emit, publish
+from ..base.rpps import FRAME
 from ..base.types import Category, Rep
 from ..errors import ConfigError
-from ..base.rpps import FRAME
-from ..base.control import publish, anchor, emit
-from .modulation import Modulation
 from .layout import Frame, load_layout
-from .. import _strings
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 def _bits(value, n):

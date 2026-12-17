@@ -18,9 +18,10 @@ whole burst; a header or a codeword that does not decode drops the burst.
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from .hdlc import hdlc
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

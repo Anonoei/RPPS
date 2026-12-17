@@ -1,11 +1,13 @@
 """Which signals are received: a receiver each for those present that have a profile"""
 from pysdrlib import units
+
 from ...errors import OutOfMemory
 from .. import settings
 from ..signalfile import RECEIVED
 from . import links
 from .pace import Pace
 from .tracks import ranked
+
 
 def _channel(demod):
     """The width [Hz] of the channel a demod's receiver takes, None where it doesn't say"""

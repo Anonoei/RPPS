@@ -11,15 +11,15 @@ become one. Read a file, get the definition as a dict, or have it written into a
 Formats: text/CSV, NumPy .npy/.npz, headerless raw binary (GNU Radio file sinks, `tofile`), numbers in a C/Python/Verilog array
 literal, Xilinx .coe. Arrays already in memory (scipy, firdes...) go through `fir_def`, `sos_def`, `ba_def` and `zpk_def`.
 """
-from pathlib import Path
 import re
+from pathlib import Path
 
 import numpy as np
 
-from ... import _config
-from . import iir as _iir
+from ... import _config, _strings
 from .. import settings
-from ... import _strings
+from . import iir as _iir
+
 _s = _strings.of(__name__)
 
 # Raw dtypes by pysdrlib's names (rp.source.formats): a complex format is named by the bits of its I alone, as in SigMF, so

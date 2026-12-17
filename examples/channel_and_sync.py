@@ -18,6 +18,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main(esn0_db=15.0, cfo=3.1e3, ppm=20.0):
     rng = np.random.default_rng(1)
     Fs, baud = 1e6, 125e3

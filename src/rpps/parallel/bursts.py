@@ -17,6 +17,7 @@ import numpy as np
 
 from .frame import Result
 
+
 @dataclass
 class BurstResult(Result):
     """What a burst gave: its output (None when no chain could be loaded for it), its messages, its preamble position"""

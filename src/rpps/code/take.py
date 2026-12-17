@@ -20,13 +20,14 @@ says it does.
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
+from .. import _strings
+from ..base import Digital, Mod, dtype
+from ..base.control import anchor, publish
 from ..base.data import Data
-from ..base.rpps import Pipe, FLUSH, failed_of
+from ..base.rpps import FLUSH, Pipe, failed_of
 from ..base.types import Category, Rep
 from ..errors import ConfigError
-from ..base.control import anchor, publish
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Take(Pipe):

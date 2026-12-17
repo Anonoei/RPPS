@@ -1,6 +1,8 @@
 """Frequencies as numbers or as people write them"""
 import re
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 _UNITS = {"": 1.0, "h": 1.0, "k": 1e3, "m": 1e6, "g": 1e9}

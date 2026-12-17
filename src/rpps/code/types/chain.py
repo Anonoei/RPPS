@@ -11,8 +11,9 @@ must take that word's size exactly.
 """
 import numpy as np
 
-from .code_type import CodeType, register
 from ... import _strings
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 

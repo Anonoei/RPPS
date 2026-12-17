@@ -12,18 +12,16 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _accel
-from ..base import Stage, BitStage
-from ..base.device import after_hard, bits_of, BITS, SOFT
+from .. import _accel, _strings
+from ..base import BitStage, Stage
+from ..base.control import anchor, publish
+from ..base.device import BITS, SOFT, after_hard, bits_of, gpu_only
 from ..math import bits as bitops
-from ..signal.filters.convolve import convolve, correlate, fft_pays, CorrelationBank
-from ..base.control import publish, anchor
-from . import track
-from . import settings
 from ..math.fft import fft
-from ..base.device import gpu_only
 from ..math.interp import parabolic_offset
-from .. import _strings
+from ..signal.filters.convolve import CorrelationBank, convolve, correlate, fft_pays
+from . import settings, track
+
 _s = _strings.of(__name__)
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
@@ -33,6 +31,7 @@ def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     -1 when even an exact match is too likely (a short word over many places). A 32-bit ASM searched over a CCSDS frame
     (8160 places) allows 1 at 1e-3; an 800-bit word (100 bytes) 314 at 1e-9, so its own channel errors hardly ever matter"""
     from math import log
+
     from ..math.prob import log_binom_half_cdf
     n = int(n_bits)
     budget = log(false_alarm) - log(max(1, int(positions))) - (log(2) if polarity else 0.0)
@@ -717,8 +716,8 @@ class FrameSync(Stage):
         preamble's Es/N0: each candidate as defined (map None) and as each of its maps that turns the points uses them
         (the preamble set the phase, so a turned set is told apart: DVB-S2 8PSK from 8PSK); the last one when the frame is
         too short or no candidate leads by `margin`"""
-        from .acquire import turned_candidates, score
         from ..base.control import of
+        from .acquire import score, turned_candidates
         pay = np.concatenate((y[:off], y[off + self.L:])).astype(np.complex128)
         if len(pay) < self.min_symbols:
             of(meta.stream).reports.append({"what": "unclassified", "step": self.name, "frame": st.k,

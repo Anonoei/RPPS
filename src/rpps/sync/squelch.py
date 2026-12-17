@@ -4,12 +4,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..signal.filters.filter import FIR
-from ..signal.filters.impl.designer import designer
 from ..signal.filters.iir import RunningMean
+from ..signal.filters.impl.designer import designer
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Squelch(Stage):

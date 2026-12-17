@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.signals import bits
 from support.refs import HAMMING_ALIST
+from support.signals import bits
 
 BIG = ("dvbs2_",) # DVB-S2 frames (16200+ bits) are tested separately: too slow to sweep
 

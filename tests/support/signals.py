@@ -2,8 +2,9 @@
 import numpy as np
 
 import rpps as rp
-from rpps.base.types import Rep
 from rpps.base import Mod
+from rpps.base.types import Rep
+
 
 def bits(rng, n):
     return rng.integers(0, 2, n).astype(bool)

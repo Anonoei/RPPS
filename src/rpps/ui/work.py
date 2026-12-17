@@ -19,12 +19,14 @@ import sys
 import threading
 import time
 from collections import deque
-from rpps._compat import StrEnum
 from pathlib import Path
 
+from rpps._compat import StrEnum
+
+from .. import _strings
 from . import settings
 from ._log import log
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class From(StrEnum):

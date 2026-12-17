@@ -3,7 +3,9 @@
 A label list is in the form `Mapping` uses: labels[point] = the value (bits, first bit most significant) it carries.
 """
 import numpy as np
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def gray(n):

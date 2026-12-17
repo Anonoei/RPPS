@@ -3,13 +3,13 @@ demapping (rpps.symbol). A step of single-channel operators says "per_channel": 
 (rpps.base.rpps.PerChannel)"""
 import numpy as np
 
-from ... import _config
-from ...errors import ConfigError
+from ... import _config, _strings
 from ...base.rpps import PerChannel
 from ...base.types import Category, Rep
-from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, ARGS, MAP, declare_steps
-from ._transform import constellation, _pair
-from ... import _strings
+from ...errors import ConfigError
+from ._core import ARGS, DECODE, ENCODE, MAP, STAGE, _given, _need, declare_steps, register_step
+from ._transform import _pair, constellation
+
 _s = _strings.of(__name__)
 
 def _port_maps(spec, where, count=None):

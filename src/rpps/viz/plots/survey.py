@@ -1,5 +1,7 @@
 import numpy as np
+
 from ..base import axes
+
 
 def survey(ax, sv, chosen=None):
     """The spectrum of a rp.analysis.Survey with every signal shaded and numbered (the chosen one stands out)"""

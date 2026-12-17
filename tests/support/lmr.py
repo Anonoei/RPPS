@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def field_bits(v, n):
     return np.array([(v >> (n - 1 - i)) & 1 for i in range(n)], bool)
 

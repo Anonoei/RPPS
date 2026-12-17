@@ -1,10 +1,12 @@
 """The config paths: which directories are searched, and their names (rpps._config)"""
 from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import BUILTIN, PATH_CONFIG, suggest
 from .current import _check_name
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone

@@ -10,6 +10,7 @@ from rpps.analysis.monitor import ask, links
 from rpps.analysis.monitor.monitor import Monitor
 from rpps.profile._check import send
 
+
 def both_directions(seconds, Fs=4.608e6):
     """A DECT channel: the base station's burst in the first half of each 10 ms frame, a handset's in the second"""
     r = np.random.default_rng(5)

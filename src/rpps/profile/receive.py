@@ -32,11 +32,11 @@ memory is nearly gone all the same: remove one (`rpps monitor` and `rpps rx` do,
 
 Processes start by forkserver where there is one, else spawn (a script needs its `if __name__ == "__main__"` guard).
 """
-import re
 import json
 import multiprocessing
 import os
 import queue
+import re
 import signal
 import time
 import traceback
@@ -44,14 +44,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config, _memory
+from .. import _config, _env, _memory, _strings
 from ..errors import OutOfMemory
 from . import settings
 from .ring import InPieces, Reader, Ring
-from .. import _strings
+
 _s = _strings.of(__name__)
 
-THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
 class _Bits:
     """Data bits to a file as they come, MSB first, the last byte padded"""
@@ -376,15 +375,8 @@ class Receiver:
         p = self._mp.Process(target=work, daemon=True, args=(*args, state, level(),
                                                              settings.receive.NICE if self.drop else 0, inbox,
                                                              self._results, done, self._stop))
-        had = {v: os.environ.get(v) for v in THREADS}
-        try:
-            for v in THREADS: # (a worker a signal: a BLAS thread each. Set where the user has not)
-                os.environ.setdefault(v, "1")
+        with _env.one_thread(): # (a worker a signal: a BLAS thread each)
             p.start()
-        finally:
-            for v, value in had.items():
-                if value is None:
-                    os.environ.pop(v, None)
         self._read_by[inbox] = (done, p)
         return p
 

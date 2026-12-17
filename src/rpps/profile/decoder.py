@@ -34,13 +34,18 @@ import time as _time
 import numpy as np
 from pysdrlib import units
 
+from .. import _strings
 from ..errors import NoLock
-from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs, searched as _searched
-from .message import _plain
-from .runner import outputs
 from ..sync import settings as sync_settings
 from . import settings
-from .. import _strings
+from .catalogue import info as _info
+from .catalogue import matched as _matched
+from .catalogue import picked as _picked
+from .catalogue import rolloffs as _rolloffs
+from .catalogue import searched as _searched
+from .message import _plain
+from .runner import outputs
+
 _s = _strings.of(__name__)
 
 class Decoder:

@@ -3,12 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import _effort, _strings
 from ...base import Stage
+from ...math import interp
 from .pll import PILoop
 from .ted import DETECTORS
-from ... import _effort
-from ...math import interp
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class TLL(Stage):

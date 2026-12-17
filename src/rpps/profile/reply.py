@@ -41,11 +41,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from .._sentinel import SENTINEL
 from ..errors import ConfigError
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 RULE_KEYS = ("name", "kind", "when", "set", "send", "failed")

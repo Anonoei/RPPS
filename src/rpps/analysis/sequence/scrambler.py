@@ -23,17 +23,17 @@ import itertools
 
 import numpy as np
 
-from .. import settings
+from ... import _config, _strings
+from ...code.scram.scrambler import Feedthrough
 from ...events import checkpoint
 from ...math import bits as bitops
 from ...math.fft import autocorrelation
+from ...math.gf2 import berlekamp_massey, fir, lfsr_taps, pdivmod, recur
 from ...math.prob import z_critical
-from ...math.gf2 import pdivmod, berlekamp_massey, lfsr_taps, fir, recur
-from ..result import Hypothesis, Guess
-from ...code.scram.scrambler import Feedthrough
 from ...sequence import Recurrence
-from ... import _config
-from ... import _strings
+from .. import settings
+from ..result import Guess, Hypothesis
+
 _s = _strings.of(__name__)
 
 def _uneven(counts, ones, N):

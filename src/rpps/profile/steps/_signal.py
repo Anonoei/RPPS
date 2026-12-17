@@ -1,8 +1,8 @@
 """signal steps (receive only, but a known rotation, shift by `cycles`, and a subcarrier's phase modulation)"""
-from ... import _config
+from ... import _config, _strings
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _one, _need, declare_steps, step_class
-from ... import _strings
+from ._core import STAGE, _need, _one, declare_steps, register_step, step_class
+
 _s = _strings.of(__name__)
 
 
@@ -59,7 +59,7 @@ def _channelize(spec, ctx):
 def _designed_fir(kind, spec, rep, ctx):
     """A windowed FIR designed in Hz from the stream's sample rate: {"signal": "lowpass", "cutoff": 100e3, "taps": 101} or
     {"signal": "bandpass", "cutoff": [50e3, 150e3], "transition": 20e3, "atten_db": 60} (a Kaiser window meeting that)"""
-    from ...signal.filters.serial import windowed_taps, Designed
+    from ...signal.filters.serial import Designed, windowed_taps
     obj = _config.Keys({k: v for k, v in dict.items(spec) if k != "signal"}, read=getattr(spec, "read", None)) # (what the
     obj["pass"], obj["units"] = kind, "hz"                                                                         # design reads is the step's)
     _need(obj, "cutoff", f"signal {kind}")

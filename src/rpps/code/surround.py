@@ -15,7 +15,7 @@ Each of `lead` and `tail` is a `word` (its digits, or a definition of type word)
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
+from ..base import Digital, Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 

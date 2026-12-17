@@ -121,6 +121,7 @@ def test_over_the_socket(run):
 def test_a_trace_is_answered(tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
     np.packbits(np.random.default_rng(0).integers(0, 2, 800, np.uint8)).tofile(tmp_path/"b.bin")
 

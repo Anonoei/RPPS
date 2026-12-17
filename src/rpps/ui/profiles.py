@@ -20,13 +20,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config
-from . import settings
-from ..profile.catalogue import info
+from .. import _config, _env, _strings
 from ..profile import chart, split_ref
+from ..profile.catalogue import info
+from . import settings
 from ._log import refused
 from .workbench import profiles
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _about(comment):
@@ -191,8 +191,8 @@ def tried(ref, msg=None):
         raise ValueError(_s.only_a_profile_can_be_run(ref=ref))
     send, noise = _sending(msg or {})
     asked = json.dumps({"name": name, "send": send, "noise": noise, "show": settings.profiles.TRY_MESSAGES})
-    env = {**os.environ, "PYTHONPATH": str(Path(rpps.__file__).parents[1]),
-           "RPPS_CONFIG": os.pathsep.join(str(r) for r in _config.roots() if r != _config.PATH_CONFIG)}
+    env = _env.child(PYTHONPATH=str(Path(rpps.__file__).parents[1]),
+                     RPPS_CONFIG=os.pathsep.join(str(r) for r in _config.roots() if r != _config.PATH_CONFIG))
     try:
         ran = subprocess.run([sys.executable, "-c", _TRY], input=asked, env=env,
                              capture_output=True, text=True, timeout=settings.profiles.TRY_SECONDS)

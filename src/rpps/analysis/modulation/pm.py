@@ -19,14 +19,16 @@ baseband signal holding everything else:
   tones                 single lines in phi (ranging, a subcarrier with nothing on it)
 """
 from typing import Any
+
 import numpy as np
 
 from ...math import spectral
-from ..spectrum import cyclic
-from ..spectrum.cyclic import comb_rate
-from .. import settings
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from .. import settings
+from ..spectrum import cyclic
+from ..spectrum.cyclic import comb_rate
+
 
 class PM:
     """Result of `analyze`. carrier: offset (Hz) of the residual carrier, None if there is none; share: the carrier's part

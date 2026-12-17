@@ -6,6 +6,7 @@ import rpps as rp
 from support.blocks import cuts, run
 from support.native import kernels
 
+
 @pytest.fixture(scope="module")
 def x():
     rng = np.random.default_rng(0)

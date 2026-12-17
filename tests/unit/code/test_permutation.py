@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.code.types import permutation
 
+
 def test_column_twist_is_the_standards_example():
     """EN 302 755 6.1.3: 64-QAM, 64800 bits, the first bits read out of the twisted columns"""
     p = permutation({"kind": "twist", "rows": 5400, "cols": 12, "twist": [0, 0, 2, 2, 3, 4, 4, 5, 5, 7, 8, 9]})

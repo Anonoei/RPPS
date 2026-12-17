@@ -4,7 +4,8 @@ import json
 import pytest
 
 import rpps as rp
-from rpps import _config, _definitions_doc as D
+from rpps import _config
+from rpps import _definitions_doc as D
 from rpps.cli import main
 from rpps.errors import ConfigError, ConfigWarning
 

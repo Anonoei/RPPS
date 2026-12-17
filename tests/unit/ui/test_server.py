@@ -1,12 +1,12 @@
 """`rpps serve`: the page, the token, and what the socket gives (rpps.ui.server)"""
+import asyncio
+import json
 import os
 import signal
 import subprocess
 import sys
 import textwrap
 import threading
-import asyncio
-import json
 import urllib.error
 import urllib.request
 
@@ -17,6 +17,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from rpps.ui.server import FILES, STATIC, Server
+
 
 def folder(path):
     (path/"1_a").mkdir()

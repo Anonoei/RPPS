@@ -3,15 +3,16 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ...base.pieces import in_pieces
+from ... import _accel
 from ...base import Meta, Stage
 from ...base.data import Data
+from ...base.device import SAMPLES, DeviceForm
+from ...base.pieces import in_pieces
 from ...base.rows import Rows
-from ...base.device import DeviceForm, SAMPLES
-from ... import _accel
-from .convolve import convolve, fft_pays
 from ...math.fft import fft, ifft, padded_length
 from .. import settings
+from .convolve import convolve, fft_pays
+
 
 class Filter(Stage):
     pass

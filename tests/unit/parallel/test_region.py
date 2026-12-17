@@ -1,5 +1,6 @@
 """A profile's parallel region: where it starts, its plan and its worker"""
 import threading
+
 import numpy as np
 import pytest
 
@@ -7,8 +8,8 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 from rpps.parallel import Frame, Scheduler, ThreadExecutor
-from support.parallel import frames, halve, receive
 from support.dvbs2 import KNOWN
+from support.parallel import frames, halve, receive
 
 # ---- the profile's region
 
@@ -90,7 +91,7 @@ def test_a_batch_holds_one_key():
 
 def test_a_failing_row_is_dropped_and_the_rest_go_on(s2):
     """Frames of one batch share a plan; one that cannot be processed is a gap, the others come out as they would alone"""
-    from rpps.base.kernel import Batch, Kernel, Form
+    from rpps.base.kernel import Batch, Form, Kernel
     class Picky(Kernel):
         name = "picky"
         def run(self, xp, b):

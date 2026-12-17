@@ -14,10 +14,10 @@ import sys
 import time
 from pathlib import Path
 
+from . import _env, _strings
 from .base import settings
 from .errors import OutOfMemory
-from . import _env
-from . import _strings
+
 _s = _strings.of(__name__)
 
 def _meminfo():

@@ -28,10 +28,11 @@ import numpy as np
 from rpps.base import Stage
 from rpps.base.control import anchor
 from rpps.base.types import Category, Rep
-from rpps.signal.filters import convolve, correlate, low_pass
-from . import phy
 from rpps.sequence import zadoff_chu
+from rpps.signal.filters import convolve, correlate, low_pass
+
 from .. import settings
+from . import phy
 
 ROOTS = (25, 29, 34) # N_ID2 = 0, 1, 2
 

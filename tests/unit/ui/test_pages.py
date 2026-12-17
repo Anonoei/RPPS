@@ -11,6 +11,7 @@ from rpps.ui.views import App
 from rpps.ui.work import Work
 from rpps.ui.workbench import Workbench
 
+
 class Server:
     def __init__(self):
         self.said = []

@@ -8,8 +8,10 @@ Rep and dtype are separate because forms cross representations: LLRs and hard bi
 (channel bits) and after it (data bits).
 """
 from enum import Enum
+
 import numpy as np
 import numpy.typing as nt
+
 
 class Category(Enum):
     """The kind of operation that produced the data"""

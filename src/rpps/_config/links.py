@@ -9,14 +9,15 @@ and a system has its profile's, with its own "link" over it.
 """
 from pathlib import Path
 
+from .. import _strings
 from ..errors import ConfigError
 from . import current
+from .definitions import read
 from .disk import _isdir, _isfile, _subdirs
 from .files import _files, find
 from .paths import PATH_CONFIG, roots
 from .reading import _head, read_raw
-from .definitions import read
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 PAIRS = "pairs"

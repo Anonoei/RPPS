@@ -2,7 +2,9 @@
 import numpy as np
 
 import rpps as rp
-from support.dvbs2 import KNOWN, MIXED_FRAMES as FRAMES, seeded_bits as bits
+from support.dvbs2 import KNOWN
+from support.dvbs2 import MIXED_FRAMES as FRAMES
+from support.dvbs2 import seeded_bits as bits
 
 
 def received(noise, parallel=None):

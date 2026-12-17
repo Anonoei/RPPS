@@ -1,11 +1,12 @@
 import numpy as np
 
+from ... import _strings
+from ...base.device import BITS, bits_of
+from ...errors import ConfigError
+from .. import settings
 from .code_type import CodeType, register
 from .permutation import permutation
-from ...errors import ConfigError
-from ...base.device import bits_of, BITS
-from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits

@@ -4,6 +4,7 @@ import numpy as np
 
 from . import settings
 
+
 def in_pieces(fn, x, n, over, dtype):
     """The n outputs `fn(x)` gives, where output i takes x[i : i + over + 1] alone and fn(a stretch) gives its len - over
     outputs: made settings.memory.CHUNK at a time into one array of `dtype`"""

@@ -48,14 +48,14 @@ loaded by name (rp.profile.load).
 """
 import numpy as np
 
-from .runner import Reporting
-from . import settings
-from .. import _config
+from .. import _config, _strings
 from ..base.control import of
 from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
-from .. import _strings
+from . import settings
+from .runner import Reporting
+
 _s = _strings.of(__name__)
 
 _KEYS = {"params", "try", "window", "rank", "accept", "until", "learn", "lost", "comment"}

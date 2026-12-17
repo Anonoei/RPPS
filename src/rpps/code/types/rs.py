@@ -1,11 +1,11 @@
 import numpy as np
 
-from ... import _accel
-from ...base.device import bits_of, BITS
-from .code_type import CodeType, register
+from ... import _accel, _strings
+from ...base.device import BITS, bits_of
 from ...math import cyclic
 from ...math.gf import GF
-from ... import _strings
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 @register("rs")

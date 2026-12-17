@@ -4,7 +4,7 @@ import json
 import pytest
 
 import rpps as rp
-from rpps.analysis.identify import match_profile, _named
+from rpps.analysis.identify import _named, match_profile
 
 VARIANT = {
     "comment": "test: a convolutional code on QPSK or 8PSK",

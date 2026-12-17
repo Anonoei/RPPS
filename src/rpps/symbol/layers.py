@@ -9,13 +9,13 @@ A definition (config/layers/<name>.json, `rp.symbol.load_layers("round_robin", l
 """
 import numpy as np
 
-from .. import _config
-from ..errors import ConfigError, StreamError
+from .. import _config, _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
 from ..base.rpps import align_weighted
+from ..base.types import Category, Rep
+from ..errors import ConfigError, StreamError
 from .modulation import Modulation
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class LayerMap:

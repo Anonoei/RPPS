@@ -40,13 +40,13 @@ import codecs
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit
 from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
-from ..base.control import emit, anchor
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = {"fixed": ("bits", "codes", "shifts", "start", "fold"), "prefix": ("separator", "gap", "codes", "fold")}

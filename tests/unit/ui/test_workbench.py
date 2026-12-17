@@ -104,6 +104,7 @@ def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
 def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
 
     async def run():

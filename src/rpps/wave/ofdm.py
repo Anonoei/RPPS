@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-
+from .. import _strings
 from ..base import Stage
 from ..base.control import anchor
 from ..math.fft import fft, ifft
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class _Symbols(Stage):

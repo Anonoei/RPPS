@@ -1,10 +1,12 @@
 """A network's burst time plan (rpps.plan) from the bursts rp.sync.Bursts detects: the code blocks a burst is made of
 (`units`), the plan learned (`learn_plan`), and whether a plan explains the bursts (`check_plan`). See rpps.analysis.burst"""
 from typing import Any
+
 import numpy as np
 
-from .. import settings
 from ... import _strings
+from .. import settings
+
 _s = _strings.of(__name__)
 
 class Units:
@@ -106,8 +108,8 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
          every carrier, the plan is the dwell with a `hop` over the carriers in the order they are visited (the cycle),
          not a frame as long as the cycle on every carrier, most of whose slots would never be used.
     Only what the bursts show is learned: slots never used are single BTUs, carriers never used are not in it."""
+    from ...plan import Frame, FrameType, Hop, Plan, Sequence, TxType
     from ..result import Guess
-    from ...plan import Plan, TxType, FrameType, Sequence, Frame, Hop
     rec = _records(bursts)
     if len(rec) < 4:
         raise ValueError(_s.learn_plan_a_few_bursts_at())

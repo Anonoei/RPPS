@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def test_concat_encodes_and_decodes_each_part(rng):
     c = rp.code.serial.init("two", {"base": "block", "type": "concat", "parts": [{"code": "block/uep/gsm_sch"}, {"uncoded": 5}],
                                     "pad": 3})

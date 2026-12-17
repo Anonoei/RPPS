@@ -13,11 +13,12 @@ import itertools
 
 import numpy as np
 
-from ...result import Hypothesis, Guess, Report, pick
-from ... import settings
 from ...._sentinel import SENTINEL
 from ....math.prob import deviance_z
+from ... import settings
+from ...result import Guess, Hypothesis, Report, pick
 from .checks import annihilators, screen
+
 
 @functools.lru_cache(maxsize=None)
 def patterns(P):

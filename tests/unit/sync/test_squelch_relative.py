@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def keyed(rng, level, noise, bursts=4, on=400, off=600, ramp=40):
     env = np.concatenate([np.concatenate((np.zeros(off), np.hanning(2*ramp)[:ramp], np.ones(on - 2*ramp),
                                           np.hanning(2*ramp)[ramp:])) for _ in range(bursts)] + [np.zeros(off)])

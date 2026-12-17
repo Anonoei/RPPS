@@ -7,6 +7,7 @@ from rpps import _config
 from rpps.base.types import Category, Rep
 from rpps.errors import StreamError
 
+
 def defs(domain):
     """(category/group, name) of every definition in a config domain"""
     return [(cat, n) for cat, names in _config.ls(domain).items() for n in names]

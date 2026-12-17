@@ -22,9 +22,10 @@ stays inside the overlap), for the narrowest channel. `active` in `step` skips c
 """
 import numpy as np
 
+from .. import _strings
 from ..math.fft import fft_hops, ifft_bins
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _pow2_at_least(x):

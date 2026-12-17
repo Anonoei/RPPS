@@ -45,12 +45,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config, events
+from .. import _config, _strings, events
 from ..base.types import Rep
 from . import settings
 from .chain_search import Searching, _good
-from .chain_steps import CATEGORIES, Kind, INPUTS, turned, turn_step
-from .. import _strings
+from .chain_steps import CATEGORIES, INPUTS, Kind, turn_step, turned
+
 _s = _strings.of(__name__)
 
 LABELS = ("address", "length", "counter", "checksum", "data", "constant", "id", "flags") # what a named field can be said to be

@@ -3,9 +3,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.profile.steps import split_word
-from rpps.base.types import Rep
 
 WORD = {"word": "0x1acffc1d", "bits": 32}
 FIND = {"sync": "find_word", **WORD, "length": 64}

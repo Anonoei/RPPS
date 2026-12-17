@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.blocks import cuts, run
 
+
 def test_agc_settles_on_the_target(rng):
     x = (0.05*np.exp(2j*np.pi*0.05*np.arange(20000))).astype(np.complex64)
     out = (rp.Data(x) + rp.sync.AGC(1.0)).data

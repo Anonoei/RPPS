@@ -15,15 +15,15 @@ array operations: the form a GPU runs. On the CPU, the C++ kernel (`sos_filter`,
 a sample and section) is 1.3-1.7x faster single-threaded, so it runs when loaded. An IIR has no constant group delay,
 so a stream's `delay` is not changed by it.
 """
-from types import SimpleNamespace
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
-from .filter import Filter
+from ... import _accel, _strings
 from .. import settings
-from ... import _strings
+from .filter import Filter
+
 _s = _strings.of(__name__)
 
 # ---- Sections

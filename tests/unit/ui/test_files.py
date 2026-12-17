@@ -10,6 +10,7 @@ from rpps.cli import service
 from rpps.ui.files import Folders
 from rpps.ui.server import Server
 
+
 def test_a_folder_is_listed_and_nothing_outside_it_is_reached(tmp_path):
     top = tmp_path/"top"
     (top/"sub").mkdir(parents=True)

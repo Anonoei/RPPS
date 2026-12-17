@@ -30,13 +30,14 @@ not all hold (the transport block's CRC is its caller's). A transport block of s
 import functools
 
 import numpy as np
-from ...math import gf2
 
-from .code_type import register, as_llr, word_errors
-from .ldpc import ldpc
-from .circular import select
-from .layout import KNOWN
 from ... import _strings
+from ...math import gf2
+from .circular import select
+from .code_type import as_llr, register, word_errors
+from .layout import KNOWN
+from .ldpc import ldpc
+
 _s = _strings.of(__name__)
 
 def set_of(sets, Z):

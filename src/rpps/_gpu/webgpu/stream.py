@@ -4,10 +4,11 @@ bits are the same however the stream is cut; they differ from one continuous Vit
 for the overlap not to settle the path"""
 import numpy as np
 
+from ... import _strings
 from .. import settings
 from .core import operation
 from .stage import RowStage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 

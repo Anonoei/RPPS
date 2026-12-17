@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .. import _strings
 from ..analysis import figures as F
 from . import settings
 from .plots import Plot
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 @dataclass

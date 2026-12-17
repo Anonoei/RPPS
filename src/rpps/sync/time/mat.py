@@ -1,15 +1,14 @@
-from types import SimpleNamespace
-
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...base import Meta, Stage
+from ...math.interp import REACH, fractional, parabolic_offset, peak
 from ...signal.filters.shaping import rrc_pulse
-from ...math.interp import peak, fractional, REACH, parabolic_offset
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def matrix_mf(x, centres, sps, beta=0.2, span=8):

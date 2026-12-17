@@ -1,11 +1,14 @@
 """Profiling a capture: every signal through the chain, in parallel (rpps.analysis.identify.capture)"""
 import contextlib
 from pathlib import Path
+
 import numpy as np
+
 from .... import events
 from ._events import SignalEvent
 from ._jobs import _parallel
 from ._reading import _profile
+
 
 def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, blind=True, survey=None, symbols=2**18,
             progress=None, jobs=1, hint=None, paths=None, tags=None, budget=None):

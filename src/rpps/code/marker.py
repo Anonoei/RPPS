@@ -20,14 +20,14 @@ bits (and counts what differs in nothing). It needs `length`.
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
-from ..base.device import bits_of, BITS
+from .. import _strings
+from ..base import Digital, Mod, dtype
+from ..base.control import anchor
+from ..base.device import BITS, bits_of, gpu_only
 from ..base.rpps import Pipe, align, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
-from ..base.control import anchor
-from ..base.device import gpu_only
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Marker(Pipe):

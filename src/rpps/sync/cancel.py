@@ -6,11 +6,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from .._sentinel import SENTINEL
 from ..base import Stage
 from ..math.spectral import lines
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class CancelTones(Stage):

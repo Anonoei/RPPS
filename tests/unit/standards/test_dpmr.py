@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.radio_tx import field, crc, rrc, fsk, receive
+from support.radio_tx import crc, field, fsk, receive, rrc
 
 FS1, FS2, FS3 = field(0x57FF5F75D577, 48), field(0x5FF77D, 24), field(0x7DDFF5, 24)
 LEVEL = {(0, 1): 3, (0, 0): 1, (1, 0): -1, (1, 1): -3}

@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps.link.fields import Schema
 
+
 def packed(*fields):
     """(value, bits) pairs, most significant bit first, as bytes"""
     s = "".join(format(v & ((1 << n) - 1), f"0{n}b") for v, n in fields if n)

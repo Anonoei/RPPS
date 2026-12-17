@@ -26,9 +26,12 @@ import struct
 import sys
 import time as _time
 from pathlib import Path
+
 from pysdrlib import units
-from . import settings
+
 from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 # pcapng blocks
@@ -70,7 +73,7 @@ T_PROFILE, T_KIND, T_CHECK, T_CRC_OK, T_SAMPLE, T_TIME, T_FREQ, T_QUALITY, T_DLT
 
 def rpps_header(p):
     """RPPS's header for a Packet: TLVs (type 1 byte, length 2 bytes big endian), then the packet's bytes"""
-    from ..link.capture import plain_quality, field_text
+    from ..link.capture import field_text, plain_quality
     def tlv(t, v):
         return struct.pack(">BH", t, len(v)) + v
     out = tlv(T_PROFILE, p.profile.encode()) + tlv(T_KIND, str(p.kind).encode())

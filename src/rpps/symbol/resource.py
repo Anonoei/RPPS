@@ -77,17 +77,16 @@ references (ES 201 980 8.4.4, mode B: n = l % 3, m = l // 3, p = (k - 1 - 2n) //
 
 with "Z" and "W" the standard's tables, each a parameter's default (a list of rows).
 """
-from typing import NamedTuple
-
 import json
+from typing import NamedTuple
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from . import settings
 from ..math.fft import ifft
-from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)

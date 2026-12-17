@@ -1,7 +1,8 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
 import rpps as rp
 import rpps.viz
-import numpy as np
-import matplotlib.pyplot as plt
 
 # From https://pysdr.org/content/rds.html
 # The same RDS receiver as e2e.py, with no loops: rp.sync.Acquire finds the symbol rate, timing, modulation and frequency

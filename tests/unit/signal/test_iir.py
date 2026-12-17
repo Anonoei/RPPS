@@ -5,6 +5,7 @@ import rpps as rp
 from rpps.signal.filters import iir
 from support.refs import gain_db, lfilter_ref
 
+
 @pytest.fixture
 def x():
     rng = np.random.default_rng(7)

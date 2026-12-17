@@ -4,6 +4,7 @@ import pytest
 
 from rpps.analysis.framing import replica
 
+
 def conv(bits, g, start):
     """Bits from `start` through the FIR with taps g (bit k: the bit k back), started fresh there"""
     out = bits.copy()

@@ -10,8 +10,9 @@ from collections import deque
 
 import numpy as np
 
-from .source import Device
 from .. import _strings
+from .source import Device
+
 _s = _strings.of(__name__)
 
 class Latest:

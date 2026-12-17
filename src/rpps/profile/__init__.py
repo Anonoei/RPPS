@@ -73,25 +73,26 @@ place their children's in the outer stream.
 the runner's output is that step's (DVB-S2's `pls` alone: no descrambling, LDPC or BCH). LTE's PDSCH needs the PDCCH,
 which needs the PCFICH, which needs the PBCH. A kind the profile doesn't give is a ConfigError.
 """
-from .profile import Profile, load, ls
-from ._chart import Chart, chart, split_ref, first_sentence
-from ._layout import layout
-from .message import Message, packets
-from .describe import summary
-from .catalogue import ProfileInfo, info, catalogue, variants, matched, rolloffs, fits, candidates, channels, lineage, unreachable
-from .decoder import Decoder
-from .encoder import Encoder
-from .reply import Responder
-from .continuous import ContinuousTx
 from . import fuzz
-from .receive import Receiver
-from .supervise import Supervisor
-from .runner import Runner
-from .detect import DetectRunner
-from ._check import Check, check, send as loopback_blocks
-from ._trace import Trace, trace
+from ._chart import Chart, chart, first_sentence, split_ref
+from ._check import Check, check
+from ._check import send as loopback_blocks
 from ._compare import Comparison, compare
-from ._schema import schema, keys_text, title
+from ._layout import layout
+from ._schema import keys_text, schema, title
+from ._trace import Trace, trace
+from .catalogue import ProfileInfo, candidates, catalogue, channels, fits, info, lineage, matched, rolloffs, unreachable, variants
+from .continuous import ContinuousTx
+from .control import Table, table
+from .decoder import Decoder
+from .describe import summary
+from .detect import DetectRunner
+from .encoder import Encoder
+from .message import Message, packets
 from .parallel import Region
+from .profile import Profile, load, ls
+from .receive import Receiver
+from .reply import Responder
+from .runner import Runner
 from .steps import Step
-from .control import table, Table
+from .supervise import Supervisor

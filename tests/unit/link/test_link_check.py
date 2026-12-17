@@ -10,6 +10,7 @@ from rpps.errors import ConfigError
 from rpps.link.hdlc import hdlc
 from rpps.logger import Logger
 
+
 def load(parts, **kw):
     return _config.load_obj("crc", "t", {"base": "crc", "type": "composite", "parts": parts, **kw}).encoder
 

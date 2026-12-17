@@ -10,11 +10,11 @@ gpu: kernels with work for a GPU use the one of `rpps._accel.gpu()`, opened by t
 """
 import numpy as np
 
-from .. import _accel
-from ..base.kernel import Form, Batch
+from .. import _accel, _strings
+from ..base.kernel import Batch, Form
 from .frame import Result
 from .plan import compile
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class RegionSteps:

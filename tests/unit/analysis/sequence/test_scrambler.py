@@ -5,6 +5,7 @@ import rpps as rp
 from rpps.analysis.sequence import scrambler as SC
 from support.blind import _feedthrough, scramble
 
+
 def test_descramble_is_the_feedthrough_definition():
     y = np.random.default_rng(0).integers(0, 2, 2000).astype(bool)
     d = np.asarray((rp.Data(y, flush=True) / rp.code.scram.load("feedthrough/v35")).data).astype(np.uint8)

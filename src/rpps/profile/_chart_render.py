@@ -6,6 +6,7 @@ from html import escape
 
 from . import settings
 
+
 def _title(s):
     out = f"{s['category']} {s['kind']}"
     if s.get("method"):

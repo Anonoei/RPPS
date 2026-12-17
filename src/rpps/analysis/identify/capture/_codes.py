@@ -1,14 +1,16 @@
 """The code of locked symbols: what was found, what may be built on it, and the searches when nothing fits (rpps.analysis.identify.capture)"""
 import numpy as np
-from ....profile.steps import code_kind
 from pysdrlib import units
-from ....sync.rolloff import measured_rolloff
-from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
-from ._measures import _strong, esn0_gap
-from ._result import FOUND, GUESS, SignalID, UNSOLVED, _code_steps, _guess_steps, weights
+
 from .... import events
+from ....profile.steps import code_kind
+from ....sync.rolloff import measured_rolloff
 from ... import settings
+from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
 from ._frames import frame_steps, framed_product, repeated_product, word_named, word_profile
+from ._measures import _strong, esn0_gap
+from ._result import FOUND, GUESS, UNSOLVED, SignalID, _code_steps, _guess_steps, weights
+
 
 def could_check(steps, found):
     """Whether profile steps add, to those found, something that could have checked them (a block code, framing, a link
@@ -248,8 +250,8 @@ def cyclic_verdict(chain, p, det):
 def tcm_steps(chain, p, det):
     """No code on the bits: a trellis code on the labels (rpps.analysis.code.conv.tcm: Ungerboeck, pragmatic), when one holds"""
     events.emit("trying", "a trellis code on the labels")
-    from ...code.conv import tcm
     from .... import symbol
+    from ...code.conv import tcm
     y = np.concatenate(chain.syms)[2000:2000 + 30000]
     M = len(symbol.load_or_generate(det.mod).points)
     try:

@@ -1,9 +1,11 @@
 """Whether hard decisions from locked symbols can be trusted for blind tests (`gate`); the Es/N0 it uses is
 rpps.sync.quality.measure"""
 from typing import Any
+
 import numpy as np
 
-from ...sync.quality import measure, fit_scale
+from ...sync.quality import fit_scale, measure
+
 
 class Gate:
     """Result of `gate`: whether hard decisions from these symbols can be trusted for blind tests (rank, LFSR, code

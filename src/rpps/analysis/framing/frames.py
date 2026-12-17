@@ -15,18 +15,19 @@ where each position alone needs 3 dB). The carrier phase may differ frame to fra
 Coded data under the unique word is random-looking; data that repeats (idle frames, fill) makes whole frames equal, and
 `repeats` finds the period of that (a superframe, or how often a frame is sent again).
 """
-from typing import Any
 import math
+from typing import Any
 
 import numpy as np
 from pysdrlib import units
 
-from ...math.mask import runs
-from .. import settings
-from .repeat import repeat_period
 from ...math.fft import fft, ifft
+from ...math.mask import runs
 from ...math.spectral import periodogram
+from .. import settings
 from ..spectrum.cyclic import spectrum_floor
+from .repeat import repeat_period
+
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
@@ -666,7 +667,7 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
     around t0, corrected feed-forward: (mean squared decision error, symbols, shift, carrier in Hz) of the best, a later
     shift only when its error is under `margin` of the best so far"""
     from ...sync.acquire import correct
-    from ...sync.time.mat import matrix_mf, centers_in
+    from ...sync.time.mat import centers_in, matrix_mf
     n_ = np.arange(len(seg))
     best = None
     for df in shifts:
@@ -688,7 +689,7 @@ def bursts(x, Fs, names=None, baud=None, min_symbols=128, betas=(0.2, 0.25, 0.35
     narrows each burst's search: `baud` (no rate search), `names` (the modulations to try), `betas` (the roll-offs).
     head: each burst's first `head` symbols alone are acquired and demodulated (its start and stop stay the burst's):
     enough to read a header. most: the longest `most` bursts alone. [Burst]"""
-    from ...sync.acquire import detect, candidates, symmetry
+    from ...sync.acquire import candidates, detect, symmetry
     from ...sync.rate import find_baud
     x = np.asarray(x, dtype=np.complex128)
     out = []

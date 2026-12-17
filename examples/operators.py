@@ -16,6 +16,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main():
     # Definitions ship with the package: `python -m rpps ls` lists them
     mod = rp.symbol.load("psk/qpsk")   # a constellation definition (rp.symbol.generate("16QAM") makes a shape)

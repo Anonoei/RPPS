@@ -1,10 +1,11 @@
 """FFT convolution for long filters"""
 import numpy as np
 
-from .. import settings
+from ... import _strings
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft, rfft
-from ... import _strings
+from .. import settings
+
 _s = _strings.of(__name__)
 
 def fft_pays(nx, nh):

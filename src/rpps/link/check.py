@@ -34,11 +34,12 @@ sends it; for `xor` the first part's conventions apply and every part has its wi
 """
 import numpy as np
 
+from .. import _strings
 from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 from ..math.bits import reflect
 from .crc import _REV8
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 TRANSFORMS = {}

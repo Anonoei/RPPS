@@ -63,8 +63,8 @@ Other decoding behavior worth knowing:
 import contextlib
 from contextvars import ContextVar
 
-from . import _env
-from . import _strings
+from . import _env, _strings
+
 _s = _strings.of(__name__)
 
 LEVELS = ("fast", "balanced", "max")

@@ -20,11 +20,11 @@ import math
 import numpy as np
 
 from ....events import checkpoint
-from ...result import Hypothesis, Guess
-from ...framing.bits import frame_length
-from ....math.prob import deviance_z
 from ....math.gf import GF
+from ....math.prob import deviance_z
 from ... import settings
+from ...framing.bits import frame_length
+from ...result import Guess, Hypothesis
 
 PRIMITIVE = (0x11D, 0x12B, 0x12D, 0x14D, 0x15F, 0x163, 0x165, 0x169, 0x171, 0x187, 0x18D, 0x1A9, 0x1C3, 0x1CF, 0x1E7, 0x1F5)
 _REV = np.array([int(f"{i:08b}"[::-1], 2) for i in range(256)], dtype=np.uint8)
@@ -113,8 +113,8 @@ def _count_zeros(V, n, EXP, LOG, words):
 
 def _verify(stream, n, k, poly, fcr, prim, phase, invert, words=64):
     """Words at this alignment whose syndromes are all zero (one repeated value doesn't count), out of how many"""
-    from ....logger import Logger
     from ....code.types.rs import rs
+    from ....logger import Logger
     code = rs(Logger().Child("blind-rs", 0), k, n, 8, poly, fcr, prim)
     seg = stream[phase:]
     W = min(words, len(seg)//n)

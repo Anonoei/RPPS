@@ -188,12 +188,9 @@ Tested by cutting the same input differently (`tests/unit/base/`, per-stage test
 6. **Soft information flows down**; sync on channel bits passes LLRs through.
 """
 from .. import _config
-
-
-from .data import Data, Digital, Mod, Analog
-from .types import Category, Rep, dtype
-from .meta import Meta, Stream, Rate
-
-from .frequency import Frequency
 from . import control
+from .data import Analog, Data, Digital, Mod
+from .frequency import Frequency
+from .meta import Meta, Rate, Stream
 from .rpps import *
+from .types import Category, Rep, dtype

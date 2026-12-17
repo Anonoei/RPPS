@@ -6,9 +6,11 @@ import sys
 import warnings
 from contextlib import contextmanager
 from pathlib import Path
-from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args, _front_args, _rate_hint)
-from .._definitions_doc import rows as _rows
+
 from .. import _strings
+from .._definitions_doc import rows as _rows
+from .common import CATEGORIES, _capture, _capture_args, _front_args, _param_arg, _params, _rate_hint, _show, _size
+
 _s = _strings.of(__name__)
 
 class _ChoicesOrNone(list):
@@ -297,6 +299,7 @@ def cmd_trace(args):
     """A profile run step by step on a capture, or on what it transmits (--loopback): how much each step gave, and the first
     that gave nothing (rpps.profile.trace)"""
     import numpy as np
+
     import rpps as rp
     x, Fs, hint = None, args.fs, None
     front = args.freq is not None or args.baud is not None
@@ -451,8 +454,8 @@ def cmd_graph(args):
 def cmd_fmt(args):
     """Rewrite config/**/*.json in the house style; with --check only list the files that would change. A "base" the
     folder says too is taken out (one the folder contradicts is an error: move the file)"""
-    import rpps # noqa: F401 (registers every resource's loaders)
-    from rpps._config import PATH_CONFIG, format_json, join_comments, domains, file_obj
+    import rpps  # noqa: F401 (registers every resource's loaders)
+    from rpps._config import PATH_CONFIG, domains, file_obj, format_json, join_comments
     root = Path(args.dir) if args.dir else PATH_CONFIG
     files = None
     if root.is_file(): # (one file: its config directory is the nearest folder above it that is a resource's)
@@ -560,7 +563,9 @@ def add_trace(sub):
 def cmd_compare(args):
     """Where a transmission differs from a reference of the same signal (rpps.profile.compare)"""
     import argparse
+
     import numpy as np
+
     import rpps as rp
     def read(name):
         src, _ = _capture(rp, argparse.Namespace(file=name, fs=args.fs or 1.0, fmt=args.fmt, cf=0.0))

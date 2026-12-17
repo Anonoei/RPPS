@@ -8,6 +8,7 @@ from rpps import _accel
 from rpps.math import interp
 from support.native import kernels
 
+
 def run(make, x, blocks, native, **rates):
     """x cut into `blocks` through a fresh stage, with the kernels on or off"""
     with kernels(native) as spy:
@@ -75,7 +76,7 @@ def test_agc_loop_matches_python(log, kind):
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
 def test_matrix_mf_matches_python(sps, beta, dtype):
     """Fractional and whole sps; beta 0 (a sinc); (4.0, 0.25) and (2.0, 0.5) put lags on the |t| = 1/(4 beta) limit"""
-    from rpps.sync.time.mat import matrix_mf, centers_in
+    from rpps.sync.time.mat import centers_in, matrix_mf
     rng = np.random.default_rng(int(sps*10))
     x = (rng.standard_normal(20000) + 1j*rng.standard_normal(20000)).astype(dtype)
     for t0 in (8*sps + 2, 8*sps + 2.3, 8*sps + 2.5):
@@ -129,7 +130,9 @@ def test_kernels_release_the_gil():
     """Python keeps running while a kernel runs in another thread. Holding the GIL, the kernel would stop this thread for
     its whole run (but for switch intervals, 0.1 ms here): well under 1% of the counting rate it has alone. Released, it
     keeps a large share even with every core busy (pytest -n), so the bound is 5%: no wall-clock race between threads"""
-    import sys, threading, time
+    import sys
+    import threading
+    import time
     x = psk(np.random.default_rng(2), 2_000_000, 4)
     X = np.ascontiguousarray(np.stack([x.real, x.imag], axis=1).astype(np.float64))
     sos = np.ascontiguousarray(rp.signal.filters.iir.design("butter", 8, "lowpass", 0.1))

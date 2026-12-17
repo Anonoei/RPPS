@@ -2,11 +2,11 @@
 from types import SimpleNamespace
 
 import numpy as np
-from ... import _accel
-from ...base import Meta, Stage
 
+from ... import _accel, _strings
+from ...base import Meta, Stage
 from ...signal.sample import up
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 class MM(Stage):

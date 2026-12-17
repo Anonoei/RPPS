@@ -43,41 +43,35 @@ __version__ = "0.11.0"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import _pysdrlib
+
 _pysdrlib.check()
 
-from . import logger
-from . import errors
-from . import events
-from .events import Event
-from . import _config
-from ._config import (add_config_path, use_shipped, select_tags, selected_tags, select_paths, selected_paths, selecting, config_paths,
-                      domains, tags, tagged, links, linked, config_cache)
+## Import implementations
+from . import _config, base, code, errors, events, link, logger, math, plan, sequence, signal, source, symbol, sync, utils, wave
+from ._config import (
+    add_config_path,
+    config_cache,
+    config_paths,
+    domains,
+    linked,
+    links,
+    select_paths,
+    select_tags,
+    selected_paths,
+    selected_tags,
+    selecting,
+    tagged,
+    tags,
+    use_shipped,
+)
 from ._config import load_ref as load
-from ._effort import set_effort, effort
+from ._effort import effort, set_effort
+from .base import BitStage, PerChannel, Pipe, Pipeline, Stage, Stream, Tee, data
+from .base.data import Data
 
 # Import helpers/globals
 from .base.types import Category, Rep, dtype
-from .base import data
-from .base.data import Data
-from .base import Pipeline, Pipe, Stage, BitStage, Stream, Tee, PerChannel
-
-from . import base
-from . import math
-from . import utils
-
-## Import implementations
-from . import signal
-from . import sync
-
-from . import code
-from . import link
-from . import sequence
-from . import plan
-from . import wave
-from . import symbol
-
-from . import source
-
+from .events import Event
 
 _LAZY = ("viz", "analysis", "profile", "parallel") # Loaded on first use (rp.analysis ...): nothing in the data path imports them
                                                   # (test_layering.py), and plotting pulls in matplotlib

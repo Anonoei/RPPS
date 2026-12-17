@@ -1,14 +1,14 @@
 r"""One of a set of waveforms per symbol: M-ary orthogonal keying and its relatives (rpps.symbol.Keying)"""
 import numpy as np
 
-from .. import _effort
+from .. import _effort, _strings
 from ..base import Mod, dtype
+from ..base.rpps import FRAME, align
 from ..base.types import Category, Rep
-from ..base.rpps import align, FRAME
-from .modulation import Modulation
 from ..sequence.waveforms import Waveforms
 from .despread import correlate
-from .. import _strings
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class Keying(Modulation):

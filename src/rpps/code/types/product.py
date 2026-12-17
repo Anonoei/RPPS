@@ -1,8 +1,8 @@
 import numpy as np
 
-from ... import _effort
+from ... import _effort, _strings
 from .code_type import CodeType, register
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 @register("product")

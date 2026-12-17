@@ -5,6 +5,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def gf_tables():
     exp, log, x = [0]*512, [0]*256, 1
     for i in range(255):

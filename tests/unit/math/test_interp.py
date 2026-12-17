@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from rpps.math.interp import peak, parabolic_offset
+from rpps.math.interp import parabolic_offset, peak
 from rpps.math.prob import mixture_variance
 
 # --- shared maths -----------------------------------------------------------------------------------

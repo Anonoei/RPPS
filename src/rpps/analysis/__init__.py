@@ -116,11 +116,9 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | structured, scrambled or random | `framing.payload.verdict` | signatures, bias, linear complexity, compressibility |
 | encrypted, or only compressed | `framing.randomness.test` | NIST SP 800-22 frequency, block, runs, serial, approximate entropy, cusum; byte chi-square and entropy |
 """
-from . import spectrum, modulation, sequence, code, framing, burst
-from . import result, identify, chain
-from . import catalogue
-from .identify import SignalID, SignalEvent
-from .signalfile import SignalFile
+from . import burst, catalogue, chain, code, framing, identify, modulation, result, sequence, spectrum
+from .identify import SignalEvent, SignalID
 from .monitor import Monitor
-from .survey import Signal, Burst, Survey, Channel, Region, measure_band, survey, welch
+from .signalfile import SignalFile
 from .spectrum.psd import psd, vbw, vbw_calc
+from .survey import Burst, Channel, Region, Signal, Survey, measure_band, survey, welch

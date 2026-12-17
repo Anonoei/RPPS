@@ -21,28 +21,26 @@ leader doesn't beat Gaussian noise of the same power by settings.acquire.NULL_MA
 (`Detection.evidence`: which one). 10 nats never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at
 8 dB, and at 0-4 dB names 9-22%.
 """
-from typing import Any
-from types import SimpleNamespace
-
 import warnings
+from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
-from ..events import checkpoint
-from .. import events
+from .. import _strings, events
+from .._sentinel import SENTINEL
 from ..base import Stage
 from ..errors import ConfigError, NoLock
-from ..math.interp import peak
+from ..events import checkpoint
 from ..math import spectral
-from ..math.prob import mixture_fit
-from . import cumulants
-from .rate import find_baud, find_rolloff, standard_rolloff
-from .time.mat import matrix_mf, centers_in, best_tau
-from .quality import measure, decide, errors, summary, m2m4
-from . import settings
-from .._sentinel import SENTINEL
 from ..math.fft import fft
-from .. import _strings
+from ..math.interp import peak
+from ..math.prob import mixture_fit
+from . import cumulants, settings
+from .quality import decide, errors, m2m4, measure, summary
+from .rate import find_baud, find_rolloff, standard_rolloff
+from .time.mat import best_tau, centers_in, matrix_mf
+
 _s = _strings.of(__name__)
 
 class Detection:
@@ -110,8 +108,10 @@ def candidates(names=None):
 
     Each is read once per config search path (a Lock rechecks them every block: finding the files would cost more than
     scoring them)"""
-    from .. import symbol  # Late: symbol imports after sync
-    from .. import _config
+    from .. import (
+        _config,
+        symbol,  # Late: symbol imports after sync
+    )
     where = _config.state()
     chosen = names is None
     if names is None: # The PSK, QAM and APSK families' own point sets: a child (a labeling, rotation or radii of a parent)
@@ -140,8 +140,7 @@ def turned_candidates(names):
     {(name, map): unit-rms points} of each constellation `names` gives, as defined (map None) and as each of its maps
     that turns the points uses them (map: that map's name, "DVB-S2"): what symbols whose carrier phase a known word set
     are scored against (rp.sync.FrameSync's classify), where a turned set is another constellation"""
-    from .. import symbol
-    from .. import _config
+    from .. import _config, symbol
     where, out = _config.state(), {}
     for name in names:
         hit = _CANDIDATES.get((where, name, "turned"))
@@ -667,9 +666,9 @@ class Lock:
                 p = pos[a:a + step]
                 z[a:a + step] = matrix_mf(self.x, p, d.sps, d.beta, self.span)*self._turn(p)
             return (pos - c[0])/d.sps, z
+        from ..math.interp import fractional_edge
         from ..signal.filters import rrc_pulse
         from ..signal.filters.convolve import convolve
-        from ..math.interp import fractional_edge
         L = int(np.ceil(self.span*d.sps))
         h = rrc_pulse(np.arange(-L, L + 1)/d.sps, d.beta)
         h /= np.sqrt(np.sum(h**2))
@@ -809,7 +808,7 @@ class Acquire(Stage):
             else: # Same modulation and roll-off, the rate searched again
                 lk = st.lock.refine(y, baud=self.baud and st.lock.det.baud)
             if self.pulses and (P >= self.history or meta.flush): # (the pulse is fitted once, on the last decision: what an earlier one
-                from .rolloff import fit_rolloff # (it builds on this module)  would give no one reads before it is made)
+                from .rolloff import fit_rolloff  # (it builds on this module)  would give no one reads before it is made)
                 lk.det.pulse = fit_rolloff(y, meta.Fs, lk.det.baud, lk.det.mod, self.pulses)
             lk.det.tau += s
             st.lock = lk

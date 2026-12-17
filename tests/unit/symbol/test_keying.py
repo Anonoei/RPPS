@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def bits_of(rng, n):
     return rng.integers(0, 2, n).astype(bool)
 

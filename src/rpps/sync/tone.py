@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
+from .. import _strings, events
 from ..base.rpps import Stage
+from ..math.fft import fft
 from ..math.interp import parabolic_offset
 from .track import line_phasor
-from ..math.fft import fft
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

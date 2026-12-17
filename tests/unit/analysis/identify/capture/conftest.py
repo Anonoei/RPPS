@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.captures import capture
 
+
 @pytest.fixture(scope="session")
 def dvbs_capture(tmp_path_factory):
     """A DVB-S signal (the dvbs/qpsk_3_4 transmit side at 8 samples a symbol) off the center of an 8 MS/s capture"""

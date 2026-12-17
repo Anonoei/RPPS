@@ -25,9 +25,10 @@ import threading
 
 import numpy as np
 
+from .. import _strings
 from ..math.gf2 import berlekamp_massey, fir, recur
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

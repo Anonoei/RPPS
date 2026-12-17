@@ -17,6 +17,7 @@ CRCs are `rpps.analysis.framing.crc`'s. Limits: frames must be error free; an LF
 (rtl_433's lfsr_digest8) and needs frames of one length.
 """
 from typing import Any
+
 import numpy as np
 
 from ...link.checksum import lfsr_keys

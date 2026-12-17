@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from support.radio_tx import lsb
 
+
 @pytest.mark.parametrize("tried,said,good", [(5, 5, True), (6, 5, False), (4, 5, False), (0, 0, True)])
 def test_the_length_the_payload_says_is_the_length_tried(tried, said, good):
     h = rp.link.load("header/bt_br_aux1", bytes=tried, ptype=9)

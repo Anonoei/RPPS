@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.analysis.identify import _scans
 
+
 def test_an_interleaver_is_run_only_for_a_code_tried_behind_it(monkeypatch, rng):
     name = "rs/204_188"
     interleavers = [rp.code.cached(f"interleave/{n}").encoder for n in rp.code.names("interleave")]

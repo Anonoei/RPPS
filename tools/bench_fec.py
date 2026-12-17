@@ -39,9 +39,8 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 
-import rpps as rp
-
 import _bench
+import rpps as rp
 
 BER_AT, FER_AT = 1e-3, 1e-2 # Where a curve's threshold is read
 

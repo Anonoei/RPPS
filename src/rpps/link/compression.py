@@ -28,13 +28,13 @@ after, and emitted as messages (kind: the step's id). Streams keep their state i
 State lives in the operator's stream; one operator both ways keeps the two directions apart."""
 import numpy as np
 
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit, publish
 from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
-from ..base.control import publish, anchor, emit
-from .. import _config
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Compression(Pipe):

@@ -2,14 +2,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel, _batcher, _effort
+from ... import _accel, _batcher, _effort, _strings
 from ...errors import ConfigError
-from .code_type import CodeType, register, word_errors, as_llr
 from ...math.gf2 import systematic, to_checks
-from .sparse import Substitution
-from .osd import osd, options
 from .. import settings
-from ... import _strings
+from .code_type import CodeType, as_llr, register, word_errors
+from .osd import options, osd
+from .sparse import Substitution
+
 _s = _strings.of(__name__)
 
 def gallager(n, wc=3, wr=6, seed=0):

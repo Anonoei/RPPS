@@ -96,6 +96,7 @@ def test_decodes_through_noise(bg, kp, e, rv, rng):
 # ---- against py3gpp (tests/vectors/nr_py3gpp.json: what it is in its "source")
 
 import json
+
 from support.paths import VECTORS as VECTOR_DIR
 
 VECTORS = json.loads((VECTOR_DIR/"nr_py3gpp.json").read_text())

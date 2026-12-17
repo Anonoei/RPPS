@@ -21,27 +21,26 @@ schedule, else the defaults. Those drive the steps up to the header step; a head
 The runner is in parts: rpps.profile.changes (the changes), rpps.profile.rerun (the re-run span),
 rpps.profile.units (frames cut into messages), rpps.profile.blocks (blocks cut and joined).
 """
-from typing import TYPE_CHECKING, Any
 import copy
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from ..events import checkpoint
-from .. import events
-from ..errors import ConfigError
-from ..base.rpps import FLUSH
+from .. import _strings, events
+from ..base import control as _control
+from ..base import dtype
 from ..base.data import expect
 from ..base.meta import timed
-from ..base import dtype
-from . import blocks
+from ..base.rpps import FLUSH
+from ..errors import ConfigError
+from ..events import checkpoint
+from . import blocks, settings
 from . import control as _ctl
 from .changes import ChangeControl
 from .rerun import Rerun
+from .steps import DECODE, STAGE
 from .units import MessageUnits
-from ..base import control as _control
-from .steps import STAGE, DECODE
-from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Slot:

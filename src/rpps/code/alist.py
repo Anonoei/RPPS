@@ -5,8 +5,8 @@
 """
 from pathlib import Path
 
-from .. import _config
-from .. import _strings
+from .. import _config, _strings
+
 _s = _strings.of(__name__)
 
 def read_alist(path):

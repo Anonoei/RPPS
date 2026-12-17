@@ -30,7 +30,9 @@ from rpps.base import Stage
 from rpps.base.control import anchor
 from rpps.base.types import Category, Rep
 from rpps.signal.filters import convolve, correlate, low_pass
+
 from . import phy
+
 
 def pss_time(n_id2, nfft):
     X = np.zeros(nfft, complex)

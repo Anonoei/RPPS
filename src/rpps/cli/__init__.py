@@ -28,9 +28,10 @@ A module a family of commands, each with its arguments (add_<command>): common, 
 import argparse
 import os
 import sys
-from .. import _accel, _env
-from . import definitions, streams, analyze, machine, docs, extcap, serve, service
-from .. import _strings
+
+from .. import _accel, _env, _strings
+from . import analyze, definitions, docs, extcap, machine, serve, service, streams
+
 _s = _strings.of(__name__)
 
 def parser():
@@ -50,9 +51,9 @@ def _one_blas_thread(args):
     new process it is. Nothing where the user set them, or on Windows (no exec; its workers start afresh and read them)"""
     if args.fn is not analyze.cmd_identify or args.jobs == 1 or analyze.kind(args) != "signals":
         return
-    chosen = any(v in os.environ for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"))
-    for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-        os.environ.setdefault(v, "1")
+    chosen = any(_env.outside(v) is not None for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"))
+    for v in _env.THREADS:
+        _env.default(v, 1)
     if not chosen and sys.platform != "win32":
         os.execv(sys.executable, [sys.executable] + sys.orig_argv[1:])
 

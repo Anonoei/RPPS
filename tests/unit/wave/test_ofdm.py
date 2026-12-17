@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def layout(pilots=(-21, -7, 7, 21)):
     """64 carriers, 52 used, the pilots' sign alternating from one OFDM symbol to the next (a resource map made inline)"""
     return {"n_fft": 64, "cp": 16, "carriers": {"from": -26, "to": 26}, "null": [0], "period": 2,
@@ -110,6 +111,7 @@ def test_a_covered_symbol_does_not_depend_on_how_the_input_is_cut(rng):
 
 def test_a_cover_must_fit_its_symbol():
     import pytest
+
     from rpps.errors import ConfigError
     with pytest.raises(ConfigError):
         rp.symbol.load_map({**covered(), "covers": [{"block": 16, "signs": [1, -1, 1]}]})

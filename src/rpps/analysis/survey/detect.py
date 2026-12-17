@@ -6,6 +6,7 @@ from ...math.prob import gamma_isf, norm_isf
 from ...math.spectral import periodogram_dof
 from .frames import _paint
 
+
 class _Detector:
     """Thresholds and detection on a whitened spectrum (the module's step 3)"""
 

@@ -6,6 +6,7 @@ import pytest
 
 from rpps.source.pcap import Pcap, PcapSink
 
+
 def _pcapng():
     buf = io.BytesIO()
     s = PcapSink(buf)

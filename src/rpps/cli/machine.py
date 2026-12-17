@@ -3,14 +3,16 @@ import os
 from contextlib import contextmanager
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
-from .. import _env
-from .. import _strings
+
+from .. import _env, _strings
+
 _s = _strings.of(__name__)
 
 def cmd_cache(args):
     """Build ahead what a run builds at its start: the config tree as one local file, used by itself from then on, and
     the package's bytecode, so the next runs do not read every definition file or compile a module"""
     import time
+
     import rpps as rp
     from rpps import _config
     if args.what == "clear":
@@ -97,6 +99,7 @@ def _compile(command, root):
     import sys
     import threading
     import time
+
     from .._terminal import Redraw
     view = Redraw(sys.stdout)
     said, going, state = [], {}, {"files": 0, "done": 0, "jobs": 0, "link": False}

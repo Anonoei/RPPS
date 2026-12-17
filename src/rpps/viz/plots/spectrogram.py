@@ -3,9 +3,9 @@ import numpy as np
 from matplotlib import colormaps
 
 from ... import analysis
-
-from ..utils import window, freq_axis
 from ..base import axes
+from ..utils import freq_axis, window
+
 
 def spectrogram(ax, samp_list, Fs=1, vbw_hz=None):
     """Plot spectrogram"""

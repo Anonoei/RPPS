@@ -136,7 +136,7 @@ def test_an_old_pysdrlib_is_refused_by_name(monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")
     monkeypatch.setattr(pysdrlib, "__version__", "0.8.0")
     monkeypatch.delattr(pysdrlib, "API_LEVEL") # (0.10.0 and older have none)
-    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.11, this is 0\.8\.0"):
+    with pytest.raises(ImportError, match=r"pysdrlib >= 0\.11\.1, this is 0\.8\.0"):
         rp.source.formats.get("cf32")
 
 def test_a_sigmf_recording_says_what_its_blocks_did(tmp_path):
@@ -227,6 +227,7 @@ def test_a_replayed_recording_ends_with_a_flush(tmp_path):
 def test_program_name_is_the_command_or_script(monkeypatch):
     """What a pysdrlib server shows for this program: the rpps command or the script, not `__main__`"""
     import sys
+
     from rpps.source.source import program_name
     for argv, want in ((["/x/src/rpps/__main__.py", "rx", "p"], "rpps rx"), (["/x/src/rpps/__main__.py", "-h"], "rpps"),
                        (["projects/atsc/atsc_monitor.py", "--radio", "b210"], "rpps atsc_monitor"), (["-c"], "rpps"),

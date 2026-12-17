@@ -5,9 +5,9 @@ import runpy
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
+from support.paths import ROOT
 
 LINKS = runpy.run_path(str(ROOT/"examples"/"ofdm_links.py"), run_name="ofdm_links")
 FS = 64e6/7

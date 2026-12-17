@@ -13,9 +13,10 @@ could not give the same result as the serial runner:
 """
 from dataclasses import dataclass
 
+from .. import _strings
 from ..base.rpps import FRAME
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 @dataclass

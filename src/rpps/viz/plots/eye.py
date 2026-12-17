@@ -1,6 +1,8 @@
 import numpy as np
-from ..base import axes
+
 from ...math.fft import fft
+from ..base import axes
+
 
 def get_eye(syms, sps):
     N = len(syms)
@@ -78,7 +80,7 @@ def lock_phase(mesh, order):
 def get_eye_mf(syms, sps, phase, beta, span=8, width=1.0, derotate=None, lock=None, max_traces=300):
     """Like get_eye_at, but through the RRC matched filter the sync uses (rp.sync.time.Mat), evaluated at each
     point of the trace. This is what the sync sees, unlike the raw samples, which are the unmatched pulses plus noise"""
-    from ...sync.time.mat import matrix_mf, centers_in
+    from ...sync.time.mat import centers_in, matrix_mf
     isps = max(2, int(round(sps*width)))
     points = max(17, 2*(isps//2) + 1) # Odd, and enough points for a smooth trace between samples
     S = span*sps
@@ -120,7 +122,7 @@ def _trace(ax, syms, sps, part, colour):
         ax.set_ylim(-1.2, 1.2)
     return lines
 
-def I(ax, syms, sps):
+def I(ax, syms, sps):  # noqa: E743 (I of I/Q)
     return _trace(ax, syms, sps, "real", "r")
 
 def Q(ax, syms, sps):

@@ -1,16 +1,16 @@
 """Multilevel coding with multistage decoding: a constellation's bit levels coded by different codes"""
 import numpy as np
 
-from .modulation import Modulation
-from .constellation import Constellation, _MIN_VAR
-from ..base import Mod, Digital, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align, align_weighted, FRAME
+from .. import _effort, _strings
+from ..base import Digital, Mod, dtype
 from ..base.control import cut_short
+from ..base.rpps import FRAME, align, align_weighted
+from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..math import demap
-from .. import _effort
-from .. import _strings
+from .constellation import _MIN_VAR, Constellation
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class _Level:

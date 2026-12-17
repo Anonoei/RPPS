@@ -7,6 +7,7 @@ from rpps import _accel
 from support.native import both, kernels
 from support.signals import bpsk_llr
 
+
 def noisy_llr(bits, rng, ebn0=2.0):
     s = 1.0 - 2.0*np.asarray(bits, dtype=np.float64)
     sigma = 10**(-ebn0/20)

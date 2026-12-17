@@ -1,20 +1,21 @@
 """The page and its websocket (rpps.ui, **The socket**): `rpps serve`"""
 import asyncio
-import threading
-import time
-from concurrent.futures import Future, ThreadPoolExecutor
 import ipaddress
 import json
 import re
 import socket
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from http import HTTPStatus
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .. import _strings
 from . import settings
 from ._log import log, refused
 from .views import App
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 STATIC = Path(__file__).parent/"static"

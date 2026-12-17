@@ -1,9 +1,11 @@
 """What the receive chain says about a signal's profile: where it is over the air, its level, and whose inversion the
 spectrum step saw (rpps.analysis.identify.capture)"""
 import math
+
 from pysdrlib import units
 
 from ._result import FOUND, GUESS, Step
+
 
 def _hz(v):
     return f"{v:.0f} Hz" if v < 1e3 else f"{units.format(v, 'Hz', precision=2, prefix='k')}"

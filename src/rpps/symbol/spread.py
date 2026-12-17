@@ -1,12 +1,13 @@
 import numpy as np
 
+from .. import _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
 from ..base.rpps import align
-from .modulation import Modulation
+from ..base.types import Category, Rep
 from ..sequence.code import Code
 from .despread import correlate
-from .. import _strings
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class Spread(Modulation):

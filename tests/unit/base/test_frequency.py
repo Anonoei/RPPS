@@ -3,6 +3,7 @@ import pytest
 
 from rpps.base.frequency import Frequency
 
+
 @pytest.mark.parametrize("text,hz", [("433.92M", 433.92e6), ("2.4 GHz", 2.4e9), ("10k", 10e3), ("1e6", 1e6), ("50 Hz", 50.0),
                                      ("7h", 7.0), ("-5mhz", -5e6), (".5K", 500.0), (12, 12.0)])
 def test_reads_numbers_and_units(text, hz):

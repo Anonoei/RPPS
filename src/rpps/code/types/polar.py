@@ -22,9 +22,9 @@ differs from the hard decisions, or -1 when a CRC-aided decoder found no path th
 """
 import numpy as np
 
-from ... import _accel, _effort
-from .code_type import CodeType, register, as_llr, word_errors
-from ... import _strings
+from ... import _accel, _effort, _strings
+from .code_type import CodeType, as_llr, register, word_errors
+
 _s = _strings.of(__name__)
 
 def _check_n(N):

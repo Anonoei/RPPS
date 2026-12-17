@@ -1,4 +1,5 @@
 import os
+
 os.environ.setdefault("MPLBACKEND", "Agg")
 # Each xdist worker is one process: BLAS and RPPS's own pools stay at one thread, so `-n auto` doesn't oversubscribe
 for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "RPPS_THREADS"):

@@ -7,6 +7,7 @@ import rpps as rp
 from rpps import cli
 from rpps.errors import ConfigError
 
+
 def steps(nodes):
     """Every step of a chart, a branch's after it"""
     for s in nodes:

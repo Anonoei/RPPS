@@ -1,10 +1,11 @@
 """Frequency domain visualizations"""
-import numpy as np
 import matplotlib.patches as patches
+import numpy as np
 
 from ... import analysis
 from ..base import line
-from ..utils import fft, freq_axis, bins
+from ..utils import bins, fft, freq_axis
+
 
 def psd(ax, samps, Fs=1.0, cf=0.0, vbw_hz=None):
     """Power spectral density [dB] against frequency; pass the returned line back to update it"""

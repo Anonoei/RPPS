@@ -25,17 +25,17 @@ still opens. `summary` in a demod is for reading: the signal in one line (rp.pro
 """
 import json
 import os
-import tempfile
 import re
+import tempfile
 import warnings
 from pathlib import Path
 
-from .._config.common import suggest
-from ..errors import ConfigWarning
-
-from .._sentinel import SENTINEL
-from . import settings
 from .. import _strings
+from .._config.common import suggest
+from .._sentinel import SENTINEL
+from ..errors import ConfigWarning
+from . import settings
+
 _s = _strings.of(__name__)
 
 VERSION = 1

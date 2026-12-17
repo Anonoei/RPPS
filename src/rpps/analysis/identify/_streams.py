@@ -5,7 +5,6 @@ from ...symbol.mapping import hard_bits
 from .. import settings
 from ._window import digest, keep
 
-
 # --- Bit streams from symbols -------------------------------------------------------------------------
 
 def _constellation(c):

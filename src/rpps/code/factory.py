@@ -5,8 +5,9 @@ Each returns the same object `rp.code.load` makes from a definition, so they wor
 """
 import numpy as np
 
-from . import serial
 from .. import _strings
+from . import serial
+
 _s = _strings.of(__name__)
 
 def _make(name, obj, decoder=None):

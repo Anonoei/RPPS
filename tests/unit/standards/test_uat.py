@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.radio_tx import field, octets, fsk, receive
+from support.radio_tx import field, fsk, octets, receive
 
 EXP = [1]
 for _ in range(254):

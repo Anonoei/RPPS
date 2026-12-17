@@ -58,11 +58,10 @@ import ast
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from . import Plan, COUNT_MOD
-from . import settings
-from .. import _strings
+from . import COUNT_MOD, Plan, settings
+
 _s = _strings.of(__name__)
 
 SECTIONS = ("tx_types", "frame_types", "sequences", "assignments")

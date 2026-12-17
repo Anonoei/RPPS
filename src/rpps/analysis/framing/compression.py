@@ -39,6 +39,7 @@ def _ipv4(p):
 def _through(op, packets):
     """(packet, what `op` gave for it) of each, fed one after another as a link's runner feeds them; b"" where dropped"""
     import numpy as np
+
     from ...base import Data
     stream, ctx, pos = None, {}, 0
     for i, p in enumerate(packets):

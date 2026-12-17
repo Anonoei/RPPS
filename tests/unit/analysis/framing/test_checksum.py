@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.analysis.framing import checksum
 from rpps.link.checksum import lfsr_keys
 
+
 def bits(a):
     return np.unpackbits(np.asarray(a, np.uint8)).astype(bool)
 

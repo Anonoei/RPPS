@@ -3,13 +3,13 @@ import heapq
 
 import numpy as np
 
-from ... import _accel
-from .code_type import CodeType, register, as_llr
-from .conv import conv, generators_of, termination_of
-from .viterbi import viterbi
-from .soft import HARD_LLR, information
+from ... import _accel, _strings
 from .. import settings
-from ... import _strings
+from .code_type import CodeType, as_llr, register
+from .conv import conv, generators_of, termination_of
+from .soft import HARD_LLR, information
+from .viterbi import viterbi
+
 _s = _strings.of(__name__)
 
 SCALE = 1024     # Metric units per bit: the search adds integers, so the C++ kernel takes the same path

@@ -2,11 +2,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import settings
-from ..base import Stage
-from ..base.device import DeviceForm, SAMPLES
-from ..base.rows import Rows
 from .. import _strings
+from ..base import Stage
+from ..base.device import SAMPLES, DeviceForm
+from ..base.rows import Rows
+from . import settings
+
 _s = _strings.of(__name__)
 
 class Stagger(Stage):

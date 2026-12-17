@@ -10,7 +10,7 @@ import rpps as rp
 from support.held import grown, held
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"tools"))
-import bench_profile as pb # noqa: E402
+import bench_profile as pb  # noqa: E402
 
 BLOCK, KEEP, SECONDS = 65536, 8, 0.1
 # What counts as growing, in each third: by LEAST items (or bytes) and by SHARE of its size (less is what a block leaves

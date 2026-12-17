@@ -1,14 +1,14 @@
 """The keys a definition or a step takes, declared and checked (rpps._config)"""
 from dataclasses import dataclass
-from ..errors import ConfigError
-from .. import _work
-from ..errors import ConfigWarning
+
+from .. import _strings, _work
+from ..errors import ConfigError, ConfigWarning
 from . import current
-from .common import suggest, close
-from .registry import _ensure
+from .common import close, suggest
 from .definitions import join_comments
 from .params import resolve
-from .. import _strings
+from .registry import _ensure
+
 _s = _strings.of(__name__)
 
 class Keys(dict):

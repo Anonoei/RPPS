@@ -3,7 +3,7 @@ MMDVMHost (NXDNControl.cpp's scrambler, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.
 import numpy as np
 import pytest
 
-from support.radio_tx import field, octets, conv, puncture, crc, rrc, fsk, receive
+from support.radio_tx import conv, crc, field, fsk, octets, puncture, receive, rrc
 
 SCRAMBLER = bytes.fromhex("00000082A0888A00A2A8828A820220088A20AAA28208228AAA0828882828000A028220288"
                           "22AAA202280A88A08A0AA02")

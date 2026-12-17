@@ -25,18 +25,20 @@ Complex sequences are computed: `rp.sequence.zadoff_chu(u, N, shift)` (rpps.sequ
 (PSS, PRACH, SRS, uplink DM-RS); a "zc" definition names one, as a preamble a profile's `sync find_word` step finds.
 Any value can be a load-time parameter ("params", then {"param": ...} / {"expr": ...}). Chip rates are in "rate" (chips/s).
 """
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
 from . import lfsr
-from .recurrence import Recurrence
-from .code import Code, LOADERS as _CODES
-from .waveforms import Waveforms, tones, chirp, cyclic, walsh, phased, LOADERS as _SETS
-from .word import Word
-from .zc import zadoff_chu, ZadoffChu
-from .pattern import Pattern
-from .repeated import Repeated
+from .code import LOADERS as _CODES
+from .code import Code
 from .compose import Composed
-from .. import _strings
+from .pattern import Pattern
+from .recurrence import Recurrence
+from .repeated import Repeated
+from .waveforms import LOADERS as _SETS
+from .waveforms import Waveforms, chirp, cyclic, phased, tones, walsh
+from .word import Word
+from .zc import ZadoffChu, zadoff_chu
+
 _s = _strings.of(__name__)
 
 def _load(name, obj):

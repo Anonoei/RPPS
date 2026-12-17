@@ -4,8 +4,10 @@ blocks, an OFDM signal whose pilots stand out of it"""
 import copy
 
 import numpy as np
+
 from ...math.fft import fft, ifft
 from .. import settings
+
 
 def together(a, b):
     """Whether two on-times [(t0, t1)] are one signal's: the shorter inside the longer (settings.read.JOIN_TIME of it),
@@ -323,7 +325,7 @@ def _one_ofdm(X, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
     from different transmitters, their own symbol clock. Not told apart: carriers of one site, time aligned, a gap
     narrower than the gap join_boxes allows between them. A box between two that agree, too narrow to show a prefix, goes
     with them"""
-    from ..spectrum.waveform import ofdm, numerologies
+    from ..spectrum.waveform import numerologies, ofdm
     rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in numerologies()}
     reads = []
     for b in run:

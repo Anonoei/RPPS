@@ -14,11 +14,12 @@ span), which corrects up to 2^(m-r-1) - 1 errors. `errors`: bits the chosen code
 import itertools
 
 import numpy as np
-from ...math import gf2
 
-from ...math.gf2 import fwht
-from .code_type import CodeType, register, as_llr, word_errors
 from ... import _strings
+from ...math import gf2
+from ...math.gf2 import fwht
+from .code_type import CodeType, as_llr, register, word_errors
+
 _s = _strings.of(__name__)
 
 def monomials(r, m):

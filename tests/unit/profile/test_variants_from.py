@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def test_choices_that_give_no_number(tmp_path, config_layer):
     d = tmp_path/"profile"
     d.mkdir()

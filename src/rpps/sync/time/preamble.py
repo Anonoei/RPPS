@@ -3,12 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...base import Stage
 from ...base.control import anchor, publish
 from ...errors import ConfigError
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 # A pair's two symbols as a state: a 0 bit, a 1 bit, and silence (past a frame's end, and silent from there on)

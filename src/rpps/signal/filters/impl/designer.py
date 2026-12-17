@@ -1,5 +1,7 @@
 import numpy as np
+
 from .... import _strings
+
 _s = _strings.of(__name__)
 
 def _delta(taps, amp=1, shift=0):

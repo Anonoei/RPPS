@@ -7,6 +7,7 @@ from rpps.profile import search
 from rpps.profile.batch import alone
 from support.gridref import lte
 
+
 def _messages(d):
     return [(m[2], m[4], m[5], None if m[3] is None else np.asarray(m[3]).tobytes()) for m in control.of(d.meta.stream).messages]
 

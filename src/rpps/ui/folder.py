@@ -13,8 +13,9 @@ import os
 from collections import deque
 from pathlib import Path
 
-from . import settings
 from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 COUNTS = ("messages", "good", "failed", "bits", "dropped")

@@ -21,6 +21,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main(snr_db=15.0, cfo=20e3):
     rng = np.random.default_rng(11)
     p = rp.profile.load("ble/adv", channel=38)

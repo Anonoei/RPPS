@@ -27,11 +27,12 @@ from types import SimpleNamespace
 import numpy as np
 from pysdrlib import units
 
+from .. import _strings
 from ..base.control import anchor, publish
 from ..errors import ConfigError
-from . import settings
 from ..math.fft import fft
-from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 

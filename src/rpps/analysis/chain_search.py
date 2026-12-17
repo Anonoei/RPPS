@@ -1,16 +1,17 @@
 """What `rp.analysis.chain.Chain.search` finds in a layer, and `build`'s search after search: the part of Chain that reads"""
-from typing import TYPE_CHECKING, Any
 import functools
 import json
 import secrets
-from rpps._compat import StrEnum
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import _config, events
+from rpps._compat import StrEnum
+
+from .. import _config, _strings, events
 from . import settings
 from .chain_steps import Kind, passband, turn_step, words
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Button(StrEnum):
@@ -159,9 +160,9 @@ class Searching:
         can't tell apart (a scrambler or framing shows at the right one only), the most found first. An inverted
         spectrum's turns are tried too when none of those shows a code or framing"""
         from .. import symbol
-        from . import identify
         from ..base.data import Data
         from ..profile import Profile
+        from . import identify
         points = np.asarray(symbol.load_or_generate(mod).points)
         same = lambda k: np.abs(points[None, :]*np.exp(2j*np.pi/k) - points[:, None]).min(axis=0).max() < 1e-3
         order = next((k for k in (8, 4, 2) if same(k)), 1)

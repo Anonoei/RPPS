@@ -1,6 +1,8 @@
 """FFTs of rows on the device (fft.wgsl), in float32: a step of other operations (carrier acquisition, loops.py)"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
+
 
 class FFT:
     if TYPE_CHECKING: # (a mixin: its host class has the rest)

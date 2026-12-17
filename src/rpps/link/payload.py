@@ -51,11 +51,12 @@ import zlib
 
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from . import lzs
 from .compression import Compression
 from .fields import Schema, Short
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = ("wrap", "window", "level", "flush", "end", "tail", "history", "max", "fields", "compressed", "raw", "check",

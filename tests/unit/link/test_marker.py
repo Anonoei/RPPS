@@ -5,7 +5,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from support.signals import hard, as_data_bits, as_llr
+from support.signals import as_data_bits, as_llr, hard
 
 # ---- words and markers
 

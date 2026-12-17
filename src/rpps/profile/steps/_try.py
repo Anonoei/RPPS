@@ -1,8 +1,9 @@
 """`{"code": "try"}`: frames read under several hypotheses, the first whose check passes taken (rpps.profile.search)"""
+from ... import _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, DECODE, register_step, build, declare_steps
-from ... import _strings
+from ._core import DECODE, STAGE, build, declare_steps, register_step
+
 _s = _strings.of(__name__)
 
 @register_step("code", "try")

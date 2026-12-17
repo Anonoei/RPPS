@@ -3,9 +3,10 @@ and decimations they share, then a fractional resampler. The host stages are the
 and rpps.signal.sample.fractional.FractionalPolyphase give"""
 import numpy as np
 
+from ... import _strings
 from .core import DeviceArray, operation
 from .stage import RowStage
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 TURN = 1 << 32

@@ -1,11 +1,12 @@
-from typing import TYPE_CHECKING, Any
 import functools
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .. import _strings
 from ..code.types.code_type import CodeType
 from ..math.bits import reflect
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _REV8 = np.array([reflect(i, 8) for i in range(256)], dtype=np.uint8) # Byte with its bits reversed

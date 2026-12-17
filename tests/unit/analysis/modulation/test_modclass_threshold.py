@@ -6,7 +6,6 @@ import pytest
 import rpps as rp
 from rpps import symbol
 from rpps.sync import cumulants as C
-
 from support.signals import shaped
 
 # tools/bench_modclass.py (2026-11-23, cumulants 2026-12-01, detect scoring at the in-band Es/N0), 100 trials, Pc >= 0.9 up to 20 dB

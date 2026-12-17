@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 
 from rpps.analysis import burst
-from support.bursts import noise_like, qpsk, scene
-from support.bursts import place_bursts
+from support.bursts import noise_like, place_bursts, qpsk, scene
+
 
 def by_channel(groups, f, tol=60e3):
     return [g for g in groups if abs(g.channels[0] - f) < tol and len(g.channels) == 1]

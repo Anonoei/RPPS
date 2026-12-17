@@ -3,6 +3,7 @@ import numpy as np
 
 from .. import settings
 
+
 def narrow(Fs, blocks, picks, most=None):
     """{key: (Fs_out, samples)} of `blocks` (the samples, in order, in pieces), for `picks` {key: (offset, width)} [Hz
     from the center]: each signal at baseband, at its own rate (a power of two below Fs; the signal is where offset 0 is). A

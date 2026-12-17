@@ -12,9 +12,11 @@ residual. `successive` runs the loop: decode the strongest, subtract, decode wha
 from dataclasses import dataclass
 
 import numpy as np
-from . import settings
-from ..math.fft import fft, ifft
+
 from .. import _strings
+from ..math.fft import fft, ifft
+from . import settings
+
 _s = _strings.of(__name__)
 
 @dataclass

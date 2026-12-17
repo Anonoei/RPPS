@@ -35,20 +35,20 @@ probes serve the data on both sides of a frame boundary; a frame start applied w
 alone=True (instead of repeat): frames follow one another, each equalized from its own probes alone (the bursts of a
 TDMA slot, concatenated: each has its own channel and carrier phase).
 """
-from typing import TYPE_CHECKING, Any
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import events
-from . import settings
+from .. import _strings, events
 from ..base import Pipe, Stage, dtype
 from ..base.control import anchor
 from ..base.data import Mod
 from ..base.rpps import FRAME, align
 from ..base.types import Category, Rep
 from ..signal.filters.convolve import convolve, correlate
-from .. import _strings
+from . import settings
+
 _s = _strings.of(__name__)
 
 # ---- frames: which symbols are known
@@ -843,7 +843,7 @@ class ProbeDemap(_Probes, Pipe):
             for d in range(1, L):
                 e = (e[:, None, :] + (g[t, d, None]*before[t + L - 1 - d])[:, :, None]).reshape(len(t), -1)
             metric[t] = np.abs(q[t, None] - e)**2*(-1.0/N0)*have[t, None]
-        from ..code.types.trellis import siso, bit_llrs
+        from ..code.types.trellis import bit_llrs, siso
         post = siso(self.trellis, metric[None], prior=prior[None], maxlog=self.maxlog).inputs[0]
         logp = post[data - sym[0]]
         p = np.exp(logp - logp.max(axis=1, keepdims=True))

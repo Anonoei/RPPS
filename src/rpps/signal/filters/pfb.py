@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Stage
-from .impl.designer import designer
 from ...math.fft import ifft
+from .impl.designer import designer
+
 
 class Channelizer(Stage):
     """Polyphase filter bank: splits a wideband signal into `channels` equal bands, each at Fs/channels

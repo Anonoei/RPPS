@@ -14,6 +14,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def section(si, fields, payload):
     """A section's bytes: the table's payload built with its header's fields in scope, then header, payload and CRC-32,
     the lengths worked out"""

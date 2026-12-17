@@ -9,6 +9,7 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 
+
 def test_every_profile_says_what_it_needs():
     from rpps import _config
     cat = rp.profile.catalogue()
@@ -77,6 +78,7 @@ def test_candidates_are_the_variants_that_fit():
 # ---- the Decoder
 
 from rpps.signal.sample.fractional import fractional_resample
+
 
 def adsb_capture(rng, frames=3):
     p = rp.profile.load("adsb/mode_s", sps=1)

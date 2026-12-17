@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support import nr_beacon
 from support.gridref import nr
 from support.gridref.nr import phy
-from support import nr_beacon
-from support.signals import unhex
 from support.paths import VECTORS as VECTOR_DIR
+from support.signals import unhex
 
 FS, NFFT, FC = 7.68e6, 512, 2.185e9
 V = json.loads((VECTOR_DIR/"nr_py3gpp_ssb.json").read_text())

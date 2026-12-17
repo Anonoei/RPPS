@@ -136,28 +136,26 @@ bits say theirs: `bits = rp.Data(b, Fs=1e6, sps=1)`.
   With half-sine pulses $p(t) = \sin(\pi t/T)$ on both rails the envelope is constant: it is MSK.
 """
 # Import helpers/globals
-from .. import base
-from .. import _config
+from .. import _config, base
 
 # -----
 from . import shapes
-from .mapping import Mapping
-from .constellation import Constellation, PSK, QAM, APSK, ASK
-from .differential import Differential
-from .turn import Turn
-from .spread import Spread
+from .cells import FrameOrder, Interleave, QDelay, Take
+from .constellation import APSK, ASK, PSK, QAM, Constellation
 from .despread import Despread, correlate
+from .differential import Differential
+from .frame import Header, Marker, PhaseScramble, Pilots, Puncture, rotating
 from .keying import Keying
-from .resource import ResourceMap, load_map
+from .layers import LayerMap, Layers, load_layers
+from .layout import Frame, Layout, Run, load_layout
+from .mapping import Mapping
+from .modulation import Modulation
+from .multilevel import Multilevel
 from .ofdm import Carriers
 from .precode import DFTSpread
-from .layout import Layout, Run, Frame, load_layout
-from .frame import Header, Pilots, PhaseScramble, Marker, Puncture, rotating
-from .cells import FrameOrder, Interleave, QDelay, Take
-from .multilevel import Multilevel
+from .resource import ResourceMap, load_map
+from .serial import generate, init, load, load_header, load_multilevel, load_or_generate, ls
 from .spacetime import SpaceTime, SpaceTimeCode, load_spacetime
-from .layers import Layers, LayerMap, load_layers
 from .spatial import SpatialDemap
-from .serial import ls, load, load_header, load_multilevel, init, generate, load_or_generate
-
-from .modulation import Modulation
+from .spread import Spread
+from .turn import Turn

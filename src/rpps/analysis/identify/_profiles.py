@@ -1,10 +1,10 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import copy
 import functools
+import json
+import math
 from collections import Counter
 from types import MappingProxyType
-import math
-import json
 
 import numpy as np
 
@@ -12,6 +12,7 @@ from ...profile.steps import code_kind
 from .. import settings
 from .._shipped import _profiles
 from ._streams import diff_alphabets
+
 
 def _transform(points, src, dst, rotate=True):
     """(angle, conj) that moves symbols decoded right by labels `src` to where labels `dst` decode them right, or None

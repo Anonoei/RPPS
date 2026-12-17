@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.analysis.survey import Finder
 
+
 @pytest.mark.parametrize("gain, goal", [("auto", "snr"), ("auto-clip", "clip")])
 def test_a_search_spans_bursts(gain, goal, monkeypatch):
     pysdrlib = pytest.importorskip("pysdrlib")

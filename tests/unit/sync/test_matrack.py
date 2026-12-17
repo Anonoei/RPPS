@@ -5,10 +5,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.gpu import GPU, needs_gpu
 from rpps.sync import settings
 from rpps.sync.time import MatTrack
-from support.dvbs2 import PILOT_FRAMES as FRAMES, pilot_capture, receive
+from support.dvbs2 import PILOT_FRAMES as FRAMES
+from support.dvbs2 import pilot_capture, receive
+from support.gpu import GPU, needs_gpu
 
 MAT = {"timing": {"method": "mat"}}
 MAT_DEV = {"timing": {"method": "mat", "gpu": True}}

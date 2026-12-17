@@ -2,13 +2,13 @@
 import numpy as np
 import pytest
 
-from rpps.analysis.modulation import cpm
-from rpps.wave.cpm import load
-from rpps.analysis.code.block import ldpc
-from rpps.math import gf2
 from rpps import code as coding
-from support.native import both
-from support.native import kernels
+from rpps.analysis.code.block import ldpc
+from rpps.analysis.modulation import cpm
+from rpps.math import gf2
+from rpps.wave.cpm import load
+from support.native import both, kernels
+
 
 @pytest.mark.parametrize("name", ["fsk/msk", "gmsk/bt0p3", "soqpsk/tg"])
 def test_cpm_detector(name):

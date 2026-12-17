@@ -8,11 +8,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
-from .filters.shift import ShiftFreq, ShiftTime
-from .filters.filter import FIR
-from .sample.down import interpolate_stream
 from .. import _strings
+from ..base import Stage
+from .filters.filter import FIR
+from .filters.shift import ShiftFreq, ShiftTime
+from .sample.down import interpolate_stream
+
 _s = _strings.of(__name__)
 
 def _cplx(rng, n):

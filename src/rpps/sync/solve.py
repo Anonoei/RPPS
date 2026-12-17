@@ -10,9 +10,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import settings
-from ..math.prob import log_binom_half_cdf
 from .. import _strings
+from ..math.prob import log_binom_half_cdf
+from . import settings
+
 _s = _strings.of(__name__)
 
 @dataclass(frozen=True)

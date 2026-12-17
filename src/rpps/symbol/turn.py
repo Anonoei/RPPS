@@ -1,9 +1,10 @@
 import numpy as np
 
-from .modulation import Modulation
+from .. import _strings
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
-from .. import _strings
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class Turn(Modulation):

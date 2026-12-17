@@ -30,16 +30,17 @@ one channel, spectrum.waveform.on_off, spectrum.hopping.track): it is the one th
 every frequency.
 """
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from ..._sentinel import SENTINEL
 from ...math.mask import runs_2d
-from ...math.rolling import box_mean
 from ...math.prob import gamma_isf
-from ...math.spectral import periodogram_dof
+from ...math.rolling import box_mean
+from ...math.spectral import periodogram_dof, spectrogram
 from .. import settings
-from ...math.spectral import spectrogram
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the center, a band edge, another burst's keying

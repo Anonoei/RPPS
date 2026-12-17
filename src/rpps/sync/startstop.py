@@ -12,10 +12,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
-from ..base.types import Rep
-from ..base.control import anchor
 from .. import _strings
+from ..base import Stage
+from ..base.control import anchor
+from ..base.types import Rep
+
 _s = _strings.of(__name__)
 
 PARITY = (None, "even", "odd", "mark", "space")

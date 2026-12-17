@@ -16,12 +16,13 @@ per-frame operator, through `Data`. That path is also the oracle every kernel is
 
 import numpy as np
 
-from ..base.meta import Meta, Stream
-from ..base.rpps import FLUSH, DROPPED
-from ..errors import RPPSError, StreamError
-from ..profile.steps import STAGE, DECODE
-from ..base.kernel import Form, Kernel
 from .. import _strings
+from ..base.kernel import Form, Kernel
+from ..base.meta import Meta, Stream
+from ..base.rpps import DROPPED, FLUSH
+from ..errors import RPPSError, StreamError
+from ..profile.steps import DECODE, STAGE
+
 _s = _strings.of(__name__)
 
 class LoopKernel(Kernel):

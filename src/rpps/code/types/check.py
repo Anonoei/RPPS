@@ -1,8 +1,9 @@
 import numpy as np
 
-from .code_type import CodeType, register
-from ...errors import ConfigError
 from ... import _strings
+from ...errors import ConfigError
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 

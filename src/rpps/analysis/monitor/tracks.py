@@ -1,8 +1,9 @@
 """What the monitor holds of each signal of the file, over its comings and goings"""
-from typing import TYPE_CHECKING, Any
 from collections import defaultdict
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
 
 @dataclass
 class Track:

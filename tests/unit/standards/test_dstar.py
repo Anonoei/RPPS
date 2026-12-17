@@ -5,6 +5,7 @@ import pytest
 
 from support.radio_tx import conv, crc, fsk, receive
 
+
 def lsb_bits(data):
     return np.unpackbits(np.frombuffer(bytes(data), np.uint8), bitorder="little")
 

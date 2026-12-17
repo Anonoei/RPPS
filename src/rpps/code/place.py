@@ -10,11 +10,12 @@ out, and with `every` the offset moves on by `part` after that many words, round
 a word sent eight times); without `part` it only receives."""
 import numpy as np
 
+from .. import _strings
 from ..base import Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..errors import ConfigError, StreamError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

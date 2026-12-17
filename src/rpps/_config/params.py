@@ -1,16 +1,19 @@
 """Parameters and expressions given when a definition is loaded (rpps._config)"""
-from typing import Any
 import ast
 import functools
 import math as _math
 import warnings
+from typing import Any
+
 import numpy as _np
+
+from .. import _strings
 from ..errors import ConfigError, ConfigWarning
-from .common import suggest, _copy
+from .common import _copy, suggest
+from .definitions import chosen_branches, peek, read, spliced
 from .files import find
 from .registry import _ensure
-from .definitions import chosen_branches, peek, read, spliced
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def declared(obj):

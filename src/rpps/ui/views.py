@@ -5,22 +5,24 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from rpps._compat import StrEnum
 from pathlib import Path
 from typing import Callable
 
-from .. import __version__, events
+from rpps._compat import StrEnum
+
+from .. import __version__, _strings, events
 from ..analysis import Region
 from ..analysis.chain import Kind
-from . import download, profiles as library, settings, work
+from . import download, settings, work
+from . import profiles as library
 from ._log import refused
 from .bursts import Finding
-from .generator import Generator
 from .files import Folders
 from .folder import Folder, plain
+from .generator import Generator
 from .work import From, Work
 from .workbench import Workbench, forms, profiles, usually
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Ask(StrEnum):

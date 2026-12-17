@@ -9,7 +9,7 @@ import pytest
 
 import rpps as rp
 from rpps import cli
-from rpps.link.capture import Packet, linktype, exported_pdu
+from rpps.link.capture import Packet, exported_pdu, linktype
 from rpps.source.pcap import DISSECTOR
 
 TSHARK = shutil.which("tshark")

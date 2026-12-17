@@ -2,6 +2,7 @@
 version in pyproject.toml, which the release workflow also passes (RPPS_VERSION), and the build can only succeed once
 that release is on PyPI"""
 import re
+
 try:
     import tomllib
 except ImportError:  # Python 3.10

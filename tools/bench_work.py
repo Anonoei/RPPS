@@ -171,11 +171,11 @@ def peak_mb(since_reset):
 
 def one(name):
     """Run a workload in this process: {"cpu", "calib", "n", "unit", "counts"}"""
+    import rpps as rp  # (imported before the clock: the cost of the library's own import is not the workload's)
     from rpps import _work
-    import rpps as rp # (imported before the clock: the cost of the library's own import is not the workload's)
     rp.profile.load("btbr/acl")
     rp.analysis.survey # (the packages are imported on first use: not in the workload's time)
-    import rpps.analysis.identify, rpps.analysis.burst # noqa: F401
+    import rpps.analysis.burst  # noqa: F401
     calib = calibrate()
     run, n, unit = WORKLOADS[name]()
     before, reset = rss(), reset_peak()

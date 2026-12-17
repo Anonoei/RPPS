@@ -1,11 +1,13 @@
 """A residual carrier or a waveform the linear chain does not take: telemetry, bursts, FSK (rpps.analysis.identify.capture)"""
 import numpy as np
 from pysdrlib import units
-from ._measures import _waveform_detail, carrier_share
-from ._result import FOUND, GUESS, SignalID, Step, UNSOLVED
+
 from .... import events
 from ... import settings
 from ...spectrum.waveform import numerologies
+from ._measures import _waveform_detail, carrier_share
+from ._result import FOUND, GUESS, UNSOLVED, SignalID, Step
+
 
 def telemetry_steps(chain, p):
     """A residual carrier under the signal: PM telemetry (rpps.analysis.framing.telemetry), its subcarriers demodulated; or
@@ -130,11 +132,11 @@ def burst_steps(chain, q, x):
     common to all bursts and unknown), else what the payload bits are like"""
     q.bursts = True
     events.emit("trying", "bursts, each on its preamble")
+    from .... import symbol
     from ... import burst
     from ...code.block.linear import frame_units, solve_block
     from ...framing.payload import verdict
-    from .. import bit_streams, _distinct
-    from .... import symbol
+    from .. import _distinct, bit_streams
     try:
         r = burst.demodulate(x, chain.ch.Fs)
     except Exception as e:
@@ -281,6 +283,7 @@ def _compression(q, label, rows, width):
 def _profiles_with_crc(names):
     """The profiles whose headers check one of these crc definitions"""
     import json
+
     from .... import _config
     out = set()
     if not names:

@@ -8,11 +8,12 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from rpps._config import format_json
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.profile import control
-from rpps._config import format_json
 from support.dvbs2 import seeded_bits as bits
+
 
 def tmp_profile(tmp_path, obj, name="test/p"):
     d = tmp_path / "profile" / name.split("/")[0]

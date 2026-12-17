@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.parallel import Frame, Result
 
+
 def frames(n, modcods=(1,)):
     return [Frame(i, np.full(8, i, dtype=np.float32), {"ldpc": {"name": modcods[i % len(modcods)]}}, pos=8*i, pos_out=4*i, n_out=4)
             for i in range(n)]

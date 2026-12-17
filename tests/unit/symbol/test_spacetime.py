@@ -1,10 +1,10 @@
 """Space-time block codes, layer mapping and joint demapping against theory for independent Rayleigh fading"""
 import numpy as np
 import pytest
+from tests.support.mimo import cn, cuts, in_blocks, rayleigh_ber, received
 
 import rpps as rp
 from rpps.errors import ConfigError, StreamError
-from tests.support.mimo import cn, received, rayleigh_ber, cuts, in_blocks
 
 CODES = [n for names in rp._config.ls("spacetime").values() for n in names]
 

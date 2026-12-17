@@ -3,10 +3,10 @@ from math import gcd
 
 import numpy as np
 
-from ... import _accel
-from ..filters.impl.designer import designer
+from ... import _accel, _strings
 from .. import settings
-from ... import _strings
+from ..filters.impl.designer import designer
+
 _s = _strings.of(__name__)
 
 def design(up, down, window=("kaiser", 5.0)):

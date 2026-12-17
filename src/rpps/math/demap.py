@@ -7,9 +7,9 @@ exponentials, so they stay in range.
 """
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def em_stride(L):

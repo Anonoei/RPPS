@@ -1,17 +1,19 @@
 """Locked symbols no code fits: their frame structure (rpps.analysis.identify.capture)"""
 import numpy as np
-from ._result import FOUND, GUESS, UNSOLVED
+
 from .... import events
 from ... import settings
-from ...result import Hypothesis, Guess
+from ...result import Guess, Hypothesis
+from ._result import FOUND, GUESS, UNSOLVED
+
 
 def frame_steps(chain, p, det):
     """Locked symbols no code fits: a frame structure (rpps.analysis.framing.frames) into p, and a block code on the
     frame-aligned payload: one codeword a frame when there are frames enough for one as long, else words laid end to
     end from each payload's start. True when a code was found (not framing, fill or a recurrence)"""
     events.emit("trying", "symbol framing, and a code on the frames")
+    from ...code.block.linear import frame_units, solve_block
     from ...framing import frames
-    from ...code.block.linear import solve_block, frame_units
     y = np.concatenate(chain.syms)[2000:] # Past the carrier loop's start
     try:
         fr = frames.find(y, det.mod)
@@ -84,7 +86,7 @@ def frame_steps(chain, p, det):
         # short) where words of that length are shortest of rank: the payload's start can be up to 3 symbols into
         # the word (a payload's first symbols the same in every frame, fixed bits or a code's offset, read as part
         # of it), and words off their start by a few bits are still short of rank, by less
-        from .. import bit_streams, _distinct
+        from .. import _distinct, bit_streams
         u, d = frame_units(list(bits), max_len=min(n, 1024))
         if u is None:
             return
@@ -196,9 +198,10 @@ def repeated_product(y, p, det):
     """A product code in frames that are all the same (idle), into p; whether there is one. The period is where the symbols
     come again, the unique word what the code leaves of it"""
     from types import SimpleNamespace
-    from .. import bit_streams
+
     from .... import symbol
     from ...code.block.product import find_repeated_product
+    from .. import bit_streams
     if det.mod not in ("qpsk", "bpsk") or len(y) < 4096:
         return False
     n = min(len(y), 1 << 17)
@@ -242,9 +245,9 @@ def product_steps(p, cut, fr, det, repeated=None):
     """A product code in the frames' payloads (rpps.analysis.code.block.product: too long for the rank) into p; whether
     one was found. On each of the constellation's bit maps, from the unique word's end and a few symbols to either side
     (the word found can take in payload symbols that seldom change, or stop short of its own end)"""
-    from .. import bit_streams
     from .... import symbol
     from ...code.block.product import find_product, holds_axis
+    from .. import bit_streams
     events.emit("trying", "blind: a product code in the frames")
     c = symbol.load_or_generate(det.mod)
     holds = (None,) if repeated else (None, settings.product.NOISY) # (again, for frames with bit errors, where none is found)
@@ -292,7 +295,7 @@ def descrambler_under(definition, bits, frames, found):
     (idle data): (name, the constant, the share of bits that are it), or None. Over other data nothing shows one
 
     bits: the frames' bits end to end; found: find_product's evidence (n, blocks, offset)"""
-    from .... import Data, code, _config
+    from .... import Data, _config, code
     size = found["n"]*found["blocks"]
     starts = np.arange(frames)*(len(bits)//frames) + found["offset"]
     first = np.nonzero((starts >= 0) & (starts + size <= len(bits)))[0][:16]
@@ -324,8 +327,8 @@ def payload_checks(chain, p, cut, fr, det, frames=64):
     maps (one rotation and sense for all frames, which is unknown). The payloads from up to 3 symbols into the unique word
     too, as `configured_on_frames` reads them: a header's first symbols that seldom change (a counter's high bits) read as
     part of the word, and a CRC over bits that vary out of sight fits nothing"""
-    from .. import bit_streams, _distinct
     from .... import symbol
+    from .. import _distinct, bit_streams
     from ._waveforms import frame_checks, header_fields
     c = symbol.load_or_generate(det.mod)
     def maps(back):
@@ -345,8 +348,8 @@ def configured_on_frames(chain, fr, cut, det):
     """[(Hypothesis, where)] of the best configured block code whose words start where the frames' payloads do
     (identify's scan_frames), on any of the constellation's bit maps, up to 3 symbols into the unique word (a
     payload's first symbols the same in every frame read as part of it); [] when none"""
-    from .. import bit_streams, _distinct, scan_frames
     from .... import symbol
+    from .. import _distinct, bit_streams, scan_frames
     if len(cut) < 4:
         return []
     c = symbol.load_or_generate(det.mod)

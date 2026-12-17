@@ -5,11 +5,12 @@ only
 """
 import numpy as np
 
+from .. import _strings
 from ..base.data import Digital
 from ..base.kernel import Form, Kernel
 from ..base.types import Category, Rep, dtype
 from ..errors import StreamError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class HeaderDecode(Kernel):

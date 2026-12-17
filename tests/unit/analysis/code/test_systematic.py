@@ -1,6 +1,7 @@
 """A long systematic code is solved from clean words at a known length, past what the sparse-check search finds"""
 import numpy as np
 import pytest
+
 from rpps.analysis.code.block import linear
 
 

@@ -1,10 +1,9 @@
 from typing import Any
-from ..logger import Logger
-
-from . import base
-from . import _config
 
 from ..base.types import Category
+from ..logger import Logger
+from . import _config, base
+
 
 class Modulation(base.rpps.Pipe):
     """Modulation parent class"""

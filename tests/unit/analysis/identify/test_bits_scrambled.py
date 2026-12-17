@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.fixture(scope="module")
 def stream():
     hdlc = rp.link.load("frame/hdlc")

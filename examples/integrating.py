@@ -16,6 +16,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def lock(rng):
     Fs, baud = 1e6, 125e3
     bits = rng.integers(0, 2, 2*40000).astype(bool)

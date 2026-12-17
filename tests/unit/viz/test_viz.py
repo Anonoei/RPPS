@@ -9,11 +9,12 @@ import matplotlib.pyplot as plt
 
 import rpps as rp
 
+
 @pytest.fixture(autouse=True)
 def _mftdma(config_layer):
     """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""
     config_layer(str(Path(__file__).resolve().parents[2]/"support"/"config"))
-from rpps.viz.plots import freq, time, eye
+from rpps.viz.plots import eye, freq, time
 
 
 @pytest.fixture

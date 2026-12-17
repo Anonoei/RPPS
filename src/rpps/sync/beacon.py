@@ -33,16 +33,16 @@ from types import SimpleNamespace
 import numpy as np
 from pysdrlib import units
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Stage
 from ..base.control import anchor, publish
 from ..base.types import Category, Rep
 from ..errors import ConfigError
+from ..math.fft import fft, ifft
 from ..signal.filters import convolve, correlate, correlate_bank, low_pass
 from ..symbol.resource import load_map
 from . import settings
-from ..math.fft import fft, ifft
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 

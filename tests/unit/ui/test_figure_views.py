@@ -73,6 +73,7 @@ def test_an_axis_may_run_down():
 
 def test_an_eye_finds_the_rate_nobody_gave():
     import json
+
     from rpps.ui import figures
     from rpps.ui.plots import Plot
     rng = np.random.default_rng(2)

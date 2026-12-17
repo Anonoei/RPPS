@@ -69,16 +69,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
+from ..base.meta import Stream
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.meta import Stream
-from ..math.prob import igamc
-from ..sequence.pattern import Pattern
-from .burst import BurstTx
-from . import settings
 from ..math.fft import fft, ifft
 from ..math.interp import parabolic_offset
-from .. import _strings
+from ..math.prob import igamc
+from ..sequence.pattern import Pattern
+from . import settings
+from .burst import BurstTx
+
 _s = _strings.of(__name__)
 
 

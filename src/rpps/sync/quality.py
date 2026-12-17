@@ -38,18 +38,19 @@ Measured (error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, rol
                                            / 0.7-1.3    / 0.2-0.6    / 0.1-0.3    / 0.1-0.2
     blind                     None         -0.2 / 0.3   -0.0 / 0.2   +0.0 / 0.1   +0.0 / 0.04  None, or 26-38 dB high
 """
-from typing import Any
 from functools import lru_cache
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
-from ..math.prob import mixture_fit
-from ..base import Stage
-from . import settings
-from .._sentinel import SENTINEL
-from ..math.fft import fft, ifft
 from .. import _strings
+from .._sentinel import SENTINEL
+from ..base import Stage
+from ..math.fft import fft, ifft
+from ..math.prob import mixture_fit
+from . import settings
+
 _s = _strings.of(__name__)
 
 class Quality:

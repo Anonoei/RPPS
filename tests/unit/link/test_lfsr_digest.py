@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.link.checksum import checksum
 from rpps.logger import Logger
 
+
 def reference(data, gen, key):
     """rtl_433's lfsr_digest8"""
     s = 0

@@ -22,11 +22,10 @@ from pathlib import Path
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps import _memory
 from rpps.signal import channel as ch
-
-import _bench
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.gridref: the LTE and NR transmitters)
 

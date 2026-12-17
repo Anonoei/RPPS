@@ -4,6 +4,7 @@ import numpy as np
 from rpps.analysis.framing import payload as P
 from rpps.math import gf2
 
+
 def rbits(rng, n):
     return rng.integers(0, 2, n).astype(np.uint8)
 

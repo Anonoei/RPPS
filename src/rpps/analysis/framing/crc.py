@@ -29,15 +29,16 @@ Limits: frames must be error free (decoded, or a CRC would not be there to find)
 turn (`trials`), so some bad frames are tolerated. A per-frame value XORed onto the field (LTE's RNTI mask) looks like
 a varying xorout and is not found. Needs four frames of one length and a few more to confirm.
 """
-from typing import Any
 import functools
+from typing import Any
 
 import numpy as np
 
+from ... import _config
 from ...math import gf2
 from ...math.bits import reflect
 from ..result import Guess
-from ... import _config
+
 
 class CRCFit:
     """What `search` found: a CRC's parameters and where it sits

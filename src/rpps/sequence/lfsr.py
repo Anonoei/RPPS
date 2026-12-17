@@ -4,8 +4,8 @@ Every form is linear over GF(2), so one set of tables, found by stepping the reg
 loop over its bits. A register of shape (rows, length) is many registers, one a row, run together: the block forms take
 bits (rows, n), or (n,) for every row. The bit forms take one register.
 """
-from typing import TYPE_CHECKING, Any
 import copy
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 

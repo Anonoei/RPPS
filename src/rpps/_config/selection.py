@@ -1,13 +1,15 @@
 """Tags and paths selected, and the `state` that names them (rpps._config)"""
-from pathlib import Path
 import contextlib
+from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import KEEP, PATH_CONFIG
-from .paths import _check_paths
 from .disk import _isfile
+from .paths import _check_paths
 from .reading import read_raw
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def selected_paths():

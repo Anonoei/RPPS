@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 # --- analog ---
 def test_am_recovers_the_audio():
     Fs = 48e3

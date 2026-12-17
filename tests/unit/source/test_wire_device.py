@@ -7,6 +7,7 @@ import pytest
 from rpps.source import formats
 from support.gpu import GPU, needs_gpu
 
+
 def _described(name):
     """from_wire's arguments for a complex format of pysdrlib's"""
     body, big = (name[:-3], True) if name.endswith("_be") else (name, False)

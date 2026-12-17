@@ -91,14 +91,15 @@ params), at the end, or once it fills a fixed number of fixed segments. The step
 """
 import numpy as np
 
+from .. import _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit, publish
 from ..base.rpps import failed_of
 from ..base.types import Rep
-from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
 from .fields import Schema, Short
 from .packets import Framed
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "params", "defaults", "unit", "fields", "data", "active", "channel", "count", "modulo",

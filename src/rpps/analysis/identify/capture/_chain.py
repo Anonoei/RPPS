@@ -1,13 +1,16 @@
 """One signal through the chain: channel, Acquire, timing and carrier, the code (rpps.analysis.identify.capture)"""
 import traceback
+
 import numpy as np
+
+from .... import events
 from ....sync.rolloff import measured_rolloff
+from ... import settings
+from ._codes import linear_steps
 from ._framed import deeper
 from ._result import UNSOLVED
-from .... import events
-from ... import settings
 from ._waveforms import telemetry_steps, waveform_steps
-from ._codes import linear_steps
+
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""

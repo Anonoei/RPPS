@@ -1,13 +1,14 @@
 """DFT spreading (transform precoding) of OFDM data: SC-FDMA and DFT-s-OFDM, the uplinks of LTE and NR"""
 import numpy as np
 
-from .modulation import Modulation
-from ..errors import StreamError
-from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align_weighted, FLUSH
-from ..math.fft import fft, ifft
 from .. import _strings
+from ..base import Mod, dtype
+from ..base.rpps import FLUSH, align_weighted
+from ..base.types import Category, Rep
+from ..errors import StreamError
+from ..math.fft import fft, ifft
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class DFTSpread(Modulation):

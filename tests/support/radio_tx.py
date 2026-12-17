@@ -6,6 +6,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def field(v, n):
     """v as n bits, most significant first"""
     return np.array([(v >> (n - 1 - i)) & 1 for i in range(n)], np.uint8)

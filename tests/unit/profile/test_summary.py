@@ -5,7 +5,7 @@ import pytest
 
 import rpps as rp
 from rpps.analysis.identify import CodeDetection
-from rpps.analysis.identify.capture._result import SignalID, UNSOLVED, GUESS
+from rpps.analysis.identify.capture._result import GUESS, UNSOLVED, SignalID
 from rpps.profile.describe import code, interleaver, modulation, of_demod, of_signal, placed
 
 

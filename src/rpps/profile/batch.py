@@ -21,12 +21,13 @@ from collections import OrderedDict
 
 import numpy as np
 
+from .. import _strings
 from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
 from . import settings
 from .steps._core import STAGE
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 MOVES, ANYWHERE, ROWS = "moves", "anywhere", "rows"

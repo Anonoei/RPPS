@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from support.blocks import run
 
+
 def test_paths_powers_and_doppler_spread():
     Fs, spread = 100.0, 2.0
     x = np.zeros(200000, np.complex64)

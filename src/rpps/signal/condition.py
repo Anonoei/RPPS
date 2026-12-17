@@ -4,9 +4,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from .filters.iir import IIR, single_pole
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class DCBlock(Stage):

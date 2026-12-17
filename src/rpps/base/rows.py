@@ -24,10 +24,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .data import Data
-from .rpps import FLUSH
-from .device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS, SOFT, BITS
 from .. import _strings
+from .data import Data
+from .device import BITS, SAMPLES, SOFT, SYMBOLS, DeviceForm, DeviceIn
+from .rpps import FLUSH
+
 _s = _strings.of(__name__)
 
 @dataclass

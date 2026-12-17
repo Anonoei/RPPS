@@ -11,6 +11,7 @@ import rpps as rp
 from rpps import _config
 from support.dvbt2 import FI, L1, l1_frame, sequence_h
 
+
 def params(ref):
     obj = _config.read(_config.find("ofdm", ref))
     return {k: v["default"] for k, v in obj["params"].items()}

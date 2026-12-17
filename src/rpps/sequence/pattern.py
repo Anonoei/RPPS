@@ -34,11 +34,12 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
 """
 import numpy as np
 
-from ..errors import ConfigError
-from .waveforms import chirp, _sample
-from .recurrence import Recurrence
-from .word import Word
 from .. import _strings
+from ..errors import ConfigError
+from .recurrence import Recurrence
+from .waveforms import _sample, chirp
+from .word import Word
+
 _s = _strings.of(__name__)
 
 

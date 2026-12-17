@@ -18,6 +18,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def receive(p, x, Fs, sps):
     rx = p.rx()
     rx(rp.Data(x, Fs=Fs, sps=sps, flush=True))

@@ -1,13 +1,14 @@
 """Every piece of mutable state: the config paths and selections in force, and the caches. Others read and rebind it here (rpps._config)"""
-from pathlib import Path
 import contextvars
 import os
 import threading
 import warnings
-from .. import _env
+from pathlib import Path
+
+from .. import _env, _strings
 from ..errors import ConfigError, ConfigWarning
-from .common import BUILTIN, KEEP, _NAME
-from .. import _strings
+from .common import _NAME, BUILTIN, KEEP
+
 _s = _strings.of(__name__)
 
 _NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)

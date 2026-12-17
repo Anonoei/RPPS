@@ -28,10 +28,12 @@ fraction of them that fit. Offsets are in bits, and may reach past the period: `
 `build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
 """
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from ..errors import ConfigError
 from .. import _strings
+from ..errors import ConfigError
+
 _s = _strings.of(__name__)
 
 class Check:

@@ -1,10 +1,11 @@
 """Unequal error protection: one terminated convolutional codeword, punctured part by part"""
 import numpy as np
 
-from .code_type import CodeType, register, as_llr
+from ... import _strings
+from .code_type import CodeType, as_llr, register
 from .conv import conv, generators_of
 from .viterbi import viterbi
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 @register("uep")

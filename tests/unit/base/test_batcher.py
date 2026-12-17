@@ -6,6 +6,7 @@ import pytest
 
 from rpps._batcher import Batcher, current
 
+
 def _doubled(seen):
     def run(rows):
         seen.append(len(rows))

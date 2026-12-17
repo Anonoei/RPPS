@@ -8,6 +8,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def air(octets):
     """Octets as the standards send them: each least significant bit first"""
     return np.unpackbits(np.frombuffer(bytes(octets), np.uint8), bitorder="little").astype(bool)

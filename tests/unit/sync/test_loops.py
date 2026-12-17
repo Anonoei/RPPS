@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def shaped_qpsk(rng, n=8000, sps=4, beta=0.35):
     sym = (rng.choice([-1, 1], n) + 1j*rng.choice([-1, 1], n))/np.sqrt(2)
     up = np.zeros(n*sps, complex)

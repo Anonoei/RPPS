@@ -2,6 +2,7 @@
 from ... import catalogue, settings
 from ._result import UNSOLVED
 
+
 def measured(p, cf=0.0):
     """The catalog's features of what SignalID p's own steps measured: a doubtful reading gives none"""
     f = {}

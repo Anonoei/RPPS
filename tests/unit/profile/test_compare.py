@@ -1,7 +1,9 @@
 """rpps.profile.compare: a transmission against a reference"""
 import numpy as np
 import pytest
+
 import rpps as rp
+
 
 def lte(frames=4):
     tx = rp.profile.load("lte/downlink", n_rb=6, pci=77).tx()

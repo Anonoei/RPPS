@@ -21,11 +21,10 @@ How a sequence is applied to bits; the sequences are their own resource (rpps.se
           "adverse": {"lag": 8, "run": 31, "every": 32}}    optional: V.35's adverse-state detector (see Feedthrough)
     Seeds, sequence arguments and any other value can be load-time parameters ("params", then {"param": ...} / {"expr": ...}).
 """
-from ... import _config
+from ... import _config, _strings
 from ...errors import ConfigError
-
 from . import scrambler
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 def _load(name, obj):

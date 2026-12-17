@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from rpps.sync import FrameSync
-from rpps.sync import settings
+from rpps.sync import FrameSync, settings
 from support.gpu import GPU, needs_gpu
+
 
 def test_without_a_gpu_frame_sync_is_the_hosts(monkeypatch):
     monkeypatch.setenv("RPPS_GPU", "none")

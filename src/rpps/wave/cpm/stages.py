@@ -3,15 +3,16 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import _strings
 from ...base import Stage
 from ...base.types import Rep
-from ...code.types import siso, bit_llrs
+from ...code.types import bit_llrs, siso
+from ...math.fft import fft
 from ...math.interp import parabolic_offset
 from ...sync import track
-from .modulation import Modulation, Modulator, load
-from ...math.fft import fft
 from .. import settings
-from ... import _strings
+from .modulation import Modulation, Modulator, load
+
 _s = _strings.of(__name__)
 
 def _modulation(mod):

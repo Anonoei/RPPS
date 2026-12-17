@@ -5,6 +5,7 @@ import rpps as rp
 from rpps import _info
 from rpps.cli import main
 
+
 def test_info_has_each_section_and_the_version(capsys):
     d = _info.info()
     assert set(d) == {"rpps", "kernels", "machine", "gpu", "libraries", "config", "environment"}

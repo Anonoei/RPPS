@@ -22,14 +22,14 @@ from pathlib import Path
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps.analysis import burst, settings
-
-import _bench
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.bursts, support.lora)
 from support.bursts import noise_like, place_bursts, profile_bursts, scene
 from support.lora import explicit_frame
+
 
 def hits(inv, truth, kind):
     T = [t for t in truth if t.kind == kind]

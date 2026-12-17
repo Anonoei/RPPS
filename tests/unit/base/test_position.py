@@ -6,6 +6,7 @@ import pytest
 
 import rpps as rp
 
+
 class Probe(rp.Stage):
     """Records the input position of every block it sees, and passes the samples through"""
     def __init__(self):

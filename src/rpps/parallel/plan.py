@@ -10,10 +10,11 @@ the host. A deferred kernel's time shows in the kernel that submits it.
 """
 import time
 
+from .. import _strings
 from ..errors import ConfigError
 from ..profile import control as _ctl
 from .kernel import kernel_of
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class BatchPlan:

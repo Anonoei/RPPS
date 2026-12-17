@@ -98,13 +98,12 @@ Decoding only runs from a definition loaded here; `analysis.result.Guess.save` t
 """
 from pathlib import Path
 
-
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
 from . import coding
-from .words import Words
 from . import types as types
-from .. import _strings
+from .words import Words
+
 _s = _strings.of(__name__)
 
 KINDS = ("block", "conv", "interleave", "words")

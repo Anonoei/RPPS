@@ -23,8 +23,9 @@ import functools
 
 import numpy as np
 
+from rpps.base.control import emit, publish
+
 from ..lte.channels import _Channel
-from rpps.base.control import publish, emit
 from . import phy
 from .grid import frame_len, unpack
 

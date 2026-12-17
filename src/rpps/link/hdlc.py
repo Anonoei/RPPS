@@ -1,9 +1,10 @@
 import numpy as np
 
-from ..code.types.code_type import CodeType
-from ._flagged import FlaggedStream
-from ..math import bits as bitops
 from .. import _strings
+from ..code.types.code_type import CodeType
+from ..math import bits as bitops
+from ._flagged import FlaggedStream
+
 _s = _strings.of(__name__)
 
 _REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed

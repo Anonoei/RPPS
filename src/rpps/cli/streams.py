@@ -3,20 +3,43 @@ import argparse
 import contextlib
 import functools
 import json
-import re
-import os
 import queue
+import re
 import shutil
 import signal
 import sys
 import threading
 import time
 from pathlib import Path
+
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _front_args, _rate_hint, _sample_sink, _device, _hz, _time, _count, _size, _rate,
-                     _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
-from .. import _strings
+
+from .. import _env, _strings
+from .common import (
+    _bits_format_arg,
+    _capture,
+    _capture_args,
+    _configured,
+    _count,
+    _device,
+    _front_args,
+    _gain,
+    _hold,
+    _hz,
+    _options,
+    _param_arg,
+    _params,
+    _radio,
+    _radio_args,
+    _rate,
+    _rate_hint,
+    _sample_sink,
+    _size,
+    _time,
+    _units,
+)
+
 _s = _strings.of(__name__)
 
 def cmd_rx(args):
@@ -34,6 +57,7 @@ def cmd_rx(args):
         print(_s.rx_gpu_and_explain_are_for(), file=sys.stderr)
         return 1
     import numpy as np
+
     import rpps as rp
     try:
         _configured(rp, args)
@@ -582,6 +606,7 @@ def cmd_tx(args):
     --continuous sends data (--in, --random) the same way; --idle sends the idle alone, for --duration. From an interface it
     needs a radio (--device)."""
     import numpy as np
+
     import rpps as rp
     try:
         _configured(rp, args)
@@ -853,6 +878,7 @@ def cmd_reply(args):
 
 def _reply(answer, message, sink, args):
     from pysdrlib import err
+
     from rpps.source import DeviceSink
     t = time.perf_counter()
     out = answer(message)
@@ -878,13 +904,13 @@ def _reply(answer, message, sink, args):
 def _wireshark_plugins():
     """Wireshark's personal Lua plugins folder"""
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "plugins"
+        return Path(_env.outside("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "plugins"
     return Path.home() / ".local" / "lib" / "wireshark" / "plugins"
 
 def _wireshark_profile():
     """Wireshark's personal configuration profile RPPS (`wireshark -C RPPS`)"""
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "profiles" / "RPPS"
+        return Path(_env.outside("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "profiles" / "RPPS"
     return Path.home() / ".config" / "wireshark" / "profiles" / "RPPS"
 
 SWEEP_FILTER = 'frame.interface_name == "rpps:sweep"'
@@ -975,6 +1001,7 @@ def _decided(rp, args, what):
     """The source of a file of symbols or of bits. Bits: one a byte, packed (first bit the most significant) or .npy
     (--format; else by what it holds)"""
     import numpy as np
+
     from .analyze import _read_samples
     path = str(args.file)
     if what == "symbols":
@@ -1040,7 +1067,9 @@ def _radio_controls(sdr):
 def _monitor(args):
     import math
     import time
+
     import numpy as np
+
     import rpps as rp
     from rpps.analysis import settings
     try:

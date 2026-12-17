@@ -1,9 +1,9 @@
 """The commands with the shipped definitions left out and none of one's own: each runs on a file"""
 import numpy as np
 import pytest
+from tests.support.signals import rrc_psk
 
 from rpps.cli import main
-from tests.support.signals import rrc_psk
 
 pytestmark = pytest.mark.usefixtures("without_shipped")
 

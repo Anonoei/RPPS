@@ -66,14 +66,15 @@ dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any doe
 import itertools
 import math
 import re
+
 from pysdrlib import units
 
-from .. import _config
-from ..errors import ConfigError
-from .profile import ls
-from . import settings
+from .. import _config, _strings
 from .._sentinel import SENTINEL
-from .. import _strings
+from ..errors import ConfigError
+from . import settings
+from .profile import ls
+
 _s = _strings.of(__name__)
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)

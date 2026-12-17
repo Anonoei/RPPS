@@ -15,10 +15,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ...base import Stage
-from .. import track
-from .. import settings
 from ... import _strings
+from ...base import Stage
+from .. import settings, track
+
 _s = _strings.of(__name__)
 
 def decide(y, points):

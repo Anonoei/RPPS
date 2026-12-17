@@ -1,8 +1,9 @@
 """A known alignment on bits: the first ones left out"""
 from types import SimpleNamespace
 
-from ..base.rpps import BitStage
 from .. import _strings
+from ..base.rpps import BitStage
+
 _s = _strings.of(__name__)
 
 class Skip(BitStage):

@@ -7,11 +7,12 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..base.control import anchor
-from . import track
 from ..math.fft import fft, ifft
-from .. import _strings
+from . import track
+
 _s = _strings.of(__name__)
 
 
@@ -163,6 +164,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
     whole capture at once. Returns [SymbolHit] best first, one for each (identities, offset). Noise gives a score of
     about 3 to 5 folded over a few periods (the peak of many draws over their median), more unfolded"""
     from itertools import product
+
     from ..symbol.resource import load_map
     x = np.asarray(x, np.complex128)
     n, Fs = len(x), float(Fs)

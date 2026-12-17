@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.sync import FrameSync
 
+
 def test_each_word_starts_its_frame_where_it_sits():
     rng = np.random.default_rng(0)
     qpsk = lambda n: np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, n)))

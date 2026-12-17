@@ -22,15 +22,13 @@ DVB-S2 16APSK (`load("apsk/dvbs2_16apsk", rate="2/3")`) is never confused with t
 """
 import re
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-
-from .modulation import Modulation
-from .constellation import Constellation, PSK, QAM, APSK, ASK
-
+from .constellation import APSK, ASK, PSK, QAM, Constellation
 from .frame import Header
+from .modulation import Modulation
 from .multilevel import Multilevel
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads

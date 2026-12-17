@@ -9,8 +9,8 @@ unless noted.
 """
 import numpy as np
 
-from .. import _accel
-from .. import _strings
+from .. import _accel, _strings
+
 _s = _strings.of(__name__)
 
 def berlekamp_massey(gf, S, nroots, gamma=None):

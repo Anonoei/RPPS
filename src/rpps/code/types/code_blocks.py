@@ -14,9 +14,9 @@ where a block did not decode or its check failed.
 """
 import numpy as np
 
-from ... import _config
+from ... import _config, _strings
 from .code_type import CodeType, register
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 

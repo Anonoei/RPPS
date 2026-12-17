@@ -9,25 +9,25 @@
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
      "detect": {...}                                      optional: params found at acquisition (see rpps.profile.detect)
 """
+import copy
 import json
 import threading
-import copy
 
-from .. import _config
-from . import _compose as _compose # (registers the steps that stand for other steps)
-from .. import _work
+from .. import _config, _strings, _work
 from ..base.types import Rep
 from ..errors import ConfigError
-from . import steps as _steps
+from . import _compose as _compose  # (registers the steps that stand for other steps)
 from . import control as _control
-from . import parallel as _parallel
 from . import detect as _detect
+from . import parallel as _parallel
+from . import steps as _steps
 from .runner import Runner, Slot
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _warn(msg):
     import warnings
+
     from ..errors import ConfigWarning
     warnings.warn(msg, ConfigWarning, stacklevel=4)
 
@@ -396,8 +396,9 @@ class Profile:
         """A function: bits as the steps after step i make them on transmit, down to the symbols it takes (a frame sync's
         words)"""
         import numpy as np
+
         from ..base.data import Data
-        from .steps import STAGE, ENCODE
+        from .steps import ENCODE, STAGE
         where = f"profile {self.name}: {built[i].kind} {built[i].id!r}"
         j = next((k for k in range(i + 1, len(built)) if built[k].gives == Rep.CHANNEL), None)
         if j is None:
@@ -422,6 +423,7 @@ class Profile:
         that makes channel bits back to the step's input (built anew: making it changes no operator the profile uses). Its
         first symbol's peak is where the group delay of those steps puts it"""
         import numpy as np
+
         from ..base.data import Data
         spec, where = built[i].spec, f"profile {self.name}: {built[i].kind} {built[i].id!r}"
         j = next((k for k in range(i + 1, len(built)) if built[k].gives == Rep.CHANNEL), None)
@@ -440,7 +442,7 @@ class Profile:
             fresh.append(st)
         d = Data(bits, flush=True, sps=1) # (one sample a symbol: the transmit side's shaping takes it up to the stream's)
         d = d.derive(d.data, d.CAT, d.DT, rep=Rep.CHANNEL)
-        from .steps import STAGE, ENCODE
+        from .steps import ENCODE, STAGE
         n = len(bits) # (the symbols: the last length before the shaping, when a symbol is more than a bit)
         for st in reversed(fresh):
             for how, op in st.tx:
@@ -681,16 +683,16 @@ class Profile:
             run.release = idle.setdefault(p, []).append
             return run
         if parallel is not None: # (each burst on a worker: rpps.parallel.bursts)
-            from .burst import ParallelBurstRunner
             from ..parallel.bursts import BurstWorker
+            from .burst import ParallelBurstRunner
             worker = BurstWorker(self.name, self.obj, self._sync, self.params, how or {})
             return ParallelBurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx (parallel)", entry, parallel, worker)
         return BurstRunner(pre, steps[k].obj, make_post, f"{self.name} rx", entry)
 
     def _branch_rx(self, steps, parallel):
         """The receive side of a profile that ends in branches (rpps.profile.branch)"""
-        from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT, in_items, Counters
-        from .steps import Step, STAGE
+        from .branch import EXIT, BranchChain, BranchRunner, Counters, Exit, _Bus, in_items
+        from .steps import STAGE, Step
         if parallel is not None:
             raise ConfigError(_s.profile_branches_and_a_parallel_region(name=self.name))
         if any(map(self._cuts, self.flat(steps))):
@@ -807,8 +809,8 @@ class Profile:
         units = Runner(self._tx_slots(built[k:]), f"{self.name} tx (units)", self.controls, "tx", profile=self.name) \
             if k else None
         if idle.get("fill") is not None: # (a framing's flags, not units of one size: rpps.profile.idle)
-            from .idle import FlagTxRunner
             from ..link.encap import Frame
+            from .idle import FlagTxRunner
             frames = [op for _, op in units.ops if isinstance(op, Frame)] if units is not None else []
             if len(frames) != 1:
                 raise ConfigError(_s.profile_idle_fill_sends_a_framing(name=self.name, idle_fill=idle['fill'], len_frames=len(frames)))
@@ -876,7 +878,7 @@ def load(name, sync=None, **params):
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(_s.profile_not_found(name=name, config_hint_profile=_config.hint('profile', name, _config.ls('profile'))))
-    from .catalogue import check_from # (catalog imports this module)
+    from .catalogue import check_from  # (catalog imports this module)
     resolved = _config.resolve_file(file, params, f"profile/{name}")
     check_from(resolved, f"profile/{name}")
     out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))

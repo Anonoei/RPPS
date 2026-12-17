@@ -10,6 +10,7 @@ side-channel safe cipher. Nothing here recovers a key.
     aes.ccm_encrypt(key, nonce, data, aad, tag_len)  -> ciphertext + tag;   aes.ccm_decrypt(...) -> data, or None if the tag fails
 """
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _xtime(a):

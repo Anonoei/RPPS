@@ -2,6 +2,7 @@
 (`Front.hold`), each with its own phase line: `start` the first sample's index, `count`, `phi0` and `rate` in turns (a
 turn: 1.0)"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import operation

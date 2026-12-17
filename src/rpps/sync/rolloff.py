@@ -12,10 +12,10 @@ import numpy as np
 
 from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
-from .acquire import candidates, correct, symmetry, track_timing
-from .time.mat import centers_in, matrix_mf
-from .quality import decide
 from . import settings
+from .acquire import candidates, correct, symmetry, track_timing
+from .quality import decide
+from .time.mat import centers_in, matrix_mf
 
 PER = 4 # Samples a symbol the signal is fitted at: the filter bank's (`_bank`)
 

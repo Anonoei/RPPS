@@ -24,18 +24,18 @@ bits would give it:
 `verdict` combines them with the plain statistics: bias, byte distribution, autocorrelation, linear complexity over
 windows (an additive LFSR scrambler shows as complexity much below half a window), and how well zlib compresses.
 """
-from typing import Any
 import functools
 import zlib
+from typing import Any
 
 import numpy as np
 
 from ... import _config
 from ...math.fft import rfft
-from ...math.prob import deviance_z, z_critical
-
 from ...math.gf2 import berlekamp_massey
+from ...math.prob import deviance_z, z_critical
 from .. import settings
+
 
 class Found:
     """A signature found: name, period (bits, or None), offset (first bit), hits, expected (by chance), z, detail; a
@@ -397,10 +397,11 @@ def fixed_word(bits, max_period=16384, z_min=8.0, min_bits=8, agree=0.75, alpha=
     `alpha`. The whole stream inverted keeps its words (the
     word given is as received). `errors` in `detail` is what a find_word step could allow: a margin over the 99th
     percentile, no more than rpps.sync.word_errors at `false_alarm` over a period of positions."""
-    from math import log, lgamma
+    from math import lgamma, log
+
     from ...math.prob import log_binom_half_cdf
     from ...sync.frame import word_errors
-    from .frames import comb_lags, HALF_NORMAL_MEAN, HALF_NORMAL_VAR
+    from .frames import HALF_NORMAL_MEAN, HALF_NORMAL_VAR, comb_lags
     b = np.asarray(bits, dtype=np.uint8)
     n = len(b)
     if n < 4*64:

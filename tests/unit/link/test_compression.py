@@ -8,7 +8,7 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from support.packets import feed, bits
+from support.packets import bits, feed
 
 ALL = rp.link.ls()["compression"]
 

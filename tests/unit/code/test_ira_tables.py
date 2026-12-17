@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from rpps.code.types.ira import ira_checks, ira_encode
 from rpps.code import serial
+from rpps.code.types.ira import ira_checks, ira_encode
 
 
 def table_of(rng, rows, m, deg):

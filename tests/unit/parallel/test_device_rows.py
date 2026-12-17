@@ -4,8 +4,9 @@ import pytest
 
 import rpps as rp
 from rpps import _accel
-from rpps.base.device import DeviceIn, SYMBOLS
+from rpps.base.device import SYMBOLS, DeviceIn
 from rpps.base.rows import Chain, Rows
+
 
 def _signals(rows, n):
     rng = np.random.default_rng(0)

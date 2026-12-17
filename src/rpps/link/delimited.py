@@ -33,14 +33,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.control import anchor, emit
 from ..errors import ConfigError
 from .fields import Schema
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited", "trailer", "pad_last"}

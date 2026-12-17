@@ -1,11 +1,12 @@
 import numpy as np
 
-from .modulation import Modulation
+from .. import _strings
 from ..base import Mod, dtype
-from ..base.device import DeviceForm, SYMBOLS
+from ..base.device import SYMBOLS, DeviceForm
 from ..base.rows import Rows
 from ..base.types import Category, Rep
-from .. import _strings
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 class Differential(Modulation):

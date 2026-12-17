@@ -18,11 +18,13 @@ the labeling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pra
 own). Every combination is tried; the label permutation does the rotation, so decisions are made once.
 """
 from typing import Any
+
 import numpy as np
 
+from .... import _strings
 from ....math.gf2 import fwht, rank_ints
 from ... import settings
-from .... import _strings
+
 _s = _strings.of(__name__)
 
 # Ungerboeck's 8PSK rate 2/3 codes (1987, Part II, table III): states -> (h0, h1, h2) octal

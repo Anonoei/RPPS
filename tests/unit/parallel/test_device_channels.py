@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.gpu import needs_gpu
 
+
 def _signals(p, rng, channels, packets=120):
     sent, out = [], []
     for c in range(channels):

@@ -1,9 +1,9 @@
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from .code_type import CodeType, register
 from .trellis import Trellis
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 @register("fsm")

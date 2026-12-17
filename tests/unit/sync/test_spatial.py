@@ -1,10 +1,10 @@
 """Per-port channel estimation from resource maps and layouts, and the linear detectors against theory"""
 import numpy as np
 import pytest
+from tests.support.mimo import cn, cuts, in_blocks, rayleigh_ber, received
 
 import rpps as rp
 from rpps.errors import ConfigError, StreamError
-from tests.support.mimo import cn, received, rayleigh_ber, cuts, in_blocks
 
 N, CP = 64, 16
 DATA_PILOTS = [-21, -7, 7, 21]

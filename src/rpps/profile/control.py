@@ -106,9 +106,9 @@ import copy
 import functools
 import re
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 LIVE, RESTART = "live", "restart"

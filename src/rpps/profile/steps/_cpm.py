@@ -1,10 +1,11 @@
 """The steps of continuous-phase modulation: `{"sync": "cpm"}` (rpps.sync.CPMSync) and `{"wave": "cpm"}` (rpps.wave.CPM on
 transmit, rpps.wave.CPMDemod on receive, or with "receive": "laurent" the samples turned back by the modulation's
 rotation, pi h a symbol, for a linear receiver after it: GSM's equalizers read GMSK as BPSK)"""
+from ... import _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _need, _given, SPS, WINDOW, BW, GATE, declare_steps
-from ... import _strings
+from ._core import BW, GATE, SPS, STAGE, WINDOW, _given, _need, declare_steps, register_step
+
 _s = _strings.of(__name__)
 
 def _modulation(spec, where):

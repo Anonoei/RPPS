@@ -9,13 +9,12 @@ samples, `sample_format=` their layout), a `pysdrlib.Radio` or a device. `Latest
 gives its newest samples to what looks at them as often as it can."""
 from .. import _config
 from . import formats
-
-from .source import Source, Blocks, File, Memory, Device, Sink
-from .wav import write_wav, WavSink, Wav
-from .sigmf import SigMF
 from .bits import read_bits
-from .shm import ShmSink
-from .pcap import PcapSink, Pcap
-from .tun import Tun
-from .transmit import DeviceSink
 from .latest import Latest
+from .pcap import Pcap, PcapSink
+from .shm import ShmSink
+from .sigmf import SigMF
+from .source import Blocks, Device, File, Memory, Sink, Source
+from .transmit import DeviceSink
+from .tun import Tun
+from .wav import Wav, WavSink, write_wav

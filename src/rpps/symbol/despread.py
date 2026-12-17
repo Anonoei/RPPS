@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from ..base import Meta, Stage
 from ..base.types import Category
 from ..sequence.waveforms import Waveforms
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def correlate(x, code: Waveforms, sps=1, method=None):

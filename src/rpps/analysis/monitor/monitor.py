@@ -13,11 +13,12 @@ from .. import settings
 from ..signalfile import SignalFile
 from ..survey.join import join_halves, together
 from . import links
-from .backlog import Backlog
 from .ask import Identifier
+from .backlog import Backlog
 from .receive import Receivers
 from .spectrum import SpectrumLog
 from .tracks import Tracks
+
 
 def _skirt(box, other):
     """Whether `box`, which holds others, is only the skirt of `other`: on its center, and not much wider"""

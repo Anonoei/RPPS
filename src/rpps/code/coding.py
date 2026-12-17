@@ -1,33 +1,28 @@
 """Coding parent classes"""
-from typing import TYPE_CHECKING, Any
-from abc import abstractmethod
-from enum import Enum
 import contextlib
+import copy
 import json
 import threading
 import time
 import weakref
+from abc import abstractmethod
 from collections import OrderedDict
-import copy
+from enum import Enum
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
-from ..logger import Logger
-from ..errors import ConfigError
-
-from . import base
-from . import settings
-from .. import _memory
-from .. import events
-from .. import _config
-from ..base import Mod, Digital, dtype
-from ..base.types import Category, Rep
-from ..base.device import DeviceIn, streamed, bits_of, SOFT, BITS
-from ..base.rpps import align, FLUSH, FRAME, STREAM, failed_of
+from .. import _config, _memory, _strings, events
+from ..base import Digital, Mod, dtype
 from ..base.control import cut_short
-
+from ..base.device import BITS, SOFT, DeviceIn, bits_of, gpu_only, streamed
+from ..base.rpps import FLUSH, FRAME, STREAM, align, failed_of
+from ..base.types import Category, Rep
+from ..errors import ConfigError
+from ..logger import Logger
+from . import base, settings
 from . import types as types
-from ..base.device import gpu_only
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 
@@ -438,7 +433,7 @@ def _block_kernel(self, params, how):
         return None
     if params:
         self.control(**params)
-    from .kernels import BlockDecode, BchDecode, Identity, LdpcDecode, Permute, permutation_of
+    from .kernels import BchDecode, BlockDecode, Identity, LdpcDecode, Permute, permutation_of
     if self.decoder is None: # (switched off for this frame: the items pass)
         return Identity(self.CATEGORY, str(self.name))
     if self.folder == "interleave" and not hasattr(self.decoder, "block_bits"):

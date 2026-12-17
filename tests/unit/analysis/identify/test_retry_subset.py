@@ -1,7 +1,9 @@
 """A retry as a larger constellation is refused where the symbols sit on as few of its points as the first reading had"""
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
+
 from rpps.analysis.identify.capture._chain import _Chain
 from rpps.sync.acquire import candidates
 

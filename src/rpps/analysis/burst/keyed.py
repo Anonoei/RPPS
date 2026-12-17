@@ -16,6 +16,7 @@ from .grouping import group
 from .inventory import BurstFinder, Inventory, find
 from .trials import trial
 
+
 @dataclass
 class Keyed:
     """freq: its center from the capture's [Hz]; group, trial: the bursts and what they are; steps, sps: from the

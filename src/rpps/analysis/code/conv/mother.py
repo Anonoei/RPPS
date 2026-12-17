@@ -7,15 +7,16 @@ import itertools
 
 import numpy as np
 
-from ....math.prob import deviance_z
-from ....math import gf2
-from ....math.gf2 import pgcd
-from ....math.fft import fast_length, rfft
-from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
-from ...result import Hypothesis, Guess
-from ... import settings
 from ...._sentinel import SENTINEL
+from ....code.coding import cached, mismatch, mismatch_batch, puncture_period
+from ....math import gf2
+from ....math.fft import fast_length, rfft
+from ....math.gf2 import pgcd
+from ....math.prob import deviance_z
+from ... import settings
+from ...result import Guess, Hypothesis
 from .checks import annihilators, screen
+
 
 def _polys(K):
     """Generators of constraint length K: first and last tap set (otherwise it is a shorter code)"""

@@ -6,6 +6,7 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 
+
 def checksum(**o):
     return _config.load_obj("crc", "t", {"base": "crc", "type": "checksum", **o}).encoder
 

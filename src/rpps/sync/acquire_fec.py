@@ -3,14 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
-from .. import _config
-from ..base import Stage
-from ..symbol.mapping import hard_bits
-from ..code.coding import mismatch, cached
-from .rolloff import measured_rolloff
-from . import settings
+from .. import _config, events
 from .._sentinel import SENTINEL
+from ..base import Stage
+from ..code.coding import cached, mismatch
+from ..symbol.mapping import hard_bits
+from . import settings
+from .rolloff import measured_rolloff
+
 
 class AcquireFEC(Stage):
     """Identify the code the symbols carry, then turn them to the map its decoder uses
@@ -68,7 +68,7 @@ class AcquireFEC(Stage):
     def _first_window(self, det):
         if not settings.acquire_fec.FROM_CONFIGS:
             return settings.acquire_fec.WINDOW
-        from ..analysis.identify import window_symbols # (blind analysis, loaded when first needed)
+        from ..analysis.identify import window_symbols  # (blind analysis, loaded when first needed)
         try:
             return int(window_symbols(det.baud, self._measured(det), most=self.max_wait - self.skip))
         except Exception: # (no answer: the most it holds)
@@ -110,7 +110,7 @@ class AcquireFEC(Stage):
         end = meta.flush # The stream ends with this block: decide on what there is
         if st.count < self.skip + st.length and not end:
             if self.name not in meta.stream.est: # Still acquiring: say so (found and complete False), and how far it got
-                from ..analysis.identify import CodeDetection # The scans are blind analysis: loaded when first needed
+                from ..analysis.identify import CodeDetection  # The scans are blind analysis: loaded when first needed
                 meta.stream.est[self.name] = CodeDetection(mod=det.mod)
             if meta.stream.est[self.name].report is None: # (an answer so far keeps the symbols it was found on)
                 meta.stream.est[self.name].n = st.count
@@ -118,7 +118,7 @@ class AcquireFEC(Stage):
         x = np.concatenate(st.held)
         st.held = [x]
         win = x[self.skip:] if end else x[self.skip:self.skip + st.length] # (at the end: every symbol past `skip`)
-        from ..analysis import identify # (blind analysis, loaded when first needed)
+        from ..analysis import identify  # (blind analysis, loaded when first needed)
         prior = st.prior # The previous window's answer: the configured scans saw the same start (symbols(prior=))
         fec = identify.symbols(win, det.mod, self.names, blind=False, baud=det.baud, prior=prior, measured=self._measured(det))
         st.prior = fec

@@ -1,11 +1,12 @@
 import numpy as np
-from ...math import gf2
 
-from .code_type import CodeType, register, as_llr
-from .linear import linear
+from ... import _strings
+from ...math import gf2
 from ...math.gf2 import rank
 from .. import settings
-from ... import _strings
+from .code_type import CodeType, as_llr, register
+from .linear import linear
+
 _s = _strings.of(__name__)
 
 def codebook(bits, k):

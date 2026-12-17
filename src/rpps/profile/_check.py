@@ -51,17 +51,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base.data import Data
 from ..base.types import Rep
-from ..signal.sample.fractional import fractional_resample
 from ..errors import ConfigError, ConfigWarning
 from ..math.fft import fft, ifft
+from ..signal.sample.fractional import fractional_resample
+from . import settings
 from .catalogue import info, unreachable, variants
 from .profile import load
 from .runner import Runner
-from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class Check:

@@ -29,7 +29,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from .. import _strings
+
+from .. import _env, _strings
+
 _s = _strings.of(__name__)
 
 SYSTEM_UNIT = Path("/etc/systemd/system/rpps.service")
@@ -39,7 +41,7 @@ MEMINFO = Path("/proc/meminfo")
 
 def user_unit():
     """Where a service of the user's own is"""
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user" / "rpps.service"
+    return Path(_env.outside("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user" / "rpps.service"
 
 def config_args(path, positional=True):
     """The command line options a config file stands for ("path" is the positional: left out where `positional` is
@@ -163,7 +165,7 @@ def install(typed, positional=None):
             command = [sys.executable, "-m", "rpps", "serve", *typed]
             print(_s.writing_takes_root_sudo(path=path, shlex_join_command=shlex.join(command)), flush=True)
             return subprocess.run(["sudo", *command]).returncode
-    owner = os.environ.get("SUDO_USER") or getpass.getuser()
+    owner = _env.outside("SUDO_USER") or getpass.getuser()
     home = Path(f"~{owner}").expanduser() if owner != "root" else Path.home()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(unit(opts, None if owner == "root" else owner, user_service, home, _memory(typed)))

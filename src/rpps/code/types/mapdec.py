@@ -5,13 +5,14 @@ information bit; a block code's syndrome trellis (Wolf's) has the coded bit, and
 codes (Hamming, small BCH), not for LDPC.
 """
 import numpy as np
-from ...math import gf2
 
 from ... import _effort
-from .code_type import CodeType, register, word_errors, as_llr
+from ...math import gf2
+from .code_type import CodeType, as_llr, register, word_errors
+from .conv import generators_of, termination_of
 from .trellis import Trellis, siso
 from .viterbi import viterbi
-from .conv import termination_of, generators_of
+
 
 @register("bcjr")
 class bcjr_conv(viterbi):

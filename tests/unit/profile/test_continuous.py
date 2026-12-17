@@ -294,8 +294,8 @@ def test_continuous_over_the_air_of_pysdrlib_sims(tmp_path):
     """The pump out of one simulated radio (a stream that never stops) into another through an air, both in real time: the
     receiver reads exactly the frames, and the radio never ran dry"""
     pytest.importorskip("pysdrlib.air")
-    from pysdrlib.sim import Sim
     from pysdrlib.air import Air
+    from pysdrlib.sim import Sim
     air = Air("rpps", directory=str(tmp_path))
     p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     frames = [ax25_frame(i, 0) for i in range(3)]
@@ -351,6 +351,7 @@ def test_tx_continuous_from_an_interface_out_of_a_radio(monkeypatch, capsys):
     """rpps tx --from-tap with a profile that has an idle: no flag asked for, the radio opens once, the packets go into one
     stream, --report says how it goes"""
     import json
+
     from rpps import cli
     from rpps.cli import streams
     frames = [ax25_frame(i, 0) for i in range(3)]

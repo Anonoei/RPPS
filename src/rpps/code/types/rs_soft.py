@@ -3,11 +3,11 @@ from itertools import combinations
 
 import numpy as np
 
-from ... import _accel
-from .code_type import register
-from .rs import rs, _int
+from ... import _accel, _strings
 from .. import settings
-from ... import _strings
+from .code_type import register
+from .rs import _int, rs
+
 _s = _strings.of(__name__)
 
 @register("rs_soft")

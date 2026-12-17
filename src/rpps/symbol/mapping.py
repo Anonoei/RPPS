@@ -8,6 +8,7 @@ import re
 
 import numpy as np
 
+
 class Mapping:
     """Constellation map"""
     __slots__ = ("arr", "_comment", "_inv", "rotation", "turn", "aka", "tags")

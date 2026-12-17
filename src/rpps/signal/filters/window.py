@@ -1,8 +1,9 @@
 
-from .impl.window import s
+from ... import _strings
 from . import serial
 from .filter import Filter, Meta
-from ... import _strings
+from .impl.window import s
+
 _s = _strings.of(__name__)
 
 class Window(Filter):

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+
 @dataclass
 class Truth:
     kind: str        # "gfsk", "qpsk", "ook", "chirp"
@@ -134,6 +135,7 @@ def place_bursts(rng, x, Fs, bursts, bFs, channels, snr_db, t_from=0.002, gap=(2
     """Put `bursts` (at bFs) into capture x (at Fs, noise of unit power) one after another on channels drawn from
     `channels` (Hz from the center), at `snr_db` over the noise in the burst's own band: [Truth]"""
     from fractions import Fraction
+
     from rpps.signal.sample import resample_poly
     q = Fraction(Fs/bFs).limit_denominator(1000)
     truth, t = [], t_from

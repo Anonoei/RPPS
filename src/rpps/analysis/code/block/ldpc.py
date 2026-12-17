@@ -29,14 +29,16 @@ elsewhere; a word with an error is not zero there either, so the zero fraction i
 over 2^-m at a few percent of clean words. Consecutive roots give a BCH code's designed distance.
 """
 from typing import Any
+
 import numpy as np
 
-from ....math.gf import GF
-from ....math.gf2 import rref, rank, to_checks
+from .... import _strings
 from ....code.types.ldpc import ldpc as _ldpc
 from ....logger import Logger
+from ....math.gf import GF
+from ....math.gf2 import rank, rref, to_checks
 from .linear import sparse_checks
-from .... import _strings
+
 _s = _strings.of(__name__)
 
 # Primitive polynomials (x^m term included) for GF(2^m)

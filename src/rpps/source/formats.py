@@ -12,8 +12,8 @@ A recording's name often says how it was made, which a raw file has nowhere else
 import re
 from pathlib import Path
 
-from .. import _config, _pysdrlib
-from .. import _strings
+from .. import _config, _pysdrlib, _strings
+
 _s = _strings.of(__name__)
 
 _SI = {"k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9}

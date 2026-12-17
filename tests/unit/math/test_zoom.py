@@ -4,6 +4,7 @@ import pytest
 
 from rpps.math.fft import zoom
 
+
 @pytest.mark.parametrize("n,m,count", [(1000, 4000, 37), (4099, 16396, 5), (65537, 262148, 3000), (10, 10, 10), (1, 7, 3)])
 def test_zoom_is_the_bins_of_the_full_transform(n, m, count):
     rng = np.random.default_rng(n)

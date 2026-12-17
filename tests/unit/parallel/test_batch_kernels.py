@@ -3,20 +3,22 @@
 Each kernel is run on a batch and every row compared with the operator run alone on that frame (the `LoopKernel` path, which
 is the oracle): bits exactly, soft values to float32 rounding."""
 from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.base.data import Mod
-from rpps.base.kernel import Form, Batch
+from rpps.base.data import Digital, Mod
+from rpps.base.kernel import Batch, Form
 from rpps.code import settings as code_settings
-from rpps.symbol import settings as symbol_settings
 from rpps.parallel.kernel import LoopKernel, kernel_of
-from rpps.parallel.plan import BatchPlan, compile as compile_plan
+from rpps.parallel.plan import BatchPlan
+from rpps.parallel.plan import compile as compile_plan
 from rpps.profile.steps import DECODE, ENCODE, STAGE
-from rpps.base.data import Digital
+from rpps.symbol import settings as symbol_settings
 from support.gpu import GPU, needs_gpu
 from support.signals import named, noisy_symbols
+
 
 def form(cat, dt, rep, cls=Mod):
     return Form(cls, cat, dt, rep, 1e6, 1, 0.0, 0.0)

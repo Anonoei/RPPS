@@ -5,6 +5,7 @@ import pytest
 from rpps import _accel
 from rpps.math import fft
 
+
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
 @pytest.mark.parametrize("n", [1, 8, 24, 64, 96, 120, 128, 256, 512, 960, 4096, 8192, 8640, 15000, 32768])
 @pytest.mark.parametrize("rows", [1, 3, 19])

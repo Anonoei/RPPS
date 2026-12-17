@@ -5,6 +5,7 @@ import rpps as rp
 from rpps.code.types.rs import rs
 from rpps.logger import Logger
 
+
 def _feedthrough(d, taps):
     """y[n] = d[n] ^ y[n-a] ^ y[n-b]...: the scrambler rpps.code.scram.Feedthrough.descramble undoes"""
     y = np.zeros(len(d), np.uint8)

@@ -2,15 +2,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import _accel, _effort, _strings
 from ...base import Stage
 from ...base.control import anchor
-from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
+from ...base.device import SAMPLES, SYMBOLS, DeviceForm, DeviceIn, gpu_only
+from ...math import interp
 from .. import settings, track
 from ..spread import despread_power
-from ... import _accel, _effort
-from ...math import interp
-from ...base.device import gpu_only
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 R = interp.REACH # Samples the symbol interpolation reads on each side (any effort level's: one may change mid-stream)

@@ -15,7 +15,6 @@ import numpy as np
 
 from ._sentinel import SENTINEL
 
-
 _local = threading.local()
 
 def current():

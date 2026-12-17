@@ -21,25 +21,25 @@ taken:
 and a profile that asks for more is refused (ConfigError) when the receiver is made. A trunk of the tracker alone gives
 the branches its frames' samples (each branch its own OFDM); `take` may give a branch a range of each frame by the
 tracker's fields, and `select` read an earlier branch's."""
+import contextvars
 import copy
 from collections import OrderedDict
-import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import control
 from ..base.data import Data
-from ..wave.ofdm import OFDMRx
 from ..errors import ConfigError
+from ..wave.ofdm import OFDMRx
 from . import settings
-from .batch import Frames, MOVES, alone, apply, kind
+from .batch import MOVES, Frames, alone, apply, kind
 from .control import rate_of
 from .message import Message
 from .search import Try
 from .steps._core import STAGE
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 _POS = 1 << 20 # Positions a frame has of its own among those messages and publications are placed at

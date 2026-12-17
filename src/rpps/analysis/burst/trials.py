@@ -31,17 +31,16 @@ a CRC over the rest (rpps.analysis.framing.crc.search), else a checksum (framing
 (rp.profile.candidates) is run on the bursts laid end to end at its rate: those whose frames' checks pass, the most
 first, `named` the first when its checks pass more than fail.
 """
-from typing import Any
 import functools
+from typing import Any
 
 import numpy as np
 from pysdrlib import units
 
-from ... import events
-from ... import _config
+from ... import _config, _strings, events
 from ..._sentinel import SENTINEL
 from .. import settings
-from ... import _strings
+
 _s = _strings.of(__name__)
 
 
@@ -237,10 +236,10 @@ def _headers(gated, Fs_b, noise):
     header a kind of burst where lengths tell kinds apart: rpps.analysis.burst.preamble.burst_kinds), else a word that
     repeats inside the longest (`periodic_word`). A header: {"steps": each symbol's turn from the one before, in
     1/order of a circle (so no carrier phase is in it), "order", "period": symbols between a repeating word's, or None}"""
-    from ..framing import frames
-    from .preamble import burst_kinds, periodic_word
     from ... import symbol as rsym
     from ...sync.acquire import symmetry
+    from ..framing import frames
+    from .preamble import burst_kinds, periodic_word
     s = settings.burst
     x = _joined(gated, Fs_b, noise)
     B = [b for b in frames.bursts(x, Fs_b, head=s.HEAD, most=s.HEADS) if b.det is not None]
@@ -425,6 +424,7 @@ def _profiles(stream, Fs_b, baud, width, names=None, cf=None):
     resampled to each one's rate: messages whose check passed and failed, and every message found; those that found
     any, the most passed first, then the most found"""
     from fractions import Fraction
+
     from ... import profile
     from ...base import Data
     from ...signal.sample import resample_poly
@@ -478,6 +478,7 @@ def _lora(bursts, Fs_b, looks, t):
     """Chirps: the chirp systems' profile (config/table/analysis/chirp_systems) at the measured SF and bandwidth, with the sync
     word read off the frames"""
     from fractions import Fraction
+
     from ... import profile
     from ...base import Data
     from ...signal.sample import resample_poly

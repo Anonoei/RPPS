@@ -1,6 +1,7 @@
 """A region's symbol operations (region.wgsl, permute.wgsl; the callers: rpps.symbol.kernels, rpps.sync.kernels). Rows
 come from the host or from the operation before (a DeviceArray) and are left on the device"""
 from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .. import settings

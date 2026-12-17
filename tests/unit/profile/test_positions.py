@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def _ccsds():
     bits = np.random.default_rng(0).integers(0, 2, 8*223*2*12).astype(bool)
     p = rp.profile.load("ccsds/tm_rs", depth=2)

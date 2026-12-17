@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def same_code(a, b, rng, k):
     msg = rng.integers(0, 2, k*8).astype(bool)
     ea, eb = (rp.Data(msg, flush=True) * c for c in (a, b))

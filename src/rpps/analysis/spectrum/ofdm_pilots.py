@@ -36,11 +36,13 @@ phase that wanders over the lag (phase noise, a symbol clock off by ppm over a l
 per-symbol common phase is taken out against the previous period first).
 """
 from typing import Any
+
 import numpy as np
 
-from ...math.interp import interpolate
-from ...math.fft import fft, ifft
 from ... import _strings
+from ...math.fft import fft, ifft
+from ...math.interp import interpolate
+
 _s = _strings.of(__name__)
 
 class Grid:

@@ -1,6 +1,7 @@
 """How many signals the host keeps up with (a radio's), and holds in memory"""
 from .. import settings
 
+
 class Pace:
     """`cap`: the most to receive for now (None: no limit), lowered while a receiver goes on losing much of the stream
     (LOSS of it, BEHIND checks running: a stall of a second or two is not that, and one fewer received would lose more

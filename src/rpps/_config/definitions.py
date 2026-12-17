@@ -2,14 +2,16 @@
 import contextlib
 from pathlib import Path
 from typing import Any
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG, _copy
-from .registry import _ensure, domains
-from .reading import _snap_file, _variant, read_raw
-from .selection import state
 from .files import _real, locate
-from .. import _strings
+from .reading import _snap_file, _variant, read_raw
+from .registry import _ensure, domains
+from .selection import state
+
 _s = _strings.of(__name__)
 
 def read(path) -> Any:

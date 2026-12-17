@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps import _accel
 
+
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
 @pytest.mark.parametrize("order,limit", [(2, None), (4, None), (8, 0.02)])
 def test_the_kernel_finds_the_numpy_peaks(monkeypatch, order, limit, dtype):

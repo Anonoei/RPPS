@@ -5,6 +5,7 @@ import pytest
 from rpps.analysis.code.conv import tcm
 from rpps.math import gf2
 
+
 def noisy(rng, k, M, esn0, turn=0, conj=False):
     y = np.exp(2j*np.pi*(k + turn)/M + 0.2j)
     y = np.conj(y) if conj else y

@@ -2,12 +2,12 @@ import functools
 
 import numpy as np
 
-from ... import _accel
-from .. import settings
-from .code_type import CodeType, register
+from ... import _accel, _strings
 from ...math import cyclic
 from ...math.gf import GF
-from ... import _strings
+from .. import settings
+from .code_type import CodeType, register
+
 _s = _strings.of(__name__)
 
 @register("bch")

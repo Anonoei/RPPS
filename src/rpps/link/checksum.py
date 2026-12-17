@@ -41,9 +41,10 @@ wherever a CRC does: an HDLC or byte-stuffed frame's `fcs`, a link header's `crc
 """
 import numpy as np
 
+from .. import _strings
 from ..code.types.code_type import CodeType
 from ..errors import ConfigError
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor", "parity", "lfsr")

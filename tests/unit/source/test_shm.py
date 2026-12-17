@@ -10,6 +10,7 @@ pytest.importorskip("pysdrlib.shm")
 import rpps as rp
 from rpps.source import ShmSink
 
+
 @pytest.fixture(autouse=True)
 def shm_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("PYSDRLIB_SHM_DIR", str(tmp_path))

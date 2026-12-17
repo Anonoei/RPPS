@@ -4,6 +4,7 @@ import pytest
 
 from rpps.signal.filters import correlate, correlate_bank
 
+
 @pytest.mark.parametrize("nx, nh", [(100, 8), (5000, 64), (20001, 256), (300, 256)])
 def test_each_as_alone(nx, nh):
     rng = np.random.default_rng(0)

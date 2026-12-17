@@ -1,5 +1,6 @@
 import matplotlib.animation as manim
 
+
 class FFmpegMP4:
     """
     with rp.viz.save.FFmpegMP4(fig, fps, "video.mp4") as writer:

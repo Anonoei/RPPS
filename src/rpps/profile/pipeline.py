@@ -23,23 +23,23 @@ Branches drive only branches after them, so everything goes one way: the trunk's
 branch's headers make to later steps, the fields a later branch's `select` or `take` reads, and what was decoded. Arrays
 go through shared memory.
 """
+import multiprocessing as mp
 import pickle
 import queue
 import time
 import traceback
 import weakref
-import multiprocessing as mp
 from multiprocessing import shared_memory
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import control
 from ..base.control import Log
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
 from . import settings
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def _since(log, at):

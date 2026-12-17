@@ -8,6 +8,7 @@ import pytest
 
 import rpps as rp
 
+
 def noise(rng, n, snr, Fs):
     sigma = np.sqrt(Fs/(10**(snr/10)*2500)/2)
     return sigma*(rng.standard_normal(n) + 1j*rng.standard_normal(n))

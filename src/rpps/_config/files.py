@@ -1,18 +1,20 @@
 """Where a name is found among the config paths, and what is cached of it (rpps._config)"""
-from pathlib import Path
 import copy
 import functools
 import json
 import os
+from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG
 from .current import search_memo
-from .paths import roots
 from .disk import _fingerprint, _isdir, _pmap, _snap, _walk
+from .paths import roots
 from .reading import _exists, _head, _prefetch
 from .selection import state
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 def layers(kind):

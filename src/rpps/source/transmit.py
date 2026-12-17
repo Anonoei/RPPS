@@ -19,9 +19,9 @@ import contextlib
 
 import numpy as np
 
-from .. import base, events
+from .. import _strings, base, events
 from .source import open_device
-from .. import _strings
+
 _s = _strings.of(__name__)
 
 class DeviceSink:

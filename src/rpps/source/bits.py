@@ -2,7 +2,9 @@
 from pathlib import Path
 
 import numpy as np
+
 from .. import _strings
+
 _s = _strings.of(__name__)
 
 def read_bits(path, format=None, most=None):

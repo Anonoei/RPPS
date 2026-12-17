@@ -8,8 +8,11 @@ and why, is being received, is gone), a packet whose Info column reads it. RPPS'
 """
 import struct
 import time
+
 import numpy as np
+
 from rpps._sentinel import SENTINEL
+
 from . import settings
 
 USER1 = 148

@@ -7,19 +7,18 @@ import math
 
 import numpy as np
 
+from .. import _effort, _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align, FRAME
+from ..base.device import SOFT, SYMBOLS, DeviceForm, DeviceIn
 from ..base.rows import Rows
-from ..base.device import DeviceForm, DeviceIn, SOFT, SYMBOLS
+from ..base.rpps import FRAME, align
+from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..math import demap
-from .. import _effort
-
-from .modulation import Modulation
-from .mapping import Mapping, expand_maps
 from . import shapes
-from .. import _strings
+from .mapping import Mapping, expand_maps
+from .modulation import Modulation
+
 _s = _strings.of(__name__)
 
 _MIN_VAR = 1e-6 # Floor for noise variances: a noiseless input still gives finite LLRs

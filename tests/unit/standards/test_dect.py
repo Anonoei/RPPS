@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support.dect_air import PP_S, RFP_S, SPS, a_field, gfsk, r_crc  # noqa: F401
 
-from support.dect_air import SPS, RFP_S, PP_S, r_crc, a_field, gfsk # noqa: F401
 
 def receive(name, x, block=1 << 20):
     rx, st, msgs = rp.profile.load(name).rx(), None, []

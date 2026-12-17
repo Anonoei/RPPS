@@ -3,11 +3,11 @@ import shutil
 
 import numpy as np
 import pytest
+from tests.support.signals import rrc_psk
 
 import rpps as rp
 from rpps._config import PATH_CONFIG
 from rpps.cli import main
-from tests.support.signals import rrc_psk
 
 pytestmark = pytest.mark.usefixtures("without_shipped")
 

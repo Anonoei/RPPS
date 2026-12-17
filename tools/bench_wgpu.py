@@ -31,13 +31,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps.base.data import Digital, Mod
 from rpps.base.kernel import Batch, Form
 from rpps.parallel.kernel import kernel_of
 from rpps.profile.steps import DECODE
-
-import _bench
 
 PROFILES = ("dvbs/qpsk_3_4", "ccsds/tm_concat", "ccsds/tm_rs")
 BLOCK = 1 << 16

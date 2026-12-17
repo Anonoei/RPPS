@@ -20,13 +20,15 @@ over part of the window and zero elsewhere: the leading one's support gives the 
 the code.
 """
 from typing import Any
+
 import numpy as np
 
+from ... import _strings
 from ...math import spectral
-from ..spectrum import cyclic
 from ...math.fft import fft, ifft, rfft
 from ...math.interp import parabolic_offset
-from ... import _strings
+from ..spectrum import cyclic
+
 _s = _strings.of(__name__)
 
 class Period:

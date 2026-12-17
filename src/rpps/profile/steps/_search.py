@@ -1,8 +1,9 @@
 """The pattern search steps: `{"sync": "find_pattern"}` (a block per detection) and `{"sync": "track_code"}` (a spreading code)"""
+from ... import _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _need, _given, ARGS, BW, BURST_TX, declare_steps
-from ... import _strings
+from ._core import ARGS, BURST_TX, BW, STAGE, _given, _need, declare_steps, register_step
+
 _s = _strings.of(__name__)
 
 def _patterns(spec, where):

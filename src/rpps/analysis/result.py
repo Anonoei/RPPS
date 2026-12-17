@@ -4,6 +4,7 @@ import numpy as np
 
 from ..math.prob import z_critical
 
+
 class Hypothesis:
     __slots__ = ("kind", "name", "z", "params", "coding", "guess")
     def __init__(self, kind, name, z, params=None, coding=None, guess=None):

@@ -2,18 +2,21 @@
 import contextlib
 import functools
 import time
+
 import numpy as np
 from pysdrlib import units
+
 from .... import events
 from ....code import sharing
 from ... import settings
-from ._receive import receive_steps
-from ._chain import _Chain
-from ._result import GUESS, SignalID, Step, UNSOLVED
 from ...survey import join_boxes
-from ._verify import _Shipped, _named, keyed_lines
-from ._systems import name_systems
 from . import _tone
+from ._chain import _Chain
+from ._receive import receive_steps
+from ._result import GUESS, UNSOLVED, SignalID, Step
+from ._systems import name_systems
+from ._verify import _named, _Shipped, keyed_lines
+
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,

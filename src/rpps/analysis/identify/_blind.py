@@ -3,24 +3,23 @@ import copy
 
 import numpy as np
 
-from .. import settings
-from ...code.coding import puncture_period, cached
-from ..code.conv.mother import scan_defined_conv
-from ... import events
-from ... import _work
-from ...math.prob import z_critical
-from ..result import Hypothesis, Report
-from ..code.conv.mother import guess_conv
-from ..framing.bits import scan_hdlc
-from ..framing import frames
-from ..sequence.scrambler import cached_scrambler
-from ..sequence import scrambler
-from ..code.conv import puncture
-from ..code.block import rs as blind_rs, linear as blind_block
+from ... import _work, events
+from ...code.coding import cached, puncture_period
 from ...code.scram.scrambler import Feedthrough
-
+from ...math.prob import z_critical
+from .. import settings
+from ..code.block import linear as blind_block
+from ..code.block import rs as blind_rs
+from ..code.conv import puncture
+from ..code.conv.mother import guess_conv, scan_defined_conv
+from ..framing import frames
+from ..framing.bits import scan_hdlc
+from ..result import Hypothesis, Report
+from ..sequence import scrambler
+from ..sequence.scrambler import cached_scrambler
 from ._scans import detect_fec, scan_rs
 from ._window import digest, keep, upright
+
 
 def _solve_block(bits, **kw):
     """linear.solve_block, kept: a window's blind pass is run again (rpps.sync.AcquireFEC asks twice)"""

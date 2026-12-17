@@ -17,8 +17,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .. import settings
 from ... import _strings
+from .. import settings
+
 _s = _strings.of(__name__)
 
 MODES = ("amplitude", "frequency", "phase", "differential") # what a complex signal is read as: |x|, its instantaneous

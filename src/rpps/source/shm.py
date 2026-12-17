@@ -15,8 +15,8 @@ over, and the end of the publisher ending the blocks.
 """
 import numpy as np
 
-from .. import base
-from .. import _strings
+from .. import _strings, base
+
 _s = _strings.of(__name__)
 
 class ShmSink:

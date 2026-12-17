@@ -2,8 +2,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ...base import Stage, Meta
+from ...base import Meta, Stage
 from ...signal.filters.filter import FIR
+
 
 class FFCarrier(Stage):
     """Feed-forward carrier correction for M-fold symmetric (PSK) symbols. No loop

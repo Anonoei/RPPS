@@ -1,6 +1,7 @@
 """Boolean masks along one axis"""
 import numpy as np
 
+
 def runs(mask):
     """(starts, stops) of the True runs of a 1-D mask, stops exclusive: two int arrays of the same length"""
     m = np.asarray(mask)

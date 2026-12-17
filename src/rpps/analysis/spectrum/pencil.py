@@ -10,7 +10,9 @@ FSK tones in a short burst, a pilot beside a carrier, cyclic lines of a short ca
 (those over `floor` of the largest), or is given.
 """
 import numpy as np
+
 from ... import _strings
+
 _s = _strings.of(__name__)
 
 def lines(x, Fs, K=None, L=None, floor=0.05, max_samples=4096):

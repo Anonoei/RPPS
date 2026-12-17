@@ -1,22 +1,24 @@
 """Definitions loaded into objects (rpps._config)"""
-from typing import Any
-from pathlib import Path
 import json
+from pathlib import Path
+from typing import Any
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import _copy, hint
 from .current import search_memo
-from .paths import roots
-from .registry import _ensure, domains
-from .disk import _isdir, _subdirs
-from .reading import _head
-from .selection import expand_tags, state, tags
-from .files import _files, find
 from .definitions import _current, read, stamp, watching
-from .params import examples, resolve
+from .disk import _isdir, _subdirs
+from .files import _files, find
 from .keys import load_obj
 from .listing import file_tags, ls, map_tags
-from .. import _strings
+from .params import examples, resolve
+from .paths import roots
+from .reading import _head
+from .registry import _ensure, domains
+from .selection import expand_tags, state, tags
+
 _s = _strings.of(__name__)
 
 def tagged(tag=None, all=False):

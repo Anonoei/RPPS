@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.symbol.mapping import bit_rotations
 from support.gpu import GPU, needs_gpu
 
+
 def _rotations():
     c = rp.symbol.load("psk/qpsk")
     return bit_rotations(c.points, c.mapping.arr, c.bits_per_symbol)

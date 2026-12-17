@@ -8,6 +8,7 @@ from rpps import _config
 from rpps.ui import profiles
 from rpps.ui.workbench import profiles as names
 
+
 def test_every_profile_is_listed_with_a_link_the_tree_can_place():
     said = profiles.listing()
     assert [p["name"] for p in said["profiles"]] == names()
@@ -59,6 +60,7 @@ def test_no_path_of_the_servers_is_said(tmp_path):
 def test_the_socket_answers(tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
     async def read(ws, kind):
         async with asyncio.timeout(30):

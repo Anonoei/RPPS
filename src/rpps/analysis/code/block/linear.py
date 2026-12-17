@@ -18,21 +18,21 @@ The rank methods need about n + settings.linear.EXTRA rows of n bits with few er
 sqrt(len(bits)), at a bit error rate well below 1/n^2 (after a decoder, or a strong signal). What they find is a Guess:
 decoded once saved.
 """
+import contextvars
 import os
 from collections import Counter
-import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from ....events import checkpoint
 from .... import _accel
-
-from ....math.gf2 import rank, nullspace, pmod, pgcd, porder, berlekamp_massey, lfsr_taps
-from ....math.prob import z_critical
-from ...result import Hypothesis, Guess
-from ... import settings
 from ...._sentinel import SENTINEL
+from ....events import checkpoint
+from ....math.gf2 import berlekamp_massey, lfsr_taps, nullspace, pgcd, pmod, porder, rank
+from ....math.prob import z_critical
+from ... import settings
+from ...result import Guess, Hypothesis
+
 
 def deficiency(bits, L, offset=0, segments=3, extra=SENTINEL):
     """L minus the rank of rows of L bits from `offset`, the largest over `segments` stretches of the bits (an error in a row
@@ -163,8 +163,8 @@ def primitive_polys(m):
 
 def bch_of(g, n_sent):
     """The narrow-sense BCH definition with generator g, if it is one: {"type": "bch", ...} or None"""
-    from ....logger import Logger
     from ....code.types.bchgf import bchgf
+    from ....logger import Logger
     N = porder(g)
     r = g.bit_length() - 1
     if N is None:

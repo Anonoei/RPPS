@@ -3,9 +3,10 @@ from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 
-from .meta import timed
-from ..errors import StreamError
 from .. import _strings
+from ..errors import StreamError
+from .meta import timed
+
 _s = _strings.of(__name__)
 
 def _stream_of(data):
@@ -326,7 +327,9 @@ class BitStage(Stage):
 def tag_stages(package, category):
     """Give every Stage class defined in `package` (a module or package name, submodules included) the Category `category`,
     unless the class sets its own. In this architecture the package is the category (rpps.base)"""
-    import importlib, pkgutil, sys
+    import importlib
+    import pkgutil
+    import sys
     root = importlib.import_module(package)
     names = [package]
     if hasattr(root, "__path__"):
