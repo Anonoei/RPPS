@@ -200,6 +200,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
   with charts and a baseline to check against
 
 ### Changed
+- Caches hold a number of bytes, not entries (rpps._cache, `rpps.base.settings.cache`): the oldest used go first, a cache asked for what it pushed out grows (up to 4 times), and where it can't it keeps what it has rather than push out and make again. All together they hold at most 512 MB, and are emptied before an allocation is refused. `functools.cache` and `lru_cache(maxsize=None)` are no longer used; benchmarks' `--check` counts a memory change over 16 MB and 25%
 
 #### Receiving
 - `ais/vhf` reads more frames in noise, and carriers 1.2 kHz off frequency, where it lost half its frames

@@ -6,10 +6,10 @@ The decided symbols are shaped again by each roll-off's root raised cosine; the 
 It needs far fewer symbols than the spectrum (rate.find_rolloff) and holds through echoes and a filter at the signal's
 edge. A filter cutting into the edges makes a high roll-off read as a lower one, by either method.
 """
-import functools
 
 import numpy as np
 
+from .. import _cache
 from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
 from . import settings
@@ -75,7 +75,7 @@ def _left(x, sps, pts, betas, beta0, span):
         return float(np.sum(np.abs(X - g[:, None]*Z)**2))
     return [residual(b) for b in betas]
 
-@functools.lru_cache(maxsize=256)
+@_cache.cached("TABLE")
 def _bank(beta, span):
     """A roll-off's filters, (2 span - 1 symbols, PER samples): what symbol d from this one gives at j/PER after it"""
     d = np.arange(1 - span, span)

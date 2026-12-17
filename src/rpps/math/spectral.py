@@ -10,7 +10,7 @@ import functools
 import numpy as np
 from pysdrlib.fft import framed_psd
 
-from .. import _strings
+from .. import _cache, _strings
 from . import settings
 from .fft import fft, kernel_takes, rfft
 from .interp import parabolic_offset
@@ -55,7 +55,7 @@ def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
         P *= np.float32(1/(np.sum(win**2)*Fs))
     return P, hop
 
-@functools.lru_cache(maxsize=16)
+@_cache.cached("TABLE")
 def _hann_win(nfft):
     """The Hann window, float32 values held in double"""
     return np.hanning(nfft).astype(np.float32).astype(np.float64)
@@ -133,7 +133,7 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
         rb[np.abs(f[idx] - f[k]) < exclude] = 0
     return out
 
-@functools.lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _window_terms(nfft, hop):
     """The Hann window's correlation between bins (lags 1..7) and between frames hop apart (lags 1, 2, ...)"""
     win = np.hanning(nfft)

@@ -27,11 +27,10 @@ encode(): K' bits a block to E. decode(): E soft bits (positive = 0) a block to 
 not all hold (the transport block's CRC is its caller's). A transport block of several code blocks is
 `rpps.code.types.code_blocks` over this one (config/fec/block/segmented/nr_transport).
 """
-import functools
 
 import numpy as np
 
-from ... import _strings
+from ... import _cache, _strings
 from ...math import gf2
 from .circular import select
 from .code_type import as_llr, register, word_errors
@@ -55,7 +54,7 @@ def _rot(x, s):
     """I(s) x for blocks x (..., Z): the identity shifted right by s, times x: x[(r + s) mod Z]"""
     return np.roll(x, -s, axis=-1)
 
-@functools.lru_cache(maxsize=32)
+@_cache.cached("TABLE")
 def _core_inverse(key, Z):
     """The inverse over GF(2) of the 4Z x 4Z core (rows 0-3, the four columns after the systematic ones)"""
     graph, ks, ils = _GRAPHS[key]

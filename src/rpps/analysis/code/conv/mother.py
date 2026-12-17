@@ -2,11 +2,11 @@
 (for generators g_a, g_b, (c_a * g_b) xor (c_b * g_a) = 0 on codewords), a configured code's fit, and the definition
 a found one is saved as (a child of the configured mother code with these generators, else the generators).
 Its punctured rates: rpps.analysis.code.conv.puncture"""
-import functools
 import itertools
 
 import numpy as np
 
+from .... import _cache
 from ...._sentinel import SENTINEL
 from ....code.coding import cached, mismatch, mismatch_batch, puncture_period
 from ....math import gf2
@@ -22,7 +22,7 @@ def _polys(K):
     """Generators of constraint length K: first and last tap set (otherwise it is a shorter code)"""
     return [np.array((1,) + m + (1,), dtype=np.uint8) for m in itertools.product((0, 1), repeat=K-2)]
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("TABLE")
 def _shared(K):
     """(P, P) bool of the generators `_polys(K)`, kept (not to be written to): pairs with a common factor. Such a pair is a catastrophic code, and its relation holds on
     whatever the factor leaves alike: equal generators test only c_a == c_b (BPSK read as QPSK, or fill), not a code"""

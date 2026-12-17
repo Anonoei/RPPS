@@ -24,3 +24,13 @@ def test_scatter_and_small_changes_do_not():
 
 def test_figures_with_a_tolerance_are_left_to_check():
     assert TOOL["judge"](_rounds((1, 2), tol=0.1), 0.15) == []
+
+
+def test_memory_moves_count_when_they_are_large_enough_to_mean_something():
+    bench = runpy.run_path(str(ROOT / "tools" / "_bench.py"))
+    one = lambda v, unit="MB": {"results": {"m": {"value": v, "unit": unit, "better": "lower", "tol": None}}}
+    status = lambda a, b, unit="MB": bench["compare"](one(a, unit), one(b, unit), 0.25)[0][1]
+    assert status(100, 160) == "regression"      # +60%, +60 MB
+    assert status(20, 30) == "ok"                # +50%, 10 MB: what the allocator happened to hold
+    assert status(100, 110) == "ok"
+    assert status(20, 30, "s") == "regression"   # (the floor is for memory)

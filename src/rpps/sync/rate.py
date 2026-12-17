@@ -1,9 +1,9 @@
 """Symbol rate estimates: the |x|^2 cyclostationary line on samples (`find_baud`), the rate of symbols (`find_rate`), the
 pulse's roll-off from the spectrum (`find_rolloff`)"""
-from functools import lru_cache
 
 import numpy as np
 
+from .. import _cache
 from ..math.fft import fft, ifft, rfft
 from ..math.interp import parabolic_offset
 from ..math.rolling import box_mean
@@ -59,7 +59,7 @@ def _line(x, Fs, lo, hi, pad):
     d = parabolic_offset(*np.log(spec[k-1:k+2] + 1e-30)) if 0 < k < len(spec)-1 else 0.0
     return (k + d)*Fs/N, float(band[k])
 
-@lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _hann(n):
     """np.hanning(n), kept: a survey's boxes come in a few lengths"""
     w = np.hanning(n)

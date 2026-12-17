@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ... import _cache
 from ...math.mask import runs
 from .. import settings
 
@@ -42,7 +43,7 @@ def _run_min(v, w):
     i = np.arange(n)
     return np.minimum(suf[i], pre[i + W - 1])
 
-@functools.lru_cache(maxsize=1)
+@_cache.cached("SMALL")
 def _smooth():
     """The 5-smooth sizes (2^a 3^b 5^c) up to 2^18, sorted: FFTs of these are fast"""
     out, p2 = [], 1

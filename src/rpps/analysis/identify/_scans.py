@@ -4,7 +4,7 @@ import functools
 
 import numpy as np
 
-from ... import _accel, _work
+from ... import _accel, _cache, _work
 from ...code.coding import cached, mismatch, puncture_period
 from ...events import checkpoint
 from ...math.fft import autocorrelation
@@ -186,7 +186,7 @@ def config_blocks(max_n=None):
     return out
 
 
-@functools.lru_cache(maxsize=4)
+@_cache.cached("SMALL")
 def _block_names(state):
     from ... import code as coding
     return tuple(coding.names("block", blind=True))
@@ -436,7 +436,7 @@ def _decode_tail(bits, code, fraction, probe, settle):
     return code.decoder.decode(tail[:len(tail)//nb*nb]).astype(np.uint8)
 
 
-@functools.lru_cache(maxsize=1)
+@_cache.cached("SMALL")
 def _behind(state):
     """{(interleaver, block code)} the shipped profiles decode together (definition names), for config state `state`"""
     from .._shipped import _profiles

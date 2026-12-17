@@ -1,7 +1,6 @@
 """What a profile's link says that the monitor goes by (rp.links): its other direction, whether it hops, how it is on"""
-import functools
 
-from ... import _config
+from ... import _cache, _config
 from ..._config.links import PAIRS, link_of, link_properties
 
 
@@ -11,7 +10,7 @@ def _link(profile):
     except Exception: # (a demod written by hand, naming no profile there is: nothing is known of it)
         return {}
 
-@functools.lru_cache(maxsize=512)
+@_cache.cached("SMALL")
 def _of(state, profile):
     link = _link(profile)
     pairs = tuple(p for p in link.get(PAIRS, ()) if _config.find("profile", p) is not None)

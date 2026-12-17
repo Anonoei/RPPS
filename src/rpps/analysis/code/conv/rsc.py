@@ -24,12 +24,11 @@ The forward search keeps a small beam, so one wrong pick doesn't take every late
 The check's weight w = |g_f| + |g_b| bits sets the noise it takes: its soft value falls as (1 - 2 BER)^w, so the frames
 needed grow as (1 - 2 BER)^(-2w) log K (3GPP's w = 6: about 100 frames of 1000 bits at 4% bit errors).
 """
-import functools
 from typing import Any
 
 import numpy as np
 
-from .... import _strings
+from .... import _cache, _strings
 from ....math.gf2 import fwht
 from .tcm import label_windows
 
@@ -93,7 +92,7 @@ def constituent(s, p, max_memory=6, pfa=1e-6):
     mem, (gf, gb), zv, holds = best
     return Constituent(g_f=gf, g_b=gb, memory=mem, holds=max(holds, 1 - holds), z=zv)
 
-@functools.lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _encoder(g_f, g_b):
     """The RSC encoder (rpps.code.types.turbo.rsc) for polynomials written here bit d = D^d; it writes D^0 first"""
     from ....code.types.turbo import rsc

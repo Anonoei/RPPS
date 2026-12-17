@@ -31,14 +31,14 @@ import functools
 
 import numpy as np
 
-from ... import _effort, _strings
+from ... import _cache, _effort, _strings
 from .code_type import CodeType, as_llr, register, word_errors
 from .layout import KNOWN
 from .polar import encode_u, scl
 
 _s = _strings.of(__name__)
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _table(name):
     from ... import _config
     return [r[1] for r in _config.read(_config.find("table", name))["rows"]]

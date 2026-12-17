@@ -252,6 +252,15 @@ after the module that reads it, with its comment:
 - What is never tuned stays beside its code: a standard's numbers, mathematics, number formats, values a C++ kernel
   holds. List it in `FIXED` of `tests/unit/policy/test_settings.py`, which fails on any other module-level number.
 
+## Caches
+
+A function whose result is kept for its arguments uses `@_cache.cached("TABLE")` (`rpps._cache`), not `functools.cache` or
+`lru_cache`: those keep without limit, or count entries however large they are. A cache has a budget in bytes, named by
+its class in `rpps.base.settings.cache` (`SMALL`, `TABLE` for arrays, `BIG` for long ones); results are shared, so not to be
+written to. A cache asked for what it pushed out grows up to a ceiling, and then stops taking more rather than push out and
+make the same thing again; `rpps._cache.info()` says how each is doing. `tests/unit/policy/test_cache.py` fails on a cache
+of the old kind (a lookup of numbers or names on a hot path is listed there).
+
 ## Strings
 
 What RPPS says to a person (error messages, warnings, CLI help, prints) is not written in the code that says it. It is in

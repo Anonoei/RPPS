@@ -24,13 +24,12 @@ bits would give it:
 `verdict` combines them with the plain statistics: bias, byte distribution, autocorrelation, linear complexity over
 windows (an additive LFSR scrambler shows as complexity much below half a window), and how well zlib compresses.
 """
-import functools
 import zlib
 from typing import Any
 
 import numpy as np
 
-from ... import _config
+from ... import _cache, _config
 from ...math.fft import rfft
 from ...math.gf2 import berlekamp_massey
 from ...math.prob import deviance_z, z_critical
@@ -354,7 +353,7 @@ def known_words():
     """[(name, word, bits, periods or None)] of the sync words looked for (config/table/analysis/sync_words)"""
     return _known_words(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _known_words(state):
     rows = _config.table_rows("analysis/sync_words")
     return [(n, int(w, 0), int(k), None if per is None else tuple(per)) for n, w, k, per in rows]

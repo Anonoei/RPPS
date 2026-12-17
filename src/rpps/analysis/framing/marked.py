@@ -5,13 +5,13 @@ settings.marked.MAX_ERRORS bits, either polarity; then none or each additive scr
 byte RS code dividing the frame, behind each block interleaver with a `depth`, scored by the words that decode within t
 against a random word's chance (`chance`). Returns `Frames`, whose `steps` are the profile steps that read it (CCSDS
 TM: ASM, randomizer, RS interleaved to depth I)."""
-import functools
 import math
 from collections import Counter
 from typing import Any
 
 import numpy as np
 
+from ... import _cache
 from ..._sentinel import SENTINEL
 from ...events import checkpoint
 from ...math import bits as mbits
@@ -19,7 +19,7 @@ from ...math.prob import deviance_z
 from .. import settings
 
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _markers(state):
     from ... import sequence
     from ...profile.steps import word_name
@@ -139,7 +139,7 @@ def _scramblers():
         out.append(f"additive/{name}")
     return out
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("BIG")
 def _keystream(name, n):
     from ...code.scram import serial
     return np.asarray(serial.load(name).seq.bits(n), dtype=np.uint8).reshape(-1)[:n]

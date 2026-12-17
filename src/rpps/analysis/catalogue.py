@@ -28,12 +28,11 @@ bandwidth), or one strong one (baud, chip_rate, scs, code_length, profile, subca
 or a modulation alone, names nothing. Systems the features can't tell apart are reported `tied`, not ordered. A blind tool reads some modulations as
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
-import functools
 from typing import Any
 
 from pysdrlib import units
 
-from .. import _config, _strings
+from .. import _cache, _config, _strings
 from ..errors import ConfigError
 
 _s = _strings.of(__name__)
@@ -99,7 +98,7 @@ def aliases():
     """{name: family} of the modulation names folded to the catalog's (config/table/analysis/modulation_names)"""
     return _aliases(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _aliases(state):
     return {n: f for n, f in _config.table_rows("analysis/modulation_names")}
 

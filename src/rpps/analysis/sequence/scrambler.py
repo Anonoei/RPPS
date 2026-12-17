@@ -18,12 +18,11 @@ while (idle fill, padding, a fixed header) y is the LFSR sequence itself, or its
 linear complexity L (its register length) where random bits have half their length (`additive_search`, by
 Berlekamp-Massey over sliding windows). A bare PRBS (a test pattern: ITU-T O.150/O.151) is the same everywhere.
 """
-import functools
 import itertools
 
 import numpy as np
 
-from ... import _config, _strings
+from ... import _cache, _config, _strings
 from ...code.scram.scrambler import Feedthrough
 from ...events import checkpoint
 from ...math import bits as bitops
@@ -126,7 +125,7 @@ def known_lfsr():
     """{taps: name} of the recurrences known by name (config/table/analysis/lfsr)"""
     return _known_lfsr(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _known_lfsr(state):
     return {tuple(t): name for t, name in _config.table_rows("analysis/lfsr")}
 
@@ -320,7 +319,7 @@ def descramblers():
     """Self-synchronising descramblers {name: taps}: out[t] = in[t] ^ in[t-k] for each tap"""
     return {"g3ruh": (12, 17), "v34": (18, 23), "none": ()}
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def cached_scrambler(ref):
     """A scrambler definition's JSON (its "poly": the taps), read once"""
     from ... import _config

@@ -7,11 +7,11 @@ period. At rate 1/2 it is g_b * c_a = g_a * c_b: the stream through both generat
 A stream of the code at the right alignment fails a check of weight w with probability (1 - (1 - 2p)^w)/2 at bit error
 rate p; any other stream fails it half the time. Counting failures is XORs: no trellis, so every code, pattern and
 alignment can be looked at, and only what shows goes to the Viterbi decoder."""
-import functools
 import itertools
 
 import numpy as np
 
+from .... import _cache
 from ....math import gf2
 from ... import settings
 
@@ -33,14 +33,14 @@ def annihilators(generator, puncture=None, invert=None):
     s = settings.checks
     return _annihilators(g.tobytes(), g.shape, pat.tobytes(), pat.shape, inv.tobytes(), s.KEEP, s.PERIODS, s.BASIS)
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("TABLE")
 def _subsets(n):
     """(2^n - 1, n) uint8: every non-empty subset of n vectors"""
     out = np.array(list(itertools.product((0, 1), repeat=n))[1:], np.uint8)
     out.flags.writeable = False
     return out
 
-@functools.lru_cache(maxsize=4096)
+@_cache.cached("TABLE")
 def _annihilators(gb, gshape, pb, pshape, ib, keep, periods, combined):
     g = np.frombuffer(gb, np.uint8).reshape(gshape)
     pat = np.frombuffer(pb, np.uint8).reshape(pshape)

@@ -14,11 +14,11 @@ What is needed: the length n, from `lengths` (hints, the frame period of the bit
 exhaustively; at least `words` + 2 codewords of bits with few errors. Symbol interleaving (depth I: codeword bytes every
 I-th byte) is undone by `depths`.
 """
-import functools
 import math
 
 import numpy as np
 
+from .... import _cache
 from ....events import checkpoint
 from ....math.gf import GF
 from ....math.prob import deviance_z
@@ -72,7 +72,7 @@ def _mul_tables(EXP, LOG, power):
     e = (LOG[p, by] + (np.arange(255)*power)[None, :, None]) % 255
     return np.where(by == 0, 0, EXP[p, e]).astype(np.uint8)
 
-@functools.lru_cache(maxsize=4)
+@_cache.cached("TABLE")
 def _by_beta(exp, log):
     """`_mul_tables` at power 1 of the fields with these EXP and LOG (as bytes): kept, a search asks it at every length"""
     EXP = np.frombuffer(exp, np.int64).reshape(-1, 510)

@@ -38,13 +38,12 @@ Measured (error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, rol
                                            / 0.7-1.3    / 0.2-0.6    / 0.1-0.3    / 0.1-0.2
     blind                     None         -0.2 / 0.3   -0.0 / 0.2   +0.0 / 0.1   +0.0 / 0.04  None, or 26-38 dB high
 """
-from functools import lru_cache
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 
-from .. import _strings
+from .. import _cache, _strings
 from .._sentinel import SENTINEL
 from ..base import Stage
 from ..math.fft import fft, ifft
@@ -187,7 +186,7 @@ def _shifted_spectra(x, sps, nseg):
     return (np.fft.fftfreq(nseg)*sps, np.mean(np.abs(U)**2, axis=0), np.mean(np.abs(V)**2, axis=0),
             np.mean(U*np.conj(V), axis=0), K)
 
-@lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _templates(nseg, sps):
     """The correlation |E U V*|^2 at Es = 1 for each roll-off, after the window's smoothing, on the bins |f| < 1/2T"""
     M = nseg*_OVER

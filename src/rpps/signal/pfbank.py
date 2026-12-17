@@ -17,12 +17,11 @@ those channels with it: the receiver's own filter takes them off (`mid - span.ce
 FFTBank cuts channels of any width from one long transform: sharper, and one channel's work after another in one place.
 This bank's transforms are short (they stay in the cache and spread over threads).
 """
-from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
 
-from .. import _accel, _strings
+from .. import _accel, _cache, _strings
 from ..math.fft import fft, ifft
 from . import settings
 
@@ -44,7 +43,7 @@ def channels_for(Fs, spacing):
     a little less"""
     return max(16, 1 << int(np.ceil(np.log2(max(Fs/spacing, 1.0)))))
 
-@lru_cache(maxsize=8)
+@_cache.cached("TABLE")
 def _cutoff(taps, beta):
     """The prototype's cutoff [channel spacings] at which neighboring channels' squared responses add closest to one"""
     per, pad = 64, 64 # Points a channel period in time, and the zero padding that sets the frequency grid

@@ -103,10 +103,9 @@ convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
 import copy
-import functools
 import re
 
-from .. import _config, _strings
+from .. import _cache, _config, _strings
 from ..errors import ConfigError
 
 _s = _strings.of(__name__)
@@ -187,7 +186,7 @@ _config.declare_definition("table", {"columns": "list! the columns", "rows": "li
 
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def table(name):
     """Load a table resource by name: `rp.profile.table("dvbs2/modcod")`"""
     return _config.load("table", name)

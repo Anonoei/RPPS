@@ -2,7 +2,7 @@ import functools
 
 import numpy as np
 
-from ... import _accel, _strings
+from ... import _accel, _cache, _strings
 from ...math import cyclic
 from ...math.gf import GF
 from .. import settings
@@ -83,7 +83,7 @@ class bchgf(CodeType):
         found = cyclic.correct(self.gf, S, self.den, 2*self.t, self.t, fcr=1, binary=True)
         return None if found is None else found[0]
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("TABLE")
 def _generator(m, poly, t):
     """Binary generator polynomial of the t-error BCH code over GF(2^m), highest degree first (cached: read-only)"""
     gf = GF(m, poly)
@@ -104,7 +104,7 @@ def _generator(m, poly, t):
     g.flags.writeable = False
     return g
 
-@functools.lru_cache(maxsize=settings.bchgf.CACHED)
+@_cache.cached("BIG") # (a DVB-S2 frame's is 12-30 MB)
 def _parity(m, poly, t, k):
     """Parity block of the systematic encoder: row i is x^(r+k-1-i) mod g(x), float32 (k, r) for a product with the message
 

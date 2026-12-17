@@ -29,12 +29,11 @@ Limits: frames must be error free (decoded, or a CRC would not be there to find)
 turn (`trials`), so some bad frames are tolerated. A per-frame value XORed onto the field (LTE's RNTI mask) looks like
 a varying xorout and is not found. Needs four frames of one length and a few more to confirm.
 """
-import functools
 from typing import Any
 
 import numpy as np
 
-from ... import _config
+from ... import _cache, _config
 from ...math import gf2
 from ...math.bits import reflect
 from ..result import Guess
@@ -161,7 +160,7 @@ def _catalogue(w, p):
     """Shipped config/crc definitions of this width and generator: [(name, init, xorout, refin, refout)]"""
     return [c[1:] for c in _shipped(_config.state()) if c[0] == (w, p)]
 
-@functools.lru_cache(maxsize=4)
+@_cache.cached("SMALL")
 def _shipped(state):
     """Every shipped config/crc definition as ((width, poly), name, init, xorout, refin, refout), read once for a
     configuration (`state`): a search asks for each candidate generator"""
@@ -235,7 +234,7 @@ def _reductions(g, widths, depth=3):
     """`_reduced` of widths as a set (kept: the same generators come back at every end and every set of frames)"""
     return _reduced(g, frozenset(widths), depth)
 
-@functools.lru_cache(maxsize=4096)
+@_cache.cached("TABLE")
 def _reduced(g, widths, depth):
     """g and g with up to `depth` small irreducible factors divided out, of a degree in widths: a GCD of a few
     differences keeps the factors they happen to share besides the generator"""

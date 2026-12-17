@@ -8,11 +8,11 @@ right one lets the Viterbi decoder reproduce what was received (only channel err
 
 Mother codes are those in config/fec/conv (both generator orders: which of the two outputs goes first is not known).
 """
-import functools
 import itertools
 
 import numpy as np
 
+from .... import _cache
 from ...._sentinel import SENTINEL
 from ....math.prob import deviance_z
 from ... import settings
@@ -20,7 +20,7 @@ from ...result import Guess, Hypothesis, Report, pick
 from .checks import annihilators, screen
 
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def patterns(P):
     """Rate P/(P+1) puncture patterns (2, P), one per turn (built once per P; read only)"""
     seen, out = set(), []

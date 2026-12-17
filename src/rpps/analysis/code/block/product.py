@@ -9,10 +9,10 @@ no remainder by one primitive polynomial. So the row length is read from the par
 remainders, then the same down the columns, and across the planes of what is left (a third axis). A frame may hold
 several blocks, and a block may be shortened at its start (leading zeros of the array, not sent).
 """
-import functools
 
 import numpy as np
 
+from .... import _cache
 from ....math.gf2 import pmod
 from ... import settings
 from ...result import Guess, Hypothesis
@@ -28,7 +28,7 @@ def _remainders(lines, poly):
     return float(np.mean(~syndrome.any(axis=1) & (lines.sum(axis=1) % 2 == 0)))
 
 
-@functools.lru_cache(maxsize=4096)
+@_cache.cached("TABLE")
 def _powers(n, poly):
     """x^i modulo `poly` for each of a word's n - 1 places before its parity bit, as rows of bits"""
     r = poly.bit_length() - 1
@@ -94,7 +94,7 @@ def _axis(lines, hold):
     return None
 
 
-@functools.lru_cache(maxsize=512)
+@_cache.cached("TABLE")
 def _prescreen(B, N, longest, most):
     """(row lengths, starts, ends, bounds) for `_row_lengths` on B blocks of N bits: where each of the first `most` rows of
     each length starts and ends in the blocks' running sums, a length's rows from its bound on"""

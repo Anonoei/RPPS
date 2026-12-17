@@ -116,5 +116,10 @@ def need(size, what, hint):
         return
     have = available() if budget is None else budget
     if have is not None and size > have:
+        from . import _cache
+        if _cache.clear_all(): # (what was kept to be quick goes before what is asked for fails)
+            release()
+            have = available() if budget is None else budget
+    if have is not None and size > have:
         of = "available" if budget is None else "RPPS_MAX_MEMORY allows"
         raise OutOfMemory(_s.needs_gib_gib(what=what, size=size / 2 ** 30, have=have / 2 ** 30, of=of, hint=hint))

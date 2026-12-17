@@ -1,9 +1,8 @@
-import functools
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import _strings
+from .. import _cache, _strings
 from ..code.types.code_type import CodeType
 from ..math.bits import reflect
 
@@ -11,7 +10,7 @@ _s = _strings.of(__name__)
 
 _REV8 = np.array([reflect(i, 8) for i in range(256)], dtype=np.uint8) # Byte with its bits reversed
 
-@functools.lru_cache(maxsize=256)
+@_cache.cached("TABLE")
 def _byte_table(width, poly, mask):
     """Register update for one byte, most significant bit first, once a (width, poly): the shipped definitions repeat
     a few polynomials (read only)"""

@@ -70,19 +70,18 @@ Algebraic constructions:
 
 `permutation(spec)` makes one from a spec or a list.
 """
-import functools
 import math
 
 import numpy as np
 
-from ... import _strings
+from ... import _cache, _strings
 
 _s = _strings.of(__name__)
 
 def _bits_of(n):
     return max(1, int(n - 1).bit_length())
 
-@functools.lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _addresses(bits, width, taps, zeros, init, toggle, wires):
     """Every address of an `lfsr` register, before any is skipped (a long one is asked for at several lengths)"""
     out, r = np.zeros(1 << bits, dtype=np.int64), 0

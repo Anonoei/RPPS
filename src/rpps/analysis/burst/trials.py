@@ -31,13 +31,12 @@ a CRC over the rest (rpps.analysis.framing.crc.search), else a checksum (framing
 (rp.profile.candidates) is run on the bursts laid end to end at its rate: those whose frames' checks pass, the most
 first, `named` the first when its checks pass more than fail.
 """
-import functools
 from typing import Any
 
 import numpy as np
 from pysdrlib import units
 
-from ... import _config, _strings, events
+from ... import _cache, _config, _strings, events
 from ..._sentinel import SENTINEL
 from .. import settings
 
@@ -48,7 +47,7 @@ def chirp_systems():
     """[(name, profile, sync word, bandwidths)] of config/table/analysis/chirp_systems"""
     return _chirp_systems(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _chirp_systems(state):
     return [(n, p, int(w, 0), tuple(b)) for n, p, w, b in _config.table_rows("analysis/chirp_systems")]
 

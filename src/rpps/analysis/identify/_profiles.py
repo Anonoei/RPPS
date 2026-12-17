@@ -1,6 +1,5 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import copy
-import functools
 import json
 import math
 from collections import Counter
@@ -8,6 +7,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from ... import _cache
 from ...profile.steps import code_kind
 from .. import settings
 from .._shipped import _profiles
@@ -62,7 +62,7 @@ def _profile_codes():
     from ... import _config
     return _codes_of(_config.state())
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _codes_of(state):
     out = Counter()
     for name, obj, _ in _profiles():

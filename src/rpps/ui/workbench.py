@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config, _strings
+from .. import _cache, _config, _strings
 from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
 from . import figures, plots, settings, source
@@ -140,7 +140,7 @@ _TRY = {Kind.SAMPLES: "No symbol rate or modulation was found: try another signa
         Kind.SYMBOLS: "No mapping to bits was found: pick a constellation under Options, or check the symbol rate.",
         Kind.BITS: "No code, scrambler or framing was found. Try a raster at the frame length, or a longer capture."}
 
-@functools.cache
+@_cache.cached("SMALL")
 def usually(top=8):
     """What step usually comes after what, counted over the chains of every profile there is: {"category kind" of a step
     (or "" for the first of a chain): [["category kind" that follows it, how many chains have it], ...] most first}. A
