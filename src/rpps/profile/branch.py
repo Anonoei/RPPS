@@ -74,8 +74,11 @@ needs no description of its own: what the branches read, and what they don't:
      ...}
 
 A known region's entry: "range" or "after", one of "sequence" (a name, or {"step": id}), "word" (with "bits"; "order"
-lsb: sent least significant first) and "scramble" (its sequence over zeros, from the region's start; "args"), and
-"if", an expression over the frame's fields. Items in no range and no known region are zeros.
+lsb: sent least significant first), "scramble" (its sequence over zeros, from the region's start; "args") or "balance"
+(bits worked out from the rest of the frame: {"over": [a, b], "values": [0, 1, 3, 2], "total": t} reads the frame's bits a
+to b in words as wide as the range, each word's value from "values", and fills the range with the word whose value makes
+the sum t mod the number of values: TETRA's phase adjustment bits), and "if", an expression over the frame's fields.
+Items in no range and no known region are zeros.
 
 **Frame counters.** A frame number that headers carry now and then (a TDMA frame number in a synchronization burst) is
 counted on, and what is worked out from it named once, for both sides:

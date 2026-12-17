@@ -1,0 +1,59 @@
+{
+  "comment": [
+    "Efergy e2 classic electricity transmitters, 433.55 MHz: 2-FSK, pulse-width coded in chips of 65 us (a 0 is two",
+    "chips low and one high, a 1 one low and two high), after eight chips high;",
+    "64 bits under a byte sum (link header `efergy_e2`). The capture is the channel at `sps` samples a chip (245 kS/s:",
+    "16)"
+  ],
+  "ref": "rtl_433 (efergy_e2_classic.c); checked on recordings",
+  "tags": ["efergy"],
+  "params": {
+    "sps": {"default": 16, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 15310.0, "type": "float", "comment": "chips a second"},
+    "sep": {"default": 96000.0, "type": "float", "comment": "Hz between the two frequencies"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "sep + 2*rate", "min_bw": "bw/4", "min_samples": "Fs*20e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"start": 0, "id_low": 0, "id_high": 0, "flags": 64, "value": 0, "exponent": 0},
+      "drive": {
+        "message": {
+          "start": "start",
+          "id_low": "id_low",
+          "id_high": "id_high",
+          "flags": "flags",
+          "value": "value",
+          "exponent": "exponent"
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "sep/2 + rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.008,
+      "max_s": 0.2,
+      "gap_s": 0.003,
+      "lead": 128,
+      "tune": {"factor": 6.0, "window_samples": 64}
+    },
+    {"signal": "shift", "id": "lift", "cycles": {"expr": "sep/2/(rate*sps)"}},
+    {"wave": "fm", "h": {"expr": "2*sep/rate"}},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.88/rate"}, {"expr": "1.12/rate"}],
+      "on": [1, 2, 8],
+      "off": [1, 2, 8],
+      "tune": {"window_s": 0.04, "gate": 1.5}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 16}, "tail": {"word": 0, "bits": 8}},
+    {"sync": "find_word", "id": "sync", "sequence": "efergy_e2_start", "errors": 1, "polarity": false},
+    {"code": "line", "id": "chips", "name": "prefix", "words": ["001", "011"]},
+    {"link": "header", "id": "message", "name": "efergy_e2"}
+  ]
+}

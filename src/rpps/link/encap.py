@@ -131,6 +131,43 @@ class Frame(Encap):
     bare = False # Transmitting, only the frames (flag, body, flag), one after another: the flags before, between and after
                  # them, the training and the lead are a continuous transmitter's (rpps.profile.idle), sent as it says
 
+    _starts, _start = (), False # A burst framing's: where frames start in the block being decoded
+
+    def control(self, frame=None):
+        """A burst starts here (a framing whose frames come in bursts, `rpps.link.counted`)"""
+        self._start = True
+
+    def decode_frames(self, data, starts):
+        self._starts = tuple(starts)
+        try:
+            return self.decode(data)
+        finally:
+            self._starts = ()
+
+    def _bursts(self, coder, x, ctx):
+        """The frames of the bursts in `x`, each from its start: (their payload bits, the frames as `frames_at` gives them,
+        indexed in x)"""
+        from ..base.rpps import frame_pieces
+        key = (self, "burst") # (the open burst's bits, None once it has been read)
+        held = ctx.pop(key, np.zeros(0, np.uint8))
+        starts = set(self._starts) | ({0} if self._start else set())
+        self._start = False
+        out, frames = [np.zeros(0, bool)], []
+        for a, end, new in frame_pieces(len(x), starts):
+            if new:
+                held = np.zeros(0, np.uint8)
+            if held is None:
+                continue
+            base = a - len(held)
+            held = np.concatenate((held, np.asarray(x[a:end], np.uint8)))
+            if coder.consumed(held):
+                out.append(coder.decode(held))
+                frames += [(base + s, p, ok, fcs) for s, p, ok, fcs in coder.frames_at(held)[0]]
+                held = None
+        if not ctx.get(FLUSH):
+            ctx[key] = held
+        return np.concatenate(out), frames
+
     def _block(self, enc):
         return 8 if enc else 1
 
@@ -169,6 +206,10 @@ class Frame(Encap):
             out = coder.encode([frame], lead=self.lead if first else 0, state=state)
             if state:
                 ctx[(self, "line")] = state
+            return out, None
+        if hasattr(coder, "unwrap"):
+            out, frames = self._bursts(coder, x, ctx)
+            ctx[(self, "frames")] = frames
             return out, None
         key = (self, "held")
         prev = ctx.pop(key, np.zeros(0, np.uint8))
@@ -217,6 +258,7 @@ class Frame(Encap):
     def load(name, obj):
         from . import serial
         log = Logger().Child("Coding", _config.LOG_CODING).Child(name)
+        burst = None
         if obj.get("type") == "bytes":
             from .bytestuff import bytestuff
             fcs = serial.load(f"crc/{obj['fcs']}").encoder if obj.get("fcs") else None
@@ -227,9 +269,15 @@ class Frame(Encap):
                                obj.get("min_bytes", 1))
         else:
             fcs = serial.load(f"crc/{obj['fcs']}").encoder
-            i_code = _hdlc_code(log, fcs, _int(obj, "flag", 0x7E), obj.get("stuff", 5), obj.get("nrzi", False),
-                                obj.get("min_bytes", 4), obj.get("order", "lsb"), obj.get("training", ""), obj.get("idle", 2))
-        impl = type(name, (Frame,), dict())
+            args = (fcs, _int(obj, "flag", 0x7E), obj.get("stuff", 5), obj.get("nrzi", False),
+                    obj.get("min_bytes", 4), obj.get("order", "lsb"), obj.get("training", ""), obj.get("idle", 2))
+            burst = obj.get("burst")
+            if burst:
+                from .counted import counted
+                i_code = counted(log, burst, *args)
+            else:
+                i_code = _hdlc_code(log, *args)
+        impl = type(name, (Frame,), {"CONTROLS": {"frame": "live"}} if burst else dict())
         impl.name = name
         impl.check_name = obj.get("fcs")
         if obj.get("payload_fields"):

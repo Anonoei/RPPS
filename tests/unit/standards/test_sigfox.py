@@ -137,3 +137,120 @@ def test_a_replica_with_a_first_transmissions_type_is_not_read():
     bits = frame(cls, pkt, 1)
     bits[20:32] = [(FIRST[cls] >> (11 - i)) & 1 for i in range(12)]
     assert not [m for m in receive(dbpsk(bits)) if m.payload is not None and m.crc_ok]
+
+# ---- the downlink, against a frame builder written out here from librenard's downlink.c (none of RPPS's definitions)
+
+DL_FS, DL_SPS = 600.0*8, 8
+DL_H = ["100010011010111", "010011010111100", "001001101011110", "000100110101111"]
+
+def dl_scramble(frame, devid, seqnum):
+    state = (devid*seqnum) & 0x1FF or 0x1FF
+    out = bytearray(frame)
+    def step(s):
+        for _ in range(8):
+            s = ((((s >> 5) ^ s) & 1) << 8) | (s >> 1)
+        return s
+    for j in range(8):
+        state = step(state)
+        out[j] ^= (state >> (j + 1)) & 0xFF
+        out[j + 1] ^= ((state & ((1 << (j + 1)) - 1)) << (7 - j)) & 0xFF
+    for j in range(6):
+        state = step(state)
+        out[j + 9] ^= (state >> (j + 1)) & 0xFF
+        if j != 5:
+            out[j + 10] ^= ((state & ((1 << (j + 1)) - 1)) << (7 - j)) & 0xFF
+    return bytes(out)
+
+def dl_crc(data):
+    c = 0
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = ((c << 1) ^ 0x2F) & 0xFF if c & 0x80 else (c << 1) & 0xFF
+    return c
+
+def dl_frame(body, devid, seqnum):
+    frame = bytearray(4) + bytearray(body) + bytes([dl_crc(body)])
+    for k in range(8):
+        data = [(frame[4 + d] >> (7 - k)) & 1 for d in range(11)]
+        for r in range(4):
+            frame[r] |= (sum(int(DL_H[r][4 + d])*data[d] for d in range(11)) & 1) << (7 - k)
+    return dl_scramble(frame, devid, seqnum)
+
+def dl_signal(frame, seed=0, noise=0.03):
+    bits = "0" + "01"*45 + "1001000100111" + "".join(format(b, "08b") for b in frame) + "01"
+    nrz = np.repeat(np.array([1.0 if c == "1" else -1.0 for c in bits]), DL_SPS)
+    t = np.arange(-2*DL_SPS, 2*DL_SPS + 1)/DL_SPS
+    g = np.exp(-t**2/(2*(np.sqrt(np.log(2))/(2*np.pi*0.5))**2))
+    nrz = np.convolve(nrz, g/g.sum(), "same")
+    phase = 2*np.pi*800.0*np.cumsum(nrz)/DL_FS
+    x = np.concatenate((np.zeros(800, complex), np.exp(1j*phase), np.zeros(800, complex)))
+    rng = np.random.default_rng(seed)
+    return (x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+
+def dl_receive(x, devid, seqnum):
+    rx = rp.profile.load("sigfox/downlink", devid=devid, seqnum=seqnum).rx()
+    rx(rp.Data(x, Fs=DL_FS, sps=DL_SPS, flush=True))
+    return rx.take_messages()
+
+DL_CASES = [(0x004D33DB, 0x012), (0x0030A1B2, 0x7FF), (0x12345678, 0x001), (0x00ABCD00, 0x200)] # the last: the seed of all ones
+
+@pytest.mark.parametrize("devid, seqnum", DL_CASES)
+def test_a_downlink(devid, seqnum):
+    body = bytes(np.random.default_rng(seqnum).integers(0, 256, 10, dtype=np.uint8))
+    good = [m for m in dl_receive(dl_signal(dl_frame(body, devid, seqnum)), devid, seqnum) if m.crc_ok]
+    assert [m.payload for m in good] == [body]
+
+def test_a_downlink_with_a_bit_error_in_every_word():
+    devid, seqnum = DL_CASES[0]
+    body = bytes(range(1, 11))
+    frame = bytearray(dl_frame(body, devid, seqnum))
+    for k in range(8):
+        frame[(3*k + 1) % 15] ^= 1 << (7 - k)
+    assert [m.payload for m in dl_receive(dl_signal(bytes(frame)), devid, seqnum) if m.crc_ok] == [body]
+
+def test_a_downlink_for_another_device_does_not_check():
+    devid, seqnum = DL_CASES[0]
+    assert not [m for m in dl_receive(dl_signal(dl_frame(bytes(range(10)), devid, seqnum)), devid + 1, seqnum) if m.crc_ok]
+
+@pytest.mark.parametrize("devid, seqnum", DL_CASES)
+def test_the_downlink_transmitter_sends_the_same_bits(devid, seqnum):
+    body = bytes(np.random.default_rng(7).integers(0, 256, 10, dtype=np.uint8))
+    p = rp.profile.load("sigfox/downlink", devid=devid, seqnum=seqnum)
+    out = p.tx()([rp.Data(np.unpackbits(np.frombuffer(body, np.uint8)).astype(bool), Fs=600.0, sps=1)], flush=True)
+    x = np.asarray(out.data)
+    f = np.angle(x[1:]*np.conj(x[:-1]))
+    f = f[np.argmax(np.abs(f) > 0.01):]
+    want = "1011001000100111" + "".join(format(b, "08b") for b in dl_frame(body, devid, seqnum))
+    reads = ["".join("1" if v > 0 else "0" for v in f[k::DL_SPS]) for k in range(DL_SPS)]
+    assert any(want in r for r in reads)
+    assert any("10"*40 in r[:r.find(want)] for r in reads if want in r) # the whole preamble before it
+
+# Frames as sent after the sync word. The first is published by renard (github.com/Jeija/renard, "Downlink Encoding");
+# the next two are downlinks received over the air (renard-phy's sample recordings, demodulated); the rest are
+# librenard's encoder
+DL_VECTORS = [
+    (0x004D33DB, 0x1A1, "deadbeef02468ace", "3516816cc7ce125ef60d5b6d78c1c1"),
+    (0x004D33DB, 0x14C, "0000000000000000", "1860f451a1c54b62f91e76a562b288"),
+    (0x004D33DB, 0x1FA, "deadbeefdeadbeef", "f66fa9ceee8f9fdf66c0b0c526fea3"),
+    (0x004D33DB, 0x012, "0123456789abcdef", "11fc6e6094f13d8f8745b4bd3860e1"),
+    (0x0030A1B2, 0x7FF, "deadbeef00ff55aa", "bbf1e25b908ee963913a26d6883965"),
+    (0x12345678, 0x001, "0000000000000000", "0b15cc5faa5a8f190199cd7f3a5700"),
+    (0x00ABCD00, 0x200, "ffffffffffffffff", "05e458ab23d733b715c28b7854bb98"),
+    (0x0000BEEF, 0xFFF, "8040201008040201", "85fbe4c7f114fb2f4f998b58fc5e1a"),
+]
+
+@pytest.mark.parametrize("devid, seqnum, payload, air", DL_VECTORS)
+def test_a_downlink_frame_from_renard(devid, seqnum, payload, air):
+    frame = bytes.fromhex(air)
+    good = [m for m in dl_receive(dl_signal(frame), devid, seqnum) if m.crc_ok]
+    assert [m.payload[:8].hex() for m in good] == [payload]
+    body = good[0].payload
+    assert dl_frame(body, devid, seqnum) == frame
+    p = rp.profile.load("sigfox/downlink", devid=devid, seqnum=seqnum)
+    out = p.tx()([rp.Data(np.unpackbits(np.frombuffer(body, np.uint8)).astype(bool), Fs=600.0, sps=1)], flush=True)
+    x = np.asarray(out.data)
+    f = np.angle(x[1:]*np.conj(x[:-1]))
+    f = f[np.argmax(np.abs(f) > 0.01):]
+    want = "1011001000100111" + "".join(format(b, "08b") for b in frame)
+    assert any(want in "".join("1" if v > 0 else "0" for v in f[k::DL_SPS]) for k in range(DL_SPS))

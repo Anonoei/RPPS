@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "Interlogix / GE / UTC security sensor message after its start bit, least significant bit first:",
+    "the sensor's number, its type (0xa contact, 0x4 motion, 0xf keyfob, ...), trigger count, battery and input states",
+    "in `state`, two parity bits (each makes the ones of every other bit odd), a spare bit, a one, and the count of",
+    "ones modulo 8, most significant bit first"
+  ],
+  "ref": "US patent 5761206, rtl_433 (interlogix.c); checked on recordings",
+  "tags": ["interlogix"],
+  "order": "lsb",
+  "fields": [
+    {"name": "id", "bits": 20},
+    {"name": "type", "bits": 4},
+    {"name": "state", "bits": 15},
+    {"name": "parity_odd", "bits": 1},
+    {"name": "parity_even", "bits": 1},
+    {"name": "spare", "bits": 1},
+    {"name": "one", "bits": 1},
+    {"name": "ones", "bits": 3}
+  ],
+  "payload": "0",
+  "valid": "(popcount((id | type << 20 | state << 24) & 366503875925) + parity_even) % 2 == 1 and (popcount((id | type << 20 | state << 24) & 183251937962) + parity_odd) % 2 == 1 and bitrev(ones, 3) == (1 + popcount(id | type << 20 | state << 24)) % 8"
+}

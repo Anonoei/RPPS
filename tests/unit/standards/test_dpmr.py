@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+import rpps as rp
 from support.radio_tx import field, crc, rrc, fsk, receive
 
 FS1, FS2, FS3 = field(0x57FF5F75D577, 48), field(0x5FF77D, 24), field(0x7DDFF5, 24)
@@ -37,7 +38,7 @@ def signal(seed, esn0=None):
     r = lambda n: rng.integers(0, 2, n).astype(np.uint8)
     called, own = int(rng.integers(1, 1 << 24)), int(rng.integers(1, 1 << 24))
     header = np.concatenate((field(0, 4), field(called, 24), field(own, 24), r(20)))
-    hi = coded(header, 8, 0xFF, 0x07)
+    hi = coded(header, 8, 0x00, 0x07)
     cch = []
     frames = [np.concatenate((FS1, hi, r(24), hi))]
     for sf in range(2):
@@ -61,7 +62,7 @@ def signal(seed, esn0=None):
 def check(msgs, called, own, header, cch, end):
     of = lambda kind: [m for m in msgs if m.kind == kind and m.crc_ok is not False]
     got = [(m.fields["called"], m.fields["own"]) for m in of("header")]
-    assert got[:2] == [(called, own)]*2 # (nothing checks a header: a chance sync match in data gives one of noise)
+    assert got[:2] == [(called, own)]*2
     assert [(m.fields["fn"], m.fields["slow_data"]) for m in of("cch")] == \
            [(int(c[0]*2 + c[1]), int("".join(map(str, c[23:41])), 2)) for c in cch]
     assert all(m.crc_ok for m in of("cch"))
@@ -90,8 +91,7 @@ def test_the_transmitter_sends_the_specifications_frames():
     info = dict(type=0, called=called, own=own, mode=5, version=1, format=2, emergency=0, pm=1, mi=0x2A5)
     header = np.concatenate([field(info[k], n) for k, n in (("type", 4), ("called", 24), ("own", 24), ("mode", 3),
                              ("version", 2), ("format", 2), ("emergency", 1), ("pm", 1), ("mi", 11))])
-    crc8 = crc(header, 8, 0x07, 0xFF)
-    hi = coded(header, 8, 0xFF, 0x07)
+    hi = coded(header, 8, 0x00, 0x07)
     halves = (called >> 12, called & 0xFFF, own >> 12, own & 0xFFF)
     cchs = [dict(fn=fn, id=halves[fn], mode=0, version=0, format=1, emergency=0, reserved=0,
                  slow_data=int(rng.integers(0, 1 << 18))) for fn in range(4)]
@@ -110,7 +110,7 @@ def test_the_transmitter_sends_the_specifications_frames():
     ref = fsk(levels, 10, 2400, 350.0, rrc(0.2, 10, span=25)) # (the pulse as long as the profile's)
     cc_f = {"cc": int("".join(map(str, cc)), 2)}
     frames = [{"header": np.zeros(0, bool), "header_cc": np.zeros(0, bool)}]
-    each = [{"fs": {"word": "header"}, "header": [{**info, "crc8": crc8}]*2, "header_cc": cc_f}]
+    each = [{"fs": {"word": "header"}, "header": [info]*2, "header_cc": cc_f}]
     for k, p in enumerate(payloads):
         frames.append({"payload": p.astype(bool)})
         each.append({"fs": {"word": "superframe"}, "cch": cchs[2*k:2*k + 2], "cc": cc_f})
@@ -128,3 +128,16 @@ def test_the_transmitter_sends_the_specifications_frames():
            [np.packbits(p[a:a + 288]).tobytes() for p in payloads for a in (0, 288)]
     assert [m.fields["cc"] for m in msgs if m.kind in ("cc", "header_cc")] == [cc_f["cc"]]*3
     assert [(m.fields["called"], m.fields["own"]) for m in msgs if m.kind == "ids"] == [(called, own)]
+
+# Headers received over the air (sigidwiki's dPMR recording): their 72 bits and the CRC-8 that followed them
+ON_AIR = [("057ffff57ffff02703", 0xD7), ("057ffff57ffff02704", 0xC2), ("057ffff57ffff02705", 0xC5),
+          ("057ffff57ffff02706", 0xCC), ("057ffff57ffff02708", 0xE6)]
+
+@pytest.mark.parametrize("sent, check", ON_AIR)
+def test_a_header_from_the_air_checks(sent, check):
+    h = rp.link.load("header/dpmr_header")
+    bits = np.unpackbits(np.frombuffer(bytes.fromhex(sent) + bytes([check]), np.uint8)).astype(bool)
+    fields, ok = h.parse(bits)
+    assert ok and fields["called"] == fields["own"] == 0x57FFFF
+    bits[11] ^= True
+    assert not h.parse(bits)[1]

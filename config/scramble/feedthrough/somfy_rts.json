@@ -1,0 +1,11 @@
+{
+  "type": "feedthrough",
+  "comment": [
+    "Somfy RTS obfuscation: each byte XORed with the byte sent before it, from zeros (self-synchronising, 1 + x^8)"
+  ],
+  "ref": "rtl_433 (somfy_rts.c)",
+  "tags": ["somfy"],
+  "register": "galois_left",
+  "poly": [8],
+  "seed": [0, 0, 0, 0, 0, 0, 0, 0]
+}

@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "IEEE 802.11ah, what a 1 MHz symbol's repeated bits are XORed with:",
+    "nothing over the first 12, 100001010111 over the second"
+  ],
+  "ref": "IEEE Std 802.11-2020 clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
+  "tags": ["ieee-802.11ah"],
+  "sequences": [{"length": 24, "taps": [0], "init": "000000000000100001010111"}]
+}

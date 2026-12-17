@@ -1,0 +1,19 @@
+{
+  "extends": "nbiot/subframe",
+  "comment": [
+    "The NPBCH's cells of an NB-IoT subframe 0 (36.211 10.2.4.4):",
+    "symbols 3 to 13, less the narrowband reference signals of both ports and the places of LTE's cell-specific",
+    "reference signals of four ports, whether they are sent or not: 100 data cells. A map of subframe 0 alone:",
+    "what it is given are those subframes, one after another"
+  ],
+  "ref": "3GPP TS 36.211 10.2.4.4",
+  "frames": 1,
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "data",
+      "symbols": {"from": 3, "to": 14},
+      "where": "((l != 4) & (l != 5) & (l != 6) & (l != 7) & (l != 8) & (l != 11) & (l != 12) & (l != 13)) | ((k + 6 - pci % 3) % 3 != 0)"
+    }
+  ]
+}

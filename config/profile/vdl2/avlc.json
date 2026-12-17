@@ -1,0 +1,55 @@
+{
+  "comment": [
+    "VHF Digital Link Mode 2 (ACARS over AVLC, ATN, CPDLC): D8PSK at 10 500 symbols/s (31.5 kbit/s) on 25 kHz channels",
+    "in 117.975-137 MHz, 136.975 MHz the common signalling channel. A burst is the ramp-up, the 16-symbol unique word,",
+    "then scrambled: the transmission length under the (25,20) header code, and the AVLC frames (HDLC flags, stuffing,",
+    "FCS-16) over interleaved Reed-Solomon (255,249) codewords (config/frame/avlc). Sent as a raised cosine of alpha",
+    "0.6, received without a matched filter (a root raised cosine leaves intersymbol interference enough to break a",
+    "short codeword). Received burst by burst: the ramp and unique word are found by their waveform, which places the",
+    "symbols. Out come the AVLC frames (addresses, control, information) without their FCS;",
+    "what they carry is not split further. A burst is transmitted per frame. Checked against dumpvdl2:",
+    "frames of a recording off the air byte for byte"
+  ],
+  "ref": "ICAO Annex 10 Vol III Part I 6.4; dumpvdl2",
+  "tags": ["vdl2"],
+  "params": {"sps": {"default": 4, "comment": "samples per symbol (42 kS/s: 4)"}},
+  "requires": {
+    "baud": "10500",
+    "Fs": "baud*sps",
+    "bw": "25e3",
+    "min_samples": "Fs*0.02",
+    "band": [[117975000.0, 137000000.0]],
+    "channels": [136975000.0, 136875000.0, 136775000.0, 136725000.0]
+  },
+  "loopback": {"bytes": 60, "frames": 3},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.004,
+      "max_s": 0.3,
+      "gap_s": 0.002,
+      "lead": 128,
+      "tail": 32,
+      "tune": {"factor": 3.0, "window_samples": 32}
+    },
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": "gbas_sync",
+      "lead": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "gate": 0.2,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rect/sample", "tx_pulse": "rc/0p60"},
+    {"sync": "timing", "method": "known", "anchor": "sync_wave"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
+    {"code": "insert", "lead": {"word": "0x0", "bits": 18}, "tail": {"word": "0x0", "bits": 6}},
+    {"sync": "find_word", "id": "sync", "sequence": "gbas_sync", "errors": 6},
+    {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
+    {"link": "framing", "id": "frames", "name": "avlc"}
+  ],
+  "controls": {"sync": {"drive": {"scramble": {"frame": "frame"}, "frames": {"frame": "frame"}}}}
+}

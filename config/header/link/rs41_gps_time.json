@@ -1,0 +1,16 @@
+{
+  "type": "link",
+  "comment": "Vaisala RS41, the gps time sub-block: its type and length, 30 octets of data and their CRC-16",
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [{"name": "type", "bits": 8, "default": 124}, {"name": "size", "bits": 8, "default": 30}],
+  "valid": "type == 124 and size == 30",
+  "payload": "240",
+  "fcs": {"crc": "rs41", "over": "payload"},
+  "payload_fields": [
+    {"name": "week", "bits": 16, "endian": "little"},
+    {"name": "tow_ms", "bits": 32, "endian": "little"}
+  ]
+}

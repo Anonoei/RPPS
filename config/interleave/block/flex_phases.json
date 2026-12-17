@@ -1,0 +1,12 @@
+{
+  "type": "block",
+  "comment": [
+    "A FLEX frame's four phases at 6400 bit/s out of its 11 blocks:",
+    "of each dibit pair the four bits go to phases A, B, C, D in turn, and a phase's block of 256 bits is eight",
+    "codewords interleaved bit by bit. Out: phase A's 88 codewords, then B's, C's, D's"
+  ],
+  "ref": "read off the air; multimon-ng (demod_flex_next.c)",
+  "tags": ["flex"],
+  "map": "to",
+  "perm": {"n": 11264, "each": "4*(256*((i % 2816)//256) + 8*(i % 32) + ((i % 256)//32)) + i//2816"}
+}

@@ -1,0 +1,9 @@
+{
+  "type": "checksum",
+  "comment": "The sum of the bytes, modulo 256",
+  "ref": "arithmetic",
+  "algorithm": "sum",
+  "width": 8,
+  "word": 8,
+  "check": "0xDD"
+}

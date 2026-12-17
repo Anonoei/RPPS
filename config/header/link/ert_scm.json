@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "Itron ERT Standard Consumption Message after its preamble: the meter number (its two high bits first, the low 24",
+    "after the reading), tamper flags, meter type, the reading and a BCH check"
+  ],
+  "ref": "rtlamr; rtl_433 (ert_scm.c, ert_idm.c); checked on recordings",
+  "tags": ["ert"],
+  "order": "msb",
+  "fields": [
+    {"name": "id_high", "bits": 2},
+    {"name": "reserved", "bits": 1},
+    {"name": "tamper_physical", "bits": 2},
+    {"name": "type", "bits": 4},
+    {"name": "tamper_encoder", "bits": 2},
+    {"name": "consumption", "bits": 24},
+    {"name": "id", "bits": 24}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc16_ert_scm"}
+}

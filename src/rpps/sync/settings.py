@@ -25,6 +25,14 @@ class staggered: # rpps.sync.phase.StaggeredCarrier
     PERIODIC = 0.8 # A window's correlation with the one before (1: the same), at least, to take the drift between them (data symbols reach 0.5)
     GATE = 0.6 # A window's correlation with the preamble (1: clean), at least, to say which rail is which
 
+class staggered_word: # rpps.sync.phase.StaggeredWordCarrier
+    WINDOW = 32 # Symbols a phase estimate spans: it follows a frequency error to 1/8 of one over it
+    ACQUIRE = 8192 # Symbols the frequency is found on
+    PHASE = 0.25 # Of a window's phase error taken off the track
+    RATE = 0.02 # Of it taken into the track's drift a window
+    GATE = 0.75 # The word's correlation on both rails (1: clean), at least, to set the turn
+    HOLD = 65536 # Symbols waited for a first word
+
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
                        # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)

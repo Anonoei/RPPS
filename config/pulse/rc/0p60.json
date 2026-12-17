@@ -1,0 +1,6 @@
+{
+  "type": "rc",
+  "comment": "Raised-cosine, roll-off 0.6",
+  "kind": "symbol",
+  "beta": 0.6
+}

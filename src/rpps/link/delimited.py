@@ -13,6 +13,7 @@ checks itself, so a damaged delimiter costs its record and the next one is found
      "check": "crc32_ieee",           each record's last bits: the check of the rest
      "bits": 8000,                    the records' area in bits (a controlled parameter; else to the frame's end)
      "delimited": true,               false (controlled): the area is one record, with no delimiter
+     "pad_last": false,               transmitting, the last record too is padded to `align` (802.11ac and ah)
      "trailer": 6}                    transmitting, zero bits after the records (802.11's tail); a `pad_to` control
                                       pads them on to a multiple (its symbols)
 
@@ -40,7 +41,7 @@ from ..base.control import anchor, emit
 from ..errors import ConfigError
 from .fields import Schema
 
-KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited", "trailer"}
+KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited", "trailer", "pad_last"}
 DELIMITER_KEYS = {"fields", "crc", "after", "match", "comment"}
 
 class Delimited(Pipe):
@@ -75,6 +76,7 @@ class Delimited(Pipe):
         self.bits = None if spec.get("bits") is None else int(spec["bits"])
         self.delimited = bool(spec.get("delimited", True))
         self.trailer, self.pad_to = int(spec.get("trailer", 0)), None
+        self.pad_last = bool(spec.get("pad_last", False))
         self._start = False
 
     def __str__(self):
@@ -115,7 +117,8 @@ class Delimited(Pipe):
                 if self._delimiter(head) is None:
                     raise ConfigError(f"link delimited {self.name}: the delimiter built doesn't match {self.match!r}: "
                                       "give its fields a \"default\"")
-            body = np.concatenate((np.zeros(self.skip, bool), head, sent))
+            fill = -(len(head) + len(sent)) % self.align if self.pad_last and self.delimited else 0
+            body = np.concatenate((np.zeros(self.skip, bool), head, sent, np.zeros(fill, bool)))
             n = len(body) + self.trailer
             out = [body, np.zeros(self.trailer + (-n % self.pad_to if self.pad_to else 0), bool)]
         y = np.concatenate(out) if out else np.zeros(0, bool)

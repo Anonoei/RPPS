@@ -1,0 +1,35 @@
+{
+  "type": "link",
+  "comment": [
+    "Iridium ring alert: the satellite and beam, a position in units of 4 km (the beam's on the ground, or the",
+    "satellite's), then up to twelve pages of 42 bits, each a mobile's TMSI and the MSC it is paged for.",
+    "A page of all ones ends them; the slots after it are filler"
+  ],
+  "ref": "iridium-toolkit (bitsparser.py) for the layout; checked on a recording",
+  "tags": ["iridium"],
+  "order": "msb",
+  "failed": "keep",
+  "fields": [
+    {"name": "sat", "bits": 7},
+    {"name": "beam", "bits": 6},
+    {"name": "x", "bits": 12, "signed": true},
+    {"name": "y", "bits": 12, "signed": true},
+    {"name": "z", "bits": 12, "signed": true},
+    {"name": "interval", "bits": 7},
+    {"name": "slot", "bits": 1},
+    {"name": "eip", "bits": 1},
+    {"name": "sub_band", "bits": 5},
+    {
+      "name": "pages",
+      "repeat": 12,
+      "until": "tmsi == 4294967295 and msc == 31",
+      "fields": [
+        {"name": "tmsi", "bits": 32},
+        {"name": "zero1", "bits": 2},
+        {"name": "msc", "bits": 5},
+        {"name": "zero2", "bits": 3}
+      ]
+    }
+  ],
+  "payload": "0"
+}

@@ -186,6 +186,16 @@ class ChangeControl:
         if live:
             op.control(**live)
 
+    def _mine(self, slot, live):
+        """Of a step's live values, those for this operator of it: a step of several (a try's transmit chain) is given a
+        header's fields, which its coders are not. What none of them takes stays, and is refused"""
+        ops = [s.op for s in self.slots if s.step is slot.step]
+        if len(ops) < 2:
+            return live
+        def takes(op, p):
+            return p in op.CONTROLS
+        return {p: v for p, v in live.items() if takes(slot.op, p) or not any(takes(o, p) for o in ops)}
+
     def _keep_built(self, slot):
         """The step's operators as built, for reset, before the first change to them"""
         for s in self.slots:
@@ -220,6 +230,7 @@ class ChangeControl:
             self._report("restart", step=st.id, params=build, at=pos, discarded=[str(o) for o in ops_old])
         elif build and st.controls.get("name") == _ctl.LIVE:
             slot.op.mark_frame() # Nothing changed: a frame starts here all the same
+        live = self._mine(slot, live)
         try:
             self._control(slot.op, live)
         except (ConfigError, ValueError) as e:

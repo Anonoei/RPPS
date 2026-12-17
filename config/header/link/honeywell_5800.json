@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "Honeywell 5800 security sensor message after its frame sync:",
+    "channel, the sensor's number, the event octet (contact, reed, alarm, tamper, battery and heartbeat bits) and a",
+    "CRC-16"
+  ],
+  "ref": "rtl_433 (honeywell.c); checked on recordings",
+  "tags": ["honeywell-5800"],
+  "order": "msb",
+  "fields": [{"name": "channel", "bits": 4}, {"name": "id", "bits": 20}, {"name": "event", "bits": 8}],
+  "payload": "0",
+  "fcs": {"crc": "crc16_umts"}
+}

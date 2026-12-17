@@ -1,0 +1,186 @@
+{
+  "comment": [
+    "IEEE 802.11ah S1G_1M with travelling pilots (SIG bit `travelling_pilots`):",
+    "as ieee80211ah/1mhz for the training fields and the SIG, then in data symbol n the two pilots on carriers a and a",
+    "+ 14, a = -13 + (11 + 5 n) mod 13, half again as strong.",
+    "Positions, values and strength measured off transmissions (IQEngine, 1 MHz at MCS 0:",
+    "every pilot of 19 frames), not read in the standard"
+  ],
+  "ref": "measured off the air",
+  "tags": ["ieee-802.11ah"],
+  "n_fft": 32,
+  "cp": 8,
+  "carriers": {"from": -13, "to": 13},
+  "null": [0],
+  "cps": [8, 8, 8, 8, 16, 0, 8, 8],
+  "head": 14,
+  "period": 3302,
+  "cells": [
+    {"role": "null", "symbols": [0, 1, 2, 3]},
+    {
+      "role": "reserved",
+      "symbols": [0, 1, 2, 3],
+      "carriers": [-12, -8, -4, 4, 8, 12],
+      "values": [[0.5, 0.5], [-1, -1], [1, 1], [-1, -1], [-1, -1], [-0.5, -0.5]],
+      "boost": "(26/9)**0.5"
+    },
+    {
+      "role": "training",
+      "symbols": [4, 5, 6, 7],
+      "values": [1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, 1, -1]
+    },
+    {
+      "role": "pilot",
+      "symbols": [8, 9, 10, 11, 12, 13],
+      "carriers": [-7, 7],
+      "values": [1, -1],
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 14, "step": 13},
+      "carriers": [-2, 12],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 15, "step": 13},
+      "carriers": [-10, 4],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 16, "step": 13},
+      "carriers": [-5, 9],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 17, "step": 13},
+      "carriers": [-13, 1],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 18, "step": 13},
+      "carriers": [-8, 6],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 19, "step": 13},
+      "carriers": [-3, 11],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 20, "step": 13},
+      "carriers": [-11, 3],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 21, "step": 13},
+      "carriers": [-6, 8],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 22, "step": 13},
+      "carriers": [-1, 13],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 23, "step": 13},
+      "carriers": [-9, 5],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 24, "step": 13},
+      "carriers": [-4, 10],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 25, "step": 13},
+      "carriers": [-12, 2],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 26, "step": 13},
+      "carriers": [-7, 7],
+      "values": [1, -1],
+      "boost": 1.5,
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    }
+  ]
+}

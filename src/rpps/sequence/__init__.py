@@ -65,9 +65,9 @@ _SET = {"rate": "float chips a second", "rotate": "float|list degrees", "map": "
 _config.declare_definition("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start", "group": "int outputs reversed within each group of this many"}, "recurrence")
 _config.declare_definition("sequence", {"root": "int! the root", "length": "int! the length", "shift": "int cyclically advanced by",
     "drop": "int an element left out"}, "zc")
-_config.declare_definition("sequence", {"length": "int! values", "symbols": "str! the expression", "parts": "dict binary sequences the expression uses",
+_config.declare_definition("sequence", {"length": "int! values", "symbols": "str the expression", "parts": "dict binary sequences the expression uses",
     "values": "dict the numbers it uses", "let": "dict names worked out in order",
-    "imag": "str the quadrature part's expression"}, "compose")
+    "imag": "str the quadrature part's expression", "bits": "str instead of symbols: the bits, for words a frame counter runs through"}, "compose")
 _config.declare_definition("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
 _config.declare_definition("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
 _config.declare_definition("sequence", {**_SET, "sequences": "list! the waveforms"}, "set")

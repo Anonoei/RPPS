@@ -1,0 +1,53 @@
+{
+  "comment": [
+    "Oregon Scientific temperature sensors, protocol 1, 433.92 MHz: on-off keying at 682.6 chips a second, twelve",
+    "preamble pulses, a sync of a long gap, a four-chip pulse and a four-chip gap, then 32 Manchester coded bits (link",
+    "header `oregon_v1`). The sensors hold their marks on for a fifth of a chip past the end (`skew`).",
+    "The capture is the channel at `sps` samples a chip"
+  ],
+  "ref": "rtl_433 (oregon_scientific_v1.c); checked on a recording",
+  "tags": ["oregon-scientific"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 682.6, "type": "float", "comment": "chips a second"},
+    "bw": {"default": 4000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*250e-3"},
+  "loopback": {"bytes": 0, "frames": 3, "fields": {"sensor_id": 9, "channel": 1, "temperature": 39.6, "battery_ok": 1}},
+  "controls": {
+    "sync": {"drive": {"bits": {"frame": "frame"}, "message": {"frame": "frame"}}},
+    "message": {
+      "on": "tx",
+      "default": {"sensor_id": 0, "channel": 1, "extra": 0, "temperature": 0.0, "battery_ok": 1},
+      "drive": {
+        "message": {
+          "sensor_id": "sensor_id",
+          "channel": "channel",
+          "extra": "extra",
+          "temperature": "temperature",
+          "battery_ok": "battery_ok"
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/6"}, "atten_db": 40},
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.9/rate"}, {"expr": "1.1/rate"}],
+      "on": [1, 2, 4],
+      "off": [1, 2, 3, 4, 5, 24],
+      "skew": 0.19,
+      "tune": {"window_s": 0.6},
+      "hold": 0.19
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "tail": {"word": 0, "bits": 24}},
+    {"code": "insert", "id": "preamble", "lead": {"word": 43690, "bits": 16}},
+    {"sync": "find_word", "id": "sync", "sequence": "oregon_v1_start", "errors": 1, "polarity": false},
+    {"code": "line", "id": "bits", "name": "prefix", "words": ["01", "10"], "check": false},
+    {"link": "header", "id": "message", "name": "oregon_v1"}
+  ]
+}

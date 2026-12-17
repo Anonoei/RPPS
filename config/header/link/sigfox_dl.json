@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "Sigfox downlink frame after its code: eight octets of payload, the two octets of the MAC tag and a CRC-8 over",
+    "both. The MAC is a keyed AES tag: shown, not checked, and transmitted as given (the payload handed to tx is data",
+    "and MAC)"
+  ],
+  "ref": "Jeija/librenard a32548e564 (src/downlink.c)",
+  "tags": ["sigfox"],
+  "fields": [],
+  "payload": "80",
+  "fcs": {"crc": "crc8_opensafety", "over": "payload"},
+  "payload_fields": [{"name": "data", "type": "bytes", "bytes": 8}, {"name": "mac", "type": "bytes", "bytes": 2}]
+}

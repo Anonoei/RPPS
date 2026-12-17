@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "IEEE 802.11ah SIG of a 1 MHz (S1G_1M) PPDU after its Viterbi decode:",
+    "26 bits of fields sent least significant bit first, the CRC-4 over them, six tail bits. nsts:",
+    "the space-time streams less one; coding: 0 BCC, 1 LDPC; length:",
+    "octets of the PSDU when not aggregated, else OFDM symbols. An NDP frame (ndp 1) lays bits 0 to 24 out another",
+    "way: its fields but ndp are not these"
+  ],
+  "ref": "IEEE Std 802.11-2020 Table 23-18, clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
+  "tags": ["ieee-802.11ah"],
+  "order": "lsb",
+  "fields": [
+    {"name": "nsts", "bits": 2},
+    {"name": "short_gi", "bits": 1},
+    {"name": "coding", "bits": 1},
+    {"name": "ldpc_extra", "bits": 1},
+    {"name": "stbc", "bits": 1},
+    {"name": "reserved", "bits": 1, "default": 1},
+    {"name": "mcs", "bits": 4},
+    {"name": "aggregation", "bits": 1},
+    {"name": "length", "bits": 9},
+    {"name": "response", "bits": 2},
+    {"name": "smoothing", "bits": 1},
+    {"name": "travelling_pilots", "bits": 1},
+    {"name": "ndp", "bits": 1}
+  ],
+  "crc": "crc4_ieee80211ah",
+  "payload": "0",
+  "trailer": 6
+}

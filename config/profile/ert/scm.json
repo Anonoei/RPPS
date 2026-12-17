@@ -1,0 +1,67 @@
+{
+  "comment": [
+    "Itron ERT Standard Consumption Message (electric, gas and water meters), 902-928 MHz hopping:",
+    "on-off keying at 32768 chips a second, Manchester coded, a 96-bit message with a BCH check.",
+    "Chips are timed from the lengths of the runs they make (the meters' clocks are a percent off), the message found",
+    "by its coded preamble and read. The capture is one hop channel at `sps` samples a chip (262.144 kS/s: 8)"
+  ],
+  "ref": "rtlamr; rtl_433 (ert_scm.c); checked on recordings",
+  "tags": ["ert"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 32768.0, "type": "float", "choices": [32768.0], "comment": "chips a second"},
+    "bw": {"default": 120000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*20e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/4"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.003,
+      "max_s": 0.2,
+      "gap_s": 0.0008,
+      "lead": 64,
+      "tune": {"factor": 6.0, "window_samples": 32}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.9/rate"}, {"expr": "1.1/rate"}],
+      "on": [1, 2],
+      "off": [1, 2, 8],
+      "tune": {"window_s": 0.02}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 24}, "tail": {"word": 0, "bits": 24}},
+    {"sync": "find_word", "id": "sync", "sequence": "ert_scm_start", "errors": 2, "polarity": false, "length": 150},
+    {"code": "line", "id": "chips", "name": "thomas"},
+    {"link": "header", "id": "message", "name": "ert_scm"}
+  ],
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {
+        "id_high": 0,
+        "reserved": 0,
+        "tamper_physical": 0,
+        "type": 0,
+        "tamper_encoder": 0,
+        "consumption": 0,
+        "id": 0
+      },
+      "drive": {
+        "message": {
+          "id_high": "id_high",
+          "reserved": "reserved",
+          "tamper_physical": "tamper_physical",
+          "type": "type",
+          "tamper_encoder": "tamper_encoder",
+          "consumption": "consumption",
+          "id": "id"
+        }
+      }
+    }
+  }
+}

@@ -110,6 +110,50 @@ def test_dmr(rng):
     info = [i for _, i in sent if i is not None]
     assert [bytes(m.fields["info"]) for m in msgs if m.kind == "info"] == info
 
+def rs129_parity(data):
+    """RS (12,9) over GF(256) (x^8 + x^4 + x^3 + x^2 + 1, roots alpha^1..alpha^3), written out: the parity octets as sent"""
+    exp, log = [1], {1: 0}
+    for i in range(1, 255):
+        v = exp[-1] << 1
+        v = v ^ 0x11D if v & 0x100 else v
+        exp.append(v)
+        log[v] = i
+    mul = lambda a, b: exp[(log[a] + log[b]) % 255] if a and b else 0
+    g = [1]
+    for r in (1, 2, 3):
+        g = [a ^ mul(b, exp[r]) for a, b in zip(g + [0], [0] + g)]
+    reg = [0, 0, 0]
+    for d in data:
+        f = d ^ reg[0]
+        reg = [reg[1] ^ mul(f, g[1]), reg[2] ^ mul(f, g[2]), mul(f, g[3])]
+    return reg
+
+@pytest.mark.parametrize("kind, mask", [(1, 0x96), (2, 0x99)])
+def test_dmr_full_link_control(rng, kind, mask):
+    """A voice LC header and a terminator with LC against bursts put together here"""
+    bptc, interleave = rp.code.load("block/product/dmr_bptc").encoder, rp.code.load("interleave/block/dmr_bptc").encoder
+    golay = rp.code.load("block/golay/20_8").encoder
+    sync = np.asarray(rp.sequence.load("dmr_bs_data").bits, bool)
+    slot = golay.encode(field_bits(5 << 4 | kind, 8))
+    frames, fields, sent, bits = [], [], [], []
+    for _ in range(16):
+        lc = {"pf": 0, "reserved": 0, "flco": 0, "fid": 0, "options": int(rng.integers(256)),
+              "dst": int(rng.integers(1 << 24)), "src": int(rng.integers(1 << 24))}
+        msg = bytes([0, 0, lc["options"]]) + lc["dst"].to_bytes(3, "big") + lc["src"].to_bytes(3, "big")
+        block = msg + bytes(p ^ mask for p in rs129_parity(msg))
+        data = interleave.encode(bptc.encode(np.unpackbits(np.frombuffer(block, np.uint8)).astype(bool)))
+        bits.append(np.concatenate((data[:98], slot[:10], sync, slot[10:], data[98:])))
+        frames.append({"slot": b"", "lc": b""})
+        fields.append({"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": kind}, "lc": lc})
+        sent.append(lc)
+    x = _send("dmr/lc", frames, fields, 4800, kind=kind)
+    levels = np.asarray((rp.Data(np.concatenate(bits)) * rp.symbol.load("ask/4level")).data).real
+    want = fm4(levels, 0.27, rng, 0)*np.exp(-0.4j)
+    assert np.abs(x[:len(want) - 200] - want[:len(x)][:len(want) - 200]).max() < 1e-3
+    msgs, _ = _receive("dmr/lc", _on_air(rng, x, 0.27), 3000, 48000, 10, kind=kind)
+    got = [{k: m.fields[k] for k in sent[0]} for m in msgs if m.kind == "lc" and m.crc_ok is not False]
+    assert len(got) >= 15 and got == sent[-len(got):]
+
 def test_bits_for_a_branch_the_fields_leave_out(rng):
     frames, fields, _, _ = dmr(rng, 1)
     with pytest.raises(ValueError, match="don't select"):

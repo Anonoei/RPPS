@@ -1,0 +1,54 @@
+{
+  "comment": [
+    "Sigfox downlink: GFSK at 600 baud, +-800 Hz (a 1 the higher frequency), a 1010 preamble, the sync word 0xB227 and",
+    "fifteen octets: eight Hamming (15,11) words across them over an 8-byte payload, a 2-byte MAC tag and a CRC-8, all",
+    "scrambled by a sequence that the device ID and the sequence number of the uplink it answers choose: give both.",
+    "One bit error in each of the eight words is corrected. The MAC is shown, not checked (it needs the device's key);",
+    "transmitting, the payload is the eight data bytes and the MAC's two.",
+    "Written from librenard, renard-phy and Sigfox's own endpoint library, and read on two downlinks from the air",
+    "(renard-phy's sample recordings); the Gaussian BT is not checked. A frame is found by the last 32 bits of the",
+    "preamble and the sync word. The capture is one channel at `sps` samples per bit (4800 S/s:",
+    "8), 1.395 MHz above the uplink's in Europe"
+  ],
+  "ref": "Jeija/librenard a32548e564; Jeija/renard-phy d71ebb2335; sigfox-tech-radio/sigfox-ep-lib 25a80f785e",
+  "tags": ["sigfox"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
+    "rate": {"default": 600.0, "type": "float", "choices": [600.0], "comment": "baud"},
+    "sep": {"default": 1600.0, "type": "float", "comment": "Hz between the two frequencies"},
+    "devid": {"default": 1, "type": "int", "min": 0, "comment": "the device ID"},
+    "seqnum": {"default": 1, "type": "int", "min": 0, "max": 4095, "comment": "the uplink's sequence number"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "sep + 2*rate", "min_bw": "bw/4", "min_samples": "Fs*0.2"},
+  "loopback": {"bytes": 10, "frames": 1},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 0.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.1,
+      "max_s": 1.0,
+      "gap_s": 0.05,
+      "lead": 24,
+      "tune": {"factor": 6.0, "window_samples": 8}
+    },
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": "sigfox_dl_start",
+      "gate": 0.6,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
+    {"sync": "timing", "method": "tll", "ted": "zx", "tune": {"loop_bw": 0.02, "damping": 1.0}},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"code": "insert", "lead": {"word": "0x2AAAAAAAAAAAAA", "bits": 56}},
+    {"sync": "find_word", "id": "sync", "sequence": "sigfox_dl_start", "errors": 2, "length": 120},
+    {"code": "scramble", "name": "additive/sigfox_dl", "args": {"seed": {"expr": "(devid*seqnum) % 512 or 511"}}},
+    {"code": "interleave", "id": "words", "name": "block/sigfox_dl"},
+    {"code": "block", "name": "hamming/sigfox_dl_15_11"},
+    {"code": "interleave", "id": "octets", "name": "block/sigfox_dl_octets"},
+    {"link": "header", "id": "frame", "name": "sigfox_dl"}
+  ]
+}

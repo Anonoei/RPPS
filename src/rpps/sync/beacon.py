@@ -9,6 +9,10 @@ A definition (config/beacon/<name>.json, `rp.sync.load_beacon`) names the OFDM m
 (map arguments: the places the pair can be in, FDD or TDD) and the identity the hypotheses add up to. What the search
 needs of the signal comes from the map: where the primary and the secondary are (the symbols that have known cells), the
 period they repeat in, and the lengths of the symbols between them (the prefixes). Nothing in the search is a standard's.
+The primary and the secondary can each be a run of symbols instead of one (NB-IoT's are eleven): the primary is then
+correlated whole, and its channel is carried to the secondary's subcarriers. `carrier` is for a signal whose subcarriers
+are off the grid and start each symbol again at phase zero (NB-IoT's half subcarrier): that frequency [Hz], which the
+`offset` searched about then includes.
 
 Acquiring (on the first `acquire` seconds): the primary at a low rate (`search.fft` times the spacing) over a grid of
 carrier offsets (`offset` +- `span`), its correlation folded on the period; then each primary at the full rate, the
@@ -68,6 +72,7 @@ class BeaconDefinition:
         self.identity = obj.get("identity", "0")
         self.search = {"fft": 128, "band": 0.47e6, **obj.get("search", {})}
         self.period = float(obj["period"]) if "period" in obj else None
+        self.carrier = float(obj.get("carrier", 0.0))
         self.defaults = dict(obj.get("defaults", {})) # (what a stage searches with where it is not told: span, resolution, acquire, lose, gate)
         self.track = obj.get("track", "period") # "period": cut into periods; "slots": cut into slots, through a Doppler
         if self.track not in ("period", "slots"):
@@ -110,6 +115,7 @@ _config.declare_definition("beacon", {"scs": "float! the subcarrier spacing [Hz]
     "secondary": "dict! hyp, values, args", "n_ffts": "list the FFT sizes it takes", "identity": "str the hypotheses' sum",
     "search": "dict the primary's search: fft, band", "fields": "dict the published fields' names",
     "period": "float seconds the primary repeats in, where the map does not hold it",
+    "carrier": "float Hz the subcarriers are off their grid by, each symbol starting at phase zero",
     "track": "str{period,slots} cut into periods, or into slots through a Doppler",
     "slot": "dict a slot's symbols and prefixes (tracking in slots)", "patterns": "dict where the candidate blocks start",
     "auto": "dict the pattern of each numerology",
@@ -128,6 +134,16 @@ def load_beacon(name, **params):
 
 # ---- the definition at a sample rate
 
+def _runs(symbols):
+    """Symbols that follow one another, each as a list"""
+    out = []
+    for l in symbols:
+        if out and l == out[-1][-1] + 1:
+            out[-1].append(l)
+        else:
+            out.append([l])
+    return out
+
 class _Variant:
     """One variant at one FFT size: where the primary and the secondary are in a period, and what each is"""
     def __init__(self, spec, n_fft, args):
@@ -142,6 +158,10 @@ class _Variant:
         seco = [l for l in range(cycle) if len(sec.symbol(l).pilots)]
         if len(prim) < 1 or len(seco) < 1:
             raise ConfigError(f"beacon {spec.name}: the map {spec.map} has no {'primary' if not prim else 'secondary'} cells")
+        p_runs, s_runs = _runs(prim), _runs(seco)
+        self.p_run, self.s_run = p_runs[0], s_runs[0]
+        self.multi = len(self.p_run) > 1 or len(self.s_run) > 1 or bool(spec.carrier)
+        prim, seco = [r[0] for r in p_runs], [r[0] for r in s_runs]
         self.period_symbols = prim[1] - prim[0] if len(prim) > 1 else cycle
         self.p_sym = prim[0] % self.period_symbols
         # the secondary of the primary: the nearest one, before it or after (symbols, from the primary to it)
@@ -171,6 +191,35 @@ class _Variant:
             X = np.zeros(n_fft, complex)
             X[self.bins] = self.known[h]
             self.templates[h] = ifft(X)
+        if self.multi:
+            self._spans(m0, sec)
+
+    def _spans(self, m0, sec):
+        """A primary and a secondary of several symbols: each symbol's useful start from its run's first, the turn that takes
+        its carrier phase off, the primary's values symbol by symbol and whole in time"""
+        fs = self.n_fft*self.spec.scs
+        first = m0.offset(self.p_run[0]) + m0.cp_of(self.p_run[0])
+        def places(run, origin):
+            at = np.array([m0.offset(l) + m0.cp_of(l) for l in run], np.int64)
+            return at - at[0], np.exp(2j*np.pi*((self.spec.carrier*(at - origin)/fs) % 1.0))
+        self.p_at, self.p_turn = places(self.p_run, first)
+        s_first = m0.offset(self.s_run[0]) + m0.cp_of(self.s_run[0])
+        self.s_at, self.s_turn = places(self.s_run, first)
+        c = sec.symbol(self.s_run[0])
+        self.s_bins = m0.bins[c.pilots]
+        mine, theirs = m0.active[self.pilot_idx], m0.active[c.pilots]
+        self.take = np.argmin(np.abs(theirs[:, None] - mine[None, :]), axis=1) # (the nearest carrier the primary has)
+        self.known, self.templates = {}, {}
+        for h, m in self.maps.items():
+            cells = [m.symbol(l) for l in self.p_run]
+            self.known[h] = np.array([x.values[x.pilots] for x in cells])
+            wave = np.zeros(int(self.p_at[-1]) + self.n_fft, complex)
+            for l, at, turn, v in zip(self.p_run, self.p_at, self.p_turn, self.known[h]):
+                X = np.zeros(self.n_fft, complex)
+                X[self.bins] = v
+                cp = int(m0.cp_of(l)) if at else 0
+                wave[at - cp:at + self.n_fft] = ifft(X)[(np.arange(self.n_fft + cp) - cp) % self.n_fft]*np.conj(turn)
+            self.templates[h] = wave
 
     def _map(self, part, hyps):
         extra = {k: v for k, v in self.args.items() if k != "cp_symbols"}
@@ -185,8 +234,8 @@ class _Variant:
             for v in s["values"]:
                 m = self._map(s, {p["hyp"]: h, s["hyp"]: v})
                 for l in self.seco:
-                    c = m.symbol(l)
-                    rows.append(c.values[c.pilots])
+                    cells = [m.symbol(l + j) for j in range(len(self.s_run))]
+                    rows.append(np.concatenate([c.values[c.pilots] for c in cells]))
             t = self._tables[h] = np.array(rows)
         return t
 
@@ -270,12 +319,28 @@ def _vote(y, p, V, h, geo):
     n = V.n_fft
     t6 = p - V.cp//4 # (a little early: inside the prefix; the same for both symbols, so the channel takes the ramp)
     t5 = t6 - V.gap
+    if V.multi:
+        return _vote_runs(y, t6, t5, V, h)
     if t5 < 0 or t5 + n > len(y) or t6 + n > len(y):
         return None
     Y6, Y5 = fft(y[t6:t6 + n])[V.bins], fft(y[t5:t5 + n])[V.bins]
     est = Y6/V.known[h]
     # Y5 matched to the channel times each hypothesis, normalized: 1 where Y5 is that times it, whatever the channel's shape
     m = np.abs(V.table(h) @ (Y5*np.conj(est)))/np.sqrt(max(np.sum(np.abs(Y5)**2)*np.sum(np.abs(est)**2), 1e-30))
+    i = int(np.argmax(m))
+    return i//V.cycle, i % V.cycle, float(m[i])
+
+def _vote_runs(y, tp, ts, V, h):
+    """`_vote` for runs of symbols: the primary's channel on each subcarrier from all its symbols, the secondary's symbols
+    matched to it times each hypothesis"""
+    n = V.n_fft
+    if min(tp, ts) < 0 or max(tp + V.p_at[-1], ts + V.s_at[-1]) + n > len(y):
+        return None
+    P = np.stack([fft(y[tp + a:tp + a + n])[V.bins] for a in V.p_at])*V.p_turn[:, None]
+    S = np.stack([fft(y[ts + a:ts + a + n])[V.s_bins] for a in V.s_at])*V.s_turn[:, None]
+    est = np.mean(P/V.known[h], axis=0)[V.take]
+    S, w = S.reshape(-1), np.tile(est, len(V.s_at))
+    m = np.abs(np.conj(V.table(h)) @ (S*np.conj(w)))/np.sqrt(max(np.sum(np.abs(S)**2)*np.sum(np.abs(w)**2), 1e-30))
     i = int(np.argmax(m))
     return i//V.cycle, i % V.cycle, float(m[i])
 
@@ -330,7 +395,7 @@ def _lock(x, fs, geo, candidate, variant, gate, opts=None):
     tmpl = V0.templates[h]
     pos, corr = [], []
     guess = p0
-    while guess + nfft + 64 < len(y):
+    while guess + len(tmpl) + 64 < len(y):
         f = _find(y, guess, tmpl, 64 if not pos else 8)
         if f is None and not pos: # (a peak at the very start: its next)
             guess += period
@@ -435,7 +500,7 @@ def _cells(x, fs, geo, offset, span, resolution, variant, gate, max_cells, opts=
         if best is None:
             return
         best.power = 0.0
-        if geo.spec.track == "period": # (a tracker in slots follows one cell)
+        if geo.spec.track == "period" and not geo.variants[best.variant].multi: # (a tracker in slots, or signals of several symbols, follows one cell)
             x, best.power = _cancel(x, fs, geo, best)
         seen.add(best.ident)
         carrier = best.f if carrier is None else carrier
@@ -595,7 +660,7 @@ class Beacon(Stage):
             a = int(round(lk.start)) - st.base
             if a < 0: # (behind the buffer: the clock ran fast past a cut; start at what is here)
                 lk.start, a = float(st.base), 0
-            need = a + L + V.pss_off + nfft + 16
+            need = a + L + V.pss_off + max(nfft, len(lk.tmpl)) + 16
             if len(st.buf) < need + 16:
                 if meta.flush and len(st.buf) >= a + L: # The stream's last period: out as it is (no primary after it to track)
                     yield st.buf[a:a + L]*ramp(L, lk.f*(a + st.base)/fs, lk.f/fs), V, lk, st.base + a, L

@@ -69,12 +69,12 @@ _log = logging.getLogger("rpps.profile")
 
 _TX_KEYS = {"frame", "combine", "plan", "receive_only", "fields", "values", "keyed", "comment"}
 _KEYED_KEYS = {"on", "ramp", "if", "comment"}
-_KNOWN_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "args", "if", "comment"}
+_KNOWN_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "balance", "args", "if", "comment"}
 
 
 class _Fill:
     """One known region of the frame: where (range, or after a branch), when, and items(n, fields) it puts there"""
-    __slots__ = ("range", "after", "when", "items")
+    __slots__ = ("range", "after", "when", "items", "balance")
 
 
 class _Chain:
@@ -548,7 +548,7 @@ class BranchTxRunner:
         pos = c.pos
         ids = {st.id for st in c.steps}
         for header, entry in self.entries.items():
-            if header != self.step_id and ids & set(entry.drive) and (header in fields or header in self._trunk_ids):
+            if header != self.step_id and entry.on != "rx" and ids & set(entry.drive) and (header in fields or header in self._trunk_ids):
                 c.runner.inject(entry, {**self._fields_of(header, fields), "frame": k}, pos, (header, k))
         headers = {} # step id -> the fields of its headers, one a header sent
         for st in c.steps:
@@ -693,6 +693,9 @@ class BranchTxRunner:
                 frame[idx[len(got):]] = self.points[0] if frame.dtype.kind == "c" else self.points[0].real # (padded: 0s)
             c.held = None if c.held is None else c.held[len(got):]
             c.read += 1
+        for f in self.known: # (worked out from the frame once everything else is in it)
+            if f.balance is not None and (f.when is None or self._fill_holds(f.when, fields)) and f.range[1] <= length:
+                f.balance(frame)
         self._open.pop(0)
         self.frames += 1
         return like, frame, fields
@@ -711,13 +714,17 @@ class BranchTxRunner:
 
     def _fill(self, spec):
         where = f"{self.name}: \"known\""
-        given = [k for k in ("sequence", "word", "scramble") if isinstance(spec, dict) and k in spec]
+        given = [k for k in ("sequence", "word", "scramble", "balance") if isinstance(spec, dict) and k in spec]
         if not isinstance(spec, dict) or set(spec) - _KNOWN_KEYS or ("range" in spec) == ("after" in spec) or len(given) != 1:
             raise ConfigError(f"{where}: {{\"range\": [a, b] or \"after\": branch, one of \"sequence\", \"word\" "
-                              f"(with \"bits\") and \"scramble\", \"if\"}}, not {spec!r}")
+                              f"(with \"bits\"), \"scramble\" and \"balance\", \"if\"}}, not {spec!r}")
         out = _Fill()
-        out.when, out.after = spec.get("if"), spec.get("after")
+        out.when, out.after, out.balance = spec.get("if"), spec.get("after"), None
         out.range = None if "range" not in spec else tuple(int(v) for v in spec["range"])
+        if "balance" in spec:
+            out.balance = self._balance(spec["balance"], out.range, where)
+            out.items = lambda n, fields: np.zeros(n, bool)
+            return out
         if out.after is not None and out.after not in self.chains:
             raise ConfigError(f"{where}: \"after\" names a branch of {list(self.chains)}, not {out.after!r}")
         if "scramble" in spec:
@@ -741,7 +748,8 @@ class BranchTxRunner:
                     if w not in st.spec["sequences"]:
                         raise ValueError(f"{self.name}: step {sid!r}'s field \"word\" is one of "
                                          f"{sorted(st.spec['sequences'])}, not {w!r}")
-                    ref = {"sequence": st.spec["sequences"][w]}
+                    ref = st.spec["sequences"][w] # (a name, or {"sequence", "args"})
+                    ref = dict(ref) if isinstance(ref, dict) else {"sequence": ref}
                 else:
                     ref = {k: st.spec[k] for k in ("sequence", "word", "bits") if k in st.spec}
                 key = str(sorted(ref.items()))
@@ -753,6 +761,23 @@ class BranchTxRunner:
         held = self._word(spec, where, out.range)
         out.items = lambda n, fields: self._cut(held, n, where)
         return out
+
+    @staticmethod
+    def _balance(spec, at, where):
+        """fill(frame): the bits of the range set so that its value and those of the groups of bits in "over" sum to "total" """
+        if not isinstance(spec, dict) or set(spec) != {"over", "values", "total"} or at is None:
+            raise ConfigError(f"{where}: \"balance\" is {{\"over\": [a, b], \"values\": [...], \"total\": t}} with a \"range\"")
+        values = np.asarray([int(v) for v in spec["values"]])
+        (a, b), (c, d), total, width = at, (int(v) for v in spec["over"]), int(spec["total"]), at[1] - at[0]
+        if len(values) != 1 << width or sorted(values) != list(range(len(values))) or (d - c) % width:
+            raise ConfigError(f"{where}: \"balance\": \"values\" gives each word of the range's {width} bits one of 0..{(1 << width) - 1}, "
+                              f"and \"over\" is whole words of them")
+        weights = 1 << np.arange(width - 1, -1, -1)
+        def fill(frame):
+            have = values[frame[c:d].astype(np.int64).reshape(-1, width) @ weights].sum()
+            word = int(np.flatnonzero(values == (total - have) % len(values))[0])
+            frame[a:b] = (word & weights) != 0
+        return fill
 
     @staticmethod
     def _word(spec, where, at):

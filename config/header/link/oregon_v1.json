@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "Oregon Scientific temperature sensors, protocol 1: 32 bits, nibbles least significant bit first:",
+    "the sensor's number, the channel (with two bits of its own, `extra`), BCD temperature in tenths, the sign and",
+    "battery flags, and the sum of the three bytes before it with its carry added back"
+  ],
+  "ref": "rtl_433 (oregon_scientific_v1.c); checked on a recording",
+  "tags": ["oregon-scientific"],
+  "order": "lsb",
+  "fields": [
+    {"name": "sensor_id", "bits": 4},
+    {"name": "n1", "bits": 4, "tx": "4*(channel - 1) + extra"},
+    {"name": "n2", "bits": 4, "tx": "round(abs(temperature)*10) % 10"},
+    {"name": "n3", "bits": 4, "tx": "round(abs(temperature)*10)//10 % 10"},
+    {"name": "n4", "bits": 4, "tx": "round(abs(temperature)*10)//100"},
+    {"name": "n5", "bits": 4, "tx": "8*(1 - battery_ok) + 2*(temperature < 0)"},
+    {
+      "name": "check",
+      "bits": 8,
+      "tx": "((sensor_id + 16*(4*(channel - 1) + extra) + round(abs(temperature)*10) % 10 + 16*(round(abs(temperature)*10)//10 % 10) + round(abs(temperature)*10)//100 + 16*(8*(1 - battery_ok) + 2*(temperature < 0))) & 255) + ((sensor_id + 16*(4*(channel - 1) + extra) + round(abs(temperature)*10) % 10 + 16*(round(abs(temperature)*10)//10 % 10) + round(abs(temperature)*10)//100 + 16*(8*(1 - battery_ok) + 2*(temperature < 0))) >> 8)"
+    },
+    {"name": "sum", "value": "sensor_id + 16*n1 + n2 + 16*n3 + n4 + 16*n5"},
+    {"name": "channel", "value": "(n1 >> 2) + 1"},
+    {"name": "extra", "value": "n1 & 3"},
+    {"name": "temperature", "value": "(100*n4 + 10*n3 + n2)/(-10 if n5 & 2 else 10)"},
+    {"name": "battery_ok", "value": "1 - (n5 >> 3 & 1)"}
+  ],
+  "valid": "check != 0 and (check == (sum & 255) + (sum >> 8) or check == ((sum + 1 if sum > 384 else sum) & 255))",
+  "payload": "0"
+}

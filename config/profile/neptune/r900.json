@@ -1,0 +1,82 @@
+{
+  "comment": [
+    "Neptune R900 water meter radios, 902-928 MHz frequency hopping: on-off keying at 32768 chips a second, a 55-chip",
+    "preamble, then 21 five-bit symbols, each eight chips (two digits of base 6, four chips each with two on), of a",
+    "Reed-Solomon code (`rs/neptune_r900`) over 80 bits of message (link header `neptune_r900`).",
+    "The capture is the channel at `sps` samples a chip (262.144 kS/s: 8)"
+  ],
+  "ref": "rtl_433 (neptune_r900.c), rtlamr; checked on recordings",
+  "tags": ["neptune-r900"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 32768.0, "type": "float", "comment": "chips a second"},
+    "bw": {"default": 120000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*10e-3"},
+  "loopback": {"bytes": 0, "frames": 3, "fields": {"id": 1545911110, "type": 3, "consumption": 405764}},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {
+        "id": 0,
+        "unknown": 0,
+        "type": 0,
+        "unknown2": 0,
+        "no_use": 0,
+        "backflow": 0,
+        "consumption": 0,
+        "wrap": 0,
+        "leak": 0,
+        "leak_now": 0
+      },
+      "drive": {
+        "message": {
+          "id": "id",
+          "unknown": "unknown",
+          "type": "type",
+          "unknown2": "unknown2",
+          "no_use": "no_use",
+          "backflow": "backflow",
+          "consumption": "consumption",
+          "wrap": "wrap",
+          "leak": "leak",
+          "leak_now": "leak_now"
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/6"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.004,
+      "max_s": 0.1,
+      "gap_s": 0.002,
+      "lead": 256,
+      "tune": {"factor": 6.0, "window_samples": 128}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.93/rate"}, {"expr": "1.07/rate"}],
+      "on": [1, 2, 3, 4],
+      "off": [1, 2, 3, 4, 8],
+      "skew": 0.22,
+      "tune": {"window_s": 0.02}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": 170, "bits": 8}, "tail": {"word": 0, "bits": 8}},
+    {
+      "sync": "find_word",
+      "id": "sync",
+      "sequence": "neptune_r900_start",
+      "errors": 3,
+      "polarity": false,
+      "length": 168
+    },
+    {"code": "block", "id": "symbols", "name": "codebook/neptune_r900"},
+    {"code": "block", "id": "rs", "name": "rs/neptune_r900"},
+    {"link": "header", "id": "message", "name": "neptune_r900"}
+  ]
+}

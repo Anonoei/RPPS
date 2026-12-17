@@ -52,7 +52,8 @@ _FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fc
     "payload_fields": "list fields read of the payload"}
 
 _config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}",
-    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames"}, "hdlc")
+    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames",
+    "burst": "dict the frames in a burst with its length and Reed-Solomon (rpps.link.counted)"}, "hdlc")
 _config.declare_definition("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"}, "bytes")
 
 
@@ -83,7 +84,7 @@ def _header(name, obj):
 _config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
     "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
     "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before", "postamble": "dict transmitting, known bits after the FCS",
-    "whiten": "str|dict a sequence XORed onto the payload alone", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
+    "whiten": "str|dict a sequence XORed onto the payload alone", "failed": "str drop or keep: a payload the code under it failed", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
     "with": "dict numbers `valid` may use", "blocks": "dict the payload as blocks of data bytes each with a CRC ({\"crc\", \"bytes\"})",
     "trailer": "int transmitting, zero bits after the frame (a tail; a `pad_to` control pads on to a multiple)"}, "link")
 _config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",

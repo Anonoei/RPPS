@@ -1,0 +1,11 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "DMR full link control: the 96 bits XORed onto the block, zeros over the message and `mask` over the three RS",
+    "parity octets"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.6, B.3.6, B.3.12; g4klx MMDVMHost 84afb18238 DMRFullLC.cpp",
+  "tags": ["dmr"],
+  "params": {"mask": {"default": 9868950, "type": "int", "min": 0, "max": 16777215}},
+  "sequences": [{"length": 96, "taps": [0], "init_order": "msb", "init": {"param": "mask"}}]
+}

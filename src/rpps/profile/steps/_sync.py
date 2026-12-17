@@ -69,9 +69,14 @@ def _mpower(m, rep, ctx):
 
 @register_sync_method("carrier", "staggered")
 def _staggered(m, rep, ctx):
-    """Half-sine offset QPSK's phase off before its rails are realigned (rpps.sync.phase.StaggeredCarrier): "sequence" and
-    "index", the preamble's repeating symbol (its chips, even on I and odd on Q)"""
+    """Offset QPSK's carrier off before its rails are realigned. "sequence" and "index": half-sine pulses, the preamble's
+    repeating symbol, its chips even on I and odd on Q (rpps.sync.phase.StaggeredCarrier). Or "word": no preamble of its
+    own, matched-filtered, a unique word sent on both rails at once (rpps.sync.phase.StaggeredWordCarrier)"""
     from ... import sync, sequence
+    if m.get("word"):
+        bits = np.asarray(sequence.load(m["word"]).bits, float)
+        return sync.phase.StaggeredWordCarrier(1 - 2*bits, name=m.get("name", "staggered"), gate=m.get("gate"),
+                                               opposite=m.get("opposite", False))
     code = sequence.load(_need(m, "sequence", "carrier staggered"))
     return sync.phase.StaggeredCarrier(np.atleast_2d(code.waveforms)[int(m.get("index", 0))], name=m.get("name", "staggered"),
                                        gate=m.get("gate"))
@@ -370,12 +375,12 @@ def _startstop(kind, spec, rep, ctx):
 @register_sync_method("timing", "runs")
 def _runs(m, rep, ctx):
     """Run-length timing of on-off keying (rpps.sync.RunTiming): {"sync": "timing", "method": "runs", "unit": [shortest, longest] dot in
-    seconds, "on", "off", "smooth", "window", "gate", "group", "history"}. Transmits (RunTimingTx) with "sps", samples a
-    unit, and "ramp"."""
+    seconds, "on", "off", "skew", "smooth", "window", "gate", "group", "history"}. Transmits (RunTimingTx) with "sps", samples a
+    unit, "ramp" and "hold"."""
     from ... import sync
     try:
-        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "smooth", "window_s:window", "gate", "group", "history_runs:history", "name")))
-        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync timing runs"), **_given(m, ("ramp",))))]
+        rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "skew", "lead", "smooth", "window_s:window", "gate", "group", "history_runs:history", "name")))
+        tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync timing runs"), **_given(m, ("ramp", "hold"))))]
     except ValueError as e:
         raise ConfigError(f"sync timing runs: {e}") from None
     return [(STAGE, rx)], tx, Rep.SYMBOLS
@@ -776,14 +781,15 @@ declare_methods("carrier",
     pilots={**LAYOUT, "data": "int data symbols a frame", "pilots": "any whether the layout's pilots are sent",
     "lead": "float a position before the payload where the phase is 0", "name": NAME, "repeat": "bool the layout repeats",
     "search": "any search for the frame start"},
-    staggered={"sequence": "str! the code whose symbol the preamble repeats", "index": "int that symbol's index",
+    staggered={"sequence": "str the code whose symbol the preamble repeats", "index": "int that symbol's index",
+    "word": "str or the unique word sent on both rails at once", "opposite": "bool the signal carries Q inverted",
     "gate": GATE, "name": NAME},
     none={})
 
 declare_methods("timing",
     runs={"unit": "list [shortest, longest] dot [s]", "on": "list mark lengths", "off": "list space lengths",
-    "smooth": "float smoothing", "window_s": "float seconds", "gate": GATE, "group": "int runs a step",
-    "history_runs": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp"})
+    "skew": "float units marks are held on past their end", "lead": "int units of silence given before the first mark", "smooth": "float smoothing", "window_s": "float seconds", "gate": GATE, "group": "int runs a step",
+    "history_runs": "int runs kept", "name": NAME, "sps": SPS, "ramp": "float transmit ramp", "hold": "float units a mark is held on, transmitting"})
 
 declare_methods("equalize",
     ls={"constellation": "str! the points decided on", "taps": "int taps", **WINDOW, "iters": "int passes a window",

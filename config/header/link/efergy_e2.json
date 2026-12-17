@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "Efergy e2 classic electricity transmitter message: a start byte, the transmitter's number low byte first, flags",
+    "(0x80 learning, 0x40 battery good, 0x30 the interval in steps of 6 s less one), the current as `value` / 2^(15 -",
+    "`exponent`) amperes (`exponent` signed), the sum of the bytes"
+  ],
+  "ref": "rtl_433 (efergy_e2_classic.c); checked on recordings",
+  "tags": ["efergy"],
+  "order": "msb",
+  "fields": [
+    {"name": "start", "bits": 8},
+    {"name": "id_low", "bits": 8},
+    {"name": "id_high", "bits": 8},
+    {"name": "flags", "bits": 8},
+    {"name": "value", "bits": 16},
+    {"name": "exponent", "bits": 8}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "sum8"}
+}

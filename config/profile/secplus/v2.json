@@ -1,0 +1,41 @@
+{
+  "comment": [
+    "Chamberlain / LiftMaster Security+ 2.0 garage door remotes, 310, 315 and 390 MHz:",
+    "on-off keying at 4000 chips a second, a press sent as two Manchester coded halves about 8 ms apart (link header",
+    "`secplus_v2`). The capture is the channel at `sps` samples a chip. Transmitting takes `fixed` and `rolling`"
+  ],
+  "ref": "rtl_433 (secplus_v2.c), argilo/secplus; checked on a recording",
+  "tags": ["security-plus"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 4000.0, "type": "float", "comment": "chips a second"},
+    "bw": {"default": 20000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*100e-3"},
+  "loopback": {"bytes": 0, "frames": 3, "fields": {"fixed": 70678577664, "rolling": 240124739}},
+  "controls": {
+    "sync": {"drive": {"message": {"frame": "frame"}}},
+    "message": {
+      "on": "tx",
+      "default": {"fixed": 0, "rolling": 0},
+      "drive": {"message": {"fixed": "fixed", "rolling": "rolling"}}
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/6"}, "atten_db": 40},
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.9/rate"}, {"expr": "1.1/rate"}],
+      "on": [1, 2],
+      "off": [1, 2, 33],
+      "tune": {"window_s": 0.1}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "tail": {"word": 0, "bits": 33}},
+    {"code": "insert", "id": "preamble", "lead": {"word": 10922, "bits": 14}},
+    {"sync": "find_word", "id": "sync", "sequence": "secplus_v2_start", "errors": 0, "polarity": false},
+    {"link": "header", "id": "message", "name": "secplus_v2"}
+  ]
+}

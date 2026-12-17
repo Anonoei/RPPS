@@ -10,11 +10,15 @@
 
     bits * rp.code.Line("prefix", ["10", "1000"])   # pulse distance: a 0 sends "10", a 1 "1000"
 
+    bits * rp.code.Line("prefix", ["10", "100"], marks={"every": 46, "at": 42, "chips": "111"})   # a marker pulse in each frame
+
 "prefix" is a code of unequal words (`words`: the channel bits of a 0 and of a 1), for pulse-distance and pulse-width
 keying (infrared remotes, many 433 MHz sensors, RFID's pulse-interval encoding). Decoding reads the longest word that
 matches, so where one word begins the other the bit after it must start with what the shorter one does not continue
 with (a stop pulse ends the last: without one, trailing silence reads as the longer word). A bit that follows a stray
-1 no word explains is marked failed; stray 0s (idle) are dropped. An LLR out has the weakest of its word's chips'
+1 no word explains is marked failed; stray 0s (idle) are dropped. `marks` are chips a transmitter puts before the word of
+bit `at` in every `every` bits (a sensor's long pulse inside its message); receiving they are stray 1s, so such a code
+is given `check=False`, which leaves stray 1s unmarked. An LLR out has the weakest of its word's chips'
 magnitudes.
 
 Bi-phase-M/S and Miller are 2 channel bits a data bit and decode from the two halves alone (a mid-bit transition or not),
@@ -42,7 +46,14 @@ class Line(Pipe):
     CONTROLS = {"frame": "live"} # A frame starts here: Manchester pairs align to it, a differential code starts from a 0
     _restart = False
 
-    def __init__(self, name="nrzi", words=None, check=True):
+    def __init__(self, name="nrzi", words=None, check=True, marks=None):
+        if marks is not None:
+            every, at, chips = (marks.get(k) for k in ("every", "at", "chips"))
+            if name != "prefix" or set(marks) != {"every", "at", "chips"} or not 0 <= int(at) < int(every) \
+                    or not chips or set(str(chips)) - {"0", "1"}:
+                raise ValueError(f"line: marks are {{\"every\": bits, \"at\": a bit of them, \"chips\": 0s and 1s}} of the prefix code, not {marks}")
+            marks = (int(every), int(at), np.array([c == "1" for c in str(chips)]))
+        self.marks = marks
         if name not in NAMES and name != "prefix":
             raise ValueError(f"line code is one of {NAMES + ('prefix',)}, not {name!r}")
         if (name == "prefix") != (words is not None):
@@ -89,7 +100,14 @@ class Line(Pipe):
         key = (self, "tx")
         self._frame_start(data, ctx, key)
         if self.words is not None:
-            y = np.concatenate([self.words[int(b)] for b in x]) if len(x) else x
+            parts = [self.words[int(b)] for b in x]
+            if self.marks is not None:
+                every, at, chips = self.marks
+                done = ctx.get(key, 0) # bits of the frame sent so far
+                for i in range((at - done) % every, len(parts), every):
+                    parts[i] = np.concatenate((chips, parts[i]))
+                ctx[key] = (done + len(x)) % every
+            y = np.concatenate(parts) if len(x) else x
         elif self.name == "invert":
             y = ~x
         elif self.name in ("nrzi", "nrzm"):
@@ -242,7 +260,7 @@ class Line(Pipe):
                         y.append(-weakest if b else weakest)
                     else:
                         y.append(bool(b))
-                    failed.append(bad)
+                    failed.append(bad and self.check)
                     bad = False
                     i += len(w)
                     break

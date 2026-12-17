@@ -31,6 +31,8 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                ("pipe_start"), for what can't search a list (none: no
                                                                such names; a definition's param gives the value)
     {"name": "descs", "group": "descriptor", ...}              the definition's "groups": {"descriptor": [...]} as fields
+    {"name": "code", "value": "3*hi + lo"}                     no bits: worked out from the fields before (on build from those
+                                                               built, unless given: a later field's "if" may use it)
     {"name": "stuff", "align": 8}                              stuffing bits to a multiple of 8 from the group's start
     {"name": "count", "bits": 8, "tx": "len(items) - 1"}       on build, when not given: from the group's values (its lists
                                                                and a sized group's bytes are there for len())
@@ -51,7 +53,7 @@ class Short(Exception):
     """The bits ended before the schema did"""
 
 KEYS = {"name", "bits", "from", "order", "signed", "scale", "offset", "enum", "type", "bytes", "reverse", "shift",
-        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
+        "if", "fields", "value", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
 
 # ---- A field's value by its type, from the wire and to it: (decode, encode). An integer type's decode(raw, n bits, field)
 # -> (value, the number an "enum" names, or None) and encode(value, field) -> raw; a byte type's decode(data, field) ->
@@ -113,6 +115,10 @@ class Schema:
                 if set(f) - {"name", "align", "if", "comment"} or not isinstance(f["align"], int) or f["align"] < 1:
                     raise ConfigError(f"{name}: field {f['name']}: an align field takes a whole number of bits (and if)")
                 continue
+            if "value" in f:
+                if set(f) - {"name", "value", "if", "comment"}:
+                    raise ConfigError(f"{name}: field {f['name']}: a value field takes its expression (and if)")
+                continue
             pick = f.get("pick")
             if pick is not None and ("fields" not in f or "repeat" not in f and "until" not in f or "bytes" in f
                                      or set(pick) != {"match", "prefix"} or not isinstance(pick["match"], dict)):
@@ -150,6 +156,8 @@ class Schema:
         """(bits, fields) ahead of the first field whose size or presence the bits themselves say"""
         n = 0
         for k, f in enumerate(self.fields):
+            if "value" in f and "if" not in f:
+                continue
             if "fields" in f or "if" in f or "from" in f or "align" in f:
                 return n, k
             bits = f.get("type", "uint") in INTEGERS
@@ -191,6 +199,9 @@ class Schema:
                 isinstance(f.get("bits"), int) or isinstance(f.get("bytes"), int) or f.get("bytes") == "*")
             scope = None if plain else {**outer, **_flat(vals)}
             if "if" in f and not self._eval(f["if"], scope, at, len(b)):
+                continue
+            if "value" in f:
+                vals[f["name"]] = self._eval(f["value"], scope, at, len(b))
                 continue
             if "from" in f:
                 at = start + int(self._eval(f["from"], scope, at, len(b)))
@@ -277,6 +288,9 @@ class Schema:
         for f in fields:
             name = f["name"]
             if "if" in f and not _config.evaluate(f["if"], {**scope, "left": 0}, self.name):
+                continue
+            if "value" in f:
+                scope[name] = values[name] if name in values else _config.evaluate(f["value"], {**scope, "left": 0}, self.name)
                 continue
             if "from" in f:
                 raise ConfigError(f"{self.name}: a schema with 'from' positions is read only")

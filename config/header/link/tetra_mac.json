@@ -11,5 +11,6 @@
   "params": {"bits": {"default": 92, "comment": "the block's information bits"}},
   "fields": [{"name": "pdu_type", "bits": 2}],
   "fcs": "crc16_genibus",
-  "payload": {"expr": "bits - 2"}
+  "payload": {"expr": "bits - 2"},
+  "trailer": 4
 }

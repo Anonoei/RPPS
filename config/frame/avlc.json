@@ -1,0 +1,19 @@
+{
+  "extends": "hdlc",
+  "comment": [
+    "VDL Mode 2 bursts of AVLC frames: after the unique word, the reserved symbol and the 17-bit transmission length",
+    "(least significant bit first) under the (25,20) header code, then the frames' bits (flags, stuffing, FCS-16) over",
+    "Reed-Solomon (255,249) codewords of the GBAS field, interleaved by columns; a last row of fewer than 68, 31 or 3",
+    "octets sends 4, 2 or no check symbols. Out come the AVLC frames without their FCS.",
+    "Checked against frames dumpvdl2 decoded from a recording off the air"
+  ],
+  "ref": "ICAO Annex 10 Vol III 6.4; dumpvdl2 (decode.c)",
+  "tags": ["vdl2", "hdlc"],
+  "idle": 0,
+  "min_bytes": 11,
+  "burst": {
+    "header": "block/linear/vdl_header_25_20",
+    "length": {"first": 3, "bits": 17, "order": "lsb"},
+    "rs": {"data": 249, "poly": "0x187", "fcr": 120, "prim": 1, "parity": [[2, 0], [30, 2], [67, 4], [249, 6]]}
+  }
+}

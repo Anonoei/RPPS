@@ -34,8 +34,14 @@ class Marker(Pipe):
     # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
     _starts = 0 # Frame starts the controls gave (a stream's first frame starts with it); a stream's ctx keeps those it began
 
-    def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None):
+    def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None, words=1):
         self.word = word_bits(word, bits, order)
+        self.turns = None # Several words of one length, put before successive frames in turn (a frame counter)
+        if int(words) > 1:
+            if length is None or restore or len(self.word) % int(words):
+                raise ValueError(f"Marker: {words} words in turn are of one length, before frames of a `length`, not restored")
+            self.turns = self.word.reshape(int(words), -1)
+            self.word = self.turns[0]
         self.tail = np.zeros(0, bool) if tail is None else np.asarray(tail, bool)
         if len(self.tail) and length is not None:
             raise ValueError("Marker: a tail follows frames of no fixed length (a profile's control starts them)")
@@ -98,7 +104,13 @@ class Marker(Pipe):
             return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
         x = align(ctx, (self, "tx"), x, self.length, pad=True)
         frames = x.reshape(-1, self.length)
-        y = np.concatenate((np.broadcast_to(self.word, (len(frames), self.n)), frames), axis=1).reshape(-1)
+        if self.turns is None:
+            words = np.broadcast_to(self.word, (len(frames), self.n))
+        else:
+            first = ctx.get((self, "turn"), 0)
+            words = self.turns[(first + np.arange(len(frames))) % len(self.turns)]
+            ctx[(self, "turn")] = (first + len(frames)) % len(self.turns)
+        y = np.concatenate((words, frames), axis=1).reshape(-1)
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
 
     def decode(self, data):

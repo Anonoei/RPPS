@@ -1,0 +1,68 @@
+{
+  "comment": [
+    "Toyota (Pacific PMV-C210) tyre pressure sensors, 433.92 MHz: 2-FSK at 20150 chips a second (as measured on three",
+    "recordings), differential Manchester coded (every bit starts with a change, a 0 changes again in its middle)",
+    "after the chips 0101 0100 1111, 72 bits under a CRC-8 (link header `tpms_toyota`;",
+    "`inverted` is the pressure's complement). The capture is the channel at `sps` samples a chip (241.8 kS/s: 12)"
+  ],
+  "ref": "rtl_433 (tpms_toyota.c); checked on recordings",
+  "tags": ["tpms"],
+  "params": {
+    "sps": {"default": 12, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 20150.0, "type": "float", "comment": "chips a second"},
+    "sep": {"default": 50000.0, "type": "float", "comment": "Hz between the two frequencies"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "sep + 2*rate", "min_bw": "bw/4", "min_samples": "Fs*5e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"id": 0, "status": 1, "pressure": 0, "temperature": 0, "status2": 0, "inverted": 255},
+      "drive": {
+        "message": {
+          "id": "id",
+          "status": "status",
+          "pressure": "pressure",
+          "temperature": "temperature",
+          "status2": "status2",
+          "inverted": "inverted"
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 2.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.003,
+      "max_s": 0.1,
+      "gap_s": 0.001,
+      "lead": 48,
+      "tail": 60,
+      "tune": {"factor": 6.0, "window_samples": 64}
+    },
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
+    {
+      "sync": "preamble",
+      "id": "sync_wave",
+      "name": "sync_wave",
+      "sequence": "tpms_toyota_start",
+      "gate": 0.5,
+      "correct": true
+    },
+    {"wave": "shape", "pulse": "rect/frequency"},
+    {"sync": "timing", "method": "oerder_meyr", "min_symbols": 64, "window_s": 0, "clock": false},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"code": "insert", "id": "lead", "lead": {"word": 1, "bits": 2}},
+    {"code": "insert", "id": "tail", "tail": {"word": 0, "bits": 8}},
+    {"sync": "find_word", "id": "sync", "sequence": "tpms_toyota_start", "errors": 1, "polarity": false, "length": 144},
+    {
+      "code": "line",
+      "id": "phase",
+      "name": "invert",
+      "comment": "the first bit's opening change is from the sync's last chip, a 1"
+    },
+    {"code": "line", "id": "chips", "name": "biphase_s"},
+    {"link": "header", "id": "message", "name": "tpms_toyota"}
+  ]
+}

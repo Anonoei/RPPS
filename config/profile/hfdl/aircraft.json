@@ -1,0 +1,274 @@
+{
+  "comment": [
+    "HF Data Link (aircraft to ground stations, 2.8-22 MHz): 1800 symbols/s on a 1440 Hz subcarrier above the dial",
+    "frequency, 300, 600, 1200 or 1800 bit/s in a single (2.4 s) or double (4.7 s) slot.",
+    "A frame is a carrier prekey, the sequence A twice, M1 and M2 (an m-sequence whose shift says the rate and slot),",
+    "nine training sequences, then 72 or 168 runs of 30 data symbols and a training sequence:",
+    "BPSK, QPSK or 8PSK, scrambled, interleaved over 40 rows, K=7 rate 1/2 coded (300 bit/s: each bit twice).",
+    "The capture is at the dial frequency, `sps` samples a symbol (7200 S/s: 4).",
+    "A frame is found by its preamble among the 8, which selects the branch that reads it:",
+    "equalized from the training sequences, decoded, and its PDU header checked (config/header/link/hfdl_pdu).",
+    "Out come the squitters and MPDUs whose header FCS holds; LPDUs are not split. Transmit: a frame a call's {branch:",
+    "bits} with `fs` `word` its mode (300_single) and the branch header's fields. The prekey sent is 448 symbols.",
+    "Checked against dumphfdl: 300 bit/s on a recording off the air, and dumphfdl reads all 8 modes as sent"
+  ],
+  "ref": "ARINC 635; dumphfdl",
+  "tags": ["hfdl"],
+  "params": {"sps": {"default": 4, "comment": "samples per symbol (7200 S/s: 4)"}},
+  "requires": {"baud": "1800", "Fs": "baud*sps", "bw": "3000", "min_samples": "Fs*2.5"},
+  "loopback": {
+    "branches": {"m300_single": 448},
+    "frames": 2,
+    "rate": 1800,
+    "fields": {
+      "fs": {"word": "300_single"},
+      "pdu_300_single": {"mpdu": 1, "downlink": 1, "count": 1, "aircraft": 255, "ground": 4, "lpdus": [{"size": 39}]}
+    }
+  },
+  "steps": [
+    {"signal": "shift", "cycles": {"expr": "-0.8/sps"}},
+    {"signal": "lowpass", "cutoff": 1100.0, "transition": 500.0, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 2.0,
+      "max_s": 12.0,
+      "gap_s": 0.05,
+      "lead": 512,
+      "tail": 64,
+      "tune": {"factor": 2.0, "window_samples": 512}
+    },
+    {"wave": "shape", "pulse": "rrc/0p35"},
+    {"sync": "timing", "method": "oerder_meyr", "clock": false, "tune": {"min_symbols": 512, "window_s": 0, "gate": 0}},
+    {
+      "sync": "find_word",
+      "id": "fs",
+      "sequences": {
+        "300_single": {"sequence": "hfdl_frame", "args": {"shift": 72}},
+        "600_single": {"sequence": "hfdl_frame", "args": {"shift": 82}},
+        "1200_single": {"sequence": "hfdl_frame", "args": {"shift": 113}},
+        "1800_single": {"sequence": "hfdl_frame", "args": {"shift": 123}},
+        "300_double": {"sequence": "hfdl_frame", "args": {"shift": 61}},
+        "600_double": {"sequence": "hfdl_frame", "args": {"shift": 103}},
+        "1200_double": {"sequence": "hfdl_frame", "args": {"shift": 93}},
+        "1800_double": {"sequence": "hfdl_frame", "args": {"shift": 9}}
+      },
+      "threshold": 0.25
+    },
+    {
+      "branch": "modes",
+      "take": {
+        "m300_single": [[979, 4219]],
+        "m600_single": [[979, 4219]],
+        "m1200_single": [[979, 4219]],
+        "m1800_single": [[979, 4219]],
+        "m300_double": [[979, 8539]],
+        "m600_double": [[979, 8539]],
+        "m1200_double": [[979, 8539]],
+        "m1800_double": [[979, 8539]]
+      },
+      "select": {
+        "m300_single": {"step": "fs", "when": "word == '300_single'"},
+        "m600_single": {"step": "fs", "when": "word == '600_single'"},
+        "m1200_single": {"step": "fs", "when": "word == '1200_single'"},
+        "m1800_single": {"step": "fs", "when": "word == '1800_single'"},
+        "m300_double": {"step": "fs", "when": "word == '300_double'"},
+        "m600_double": {"step": "fs", "when": "word == '600_double'"},
+        "m1200_double": {"step": "fs", "when": "word == '1200_double'"},
+        "m1800_double": {"step": "fs", "when": "word == '1800_double'"}
+      },
+      "points": [1, -1],
+      "known": [{"range": [0, 979], "sequence": {"step": "fs"}}],
+      "branches": {
+        "m300_single": [
+          {
+            "sync": "equalize",
+            "id": "eq_300_single",
+            "method": "mlse",
+            "constellation": "psk/bpsk",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_300_single", "name": "block/hfdl", "args": {"columns": 54, "shift": 17}},
+          {"code": "block", "id": "twice_300_single", "name": "repeat/2"},
+          {"code": "conv", "id": "conv_300_single", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_300_single", "name": "hfdl_pdu", "length": 540}
+        ],
+        "m600_single": [
+          {
+            "sync": "equalize",
+            "id": "eq_600_single",
+            "method": "mlse",
+            "constellation": "psk/bpsk",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_600_single", "name": "block/hfdl", "args": {"columns": 54, "shift": 17}},
+          {"code": "conv", "id": "conv_600_single", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_600_single", "name": "hfdl_pdu", "length": 1080}
+        ],
+        "m1200_single": [
+          {
+            "sync": "equalize",
+            "id": "eq_1200_single",
+            "method": "mlse",
+            "constellation": "psk/qpsk_axes",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_1200_single", "name": "block/hfdl", "args": {"columns": 108, "shift": 17}},
+          {"code": "conv", "id": "conv_1200_single", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_1200_single", "name": "hfdl_pdu", "length": 2160}
+        ],
+        "m1800_single": [
+          {
+            "sync": "equalize",
+            "id": "eq_1800_single",
+            "method": "mlse",
+            "constellation": "psk/8psk",
+            "mapping": "bluetooth",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_1800_single", "name": "block/hfdl", "args": {"columns": 162, "shift": 17}},
+          {"code": "conv", "id": "conv_1800_single", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_1800_single", "name": "hfdl_pdu", "length": 3240}
+        ],
+        "m300_double": [
+          {
+            "sync": "equalize",
+            "id": "eq_300_double",
+            "method": "mlse",
+            "constellation": "psk/bpsk",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_300_double", "name": "block/hfdl", "args": {"columns": 126, "shift": 23}},
+          {"code": "block", "id": "twice_300_double", "name": "repeat/2"},
+          {"code": "conv", "id": "conv_300_double", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_300_double", "name": "hfdl_pdu", "length": 1260}
+        ],
+        "m600_double": [
+          {
+            "sync": "equalize",
+            "id": "eq_600_double",
+            "method": "mlse",
+            "constellation": "psk/bpsk",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_600_double", "name": "block/hfdl", "args": {"columns": 126, "shift": 23}},
+          {"code": "conv", "id": "conv_600_double", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_600_double", "name": "hfdl_pdu", "length": 2520}
+        ],
+        "m1200_double": [
+          {
+            "sync": "equalize",
+            "id": "eq_1200_double",
+            "method": "mlse",
+            "constellation": "psk/qpsk_axes",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_1200_double", "name": "block/hfdl", "args": {"columns": 252, "shift": 23}},
+          {"code": "conv", "id": "conv_1200_double", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_1200_double", "name": "hfdl_pdu", "length": 5040}
+        ],
+        "m1800_double": [
+          {
+            "sync": "equalize",
+            "id": "eq_1800_double",
+            "method": "mlse",
+            "constellation": "psk/8psk",
+            "mapping": "bluetooth",
+            "data": 30,
+            "repeat": true,
+            "channel": 5,
+            "pre": 2,
+            "layout": {
+              "data": 30,
+              "frames": [{"runs": [{"at": 30, "order": 2, "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1]}]}]
+            },
+            "scramble": {
+              "order": 2,
+              "phases": [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            }
+          },
+          {"code": "interleave", "id": "il_1800_double", "name": "block/hfdl", "args": {"columns": 378, "shift": 23}},
+          {"code": "conv", "id": "conv_1800_double", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "pdu_1800_double", "name": "hfdl_pdu", "length": 7560}
+        ]
+      }
+    }
+  ],
+  "controls": {"fs": {"drive": {"modes": {"frame": "frame"}}}}
+}

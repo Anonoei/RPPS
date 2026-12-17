@@ -2,8 +2,9 @@
   "extends": "c1_a",
   "comment": [
     "Wireless M-Bus C1 (EN 13757-4), frame format B: as c1_a with the format byte 00111101 and frame format B (link",
-    "header `wmbus_b`: a block of up to 115 octets with its CRC, then the rest)"
+    "header `wmbus_b`: the first block and up to 116 octets under one CRC, then the rest under another)"
   ],
+  "tags": ["wmbus"],
   "steps": {
     "sync_wave": {"sequence": "wmbus_c_b_start"},
     "sync": {"sequence": "wmbus_c_b_start"},

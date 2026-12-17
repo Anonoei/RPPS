@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "FLEX frame information word after its BCH decode, least significant bit first:",
+    "a nibble checksum (all nibbles and the last bit add to 15), the cycle and frame numbers, roaming, repeat and",
+    "traffic bits"
+  ],
+  "ref": "read off the air; multimon-ng (demod_flex_next.c)",
+  "tags": ["flex"],
+  "order": "lsb",
+  "fields": [
+    {"name": "checksum", "bits": 4},
+    {"name": "cycle", "bits": 4},
+    {"name": "frame_number", "bits": 7},
+    {"name": "roaming", "bits": 1},
+    {"name": "repeat", "bits": 1},
+    {"name": "traffic", "bits": 4}
+  ],
+  "payload": "0"
+}

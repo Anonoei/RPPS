@@ -1,0 +1,31 @@
+{
+  "type": "link",
+  "comment": [
+    "NB-IoT's master information block as the NPBCH carries it (36.331 6.7.2, 36.212 6.4.1):",
+    "34 bits and a CRC-16 XORed with a mask that tells the cell's antenna ports: all zeros for one, all ones for two.",
+    "`operation_info` is what the operation mode carries: the LTE cell's CRS sequence (in-band, same cell id), its",
+    "port count and the raster offset (in-band, another cell id), the raster offset (guard band) or spare bits",
+    "(stand-alone)"
+  ],
+  "ref": "3GPP TS 36.331 6.7.2, 36.212 6.4.1",
+  "tags": ["nb-iot"],
+  "params": {"mask": {"default": 0, "comment": "the CRC's mask: 0x0000 (1 port), 0xFFFF (2)"}},
+  "order": "msb",
+  "fields": [],
+  "payload": "34",
+  "payload_fields": [
+    {"name": "sfn_msb", "bits": 4},
+    {"name": "hyper_sfn_lsb", "bits": 2},
+    {"name": "sib1_scheduling", "bits": 4},
+    {"name": "value_tag", "bits": 5},
+    {"name": "ab_enabled", "bits": 1},
+    {
+      "name": "operation_mode",
+      "bits": 2,
+      "enum": {"0": "in-band, same PCI", "1": "in-band, different PCI", "2": "guard band", "3": "stand-alone"}
+    },
+    {"name": "operation_info", "bits": 5},
+    {"name": "spare", "bits": 11}
+  ],
+  "fcs": {"crc": "crc16_xmodem", "mask": {"param": "mask"}}
+}

@@ -1,0 +1,143 @@
+{
+  "type": "link",
+  "comment": [
+    "Chamberlain / LiftMaster Security+ 1.0 remotes: 40 base-3 digits in two halves, each digit four chips (0001,",
+    "0011, 0111), the second half behind a silence and its own start. `rolling` is every other digit, bits reversed;",
+    "`fixed` the digits between, each sent as its sum with the digits before it in the half.",
+    "A remote's `fixed` is its number and, in the last digit, the button (0 middle, 1 left, 2 right)"
+  ],
+  "ref": "rtl_433 (secplus_v1.c), argilo/secplus, US 6980655; checked on recordings",
+  "tags": ["security-plus"],
+  "order": "msb",
+  "fields": [
+    {"name": "t0", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//1162261467%3)) - 1)"},
+    {
+      "name": "t1",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3)) % 3)) - 1)"
+    },
+    {"name": "t2", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//387420489%3)) - 1)"},
+    {
+      "name": "t3",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3)) % 3)) - 1)"
+    },
+    {"name": "t4", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//129140163%3)) - 1)"},
+    {
+      "name": "t5",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3)) % 3)) - 1)"
+    },
+    {"name": "t6", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//43046721%3)) - 1)"},
+    {
+      "name": "t7",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3)) % 3)) - 1)"
+    },
+    {"name": "t8", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//14348907%3)) - 1)"},
+    {
+      "name": "t9",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3)) % 3)) - 1)"
+    },
+    {"name": "t10", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//4782969%3)) - 1)"},
+    {
+      "name": "t11",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3) + (fixed//4782969%3) + (bitrev(rolling, 32)//4782969%3)) % 3)) - 1)"
+    },
+    {"name": "t12", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//1594323%3)) - 1)"},
+    {
+      "name": "t13",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3) + (fixed//4782969%3) + (bitrev(rolling, 32)//4782969%3) + (fixed//1594323%3) + (bitrev(rolling, 32)//1594323%3)) % 3)) - 1)"
+    },
+    {"name": "t14", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//531441%3)) - 1)"},
+    {
+      "name": "t15",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3) + (fixed//4782969%3) + (bitrev(rolling, 32)//4782969%3) + (fixed//1594323%3) + (bitrev(rolling, 32)//1594323%3) + (fixed//531441%3) + (bitrev(rolling, 32)//531441%3)) % 3)) - 1)"
+    },
+    {"name": "t16", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//177147%3)) - 1)"},
+    {
+      "name": "t17",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3) + (fixed//4782969%3) + (bitrev(rolling, 32)//4782969%3) + (fixed//1594323%3) + (bitrev(rolling, 32)//1594323%3) + (fixed//531441%3) + (bitrev(rolling, 32)//531441%3) + (fixed//177147%3) + (bitrev(rolling, 32)//177147%3)) % 3)) - 1)"
+    },
+    {"name": "t18", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//59049%3)) - 1)"},
+    {
+      "name": "t19",
+      "bits": 3,
+      "tx": "(2 << (((fixed//1162261467%3) + (bitrev(rolling, 32)//1162261467%3) + (fixed//387420489%3) + (bitrev(rolling, 32)//387420489%3) + (fixed//129140163%3) + (bitrev(rolling, 32)//129140163%3) + (fixed//43046721%3) + (bitrev(rolling, 32)//43046721%3) + (fixed//14348907%3) + (bitrev(rolling, 32)//14348907%3) + (fixed//4782969%3) + (bitrev(rolling, 32)//4782969%3) + (fixed//1594323%3) + (bitrev(rolling, 32)//1594323%3) + (fixed//531441%3) + (bitrev(rolling, 32)//531441%3) + (fixed//177147%3) + (bitrev(rolling, 32)//177147%3) + (fixed//59049%3) + (bitrev(rolling, 32)//59049%3)) % 3)) - 1"
+    },
+    {"name": "between", "bits": 122, "default": 14},
+    {"name": "t20", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//19683%3)) - 1)"},
+    {"name": "t21", "bits": 4, "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3)) % 3)) - 1)"},
+    {"name": "t22", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//6561%3)) - 1)"},
+    {
+      "name": "t23",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3)) % 3)) - 1)"
+    },
+    {"name": "t24", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//2187%3)) - 1)"},
+    {
+      "name": "t25",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3)) % 3)) - 1)"
+    },
+    {"name": "t26", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//729%3)) - 1)"},
+    {
+      "name": "t27",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3)) % 3)) - 1)"
+    },
+    {"name": "t28", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//243%3)) - 1)"},
+    {
+      "name": "t29",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3)) % 3)) - 1)"
+    },
+    {"name": "t30", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//81%3)) - 1)"},
+    {
+      "name": "t31",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3) + (fixed//81%3) + (bitrev(rolling, 32)//81%3)) % 3)) - 1)"
+    },
+    {"name": "t32", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//27%3)) - 1)"},
+    {
+      "name": "t33",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3) + (fixed//81%3) + (bitrev(rolling, 32)//81%3) + (fixed//27%3) + (bitrev(rolling, 32)//27%3)) % 3)) - 1)"
+    },
+    {"name": "t34", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//9%3)) - 1)"},
+    {
+      "name": "t35",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3) + (fixed//81%3) + (bitrev(rolling, 32)//81%3) + (fixed//27%3) + (bitrev(rolling, 32)//27%3) + (fixed//9%3) + (bitrev(rolling, 32)//9%3)) % 3)) - 1)"
+    },
+    {"name": "t36", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//3%3)) - 1)"},
+    {
+      "name": "t37",
+      "bits": 4,
+      "tx": "2*((2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3) + (fixed//81%3) + (bitrev(rolling, 32)//81%3) + (fixed//27%3) + (bitrev(rolling, 32)//27%3) + (fixed//9%3) + (bitrev(rolling, 32)//9%3) + (fixed//3%3) + (bitrev(rolling, 32)//3%3)) % 3)) - 1)"
+    },
+    {"name": "t38", "bits": 4, "tx": "2*((2 << (bitrev(rolling, 32)//1%3)) - 1)"},
+    {
+      "name": "t39",
+      "bits": 3,
+      "tx": "(2 << (((fixed//19683%3) + (bitrev(rolling, 32)//19683%3) + (fixed//6561%3) + (bitrev(rolling, 32)//6561%3) + (fixed//2187%3) + (bitrev(rolling, 32)//2187%3) + (fixed//729%3) + (bitrev(rolling, 32)//729%3) + (fixed//243%3) + (bitrev(rolling, 32)//243%3) + (fixed//81%3) + (bitrev(rolling, 32)//81%3) + (fixed//27%3) + (bitrev(rolling, 32)//27%3) + (fixed//9%3) + (bitrev(rolling, 32)//9%3) + (fixed//3%3) + (bitrev(rolling, 32)//3%3) + (fixed//1%3) + (bitrev(rolling, 32)//1%3)) % 3)) - 1"
+    },
+    {
+      "name": "rolling",
+      "value": "bitrev(1162261467*((popcount(t0) + 2) % 3) + 387420489*((popcount(t2) + 2) % 3) + 129140163*((popcount(t4) + 2) % 3) + 43046721*((popcount(t6) + 2) % 3) + 14348907*((popcount(t8) + 2) % 3) + 4782969*((popcount(t10) + 2) % 3) + 1594323*((popcount(t12) + 2) % 3) + 531441*((popcount(t14) + 2) % 3) + 177147*((popcount(t16) + 2) % 3) + 59049*((popcount(t18) + 2) % 3) + 19683*((popcount(t20) + 2) % 3) + 6561*((popcount(t22) + 2) % 3) + 2187*((popcount(t24) + 2) % 3) + 729*((popcount(t26) + 2) % 3) + 243*((popcount(t28) + 2) % 3) + 81*((popcount(t30) + 2) % 3) + 27*((popcount(t32) + 2) % 3) + 9*((popcount(t34) + 2) % 3) + 3*((popcount(t36) + 2) % 3) + 1*((popcount(t38) + 2) % 3), 32)"
+    },
+    {
+      "name": "fixed",
+      "value": "1162261467*((((popcount(t1) + 2) % 3) - ((popcount(t0) + 2) % 3) + 9) % 3) + 387420489*((((popcount(t3) + 2) % 3) - ((popcount(t2) + 2) % 3) - ((popcount(t1) + 2) % 3) + 9) % 3) + 129140163*((((popcount(t5) + 2) % 3) - ((popcount(t4) + 2) % 3) - ((popcount(t3) + 2) % 3) + 9) % 3) + 43046721*((((popcount(t7) + 2) % 3) - ((popcount(t6) + 2) % 3) - ((popcount(t5) + 2) % 3) + 9) % 3) + 14348907*((((popcount(t9) + 2) % 3) - ((popcount(t8) + 2) % 3) - ((popcount(t7) + 2) % 3) + 9) % 3) + 4782969*((((popcount(t11) + 2) % 3) - ((popcount(t10) + 2) % 3) - ((popcount(t9) + 2) % 3) + 9) % 3) + 1594323*((((popcount(t13) + 2) % 3) - ((popcount(t12) + 2) % 3) - ((popcount(t11) + 2) % 3) + 9) % 3) + 531441*((((popcount(t15) + 2) % 3) - ((popcount(t14) + 2) % 3) - ((popcount(t13) + 2) % 3) + 9) % 3) + 177147*((((popcount(t17) + 2) % 3) - ((popcount(t16) + 2) % 3) - ((popcount(t15) + 2) % 3) + 9) % 3) + 59049*((((popcount(t19) + 2) % 3) - ((popcount(t18) + 2) % 3) - ((popcount(t17) + 2) % 3) + 9) % 3) + 19683*((((popcount(t21) + 2) % 3) - ((popcount(t20) + 2) % 3) + 9) % 3) + 6561*((((popcount(t23) + 2) % 3) - ((popcount(t22) + 2) % 3) - ((popcount(t21) + 2) % 3) + 9) % 3) + 2187*((((popcount(t25) + 2) % 3) - ((popcount(t24) + 2) % 3) - ((popcount(t23) + 2) % 3) + 9) % 3) + 729*((((popcount(t27) + 2) % 3) - ((popcount(t26) + 2) % 3) - ((popcount(t25) + 2) % 3) + 9) % 3) + 243*((((popcount(t29) + 2) % 3) - ((popcount(t28) + 2) % 3) - ((popcount(t27) + 2) % 3) + 9) % 3) + 81*((((popcount(t31) + 2) % 3) - ((popcount(t30) + 2) % 3) - ((popcount(t29) + 2) % 3) + 9) % 3) + 27*((((popcount(t33) + 2) % 3) - ((popcount(t32) + 2) % 3) - ((popcount(t31) + 2) % 3) + 9) % 3) + 9*((((popcount(t35) + 2) % 3) - ((popcount(t34) + 2) % 3) - ((popcount(t33) + 2) % 3) + 9) % 3) + 3*((((popcount(t37) + 2) % 3) - ((popcount(t36) + 2) % 3) - ((popcount(t35) + 2) % 3) + 9) % 3) + 1*((((popcount(t39) + 2) % 3) - ((popcount(t38) + 2) % 3) - ((popcount(t37) + 2) % 3) + 9) % 3)"
+    },
+    {"name": "button", "value": "fixed % 3"},
+    {"name": "remote_id", "value": "fixed//27"}
+  ],
+  "valid": "t0 in [2, 6, 14] and t1 in [2, 6, 14] and t2 in [2, 6, 14] and t3 in [2, 6, 14] and t4 in [2, 6, 14] and t5 in [2, 6, 14] and t6 in [2, 6, 14] and t7 in [2, 6, 14] and t8 in [2, 6, 14] and t9 in [2, 6, 14] and t10 in [2, 6, 14] and t11 in [2, 6, 14] and t12 in [2, 6, 14] and t13 in [2, 6, 14] and t14 in [2, 6, 14] and t15 in [2, 6, 14] and t16 in [2, 6, 14] and t17 in [2, 6, 14] and t18 in [2, 6, 14] and t19 in [1, 3, 7] and t20 in [2, 6, 14] and t21 in [2, 6, 14] and t22 in [2, 6, 14] and t23 in [2, 6, 14] and t24 in [2, 6, 14] and t25 in [2, 6, 14] and t26 in [2, 6, 14] and t27 in [2, 6, 14] and t28 in [2, 6, 14] and t29 in [2, 6, 14] and t30 in [2, 6, 14] and t31 in [2, 6, 14] and t32 in [2, 6, 14] and t33 in [2, 6, 14] and t34 in [2, 6, 14] and t35 in [2, 6, 14] and t36 in [2, 6, 14] and t37 in [2, 6, 14] and t38 in [2, 6, 14] and t39 in [1, 3, 7] and between == 14",
+  "payload": "0"
+}

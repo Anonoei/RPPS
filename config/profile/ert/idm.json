@@ -1,0 +1,57 @@
+{
+  "extends": "scm",
+  "comment": [
+    "Itron ERT Interval Data Message: 92 octets with training and frame sync 0x555516A3, the meter number and its",
+    "readings over the last intervals under a CRC-16.",
+    "The 57 octets after `last_consumption` (the differential intervals, time offset and number check) are the",
+    "payload. Keying, chip rate and Manchester sense as ert/scm"
+  ],
+  "tags": ["ert"],
+  "steps": {"sync": {"sequence": "ert_idm_start", "length": 1408}, "message": {"name": "ert_idm"}},
+  "loopback": {"bytes": 57, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {
+        "packet_type": 28,
+        "packet_length": 92,
+        "hamming": 198,
+        "version": 4,
+        "type": 0,
+        "id": 0,
+        "interval_count": 0,
+        "programming_state": 0,
+        "tamper": 0,
+        "async_count": 0,
+        "outage_flags": 0,
+        "last_consumption": 0,
+        "id_high": null,
+        "reserved": null,
+        "tamper_physical": null,
+        "tamper_encoder": null,
+        "consumption": null
+      },
+      "drive": {
+        "message": {
+          "packet_type": "packet_type",
+          "packet_length": "packet_length",
+          "hamming": "hamming",
+          "version": "version",
+          "type": "type",
+          "id": "id",
+          "interval_count": "interval_count",
+          "programming_state": "programming_state",
+          "tamper": "tamper",
+          "async_count": "async_count",
+          "outage_flags": "outage_flags",
+          "last_consumption": "last_consumption",
+          "id_high": null,
+          "reserved": null,
+          "tamper_physical": null,
+          "tamper_encoder": null,
+          "consumption": null
+        }
+      }
+    }
+  }
+}

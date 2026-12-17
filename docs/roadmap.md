@@ -68,6 +68,21 @@ All are tested on synthetic signals; "on air" marks those also seen on real ones
 
 - DVB-S, DVB-S2 (normal and short frames, APSK, `dvbs2/mis`), CCSDS telemetry, concatenated CCSDS
 - IEEE 802.11a/b/g, 802.15.4, Bluetooth LE advertising (`ble/adv`), Mode S / ADS-B, AX.25 AFSK
+- Vaisala RS41 radiosondes (`rs41/frame`, on air)
+- Honeywell 5800 security sensors (`honeywell/5800`, on air)
+- Schrader tyre pressure sensors (`tpms/schrader`, on air)
+- Ford and Toyota tyre pressure sensors (`tpms/ford`, `tpms/toyota`, on air)
+- X10 security sensors (`x10/security`, on air)
+- Efergy e2 electricity transmitters (`efergy/e2`, on air)
+- Interlogix / GE / UTC security sensors (`interlogix/sensor`, on air)
+- Iridium ring alerts (`iridium/ring_alert`, on air)
+- Oregon Scientific weather sensors, protocols 1 and 2.1 (`oregon/v1`, `oregon/v2`, on air)
+- Chamberlain Security+ 1.0 and 2.0 remotes (`secplus/v1`, `secplus/v2`, on air)
+- Somfy RTS remotes (`somfy/rts`, on air)
+- Neptune R900 water meters (`neptune/r900`, on air)
+- FLEX paging at 6400 bit/s (`flex/6400`, on air; pages not parsed out of the codewords)
+- Itron ERT utility meters (`ert/scm`, `ert/scm_plus`, `ert/idm`, on air)
+- NB-IoT downlink to the MIB (`nbiot/downlink`, receive only)
 - LTE downlink to SIB1 (`lte/downlink`: FDD and TDD, DCI 1A / 1C, a given C-RNTI's data)
 - 5G NR downlink to SIB1 at 15 and 30 kHz, through LEO Doppler (`nr/downlink`)
 - Params found at acquisition (`"detect"`): `dvbt/auto`, `isdbt/auto`, `dvbt2/auto`, `dab/auto`
@@ -75,19 +90,20 @@ All are tested on synthetic signals; "on air" marks those also seen on real ones
 - Bluetooth EDR payloads (`btbr/edr`)
 - Bluetooth BR packets (`btbr/header`, `btbr/acl`, `aux1`, `btbr/fhs`, `btbr/sco`, `btbr/ev`, `btbr/dv`)
 - cdma2000 Sync Channel (`cdma2000/sync`); UMTS primary CCPCH to the BCH block (`umts/pccpch`)
+- 802.11ah SIG at 1 MHz (`ieee80211ah/sig_1m`, received on air), 1 MHz MCS 0 with data (`ieee80211ah/mcs0_1m`, received on air, transmits as recorded)
 - 802.11be U-SIG (`ieee80211be/u_sig`); 802.11ax HE-SIG-A (`ieee80211ax/he_sig`, on air); 802.11ac VHT-SIG-A (`ieee80211ac/vht_sig`, on air)
 - 802.11n HT mixed, 20 and 40 MHz, BCC and LDPC (`ieee80211n/ht_mixed`, `ht40_mixed`)
-- LoRa (`lora/implicit`, `lora/explicit`); Z-Wave (`zwave/r1`, `zwave/r2`, `zwave/r3`); Sigfox uplink (`sigfox/uplink`)
-- DECT S- and A-field (`dect/rfp`, `dect/pp`); TETRA downlink sync (`tetra/downlink_sync`)
+- LoRa (`lora/implicit`, `lora/explicit`); Z-Wave (`zwave/r1`, `zwave/r2`, `zwave/r3`); Sigfox uplink and downlink (`sigfox/uplink`, `sigfox/downlink`)
+- DECT S- and A-field (`dect/rfp`, `dect/pp`); TETRA downlink sync and normal bursts (`tetra/downlink_sync`; `tetra/downlink_f`, `tetra/downlink_hd`)
 - 802.15.4g MR-FSK, plain and with its FEC (`ieee802154g/fsk`, `ieee802154g/fsk_coded`)
 - GPS L2C and L5 (`gps/l2c`, `gps/l5`, `gps/cnav`, `gps/cnav_l5`)
 - GPS L1C (`gps/l1c`, `gps/cnav2`)
 - Bluetooth LE data channels (`ble/data`) and Coded advertising (`ble/coded`)
-- DME pulse pairs (`dme/x`, `dme/y_reply`), VDL Mode 3 and 4 (`vdl3/burst`, `vdl4/gfsk`), GBAS (`gbas/vdb`), VDES (`vdes/ter`)
-- Wireless M-Bus (`wmbus/t1`, `wmbus/c1_a`), 802.15.4 sub-GHz (`ieee802154/oqpsk_915`, `ieee802154/bpsk_868`), 802.11b short preamble (`ieee80211b/short`)
+- DME pulse pairs (`dme/x`, `dme/y_reply`), HFDL (`hfdl/aircraft`), Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`), VDL Mode 2, 3 and 4 (`vdl2/avlc`, `vdl3/burst`, `vdl4/gfsk`), GBAS (`gbas/vdb`), VDES (`vdes/ter`)
+- Wireless M-Bus (`wmbus/t1`, `wmbus/s1`, `wmbus/c1_a`, `wmbus/c1_b`, `wmbus/n_a`, `wmbus/n_b`), 802.15.4 sub-GHz (`ieee802154/oqpsk_915`, `ieee802154/bpsk_868`), 802.11b short preamble (`ieee80211b/short`)
 - TETRA uplink (`tetra/uplink`), DVB-RCS return (`dvbrcs/return`), DECT-2020 (`dect2020/type1`, receive only), Link 16 pulses (`link16/pulse`, structure assumed)
 - Bursts received and transmitted (placed, ramped, hopping); branches driving one another
-- P25 phase 1 control channel (`p25/tsdu`), DMR bursts (`dmr/burst`)
+- P25 phase 1 control channel (`p25/tsdu`), DMR bursts and full link control (`dmr/burst`, `dmr/lc`), dPMR (`dpmr/fdma`)
 - MF-TDMA by burst time plan (`rpps.plan`, `dvbrcs2/forward`)
 - Params with choices, variants, `when` on steps, children patching single steps
 - Decoded messages (`Message`), `requires`, `profile.Decoder` from a selected band
@@ -170,10 +186,10 @@ code family, MIMO or CPM, is fine). Correct first, then measured.
 
 Not checked against the system's text; writing one may show something missing.
 
-- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2 voice (`p25/phase2` reads the slots), VDL2, TETRA's other bursts and channels, MPT1327, DSC, FLEX, FX.25
+- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2 voice (`p25/phase2` reads the slots), TETRA's other bursts and channels, MPT1327, DSC, FLEX, FX.25
 - **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, HFDL, ALE 2G and 3G, Olivia
 - **Satellite and telemetry:** CCSDS USLP, Proximity-1, LDPC telemetry and C2, TT&C beyond `ccsds/tc_pm`, IESS-308/309
-- **Satellite systems:** Iridium, Inmarsat C and Aero, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1, GLONASS L1
+- **Satellite systems:** Iridium, Inmarsat C and the other Aero channels, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1, GLONASS L1
 - MIL-STD-188-182 / 183 are not assessed
 
 ### Known to need more
@@ -192,11 +208,11 @@ Each is tested on synthetic signals only unless it says otherwise.
 | GSM, EDGE | Traffic and control channels beyond C0, uplink bursts, other coding schemes, USF, incremental redundancy |
 | BLE Coded (`ble/coded`) | Transmit at S=2, following a connection's hops (channel selection #1 and #2 are plan hop expressions; BIS/CIS subevents are not) |
 | DECT (`dect/rfp`, `dect/pp`) | The B-field in the profiles (2-level B-field headers exist for full, half, long and double slots), 4+-level X-CRCs, protected subfields, B-CRC, tail message fields, multi-carrier and multi-slot, other modulations |
-| TETRA (`tetra/downlink_sync`, `tetra/uplink`) | Other logical channels, pi/8-D8PSK and QAM, DMO, voice codec, encryption, transmit |
+| TETRA (`tetra/downlink_sync`, `tetra/downlink_f`, `tetra/downlink_hd`, `tetra/uplink`) | Traffic channels, pi/8-D8PSK and QAM, DMO, voice codec, encryption |
 | IEEE 802.15.4g (`ieee802154g/fsk`, `fsk_coded`) | Whitened coded bits, 4-FSK, mode switch, O-QPSK and OFDM PHYs |
 | GPS L2C, L5, L1C (`gps/l2c`, `gps/l5`) | Following L1C's TMBOC pilot (`pattern/gps_l1cp` exists; needs 12 MS/s), message fields beyond the first, L5 search from samples, L2 CL and Q5 pilots receiving, GPS III L2 codes past PRN 37 |
 | Z-Wave (`zwave/r1`..`r3`) | Beam frames, config 3's own MPDU layout, R1 EOF violations, short preambles, R1's 20 kHz offsets |
-| LoRa (`lora/explicit`) | Transmit, payloads past `max_length`, SF 5 and 6, 250 and 500 kHz beyond the defaults, LoRaWAN |
+| LoRa (`lora/explicit`) | Transmit, payloads past `max_length`, SF 5 and 6 (implicit only, not the SX126x form), 250 and 500 kHz beyond the defaults, LoRaWAN |
 | DAB | Packet mode's data groups and profile wiring (packet and FEC headers and the RS FEC frame exist), data services by 32-bit SId, reconfiguration, labels, audio |
 
 ### Speed

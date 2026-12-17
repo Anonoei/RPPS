@@ -1,19 +1,21 @@
 {
   "type": "link",
   "comment": [
-    "Wireless M-Bus link layer, frame format B (EN 13757-4): the first block L, C, M and A (ten octets, no CRC), then",
-    "a block of up to 115 octets (the CI field first) and, for a longer frame, a last block of the rest, each with a",
-    "CRC. L counts the octets after it, the CRCs too. Each frame is a message;",
-    "one whose block CRC fails has crc_ok False (blocks_ok: each block's verdict), and is not given"
+    "Wireless M-Bus link layer, frame format B (EN 13757-4): the first block L, C, M and A (ten octets), then a block",
+    "of up to 116 octets (the CI field first) with a CRC over both blocks and, for a longer frame, a last block of the",
+    "rest with a CRC of its own. L counts the octets after it, the CRCs too. Each frame is a message;",
+    "one whose block CRC fails has crc_ok False (blocks_ok: each block's verdict), and is not given.",
+    "Checked against a Mode N telegram received over the air (two CRCs) and against wmbusmeters' 55-octet telegram",
+    "(one)"
   ],
-  "ref": "EN 13757-4 (frame format B)",
+  "ref": "EN 13757-4 (frame format B); bennesp.github.io/posts/007-wmbus (the telegram)",
   "tags": ["wmbus"],
   "fields": [
-    {"name": "l", "bits": 8, "tx": "9 + bits//8 + 2*(1 if bits//8 <= 115 else 2)"},
+    {"name": "l", "bits": 8, "tx": "9 + bits//8 + 2*(1 if bits//8 <= 116 else 2)"},
     {"name": "c", "bits": 8},
     {"name": "m", "bits": 16},
     {"name": "a", "bits": 48}
   ],
   "payload": "8*(l - 9)",
-  "blocks": {"crc": "crc16_en13757", "bytes": [115, 255]}
+  "blocks": {"crc": "crc16_en13757", "bytes": [116, 255], "header": true}
 }

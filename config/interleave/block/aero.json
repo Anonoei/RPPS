@@ -1,0 +1,8 @@
+{
+  "type": "block",
+  "comment": "Inmarsat Aero 10500 channel interleaver: 64 rows read 27 apart, 78 columns",
+  "ref": "JAERO aerol.cpp; checked on a recording",
+  "tags": ["inmarsat-aero"],
+  "map": "from",
+  "perm": {"n": 4992, "each": "64*(i % 78) + (19*(i//78)) % 64"}
+}

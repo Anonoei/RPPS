@@ -20,7 +20,9 @@ class RunTiming(Stage):
     """Envelope (real, or complex: its magnitude) to one value per dot unit, 1.0 on and 0.0 off
 
     unit: (shortest, longest) dot, seconds. on, off: the lengths a run may have, in units; an off run longer than the
-    longest comes out as the longest. smooth: the moving average over the envelope, as a fraction of the shortest unit.
+    longest comes out as the longest. skew: how much longer than whole units the on runs are (and the off runs shorter),
+    in units, for a transmitter or detector that holds each mark on past its end. lead: units of off given before the
+    first mark, for keying whose frames are found by the silence ahead of them. smooth: the moving average over the envelope, as a fraction of the shortest unit.
     window: seconds of envelope one threshold is set over (with the window before it): halfway between its low and high
     levels (the 5th and 99th percentiles), with hysteresis. A window is all off (noise) unless the samples either side of
     halfway have means `gate` pooled standard deviations apart: two levels, not one spread.
@@ -34,13 +36,16 @@ class RunTiming(Stage):
     geometric mean of `unit`); positions follow each run's start.
     """
     def __init__(self, unit=(0.02, 0.3), on=(1, 3), off=(1, 3, 7), smooth=0.5, window=2.0, gate=4.5, group=12,
-                 history=48, name="runs"):
+                 history=48, name="runs", skew=0.0, lead=0):
         lo, hi = float(unit[0]), float(unit[1])
         if not 0 < lo <= hi:
             raise ValueError("unit is (shortest, longest) dot in seconds")
         self.unit, self.on, self.off = (lo, hi), np.asarray(on, float), np.asarray(off, float)
         self.smooth, self.window, self.gate = float(smooth), float(window), float(gate)
         self.group, self.history, self.name = int(group), int(history), name
+        self.skew, self.lead = float(skew), int(lead)
+        if not -0.5 < self.skew < 0.5:
+            raise ValueError("skew is under half a unit, either way")
 
     def __str__(self):
         return f"RunTiming({self.unit[0]:g}..{self.unit[1]:g} s)"
@@ -155,7 +160,8 @@ class RunTiming(Stage):
             if not len(n):
                 continue
             allowed = self.on if value else self.off
-            e = np.min(np.log(n[:, None, None]/(grid[None, :, None]*allowed[None, None, :]))**2, axis=2)
+            units = np.maximum(n[:, None]/grid[None, :] - (self.skew if value else -self.skew), 1e-3)
+            e = np.min(np.log(units[:, :, None]/allowed[None, None, :])**2, axis=2)
             long = np.zeros(e.shape, bool) if value else n[:, None] > grid[None, :]*allowed.max()
             cost += np.where(long, 0.0, np.minimum(e, 0.25)).sum(axis=0)
             count += (~long).sum(axis=0)
@@ -178,18 +184,24 @@ class RunTiming(Stage):
             if n is None:
                 units = int(allowed.max())
             else:
-                u = n/(st.unit*Fs)
+                u = n/(st.unit*Fs) - (self.skew if value else -self.skew)
                 units = int(allowed[np.argmin(np.abs(np.log(allowed/max(u, 1e-9))))])
             anchor(meta, self, st.origin + start, sum(len(o) for o in out))
+            if self.lead and not st.runs:
+                out.append(np.zeros(self.lead))
             out.append(np.full(units, float(value)))
             st.runs += 1
         st.done = []
 
 class RunTimingTx(Stage):
     """Unit values (1 on, 0 off, as symbols) held for `sps` samples each, edges raised-cosine over `ramp` of a unit; the
-    output's sample rate is the units' rate (the data's Fs) times sps"""
-    def __init__(self, sps, ramp=0.2):
+    output's sample rate is the units' rate (the data's Fs) times sps. hold: each mark is held on this fraction of a unit
+    into the off unit after it (what RunTiming's `skew` reads back)"""
+    def __init__(self, sps, ramp=0.2, hold=0.0):
         self.sps, self.ramp = int(sps), float(ramp)
+        self.hold = int(round(float(hold)*self.sps))
+        if not 0 <= self.hold < self.sps:
+            raise ValueError("hold is 0 to under one unit")
         if self.sps < 1:
             raise ValueError("sps is the samples of a unit, 1 or more")
 
@@ -202,10 +214,16 @@ class RunTimingTx(Stage):
     def new_state(self, meta):
         m = max(int(round(self.ramp*self.sps)), 1)
         w = np.sin(np.pi*(np.arange(m) + 0.5)/m)
-        return SimpleNamespace(w=w/w.sum(), tail=np.zeros(m - 1))
+        return SimpleNamespace(w=w/w.sum(), tail=np.zeros(m - 1), held=np.zeros(self.hold, bool))
 
     def step(self, samples, st, meta):
-        x = np.repeat(np.abs(np.asarray(samples)) > 0.5, self.sps).astype(np.float64)
+        x = np.repeat(np.abs(np.asarray(samples)) > 0.5, self.sps)
+        if self.hold:
+            past = np.concatenate((st.held, x))
+            st.held = past[len(past) - self.hold:]
+            count = np.concatenate(([0], np.cumsum(past))) # (on wherever one of the last hold+1 samples was)
+            x = count[self.hold + 1:] > count[:len(x)]
+        x = x.astype(np.float64)
         m = len(st.w)
         padded = np.concatenate((st.tail, x))
         if meta.flush:

@@ -1,0 +1,95 @@
+{
+  "comment": [
+    "NB-IoT downlink to the master information block, by generic steps:",
+    "the cell search on the NPSS and NSSS (config/beacon/nbiot) cuts the samples into frames and gives the cell;",
+    "the OFDM demodulator takes off the half subcarrier and the port estimator gives each antenna port's channel from",
+    "the narrowband reference signals. The NPBCH of each frame's subframe 0 is read under each port count, each of the",
+    "eight blocks of its 640 ms and, for the symbol rotation the specification has had since a later version of",
+    "Release 13, each place of the frame in its eight and no rotation at all: a good CRC-16 is the MIB.",
+    "One frame decodes alone. The capture is the NB-IoT carrier at 1.92 MS/s.",
+    "SIB1-NB and the other channels are not read"
+  ],
+  "ref": "3GPP TS 36.211 V13.13.0 10.2, 36.212 6.4.1, 36.331 6.7.2",
+  "tags": ["nb-iot"],
+  "receive_only": "its reference and synchronization signals are not built to transmit",
+  "params": {
+    "offset": {"default": 0.0, "comment": "where the carrier is from the centre of the samples [Hz]"},
+    "span": {"default": 12000.0, "reach": true, "comment": "carrier offsets searched about it [Hz]"},
+    "pci": {"default": -1, "comment": "the cell to receive (-1: the strongest)"}
+  },
+  "requires": {
+    "baud": "15e3",
+    "Fs": "1.92e6",
+    "bw": "180e3",
+    "min_samples": "Fs*0.22",
+    "comment": "baud: the subcarrier spacing; the cell is acquired on 200 ms"
+  },
+  "steps": [
+    {
+      "sync": "beacon",
+      "name": "nbiot",
+      "id": "cell",
+      "offset": {"expr": "offset + 7500"},
+      "span": {"param": "span"},
+      "ident": {"param": "pci"}
+    },
+    {"wave": "ofdm", "id": "ofdm", "map": "nbiot/subframe", "back": 2, "carrier": 7500.0, "carrier_period": 38400},
+    {
+      "sync": "ports",
+      "id": "est",
+      "map": "nbiot/subframe",
+      "ports": 2,
+      "args": {"pci": 0, "ports": 2},
+      "block": 14,
+      "interpolate": false
+    },
+    {
+      "branch": "channels",
+      "frame": 1792,
+      "select": {"npbch": {"step": "cell", "when": "sf % 10 == 0"}},
+      "branches": {
+        "npbch": [
+          {
+            "symbol": "port_carriers",
+            "id": "npbch_cells",
+            "map": "nbiot/npbch",
+            "ports": 2,
+            "args": {"pci": 0, "ports": 2}
+          },
+          {
+            "code": "try",
+            "id": "mib",
+            "frame": 100,
+            "each": {"ports": [1, 2], "rotation": {"range": [0, 9, 1]}, "block": {"range": [0, 8, 1]}},
+            "calc": {
+              "mask": "0 if ports == 1 else 65535",
+              "diversity": "'single' if ports == 1 else 'alamouti_columns'",
+              "rotated": "min(rotation, 1)",
+              "place": "max(rotation - 1, 0)",
+              "offset": "200*block"
+            },
+            "params": ["pci"],
+            "steps": [
+              {"sync": "port_subset", "ports": {"hyp": "ports"}},
+              {"symbol": "spacetime", "name": {"hyp": "diversity"}},
+              {
+                "code": "scramble",
+                "sequence": "nbiot_npbch_rotation",
+                "args": {"pci": {"hcalc": "pci"}, "frame": {"hyp": "place"}, "rotated": {"hyp": "rotated"}}
+              },
+              {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+              {"code": "insert", "length": 1600, "offset": {"hyp": "offset"}},
+              {"code": "scramble", "name": "additive/nbiot_npbch", "args": {"pci": {"hcalc": "pci"}}},
+              {"code": "block", "name": "ratematch/lte_conv", "args": {"D": 50, "E": 1600}},
+              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"link": "header", "name": "nbiot_mib", "args": {"mask": {"hyp": "mask"}}}
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "controls": {
+    "cell": {"drive": {"est": {"args.pci": "pci"}, "npbch_cells": {"args.pci": "pci"}, "mib": {"pci": "pci"}}}
+  }
+}

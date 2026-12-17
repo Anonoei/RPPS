@@ -305,22 +305,28 @@ def _code_uncoded(kind, spec, rep, ctx):
 
 def _code_line(kind, spec, rep, ctx):
     from ... import code
-    make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"), spec.get("check", True))
+    make = lambda: code.Line(_need(spec, "name", "code line"), spec.get("words"), spec.get("check", True), spec.get("marks"))
     return _pair(make(), make(), Rep.DATA)
 
 def _code_marker(spec):
     from ... import code
-    word, bits, order = _word(spec, "code insert")
+    words = int(spec.get("words", 1))
+    if words > 1: # a sequence computed as bits: its words one after another
+        from ... import sequence
+        seq = sequence.load(_need(spec, "sequence", "code insert"))
+        word, bits, order = seq.bits(len(seq)), None, "msb"
+    else:
+        word, bits, order = _word(spec, "code insert")
     tail = None
     if spec.get("tail") is not None:
         from ...sequence.word import word_bits
         tail = word_bits(*_word(spec["tail"], "code insert tail"))
-    make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False), tail)
+    make = lambda: code.Marker(word, bits, spec.get("length"), order, spec.get("restore", False), tail, words)
     return _pair(make(), make(), Rep.DATA)
 
 def _code_insert(kind, spec, rep, ctx):
     """What a transmitter puts in that is not data. A word before each frame (`sequence`, or `word` + `bits`; `length` a
-    frame, `tail` a word after it) or, among symbols, known symbols (`sequence`, or `zc`): taken off again on receive. A
+    frame, or `words` of them in turn; `tail` a word after it) or, among symbols, known symbols (`sequence`, or `zc`): taken off again on receive. A
     word before the first frame and after the last (`lead`, `tail`): transmit only. Or `length` alone: the soft bits
     received are part of a word of that many, placed at `offset` among erasures (receive only)"""
     if _on_symbols(rep, ctx, "zc" in spec):
@@ -554,9 +560,11 @@ declare_steps("code",
     uncoded={},
     line={"name": "str! invert, nrzi, nrzm, manchester, thomas..., prefix",
     "words": "list prefix: the channel bits of a 0 and of a 1, as strings",
-    "check": "bool manchester, thomas: a pair of two equal halves fails its frame (default true)"},
+    "check": "bool manchester, thomas: a pair of two equal halves fails its frame; prefix: a stray 1 does (default true)",
+    "marks": "dict prefix: {every, at, chips}, chips sent before the word of bit `at` of every `every` bits"},
     insert={"sequence": "str the word before each frame, or the known symbols (or word + bits; zc)",
     "word": "int|str the word inline", "bits": "int its length",
+    "words": "int the sequence is this many words, put before successive frames in turn",
     "order": "str{msb,lsb} bit order", "zc": "dict symbols: a Zadoff-Chu word: length, root, shift",
     "length": "int bits or symbols a frame; alone: the length of the word the soft bits are part of",
     "restore": "any put back the word not sent", "offset": "int where in that word the soft bits start",

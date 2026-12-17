@@ -1,0 +1,13 @@
+{
+  "type": "link",
+  "comment": [
+    "A FLEX frame's codewords after their BCH decode: the 21 information bits of each, as sent, phase A's 88, then",
+    "B's, C's and D's"
+  ],
+  "ref": "read off the air; multimon-ng (demod_flex_next.c)",
+  "tags": ["flex"],
+  "order": "msb",
+  "fields": [],
+  "payload": "7392",
+  "failed": "keep"
+}

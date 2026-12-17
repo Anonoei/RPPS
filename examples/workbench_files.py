@@ -50,7 +50,7 @@ points = rp.Data(data) * rp.load("fec/conv/k7_171_133/1_2") * rp.symbol.load("qp
 symbols = (1j*np.asarray(points.data) + noise(len(points.data), 0.15)).astype(np.complex64)
 np.save(out/"qpsk_conv.npy", symbols)
 found = rp.analysis.identify.symbols(symbols, "qpsk")
-assert found.found and found.name == "k7_171_133/1_2", found
+assert found.found and found.name in ("k7_171_133/1_2", "k7_133_171/1_2"), found # (a quarter turn of QPSK swaps the outputs: either)
 
 # I/Q samples: the HDLC frames again, on a QPSK carrier
 send = rp.profile.Profile("practice", {"steps": [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4},

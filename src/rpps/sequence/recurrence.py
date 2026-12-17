@@ -40,8 +40,8 @@ def _bits(v, L, order="lsb"):
     v = int(v)
     if v >> L:
         raise ValueError(f"seed {v:#x} is wider than {L} bits")
-    idx = np.arange(L) if order == "lsb" else np.arange(L - 1, -1, -1)
-    return ((v >> idx) & 1).astype(np.uint8)
+    b = np.unpackbits(np.frombuffer(v.to_bytes((L + 7)//8, "little"), np.uint8), bitorder="little")[:L] # (a seed of any width)
+    return b if order == "lsb" else b[::-1].copy()
 
 def _galois_outputs(L, taps, state, n, read=None):
     s = list(int(b) for b in state)

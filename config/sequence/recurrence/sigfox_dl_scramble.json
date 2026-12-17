@@ -1,0 +1,22 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "Sigfox downlink scrambling sequence, the 120 bits XORed onto a frame:",
+    "a 9-bit register (a[n+9] = a[n+5] + a[n]) started at `seed` is stepped eight times and its nine bits taken, most",
+    "significant first, fourteen times over. That is linear in the seed, so the 120 bits are the XOR of what each bit",
+    "of the seed gives"
+  ],
+  "ref": "Jeija/librenard a32548e564 (src/downlink.c)",
+  "tags": ["sigfox"],
+  "params": {"seed": {"default": 511, "type": "int", "min": 1, "max": 511}},
+  "sequences": [
+    {
+      "length": 120,
+      "taps": [0],
+      "init_order": "msb",
+      "init": {
+        "expr": "((seed >> 0) & 1)*0x110995c3647150d93e479d895905cb ^ ((seed >> 1) & 1)*0x22132b86d8e2a5b07c8f3b52920b9f ^ ((seed >> 2) & 1)*0x4426170da1c54b62f91e76a5241737 ^ ((seed >> 3) & 1)*0x884c6e3b538a92c5f33ced0a682e67 ^ ((seed >> 4) & 1)*0x10189c56a71d218be679da14f04cce ^ ((seed >> 5) & 1)*0x3138ad4e3a4317ccf3b429e0999c5f ^ ((seed >> 6) & 1)*0x62711abc648e2b9be768d3813328bf ^ ((seed >> 7) & 1)*0xc4627578d91c5737cfd1a742464176 ^ ((seed >> 8) & 1)*0x88c4eaf1b238aa6d9fa3cec4ac82e5"
+      }
+    }
+  ]
+}

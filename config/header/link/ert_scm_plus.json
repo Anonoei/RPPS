@@ -1,0 +1,18 @@
+{
+  "type": "link",
+  "comment": [
+    "Itron ERT SCM+ after its frame sync: protocol, meter type, meter number, reading, tamper flags and a CRC-16"
+  ],
+  "ref": "rtlamr; rtl_433 (ert_scm.c, ert_idm.c); checked on recordings",
+  "tags": ["ert"],
+  "order": "msb",
+  "fields": [
+    {"name": "protocol", "bits": 8, "default": 30},
+    {"name": "type", "bits": 8},
+    {"name": "id", "bits": 32},
+    {"name": "consumption", "bits": 32},
+    {"name": "tamper", "bits": 16}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc16_genibus"}
+}

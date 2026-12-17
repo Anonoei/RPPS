@@ -1,0 +1,67 @@
+{
+  "comment": [
+    "IEEE 802.11ah (Wi-Fi HaLow), the SIG of 1 MHz PPDUs at 1 MS/s. Each burst:",
+    "the carrier offset from the short training field's 8 us period, the timing and the rest of the offset from the",
+    "long training field, the channel from it (followed by the two pilots), then the six SIG symbols:",
+    "BPSK, deinterleaved, their two repetitions combined, rate 1/2 decoded, CRC-4 checked. Out come the SIG's fields:",
+    "MCS, length, coding, aggregation and the rest. Read on real HaLow captures (IQEngine, 1 MHz at MCS 0 and 10:",
+    "every SIG's CRC good). The data field at MCS 0 is read by ieee80211ah/mcs0_1m.",
+    "Transmitting, a burst is fields {\"sig\": {...}} and goes out as the short and long training fields and the SIG,",
+    "with no data field after it"
+  ],
+  "ref": "IEEE Std 802.11-2020 clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
+  "tags": ["ieee-802.11ah"],
+  "loopback": {"branches": {"sig": 0}, "frames": 3, "rate": 1000000.0, "fields": {"sig": {"mcs": 2, "length": 100}}},
+  "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
+  "requires": {"baud": "31.25e3", "Fs": "1e6", "bw": "0.85e6", "min_bw": "bw/4", "min_samples": "Fs*1e-3"},
+  "steps": [
+    {
+      "sync": "burst",
+      "tail": 40,
+      "min_s": 0.0005,
+      "gap_s": 0.0002,
+      "tune": {"factor": {"param": "factor"}, "window_samples": 40, "settle": 32}
+    },
+    {
+      "sync": "preamble",
+      "id": "stf",
+      "name": "stf",
+      "repeat": 8,
+      "search": 400,
+      "offset": -32,
+      "correct": true,
+      "tune": {"window_samples": 96, "gate": 0.5}
+    },
+    {
+      "sync": "preamble",
+      "id": "ltf",
+      "name": "ltf",
+      "map": "ieee80211ah/1mhz",
+      "symbols": [4, 5],
+      "repeat": 32,
+      "search": 400,
+      "correct": true,
+      "tune": {"window_samples": 32, "gate": 0.4}
+    },
+    {"wave": "ofdm", "map": "ieee80211ah/1mhz", "back": 2},
+    {"sync": "equalize", "method": "pilots", "map": "ieee80211ah/1mhz", "span": [-2, 7]},
+    {"symbol": "carriers", "map": "ieee80211ah/1mhz"},
+    {
+      "branch": "fields",
+      "tx": {"frame": 144},
+      "frame": 131072,
+      "take": {"sig": [[0, 144]]},
+      "branches": {
+        "sig": [
+          {"symbol": "constellation", "name": "psk/bpsk", "mapping": "R180"},
+          {"code": "interleave", "id": "deinterleave", "name": "block/ieee80211ah_1m"},
+          {"code": "scramble", "id": "unturn", "name": "additive/ieee80211ah_rep"},
+          {"code": "interleave", "id": "pairs", "name": "block/ieee80211ah_1m_pairs"},
+          {"code": "block", "id": "combine", "name": "repeat/2"},
+          {"code": "conv", "name": "k7_133_171/1_2"},
+          {"link": "header", "id": "sig", "name": "ieee80211ah_sig_1m"}
+        ]
+      }
+    }
+  ]
+}

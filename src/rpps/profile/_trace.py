@@ -262,7 +262,11 @@ def _targets(p, specs):
     each step of each branch (that branch cut after it, the others whole: a branch is driven by the others' messages).
     `cut(obj, whole)` gives the definition with the steps after it left out, and what named them with them"""
     out = []
-    for k, st in enumerate(p.steps, 1):
+    k = 0 # (the definition's step: one may load as several, a find_word with the insert that puts its word back)
+    for st in p.steps:
+        if k and st.id == f"{p.steps[k - 1].id}.word":
+            continue
+        k += 1
         spec = specs[k - 1]
         if "branch" in spec and isinstance(spec.get("branches"), dict):
             for bname, bsteps in spec["branches"].items():
@@ -274,7 +278,7 @@ def _targets(p, specs):
                                 "cut": lambda obj, whole, k=k, bname=bname, j=j: _cut_branch(obj, specs, k, bname, j)})
             continue
         out.append({"label": st.id, "id": st.id, "kind": f"{st.category} {st.kind}", "branch": None,
-                    "cut": lambda obj, whole, k=k, n=len(p.steps): _cut_trunk(obj, specs, k, n)})
+                    "cut": lambda obj, whole, k=k, n=len(specs): _cut_trunk(obj, specs, k, n)})
     return out
 
 def _cut_trunk(obj, specs, k, n):

@@ -1,0 +1,19 @@
+{
+  "type": "compose",
+  "comment": [
+    "Inmarsat Aero 10500 P channel: what precedes a frame's coded bits, for the 16 frames of a superframe one after",
+    "another, 258 bits each: the unique word on both rails at once, 16 header bits (0001, F on the superframe's first",
+    "frame else 0, the frame's number twice) and 178 dummy bits, 0001 over and over"
+  ],
+  "ref": "read off a recording of the channel",
+  "tags": ["inmarsat-aero"],
+  "length": 4128,
+  "values": {"uw": 3780831379},
+  "let": {
+    "f": "n//258",
+    "i": "n % 258",
+    "k": "n % 258 - 64",
+    "nibble": "choose(k < 4, 1, choose(k < 8, choose(f == 0, 15, 0), f))"
+  },
+  "bits": "choose(i < 64, (uw >> (31 - (i % 64)//2)) & 1, choose(k < 16, (nibble >> ((3 - k) % 4)) & 1, (i - 80) % 4 == 3))"
+}

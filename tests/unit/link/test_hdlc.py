@@ -27,7 +27,7 @@ def test_hdlc_streams_frames_across_any_block_cut(name, rng):
             outs.append(hard(o))
         assert np.array_equal(np.concatenate(outs), ref), cuts[:3]
 
-HDLC = [n for n in rp.link.ls()["frame"] if isinstance(rp.link.load(f"frame/{n}").encoder, rp.link.hdlc)] # (not byte stuffing)
+HDLC = [n for n in rp.link.ls()["frame"] if type(rp.link.load(f"frame/{n}").encoder) is rp.link.hdlc] # (not byte stuffing, not frames counted in a burst)
 
 @pytest.mark.parametrize("name", HDLC)
 def test_hdlc_round_trip(name, rng):

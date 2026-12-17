@@ -1,0 +1,69 @@
+{
+  "comment": [
+    "Somfy RTS blind and awning remotes, 433.42 MHz: on-off keying, hardware sync periods of 2.5 ms on and off, a 4.8",
+    "ms software sync, then 56 Manchester coded bits (a 1 is off then on, chips of 644 us), obfuscated (scramble",
+    "`feedthrough/somfy_rts`) under a nibble check (link header `somfy_rts`). Timed in half chips.",
+    "`periods` is the hardware sync periods sent: 7 in a repeated frame;",
+    "the first frame of a press has 2, after a 10 ms wake pulse that is not sent here.",
+    "The capture is the channel at `sps` samples a half chip (24.848 kS/s: 8)"
+  ],
+  "ref": "rtl_433 (somfy_rts.c); checked on recordings",
+  "tags": ["somfy"],
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per half chip"},
+    "rate": {"default": 3106.0, "type": "float", "comment": "half chips a second"},
+    "periods": {
+      "default": 7,
+      "type": "int",
+      "min": 2,
+      "comment": "hardware sync periods before the software sync, transmitting"
+    },
+    "bw": {"default": 20000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*120e-3"},
+  "loopback": {"bytes": 0, "frames": 3, "fields": {"seed": 167, "control": 4, "counter": 160, "address": 2802487}},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"seed": 167, "control": 1, "counter": 0, "address": 0},
+      "drive": {
+        "message": {
+          "seed": "seed",
+          "control": "control",
+          "checksum": {
+            "calc": "((seed ^ control ^ counter ^ address) ^ ((seed ^ control ^ counter ^ address) >> 4) ^ ((seed ^ control ^ counter ^ address) >> 8) ^ ((seed ^ control ^ counter ^ address) >> 12) ^ ((seed ^ control ^ counter ^ address) >> 16) ^ ((seed ^ control ^ counter ^ address) >> 20)) & 15"
+          },
+          "counter": "counter",
+          "address": "address"
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/4"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.06,
+      "max_s": 0.4,
+      "gap_s": 0.015,
+      "lead": 400,
+      "tune": {"factor": 5.0, "window_samples": 256}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.9/rate"}, {"expr": "1.1/rate"}],
+      "on": [2, 4, 8, 15, 32],
+      "off": [2, 4, 8, 24],
+      "tune": {"window_s": 0.15}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 8}, "tail": {"word": 0, "bits": 8}},
+    {"code": "insert", "id": "periods", "lead": {"word": 65280, "bits": 16, "repeat": {"expr": "periods - 2"}}},
+    {"sync": "find_word", "id": "sync", "sequence": "somfy_rts_start", "errors": 2, "polarity": false},
+    {"code": "line", "id": "chips", "name": "prefix", "words": ["1100", "0011"], "check": false},
+    {"code": "scramble", "id": "obfuscation", "name": "feedthrough/somfy_rts"},
+    {"link": "header", "id": "message", "name": "somfy_rts"}
+  ]
+}

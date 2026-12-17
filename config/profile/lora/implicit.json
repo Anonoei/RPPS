@@ -12,7 +12,13 @@
   "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening",
   "tags": ["lora"],
   "params": {
-    "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
+    "sf": {
+      "default": 7,
+      "type": "int",
+      "min": 5,
+      "max": 12,
+      "comment": "spreading factor (5 and 6 as gr-lora_sdr sends them: not an SX126x's frames)"
+    },
     "bw": {"default": 125000.0, "type": "float", "min": 1, "comment": "bandwidth, Hz"},
     "length": {"default": 16, "type": "int", "min": 1, "max": 255, "comment": "payload bytes"},
     "sync1": {"default": 8, "type": "int", "min": 0, "comment": "first sync symbol (sync word 0x12: 8; 0x34: 24)"},

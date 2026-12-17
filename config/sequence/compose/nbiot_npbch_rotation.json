@@ -1,0 +1,22 @@
+{
+  "type": "compose",
+  "comment": [
+    "NB-IoT's rotation of a subframe's NPBCH symbols (3GPP TS 36.211 10.2.4.4, from V13.13.0 at the latest):",
+    "100 values of 1, -1, j or -j by pairs of bits of a Gold sequence that the cell and the radio frame's place in its",
+    "eight start. Earlier versions of the specification (V13.4.0) send the symbols as they are"
+  ],
+  "ref": "3GPP TS 36.211 V13.13.0 10.2.4.4",
+  "tags": ["nb-iot"],
+  "params": {
+    "pci": {"comment": "narrowband physical cell id, 0..503", "example": 77},
+    "frame": {"comment": "the radio frame's number mod 8", "example": 0},
+    "rotated": {"default": 1, "comment": "0: no rotation (the earlier versions)"}
+  },
+  "values": {"pci": {"param": "pci"}, "frame": {"param": "frame"}, "rotated": {"param": "rotated"}},
+  "parts": {
+    "c": {"sequence": "lte_gold", "length": 200, "args": {"c_init": {"expr": "(pci + 1)*(frame + 1)**3*512 + pci"}}}
+  },
+  "length": 100,
+  "symbols": "choose(rotated == 0, 1, choose(c[2*n] == 1, c[2*n + 1], 0))",
+  "imag": "choose(rotated == 0, 0, choose(c[2*n] == -1, c[2*n + 1], 0))"
+}

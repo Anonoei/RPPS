@@ -1,0 +1,24 @@
+{
+  "comment": [
+    "NB-IoT cell search and frame timing (3GPP TS 36.211 10.2.7):",
+    "the primary synchronization signal (NPSS) is the same in every cell and every 10 ms;",
+    "the secondary (NSSS), in even frames, names the cell (0..503) and by its cyclic shift which even frame of eight",
+    "it is in. A period is 20 ms. The subcarriers are half a spacing off the carrier and start each symbol at phase",
+    "zero (10.2.8), so the carrier offset searched about includes 7.5 kHz.",
+    "What comes out are the samples cut into periods of two frames, the first of the cycle a frame divisible by 8,",
+    "with the subframe's number in the 80 ms as the field `sf`"
+  ],
+  "ref": "3GPP TS 36.211 10.2.7, 10.2.8",
+  "tags": ["nb-iot"],
+  "scs": 15000,
+  "n_ffts": [128],
+  "carrier": 7500,
+  "map": "nbiot/sync",
+  "layouts": {"downlink": {"cp_symbols": 280}},
+  "primary": {"hyp": "root", "values": [5], "args": {"part": "primary"}},
+  "secondary": {"hyp": "cell", "values": 504, "args": {"part": "secondary"}},
+  "identity": "cell",
+  "search": {"fft": 128, "band": 110000.0, "pool": true},
+  "defaults": {"span": 12000.0, "resolution": 500.0, "acquire": 0.2},
+  "fields": {"index": "sf", "identity": "pci", "variant": "variant"}
+}

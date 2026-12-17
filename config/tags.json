@@ -96,6 +96,7 @@
       "in": ["protocol"]
     },
     "ieee-802.11a": {"comment": "IEEE 802.11a/g OFDM Wi-Fi", "ref": "IEEE 802.11-2020 17", "in": ["wifi"]},
+    "ieee-802.11ah": {"comment": "IEEE 802.11ah S1G Wi-Fi (HaLow)", "ref": "IEEE 802.11-2020 23", "in": ["wifi"]},
     "ieee-802.11ac": {"comment": "IEEE 802.11ac VHT Wi-Fi", "ref": "IEEE 802.11-2020 21", "in": ["wifi"]},
     "ieee-802.11ax": {"comment": "IEEE 802.11ax HE Wi-Fi", "ref": "IEEE 802.11-2020 27", "in": ["wifi"]},
     "ieee-802.11b": {"comment": "IEEE 802.11b DSSS / CCK Wi-Fi", "ref": "IEEE 802.11-2020 15, 16", "in": ["wifi"]},
@@ -126,6 +127,7 @@
       "in": ["aviation"]
     },
     "lora": {"comment": "LoRa chirp spread spectrum", "ref": "gr-lora_sdr (J. Tapparel, EPFL)", "in": ["short-range"]},
+    "nb-iot": {"comment": "NB-IoT", "ref": "3GPP TS 36.211 10", "in": ["3gpp"]},
     "lte": {"comment": "LTE", "ref": "3GPP TS 36.211, 36.212", "in": ["3gpp"]},
     "m17": {
       "comment": "M17 digital voice and data",
@@ -186,6 +188,21 @@
       "ref": "Rec. ITU-R M.2092-2",
       "in": ["maritime"]
     },
+    "hfdl": {
+      "comment": "HF Data Link, aircraft ACARS and position reports to ground stations, 2.8-22 MHz",
+      "ref": "ARINC 635",
+      "in": ["aviation"]
+    },
+    "inmarsat-aero": {
+      "comment": "Inmarsat Aero, aeronautical satellite data and ACARS over L band",
+      "ref": "JAERO",
+      "in": ["aviation"]
+    },
+    "vdl2": {
+      "comment": "VDL Mode 2, ACARS and ATN data link over AVLC, D8PSK, 118-137 MHz",
+      "ref": "ICAO Annex 10 Vol III 6.4",
+      "in": ["aviation"]
+    },
     "vdl3": {
       "comment": "VDL Mode 3, TDMA voice and data link, D8PSK, 118-137 MHz",
       "ref": "ICAO Annex 10 Vol III 6.4",
@@ -197,6 +214,19 @@
       "in": ["aviation"]
     },
     "wifi": {"comment": "IEEE 802.11 wireless LAN, every PHY"},
+    "rs41": {"comment": "Vaisala RS41 radiosonde"},
+    "honeywell-5800": {"comment": "Honeywell 5800 series and compatible 345 MHz security sensors"},
+    "x10": {"comment": "X10 home automation and security sensors"},
+    "efergy": {"comment": "Efergy electricity monitor transmitters"},
+    "interlogix": {"comment": "Interlogix / GE / UTC 319.5 MHz security sensors"},
+    "somfy": {"comment": "Somfy radio controls"},
+    "neptune-r900": {"comment": "Neptune R900 water meter radio"},
+    "security-plus": {"comment": "Chamberlain / LiftMaster Security+ garage door remotes"},
+    "oregon-scientific": {"comment": "Oregon Scientific weather sensors"},
+    "iridium": {"comment": "Iridium satellite L-band"},
+    "tpms": {"comment": "Tyre pressure monitoring sensors"},
+    "flex": {"comment": "Motorola FLEX paging"},
+    "ert": {"comment": "Itron Encoder Receiver Transmitter meter messages (SCM, SCM+, IDM)"},
     "wmbus": {"comment": "Wireless M-Bus, metering", "ref": "EN 13757-4", "in": ["short-range"]},
     "wsjt": {"comment": "WSJT-X weak signal modes", "in": ["amateur"]},
     "wspr": {"comment": "WSPR weak signal propagation reporting (WSJT-X)", "ref": "WSJT-X lib/wsprd", "in": ["wsjt"]},

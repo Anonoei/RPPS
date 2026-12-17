@@ -33,7 +33,9 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
      "blocks": {"crc": "crc16_en13757", "bytes": [16]},   the payload is blocks of data bytes, each followed by its CRC (Wireless M-Bus
                                                           frame A: 16 bytes, the last shorter; the first block, the fields,
                                                           has the header's `crc`): `bytes` the blocks' sizes in order, the last one
-                                                          repeated (frame B: [115, 255]: a block of up to 115, then the rest).
+                                                          repeated; "header": true: the first block's CRC is over the header's
+                                                          fields too (frame B: [116, 255]: the fields and up to 116 bytes under
+                                                          one CRC, then the rest under another).
                                                           `payload` counts the bits on the wire, the CRCs too; what comes out is
                                                           the data alone, the frame given when every block passes (else
                                                           `fcs_failed`), its message's crc_ok their verdict and "blocks_ok" each
@@ -56,6 +58,8 @@ A definition, config/header/link/<name>.json, `rp.link.load("header/ieee80211b_p
      "payload_valid": "length == bytes",                   an expression over the fields, the payload's fields and "with"'s numbers, held
                                                           by a good frame: a payload that says what the header cannot (a length
                                                           field the profile tried, with no FCS to say which)
+     "failed": "keep",                                    a payload the code under it could not decode all of still comes
+                                                          out, its message failed (crc_ok False); default "drop"
      "trailer": 6,                                        transmitting, zero bits after the frame (802.11's tail); a
                                                           `pad_to` control pads them on to a multiple (its symbols)
      "preamble": {"ones": 128, "word": "0xF3A0", "bits": 16},   transmit: sent before the header (in `order`; "zeros": as
@@ -217,13 +221,16 @@ class Header(Pipe):
         self.framed = bool(framed)
         self.blocks = None # Blocks of data each followed by a CRC (see the module)
         if blocks is not None:
-            if not isinstance(blocks, dict) or set(blocks) != {"crc", "bytes"} or not isinstance(blocks["bytes"], list) or not blocks["bytes"] \
+            if not isinstance(blocks, dict) or not {"crc", "bytes"} <= set(blocks) <= {"crc", "bytes", "header"} \
+                    or not isinstance(blocks.get("header", False), bool) or not isinstance(blocks["bytes"], list) or not blocks["bytes"] \
                     or not all(isinstance(b, int) and b > 0 for b in blocks["bytes"]):
-                raise ConfigError(f"header {name}: blocks is {{\"crc\": a crc name, \"bytes\": [block sizes]}}, not {blocks}")
+                raise ConfigError(f"header {name}: blocks is {{\"crc\": a crc name, \"bytes\": [block sizes], \"header\": bool}}, not {blocks}")
+            if blocks.get("header") and crc is not None:
+                raise ConfigError(f"header {name}: blocks \"header\" puts the fields under the first block's CRC: it takes no `crc`")
             if fcs is not None or whiten is not None or framed or self.until is not None or self.payload_lsb or payload is None:
                 raise ConfigError(f"header {name}: blocks need a `payload` length on the wire, and take no fcs, whiten, framed, "
                                   f"payload_order or units")
-            self.blocks = SimpleNamespace(crc=_crc(blocks["crc"]), sizes=[8*b for b in blocks["bytes"]])
+            self.blocks = SimpleNamespace(crc=_crc(blocks["crc"]), sizes=[8*b for b in blocks["bytes"]], header=blocks.get("header", False))
 
         # Transmitting a framed header, its payload takes what `payload` says, unless that names a field worked out from
         # the payload (DVB-S2's DFL): then the frame's room
@@ -235,20 +242,19 @@ class Header(Pipe):
         self.lead_bits = self.schema.lead_bits
         self._last = (None, None) # (the bits `_read` read last, and what it made of them)
         self.header_bits = None if self.field_bits is None else self.field_bits + self.crc_bits
-        if framed and self.header_bits is None:
-            raise ConfigError(f"header {name}: a framed header has fields of fixed size")
         from .. import sequence
         self.postamble = np.zeros(0, bool) # Transmitting: known bits after the FCS (`load`)
         self.preamble = np.zeros(0, dtype=bool) if not preamble else np.concatenate((
             np.ones(int(preamble.get("ones", 0)), dtype=bool), np.zeros(int(preamble.get("zeros", 0)), dtype=bool),
             self._value_bits(preamble["word"], int(preamble["bits"])) if "word" in preamble else np.zeros(0, bool),
             np.asarray(sequence.load(preamble["sequence"]).bits, dtype=bool) if "sequence" in preamble else np.zeros(0, bool)))
-        self.values = {f["name"]: f.get("default", 0) for f in self.fields}
+        self.values = {f["name"]: f.get("default", 0) for f in self.fields if "value" not in f} # (a computed field has none until given)
         self.length = None
         self.select = None # {field: value}: the frames kept (see the module)
         self.where = None  # (expression, values): the frames it holds for are kept
         self.publishes = frozenset() # What more it publishes receiving: "failed", "payload" (see the module)
         self._start = FIRST
+        self.keep_failed = False # A payload the code under it failed comes out all the same, its message failed
         self.trailer, self.pad_to = 0, None # Transmitting: zeros after the frame, then to a multiple of pad_to bits
         self.override, self.spoil = {}, False # Transmitting wrong frames on purpose (rpps.profile.fuzz): `Encoder` sets them
         self.CONTROLS = {"frame": "live", "length": "live", "pad_to": "live", **{f["name"]: "live" for f in self.fields}}
@@ -261,7 +267,7 @@ class Header(Pipe):
         return {Rep.DATA, Rep.PACKETS}
 
     def pos_rate(self, decode):
-        if decode or not self.framed or not self.length:
+        if decode or not self.framed or not self.length or self.header_bits is None:
             return 1.0
         room = self.length - self.header_bits - self.fcs_bits # (none: a frame of its header alone, out of no payload)
         return self.length/room if room else 1.0
@@ -273,7 +279,7 @@ class Header(Pipe):
         trailer padded with zeros to a multiple of this; fields: transmit values"""
         if length is not None and "length" in self.values and not self.framed: # (a field of that name: 802.11's SIGNAL)
             fields["length"], length = length, None
-        unknown = set(fields) - set(self.values)
+        unknown = set(fields) - {f["name"] for f in self.fields}
         if unknown:
             raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
         if length is not None:
@@ -316,6 +322,10 @@ class Header(Pipe):
             last = self._last = (key, self.schema.parse(bits))
         vals, used = last[1]
         return dict(vals), used
+
+    def _header_size(self):
+        """Transmitting, the header's bits, CRC included: a header whose fields size it, at the values it has now"""
+        return self.header_bits if self.header_bits is not None else len(self.build(self._tx_values(0)))
 
     def need(self, bits):
         """The header's bits, CRC included, as far as these first bits of it say (more once more of it is read)"""
@@ -420,7 +430,7 @@ class Header(Pipe):
         return np.concatenate((bits[:whole].reshape(-1, 8)[:, ::-1].reshape(-1), bits[whole:]))
 
     def _tx_values(self, nbits):
-        if unknown := set(self.override) - set(self.values):
+        if unknown := set(self.override) - {f["name"] for f in self.fields}:
             raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
         v = {**self.values, **self.override} # (an override is sent as it is, a worked-out field's too)
         for f in self.fields:
@@ -618,8 +628,9 @@ class Header(Pipe):
                     n = self.payload_bits(fields)
                     fb = st.fb = self.frame_fcs(fields)
                     if self.framed and self.length:
-                        n = min(n if n is not None else self.length, self.length - self.header_bits - self.fcs_bits)
-                    if failed is not None and failed[max(a, i - hb):min(end, i + (n or 0) + fb)].any():
+                        n = min(n if n is not None else self.length, self.length - hb - self.fcs_bits)
+                    st.bad = False
+                    if failed is not None and not self.keep_failed and failed[max(a, i - hb):min(end, i + (n or 0) + fb)].any():
                         est["fec_failed"] += 1 # The code under it failed: its header passing its CRC proves nothing about the data
                         emit(data.meta, self, None, fields, None, False, st.start)
                         if not failed[max(a, i - hb):i].any():
@@ -655,6 +666,8 @@ class Header(Pipe):
                         self._after(data.meta, st, self._bytes_order(st.body), True, pos0 + i, n_out)
                 elif st.mode == Mode.PAYLOAD:
                     take = min(st.left, end - i)
+                    if self.keep_failed and failed is not None and failed[i:i + take].any():
+                        st.bad = True
                     chunk = self._white(x[i:i + take], len(st.body)) # (plain from here on)
                     if not st.fb and self.blocks is None: # (with an FCS or blocks: held until they say the frame is good)
                         part = np.concatenate((st.part, chunk)) if self.payload_lsb else chunk
@@ -670,7 +683,7 @@ class Header(Pipe):
                         st.mode = Mode.SKIP if not st.fb else Mode.FCS
                         st.tail = np.zeros(0, bool)
                         if not st.fb and self.blocks is not None:
-                            body, oks = self._unblock(st.body)
+                            body, oks = self._unblock(st.body, st.held)
                             good = all(oks) and self.payload_ok(st.fields, body)
                             if good:
                                 out.append(body)
@@ -682,7 +695,10 @@ class Header(Pipe):
                         elif not st.fb:
                             body = self._bytes_order(st.body)
                             good = self.payload_ok(st.fields, body)
-                            self._emit(data.meta, st.fields, body, good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
+                            bad = self.keep_failed and st.bad
+                            if bad:
+                                est["fec_failed"] += 1
+                            self._emit(data.meta, st.fields, body, False if bad else good if self.crc is not None or self.pvalid is not None else None, st.start, st.held)
                             self._after(data.meta, st, body, good, pos0 + i, n_out)
                 elif st.mode == Mode.UNITS: # A payload ended by a unit: one unit at a time
                     u = self.until
@@ -778,15 +794,15 @@ class Header(Pipe):
                 payload = self._units_tx(payload)
             payload = self._bytes_order(payload) # As sent: the FCS is over these
             v = self._tx_values(len(payload))
+            hdr = self.build(v)
             if self.blocks is not None:
-                payload = self._block(payload) # (a tx field counted the data; the wire has the CRCs)
+                payload = self._block(payload, hdr) # (a tx field counted the data; the wire has the CRCs)
             pad = np.zeros(0, bool)
             if self.framed and self.length:
-                if len(payload) > self.length - self.header_bits - self.fcs_bits:
+                if len(payload) > self.length - len(hdr) - self.fcs_bits:
                     raise ValueError(f"header {self.name}: a frame of {self.length} bits has no room for a payload of "
                                      f"{len(payload)} (what a header holds itself is its fields)")
-                pad = np.zeros(self.length - self.header_bits - self.fcs_bits - len(payload), bool)
-            hdr = self.build(v)
+                pad = np.zeros(self.length - len(hdr) - self.fcs_bits - len(payload), bool)
             head = np.concatenate((self.preamble, hdr))
             covered = np.concatenate((hdr, payload)) if self.fcs_header else self._covered(payload)
             tail = np.zeros(0, bool) if not self.frame_fcs(v) else self._masked(self.fcs.field(covered), v)
@@ -807,7 +823,7 @@ class Header(Pipe):
         # The payload a frame takes: what `payload` says (the rest of the frame padding: spare bits, GPS's parity bits
         # worked out after), else the frame's room
         per = None if not self.framed or not self.length else \
-            self.payload_bits(self.values) if self.payload_given else self.length - self.header_bits - self.fcs_bits
+            self.payload_bits(self.values) if self.payload_given else self.length - self._header_size() - self.fcs_bits
         # One frame per call, from a frame start: no frame length, or one that leaves a payload no room
         if per is None or per <= 0:
             if len(x) or (self._start and (self._start is not FIRST or data.flush)): # (an empty block makes a frame of
@@ -842,6 +858,11 @@ class Header(Pipe):
         h.valid, h.valid_with = obj.get("valid"), dict(obj.get("with") or {})
         h.pvalid = obj.get("payload_valid")
         h.trailer = int(obj.get("trailer", 0)) # Transmitting: zeros after the frame (a tail)
+        if obj.get("failed", "drop") not in ("drop", "keep"):
+            raise ConfigError(f"header {name}: failed is \"drop\" or \"keep\", not {obj['failed']!r}")
+        h.keep_failed = obj.get("failed") == "keep"
+        if h.keep_failed and (h.fcs is not None or h.blocks is not None or h.crc is not None or h.framed or h.payload is None):
+            raise ConfigError(f"header {name}: failed \"keep\" is for a payload of a said length with no check of its own")
         if obj.get("postamble"): # Transmitting: known bits after the FCS (ACARS's DEL)
             post = obj["postamble"]
             if set(post) - {"word", "bits"} or not {"word", "bits"} <= set(post):
@@ -859,7 +880,7 @@ class Header(Pipe):
         sizes = self.blocks.sizes
         return sizes[min(i, len(sizes) - 1)]
 
-    def _unblock(self, wire):
+    def _unblock(self, wire, head):
         """(the data of a payload of blocks, each block's CRC verdict): a last block with no room for its CRC fails"""
         w, crc = self.blocks.crc.width, self.blocks.crc
         wire = np.asarray(wire, bool)
@@ -872,17 +893,21 @@ class Header(Pipe):
             n = min(self._block_size(i), room)
             block = wire[at:at + n]
             data.append(block)
-            oks.append(bool(np.array_equal(crc.field(block), wire[at + n:at + n + w])))
+            oks.append(bool(np.array_equal(crc.field(self._under(block, i, head)), wire[at + n:at + n + w])))
             at, i = at + n + w, i + 1
         return (np.concatenate(data) if data else np.zeros(0, bool)), oks
 
-    def _block(self, data):
+    def _under(self, block, i, head):
+        """What block i's CRC is over: its data, the first block's with the header's bits where `header` says"""
+        return np.concatenate((np.asarray(head, bool), block)) if self.blocks.header and not i else block
+
+    def _block(self, data, head):
         """Transmitting: the data as blocks, each with its CRC"""
         data = np.asarray(data, bool)
         out, at, i = [], 0, 0
         while at < len(data):
             n = min(self._block_size(i), len(data) - at)
-            out += [data[at:at + n], np.asarray(self.blocks.crc.field(data[at:at + n]), bool)]
+            out += [data[at:at + n], np.asarray(self.blocks.crc.field(self._under(data[at:at + n], i, head)), bool)]
             at, i = at + n, i + 1
         return np.concatenate(out) if out else np.zeros(0, bool)
 

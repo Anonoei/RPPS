@@ -1,0 +1,39 @@
+{
+  "type": "link",
+  "comment": [
+    "HFDL physical layer PDU: a squitter (SPDU: 64 octets) or an MPDU, whose header gives the sizes of the LPDUs after",
+    "it, down- or uplink (there for each of several aircraft), each under an FCS-16 sent least significant octet",
+    "first. Out come the octets after that FCS: of an MPDU its LPDUs (each with its own FCS, not split) and the",
+    "frame's fill"
+  ],
+  "ref": "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording",
+  "tags": ["hfdl"],
+  "framed": true,
+  "order": "lsb",
+  "payload_order": "lsb",
+  "length": 540,
+  "fields": [
+    {"name": "mpdu", "bits": 1},
+    {"name": "downlink", "bits": 1},
+    {"name": "count", "bits": 4},
+    {"name": "spare", "bits": 2},
+    {"name": "squitter", "if": "mpdu == 0", "repeat": "63", "fields": [{"name": "octet", "bits": 8}]},
+    {"name": "ground", "bits": 7, "if": "mpdu == 1"},
+    {"name": "flag", "bits": 1, "if": "mpdu == 1"},
+    {"name": "aircraft", "bits": 8, "if": "mpdu == 1 and downlink == 1"},
+    {"name": "slots", "bits": 24, "if": "mpdu == 1 and downlink == 1"},
+    {"name": "lpdus", "if": "mpdu == 1 and downlink == 1", "repeat": "count", "fields": [{"name": "size", "bits": 8}]},
+    {
+      "name": "to",
+      "if": "mpdu == 1 and downlink == 0",
+      "repeat": "count//4 + 4*(spare % 2) + 1",
+      "fields": [
+        {"name": "aircraft", "bits": 8},
+        {"name": "ddr", "bits": 4},
+        {"name": "n", "bits": 4},
+        {"name": "lpdus", "repeat": "n", "fields": [{"name": "size", "bits": 8}]}
+      ]
+    }
+  ],
+  "crc": "crc16_x25"
+}

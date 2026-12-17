@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "Sigfox downlink, the eight Hamming words and the frame's fifteen octets:",
+    "word k is bit k of every octet, its four parity bits in octets 0 to 3 and its eleven data bits in octets 4 to 14"
+  ],
+  "ref": "Jeija/librenard a32548e564 (src/downlink.c)",
+  "tags": ["sigfox"],
+  "map": "from",
+  "perm": {"n": 120, "each": "15*(i % 8) + ((i//8 - 4) % 15)"}
+}

@@ -1,0 +1,39 @@
+{
+  "comment": [
+    "Inmarsat Aero P channel at 10500 bit/s (satellite to aircraft, continuous):",
+    "offset QPSK at 5250 symbols/s, root raised cosine alpha 1. Frames of 5250 bits:",
+    "a unique word on both rails at once, 16 header bits that count frames, 178 dummy bits, then 4992 bits interleaved",
+    "and coded K=7 rate 1/2, the code running on from frame to frame.",
+    "Out come the 26 signal units of a frame, 10 octets each (the first is the unit's type), those whose CRC holds",
+    "passing. Transmit: 260 octets a frame, their CRCs added.",
+    "Checked against a recording, and its reference decoder reads what is sent"
+  ],
+  "ref": "JAERO",
+  "tags": ["inmarsat-aero"],
+  "params": {"sps": {"default": 4}},
+  "requires": {"baud": "5250", "Fs": "baud*sps", "bw": "10500", "min_samples": "Fs*2"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 5500.0, "transition": 2000.0, "atten_db": 40},
+    {"sync": "carrier", "method": "staggered", "word": "aero_uw", "opposite": true},
+    {"wave": "stagger"},
+    {"wave": "shape", "pulse": "rrc/1p00"},
+    {"sync": "timing", "method": "oerder_meyr"},
+    {"symbol": "constellation", "name": "qpsk", "mapping": [1, 3, 2, 0]},
+    {
+      "sync": "find_period",
+      "id": "frames",
+      "period": 5250,
+      "unit": 1,
+      "check": {"word": "0xFC0333CCFCC0C30F", "bits": 64, "errors": 10},
+      "tune": {"misses": 8},
+      "polarity": true,
+      "name": "frames",
+      "start": "pattern"
+    },
+    {"code": "insert", "sequence": "aero_head", "words": 16, "length": 4992},
+    {"code": "interleave", "name": "block/aero"},
+    {"code": "conv", "name": "k7_133_171/1_2"},
+    {"code": "scramble", "name": "additive/vdl_pn15", "length": 2496},
+    {"link": "header", "name": "aero_su"}
+  ]
+}

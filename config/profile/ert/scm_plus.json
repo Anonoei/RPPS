@@ -1,0 +1,39 @@
+{
+  "extends": "scm",
+  "comment": [
+    "Itron ERT SCM+, the 128-bit successor of the Standard Consumption Message:",
+    "frame sync 0x16A3, a 32-bit meter number and reading under a CRC-16.",
+    "Keying, chip rate and Manchester sense as ert/scm"
+  ],
+  "tags": ["ert"],
+  "steps": {"sync": {"sequence": "ert_scm_plus_start", "length": 224}, "message": {"name": "ert_scm_plus"}},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {
+        "protocol": 30,
+        "type": 0,
+        "id": 0,
+        "consumption": 0,
+        "tamper": 0,
+        "id_high": null,
+        "reserved": null,
+        "tamper_physical": null,
+        "tamper_encoder": null
+      },
+      "drive": {
+        "message": {
+          "protocol": "protocol",
+          "type": "type",
+          "id": "id",
+          "consumption": "consumption",
+          "tamper": "tamper",
+          "id_high": null,
+          "reserved": null,
+          "tamper_physical": null,
+          "tamper_encoder": null
+        }
+      }
+    }
+  }
+}

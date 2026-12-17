@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": "Inmarsat Aero P channel signal unit: 10 octets, the first its type, and their CRC-16",
+  "ref": "JAERO aerol.cpp; checked on a recording",
+  "tags": ["inmarsat-aero"],
+  "framed": true,
+  "order": "lsb",
+  "payload_order": "lsb",
+  "length": 96,
+  "fields": [],
+  "fcs": "crc16_x25"
+}

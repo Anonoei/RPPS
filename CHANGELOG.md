@@ -107,6 +107,34 @@ the new one, or an `"id"` with the old name.
   `--host 0.0.0.0` anyone who reaches it can then transmit.
 
 ### Added
+- Honeywell 5800 security sensors (`honeywell/5800`), receive and transmit: the same on-off keyed Manchester chain under a CRC-16, checked on recordings against rtl_433
+- Schrader tyre pressure sensors (`tpms/schrader`), receive and transmit, checked on recordings against rtl_433
+- FLEX paging at 6400 bit/s (`flex/6400`), receive and transmit: the frame information word and the frame's 352 codewords, checked on a recording against multimon-ng. Link headers take `"failed": "keep"`: a payload the code under it could not decode all of comes out as a failed message.
+- Itron ERT meter messages, receive and transmit: `ert/scm`, `ert/scm_plus` and `ert/idm` (on-off keying at 32768 chips a second, Manchester coded, timed from the runs the chips make), checked on recordings against rtl_433. CRC `crc16_ert_scm`
+- Wireless M-Bus mode S1 (`wmbus/s1`: Manchester chips, long or short preamble) and mode N at 2400 or 4800 bit/s in frame formats A and B (`wmbus/n_a`, `wmbus/n_b`), received and transmitted.
+- Sigfox downlink (`sigfox/downlink`), received and transmitted: descrambled with the device id and sequence number given as params, Hamming (15,11) over the interleaved words, CRC-8 checked.
+- DMR voice LC header and terminator with LC (`dmr/lc`), received and transmitted: BPTC (196,96), RS (12,9) under the burst type's mask.
+- IEEE 802.11ah (HaLow) SIG of the 1 MHz short format, received (CRC-4 checked) and transmitted with its training fields (`ieee80211ah/sig_1m`), with `crc4_ieee80211ah` in the CRC catalogue.
+- Ford and Toyota tyre pressure sensors, received and transmitted (`tpms/ford`, `tpms/toyota`), with `sum8` and `crc8_tpms_toyota` checks.
+- X10 security sensors, received and transmitted (`x10/security`), with the parity check `crc1_parity`.
+- Efergy e2 electricity transmitters, received and transmitted (`efergy/e2`).
+- Somfy RTS blind and awning remotes, received and transmitted (`somfy/rts`).
+- Neptune R900 water meter radios with their Reed-Solomon code, received and transmitted (`neptune/r900`). `sync timing` `method: runs` takes `skew`: how far a transmitter holds its marks on past their end; `hold` transmits them so.
+- Chamberlain / LiftMaster Security+ 1.0 and 2.0 garage door remotes, received and transmitted (`secplus/v1`, `secplus/v2`). A header field may be `value`: an expression worked out from the fields before it, with no bits of its own. `sync timing` `method: runs` takes `lead`: silence given before the first mark.
+- VDL Mode 2, received and transmitted (`vdl2/avlc`): AVLC frames out of the air bursts. An HDLC frame definition takes `burst`: the frames in a burst that gives its length in a coded header and sends them over interleaved Reed-Solomon codewords. Pulse `rc/0p60`.
+- HF Data Link, received and transmitted at every rate and slot (`hfdl/aircraft`): squitters and MPDUs with their header FCS checked. A framed header may have fields that set its own size, and a `compose` sequence takes words as its parts.
+- Inmarsat Aero 10500 bit/s P channel, received and transmitted (`inmarsat/aero_10500`): signal units with their CRC checked. `sync carrier` method `staggered` takes a `word` for offset QPSK with no preamble, and `code insert` takes `words` in turn, from a `compose` sequence that gives bits.
+- Oregon Scientific weather sensors, received and transmitted: protocol 1 (`oregon/v1`) and protocol 2.1, for the BTHGN129, BTHR918, BHTR968 and RTGN318 (`oregon/v2`).
+- Iridium ring alerts, received and transmitted (`iridium/ring_alert`).
+- Interlogix / GE / UTC security sensors, received and transmitted (`interlogix/sensor`). `code line` `prefix` takes `marks`: chips a transmitter puts before one bit of every frame.
+- IEEE 802.11ah (HaLow) 1 MHz PPDUs with their data field at MCS 0, received and transmitted (`ieee80211ah/mcs0_1m`): travelling pilots, A-MPDU delimiters, each MPDU's FCS checked. `link split` takes `pad_last`: transmitting, the last record too is padded to the alignment.
+- TETRA normal downlink bursts, with one full slot (`tetra/downlink_f`) or two half slots (`tetra/downlink_hd`): AACH through the Reed-Muller (30,14) code and SCH/F or SCH/HD under the cell's scrambling, received and transmitted (phase adjustment bits worked out).
+- A branch's `known` region takes `"balance"`: bits a transmitter works out from the rest of the frame, so that words of them sum to a given value (TETRA's phase adjustment bits).
+- Vaisala RS41 radiosonde frames (`rs41/frame`), received and transmitted: Reed-Solomon corrected, the six sub-blocks each CRC checked, serial, frame number, GPS time and position read.
+- NB-IoT downlink to the master information block (`nbiot/downlink`, receive only): cell search on the NPSS and NSSS (`beacon/nbiot`), NPBCH with and without the symbol rotation of later Release 13 versions.
+- A beacon definition's primary and secondary can each be a run of OFDM symbols, and its subcarriers can be off the grid with each symbol starting at phase zero (`"carrier"`).
+- `lora/implicit` at spreading factors 5 and 6, in the form gr-lora_sdr sends.
+- A link header's `"blocks"` take `"header": true`: the first block's CRC is over the header's fields too.
 - `rpps identify --save` writes a profile for a turbo product code it found in framed symbols: the frame, the bit map and the code, which `rpps rx` decodes with.
 - `rpps.analysis.framing.bits.patterned`: which bit positions of a frame follow a known pattern from frame to frame, for overhead bits whose values a standard gives and whose places it does not.
 - `rpps.analysis.sequence.scrambler.known_search`: an additive LFSR scrambler's taps, seed and restart from bits that are known before scrambling in every frame (idle signalling bits).
@@ -159,6 +187,13 @@ the new one, or an `"id"` with the old name.
   frames take more than one message (DMR, D-STAR, M17, P25, TETRA, ADS-B and others) make a recording too.
 
 ### Fixed
+- A profile ending in branches applied controls marked `"on": "rx"` to its branches when transmitting.
+- `rpps trace` failed with an IndexError on a profile whose `find_word` puts its word back on transmit (one step in the definition, two loaded).
+- Wireless M-Bus frame format B (`wmbus/c1_b`): the first CRC is over the frame from its length octet, and the first block holds 116 octets of data; frames from real meters failed their check.
+- dPMR headers (`dpmr/fdma`): their CRC-8 is checked on receive and put in on transmit; `crc8` is no longer a field to give.
+- TETRA transmitters (`tetra/uplink`, `tetra/uplink_f`): the four tail bits after the block code were not sent, so every coded block was short.
+- A header inside a `code try` can be given its fields when transmitting; they were handed to the codes of the chain too, which refused them.
+- A recurrence sequence with a seed wider than 64 bits no longer overflows.
 - `rp.sync.time.OerderMeyr` gave slightly different symbols depending on where the input was cut into blocks: the last
   symbols of a window that ended with a block were read with the next window's timing.
 - `rpps identify`: a frequency picks the signal that holds it, not the first one near it (`--table` too); a signal that carries no data is said to carry none; symbols that only repeat (idle data) under a candidate inner code are reported as not solved, with what would settle it, and a product code in frames is tried before other blind codes.
