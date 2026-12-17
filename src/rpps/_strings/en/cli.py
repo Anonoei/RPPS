@@ -313,7 +313,8 @@ run_once_for_each_value_of = (
 )
 show_the_fields_of_the_first = "show the fields of the first N messages of each kind"
 where_a_transmission_differs_from_a = (
-    "where a transmission differs from a reference of the same signal: which frames, OFDM symbols and subcarriers"
+    "where a transmission differs from a reference of the same signal: which frames, OFDM symbols and subcarriers, and how "
+    "they differ in frequency (bandwidth, spectral shape). What a radio adds is taken off first: offset, LO leakage"
 )
 the_transmission_raw_samples_npy_wav = "the transmission: raw samples, .npy, .wav or a SigMF recording"
 what_it_should_be_in_any = "what it should be, in any of the same forms"

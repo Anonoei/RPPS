@@ -121,3 +121,16 @@ class compare: # rpps.profile._compare
     FRAMES = 8        # differing frames described
     SYMBOLS = 6       # differing OFDM symbols described, of a frame
     PIECES = 100      # without a frame length, the capture is compared in this many pieces
+    # In frequency (rpps.profile._compare_spectrum)
+    BINS = 512        # bins of the spectra compared, where there are samples for them
+    FINE_BINS = 16384 # bins a carrier offset is measured in
+    OFFSET_BINS = 0.5 # an offset under this many of them is not said
+    ALIKE = 0.8       # correlation from which two spectra are one shape moved, or a conjugate one signal
+    UNLIKE = 0.5      # correlation under which the reference conjugated is tried
+    RANGE_DB = 50     # spectra are compared down to this far under their peak
+    BAND_DB = 3       # a bin this many dB from the reference's differs
+    LINE_DB = 10      # a narrow difference is a line from this many dB
+    LINE_BINS = 4     # and narrow up to this many bins within 6 dB of its peak
+    WIDTH = 0.05      # occupied bandwidths this far apart are said
+    BANDS = 6         # differing bands described
+    LINES = 6         # lines described

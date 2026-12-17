@@ -559,10 +559,14 @@ def cmd_compare(args):
     import rpps as rp
     def read(name):
         src, _ = _capture(rp, argparse.Namespace(file=name, fs=args.fs or 1.0, fmt=args.fmt, cf=0.0))
+        if src.Fs and src.Fs != 1.0: # (1: a raw file and no --fs)
+            rates.append(float(src.Fs))
         return np.concatenate([np.asarray(d.data) for d in src(1 << 20)] or [np.zeros(0)])
+    rates = []
     try:
-        r = rp.profile.compare(read(args.file), read(args.reference), profile=args.profile, frame=args.frame,
-                               tol=args.tol, **_params(args.param))
+        x, ref = read(args.file), read(args.reference)
+        r = rp.profile.compare(x, ref, profile=args.profile, frame=args.frame, tol=args.tol,
+                               Fs=args.fs or (rates[0] if rates else None), **_params(args.param))
     except (OSError, ValueError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1

@@ -117,6 +117,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 
 #### Command line
 - `rpps compare tx.cf32 ref.cf32 --profile NAME`: which frames, OFDM symbols and subcarriers differ from a reference
+- `rpps compare` also compares in frequency (occupied bandwidth, spectral shape, lines in band, I/Q swapped), and takes off
+  what a radio adds first: carrier offset, LO leakage
 - `rpps check <profile> --fields frames.json`: a loopback with your own header fields, each compared
 - `rpps check --loopback` can send its frames as one continuous stream
 - `rpps syncword`: how many bits of a sync word to require
