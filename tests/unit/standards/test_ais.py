@@ -123,9 +123,9 @@ def test_other_message_types_fields():
     assert (a["part"], spell(a["name_a"])) == (0, "SEA BREEZE")
     assert (pb["part"], pb["type_b"], spell(pb["callsign_b"]), pb["dimension_b"]["to_bow"]) == (1, 37, "PD9999", 7)
 
-@pytest.mark.parametrize("cfo", [-1000.0, 0.0, 500.0, 1000.0])
+@pytest.mark.parametrize("cfo", [-1200.0, -1000.0, 0.0, 500.0, 1000.0, 1200.0])
 def test_noise_carrier_offset_and_timing(cfo):
-    """Over 60 seeds of 10 bursts at offsets to 1 kHz, 18 dB Es/N0 passed 99 % (15 dB 95 %, 13 dB 72 %); the worst three
+    """(1200 Hz is where the training sequence's repetition wraps.) Over 60 seeds of 10 bursts at offsets to 1 kHz, 18 dB Es/N0 passed 99 % (15 dB 95 %, 13 dB 72 %); the worst three
     seeds together passed 29 of 30 at 18 dB"""
     sent = got = 0
     for seed in range(3):

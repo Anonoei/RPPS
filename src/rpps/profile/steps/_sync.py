@@ -247,6 +247,7 @@ def _preamble(kind, spec, rep, ctx):
     from its `word`'s bits (after `lead` bits) through the profile's own transmit side, from the
     steps after this one down to the symbol mapping (the profile builds it: rpps.profile.Profile._template). Timing
     {"method": "known", "anchor": <its name>} then places the symbols on what it found.
+    "unwrap": true takes a repetition's offset past +-Fs/(2 repeat), by the preamble's mean frequency.
     "attach": true transmits it (Preamble.attach_tx) before every stream (burst): for a preamble no later step sends
     (a code insert step sends a word of its own)"""
     from ... import sync
@@ -269,7 +270,8 @@ def _preamble(kind, spec, rep, ctx):
     if m.get("attach") and not named:
         raise ConfigError(_s.sync_preamble_attach_sends_its_waveform())
     op = sync.Preamble(None, m.get("repeat"), m.get("window_samples"), m.get("search"), m.get("gate", 0.5),
-                       m.get("offset_samples", 0), m.get("correct", False), m.get("id", "preamble"), pending=named)
+                       m.get("offset_samples", 0), m.get("correct", False), m.get("id", "preamble"), pending=named,
+                       unwrap=m.get("unwrap", False))
     return [(STAGE, op)], [(STAGE, op.attach_tx())] if m.get("attach") else [], rep
 
 def _find_period_tx(m):
@@ -907,7 +909,7 @@ declare_steps("sync",
     preamble={"args": ARGS, "word": "int|str the word: 0x or 0b digits, a definition's name, or a number with `bits`", "bits": "int its length, of a word given as a number", "order": "str{msb,lsb} bit order",
     "lead": "list bits before it", "repeat": "int samples it repeats with", "window_samples": "int samples",
     "search": "int|list samples searched", "gate": GATE, "offset_samples": "int samples to the frame",
-    "correct": "bool take off the carrier offset", "attach": "bool transmit it",
+    "correct": "bool take off the carrier offset", "unwrap": "bool an offset past the repetition's range, by the mean frequency", "attach": "bool transmit it",
     "map": "str|dict a resource map's symbols", "args": ARGS, "symbols": "int|list which of them"},
     beacon={"name": "str! the beacon definition (config/beacon)", "offset_hz": "float carrier offset",
     "span_hz": "float searched", "resolution_hz": "float step", "acquire_s": "float seconds",

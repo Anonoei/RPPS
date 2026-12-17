@@ -35,7 +35,9 @@ class Preamble(Stage):
         |C|/P alone rises before the window is all in the preamble)
     repeat: the preamble repeats after this many samples (802.11 STF 16, LTF 64): the carrier offset is the angle of the
         repetition, -angle(sum x[n] x*[n + repeat]) Fs / (2 pi repeat), over `window` samples from the start found
-        (default: the template's length). correct: take that offset off the output
+        (default: the template's length). correct: take that offset off the output. unwrap: the repetition gives the offset only to
+        within Fs/repeat; which of those it is comes from the samples' mean frequency over the window (an FM or FSK preamble
+        whose own mean frequency is 0: AIS's training sequence)
     search: candidate starts examined (None: the whole stream, which then waits for its end). offset: the output starts
         this many samples after the preamble's start (negative: before it; 802.11 STF before the LTF)
     A block of several channels (n, C) (receive antennas, one oscillator and clock) gives one start and carrier offset: the
@@ -52,7 +54,8 @@ class Preamble(Stage):
     CONTROLS = {}
 
     def __init__(self, template=None, repeat=None, window=None, search=None, gate=0.5, offset=0, correct=False, name="preamble",
-                 first=0, pending=False, span=None):
+                 first=0, pending=False, span=None, unwrap=False):
+        self.unwrap = bool(unwrap)
         if template is None and not pending and (repeat is None or window is None):
             raise ValueError(_s.preamble_a_template_or_a_repetition())
         self.repeat, self.search, self.gate, self.offset = repeat, search, float(gate), int(offset)
@@ -205,7 +208,11 @@ class Preamble(Stage):
         if len(seg) < lag + 1:
             return 0.0
         acc = np.sum(seg[:-lag]*np.conj(seg[lag:]))
-        return float(-np.angle(acc)*Fs/(2*np.pi*lag))
+        f = float(-np.angle(acc)*Fs/(2*np.pi*lag))
+        if self.unwrap: # The alias nearest the mean frequency
+            coarse = np.angle(np.sum(seg[1:]*np.conj(seg[:-1])))*Fs/(2*np.pi)
+            f += round((coarse - f)*lag/Fs)*Fs/lag
+        return float(f)
 
     def _due(self, held, flush):
         """Whether the search is made now, with `held` samples"""

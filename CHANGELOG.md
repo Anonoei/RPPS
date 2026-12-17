@@ -8,6 +8,8 @@ what to use instead.
 
 ### Highlights
 
+- `ais/vhf` reads carriers 1.2 kHz off frequency, where it lost half its frames: `sync preamble` takes `unwrap`, which resolves a repetition's carrier offset past its range
+- `ais/vhf` reads more frames in noise: a 6 kHz low-pass once the training sequence has taken the carrier offset off
 - `rpps tx ax25/afsk1200` and its `Encoder` send the audio over FM, which `rpps rx` reads at its defaults (they sent bare tones at baseband); `center=0` still sends the bare tones
 - Identify skips the blind burst search when a shipped profile verifies (Z-Wave R1: 2 minutes to 12 s)
 - `find_word` takes `dc`: levels on a constant are matched and corrected. DMR, P25, NXDN, YSF, M17 and dPMR use it, and read carriers off frequency
