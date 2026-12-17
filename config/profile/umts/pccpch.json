@@ -39,7 +39,7 @@
     {
       "sync": "find_word",
       "id": "frame",
-      "sequence": "umts_cpich",
+      "word": "umts_cpich",
       "args": {"primary": {"param": "primary"}},
       "length": 38400,
       "threshold": 0.1,
@@ -71,7 +71,7 @@
       "all": true,
       "steps": [
         {"code": "interleave", "name": "block/umts_1st"},
-        {"code": "conv", "name": "k9_561_753/1_2"},
+        {"code": "fec", "name": "k9_561_753/1_2"},
         {"link": "header", "name": "umts_bch"}
       ]
     }

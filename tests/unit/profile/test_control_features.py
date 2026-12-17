@@ -63,7 +63,7 @@ def reports(runner, stream, what):
 
 # ---- load arguments set by a header
 
-RATE = {"steps": [{"code": "block", "id": "rep", "name": "test_ctl/rep", "args": {"n": 1}},
+RATE = {"steps": [{"code": "fec", "id": "rep", "name": "test_ctl/rep", "args": {"n": 1}},
                   {"link": "header", "id": "hdr", "name": "test_ctl_rate"}],
         "controls": {"hdr": {"default": {"n": 1}, "reach": 64, "drive": {"rep": {"args.n": "n"}}}}}
 
@@ -117,7 +117,7 @@ def test_load_arguments_are_checked_on_loading(defs):
 
 def test_a_step_built_again_shares_the_loaded_definition(defs):
     """A step built again for the same parameters is the one built before, and a new name loads with the step's args"""
-    p = rp.profile.Profile("t", {"steps": [{"code": "block", "id": "rep", "name": "test_ctl/rep", "args": {"n": 2}}]})
+    p = rp.profile.Profile("t", {"steps": [{"code": "fec", "id": "rep", "name": "test_ctl/rep", "args": {"n": 2}}]})
     step = p.steps[0]
     a, b = step.rebuild({"args.n": 3}), step.rebuild({"args.n": 3})
     assert a is b and a.rx[0][1] is not step.rx[0][1] # (built again for the same parameters: the one built before)
@@ -135,7 +135,7 @@ def test_constellation_params_are_load_arguments():
     assert not np.allclose(st.rebuild({"params.rate": "2/3"}).rx[0][1].points, st.rx[0][1].points)
 
 def test_load_arguments_are_not_for_a_parallel_region(defs):
-    obj = {"steps": [{"code": "uncoded", "id": "u"}, {"code": "block", "id": "rep", "name": "test_ctl/rep"}],
+    obj = {"steps": [{"code": "uncoded", "id": "u"}, {"code": "fec", "id": "rep", "name": "test_ctl/rep"}],
            "controls": {"u": {"drive": {"rep": {"args.n": "n"}}}}, "parallel": "rep"}
     with pytest.raises(ConfigError, match="parallel region"):
         rp.profile.Profile("t", obj)

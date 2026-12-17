@@ -53,9 +53,9 @@
       "tune": {"window_s": 0.05}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 16}, "tail": {"word": 0, "bits": 16}},
-    {"code": "insert", "id": "stop", "tail": {"word": 1, "bits": 1}},
-    {"sync": "find_word", "id": "sync", "sequence": "interlogix_start", "errors": 1, "polarity": false},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x0000"}, "tail": {"word": "0x0000"}},
+    {"code": "insert", "id": "stop", "tail": {"word": "0b1"}},
+    {"sync": "find_word", "id": "sync", "word": "interlogix_start", "errors": 1, "polarity": false},
     {
       "code": "line",
       "id": "chips",

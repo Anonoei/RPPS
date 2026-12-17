@@ -46,10 +46,10 @@ def _map_source(spec):
 @register_step("sync", "ports", "args", _map_source)
 def _ports(kind, spec, rep, ctx):
     """{"sync": "ports", "map": a resource map with a "port" parameter, "ports": 2 (or "args": {"ports": 2}), "args",
-    "span", "snr", "block"}"""
+    "span_samples", "snr", "block"}"""
     from ... import sync
     maps = _port_maps(spec, "sync ports")
-    st = sync.PortEstimator(maps, name=spec.get("id", "ports"), **_given(spec, ("span", "snr", "neighbors", "block", "interpolate")))
+    st = sync.PortEstimator(maps, name=spec.get("id", "ports"), **_given(spec, ("span_samples:span", "snr", "neighbors", "block", "interpolate")))
     return [(STAGE, st)], [], rep
 
 @register_step("sync", "port_subset", keys={"ports": "int! the first this many ports of the channel estimate"})
@@ -103,13 +103,12 @@ def _frame_order(kind, spec, rep, ctx):
     from ...base.types import Rep as _Rep
     return [(DECODE, symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), say=spec.get("say", ()), **(spec.get("args") or {})))], [], _Rep.SYMBOLS
 
-@register_step("symbol", "port_carriers", "args", _map_source)
-def _port_carriers(kind, spec, rep, ctx):
-    """{"symbol": "port_carriers", "map", "ports" (or "args": {"ports": 2}), "args"}: OFDM carriers of several antennas. Receiving, the data cells of
-    each antenna (all the ports' maps have the same); transmitting, each port's layer on its own map's grid"""
+def port_carriers(spec):
+    """{"symbol": "carriers", "map", "ports" (or "args": {"ports": 2}), "args"}: OFDM carriers of several antennas. Receiving,
+    the data cells of each antenna (all the ports' maps have the same); transmitting, each port's layer on its own map's grid"""
     from ... import symbol
-    first = _port_maps(spec, "symbol port_carriers", 1)[0]
-    each = lambda: [symbol.Carriers(m) for m in _port_maps(spec, "symbol port_carriers")]
+    first = _port_maps(spec, "symbol carriers", 1)[0]
+    each = lambda: [symbol.Carriers(m) for m in _port_maps(spec, "symbol carriers")]
     return _pair(symbol.Carriers(first), _Ports(each), Rep.SYMBOLS)
 
 # ---- the keys these steps take (rpps._config.Key), checked when a profile loads
@@ -118,11 +117,10 @@ declare_steps("symbol",
     spacetime={"name": "str! the space-time code", "step": "int symbols apart"},
     layers={"name": "str the layer mapping", "args": ARGS},
     spatial_demap={"constellation": "dict! {\"name\" or \"shape\"}", "layers": "int spatial layers",
-    "noise": "float noise variance"},
-    port_carriers={**MAP, "ports": "int transmit ports"})
+    "noise": "float noise variance"})
 
 declare_steps("sync",
-    ports={**MAP, "ports": "int transmit ports", "span": "list channel spread", "snr": "float [dB]",
+    ports={**MAP, "ports": "int transmit ports", "span_samples": "list channel spread", "snr": "float [dB]",
     "neighbors": "int pilots a cell reads", "block": "int subframes",
     "interpolate": "bool the channel blends between windows of pilots (false: each window holds for its own symbols)"},
     port_training={"layouts": "list! a layout per port", "data": "int data symbols"},

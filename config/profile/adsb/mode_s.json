@@ -38,7 +38,7 @@
   "defaults": {
     "timing": {
       "method": "preamble",
-      "sequence": "mode_s_preamble",
+      "word": "mode_s_preamble",
       "hold_symbols": 240,
       "pairs": true,
       "gate": 0.77,
@@ -51,7 +51,7 @@
     {"wave": "shape", "pulse": "rect/sample", "tx_pulse": "rect/symbol"},
     {"sync": "timing", "id": "preamble"},
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "marker", "sequence": "mode_s_preamble"},
+    {"code": "insert", "id": "marker", "word": "mode_s_preamble"},
     {"code": "line", "id": "ppm", "name": "thomas", "check": false},
     {"link": "header", "id": "frame", "name": "mode_s"}
   ],

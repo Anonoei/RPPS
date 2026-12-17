@@ -45,7 +45,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequence": "gsm_sch",
+      "word": "gsm_sch",
       "cpm": "gmsk/gsm",
       "sps": {"param": "sps"},
       "trim": 2,
@@ -115,7 +115,7 @@
       },
       "branches": {
         "sch": [
-          {"sync": "timing", "id": "sch_pick", "method": "fixed", "offset": 0},
+          {"sync": "timing", "id": "sch_pick", "method": "fixed", "offset_samples": 0},
           {
             "sync": "equalize",
             "id": "sch_eq",
@@ -126,11 +126,11 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
+          {"code": "fec", "id": "sch_code", "name": "uep/gsm_sch"},
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "ccch": [
-          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "offset": 0},
+          {"sync": "timing", "id": "ccch_pick", "method": "fixed", "offset_samples": 0},
           {
             "sync": "equalize",
             "id": "ccch_eq",
@@ -143,7 +143,7 @@
             "alone": true
           },
           {"code": "interleave", "id": "deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "xcch", "name": "uep/gsm_xcch"},
+          {"code": "fec", "id": "xcch", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "block", "name": "gsm_xcch"}
         ]
       },

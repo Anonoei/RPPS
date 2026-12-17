@@ -29,6 +29,8 @@ frame's samples once the packets after it fill it, the rest with `flush()`.
 """
 import numpy as np
 
+from .._sentinel import SENTINEL
+
 from ..errors import ConfigError
 
 class Encoder:
@@ -42,8 +44,13 @@ class Encoder:
     rule's but one it converts from (802.15.4 without FCS off a Linux interface: the FCS is made). continuous: one stream
     that never stops (see the module): no gap, and nothing is flushed between packets. count: packets sent; Fs: the output's
     rate"""
-    def __init__(self, profile, rate, kind=None, fields=None, gap=None, hop=None, rate_out=None, linktype=None,
-                 continuous=False, **params):
+    def __init__(self, profile, data_rate=SENTINEL, /, kind=None, fields=None, gap=None, hop=None, rate_out=None,
+                 linktype=None, continuous=False, **params):
+        if data_rate is SENTINEL: # (given by name; given first, a `rate` keyword is free for a profile's own param: a code rate)
+            if "rate" not in params:
+                raise TypeError("Encoder: give the data rate")
+            data_rate = params.pop("rate")
+        rate = data_rate
         from .profile import Profile, load
         from .burst import BurstTxRunner
         from .branch_tx import BranchTxRunner

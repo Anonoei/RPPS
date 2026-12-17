@@ -34,7 +34,7 @@ DEFINITIONS = {
              "segments": 2, "cfo": True, "threshold": 0.5},
             {"code": "insert", "id": "pre", "zc": {"length": N, "root": 25}},
             {"symbol": "constellation", "id": "map", "name": "psk/qpsk"},
-            {"code": "block", "id": "fec", "name": "hamming/7_4"}],
+            {"code": "fec", "id": "fec", "name": "hamming/7_4"}],
         "controls": {
             "fs": {"table": "demo/zc_modes", "key": "root",
                    "drive": {"pre": {"frame": "frame"}, "map": {"name": "constellation", "params": "params"}, "fec": {"name": "code"}}},

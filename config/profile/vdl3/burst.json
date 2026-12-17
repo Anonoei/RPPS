@@ -46,14 +46,7 @@
       "tail": 8,
       "tune": {"factor": 5.0, "window_samples": 8}
     },
-    {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": {"param": "burst.word"},
-      "gate": 0.2,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "sync_wave", "word": {"param": "burst.word"}, "gate": 0.2, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
@@ -61,12 +54,12 @@
     {
       "sync": "find_word",
       "id": "sync",
-      "sequence": {"param": "burst.word"},
+      "word": {"param": "burst.word"},
       "errors": 6,
       "length": {"param": "burst.bits"}
     },
     {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
-    {"code": "block", "id": "fec", "name": {"param": "burst.fec"}},
+    {"code": "fec", "id": "fec", "name": {"param": "burst.fec"}},
     {"link": "header", "id": "packet", "name": {"param": "burst.header"}}
   ],
   "controls": {

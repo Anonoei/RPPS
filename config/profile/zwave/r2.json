@@ -28,16 +28,15 @@
     {
       "sync": "preamble",
       "id": "sof_wave",
-      "name": "sof_wave",
-      "sequence": "zwave_sof",
+      "word": "zwave_sof",
       "gate": 0.6,
       "correct": true,
-      "offset": {"expr": "-48*sps"}
+      "offset_samples": {"expr": "-48*sps"}
     },
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing", "method": "known", "anchor": "sof_wave"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"sync": "find_word", "id": "sof", "sequence": "zwave_r2_start", "errors": 2},
+    {"sync": "find_word", "id": "sof", "word": "zwave_r2_start", "errors": 2},
     {"link": "header", "id": "mpdu", "name": "zwave_r2"}
   ],
   "controls": {

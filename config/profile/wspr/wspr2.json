@@ -41,7 +41,7 @@
     },
     {"symbol": "keying", "name": "tones/wspr", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
     {
-      "code": "block",
+      "code": "fec",
       "name": "sequential/wspr",
       "message": {
         "bits": 50,

@@ -31,9 +31,9 @@
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"code": "insert", "lead": {"word": "0xAAAAAAAA", "bits": 32, "repeat": 18}},
-    {"sync": "find_word", "id": "batch", "sequence": "pocsag_sync", "errors": 2, "length": 512},
-    {"code": "block", "id": "bch", "name": "bch/pocsag"},
+    {"code": "insert", "lead": {"word": "0xAAAAAAAA", "repeat": 18}},
+    {"sync": "find_word", "id": "batch", "word": "pocsag_sync", "errors": 2, "length": 512},
+    {"code": "fec", "id": "bch", "name": "bch/pocsag"},
     {
       "link": "reassemble",
       "id": "page",

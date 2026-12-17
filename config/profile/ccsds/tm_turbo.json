@@ -65,15 +65,15 @@
     {
       "sync": "find_word",
       "id": "asm",
-      "sequence": {"param": "rate.asm"},
+      "word": {"param": "rate.asm"},
       "length": {"expr": "32*rate.inv + (k + 4)*rate.inv"},
       "threshold": {"param": "rate.threshold"},
       "segments": 1
     },
     {"symbol": "constellation", "name": "bpsk"},
-    {"code": "insert", "sequence": {"param": "rate.asm"}, "length": {"expr": "(k + 4)*rate.inv"}},
+    {"code": "insert", "word": {"param": "rate.asm"}, "length": {"expr": "(k + 4)*rate.inv"}},
     {"code": "scramble", "name": {"param": "randomizer"}, "length": {"expr": "(k + 4)*rate.inv"}},
-    {"code": "block", "name": {"expr": "'turbo/ccsds_' + rate.code"}, "args": {"k": {"param": "k"}}},
+    {"code": "fec", "id": "block", "name": {"expr": "'turbo/ccsds_' + rate.code"}, "args": {"k": {"param": "k"}}},
     {"link": "header", "id": "frame", "name": {"param": "header"}, "length": {"param": "k"}}
   ]
 }

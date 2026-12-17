@@ -43,7 +43,7 @@ def test_fixed_timing_reads_between_samples_for_a_rate_that_is_not_whole(sps, bl
     """`sync timing fixed`: from `offset` every sps-th sample (between two, linearly, for a rate that is not whole), however
     the input is cut"""
     x = np.sin(np.arange(300)/9.0).astype(np.float32)
-    run = Profile("t", {"steps": [{"sync": "timing", "method": "fixed", "sps": sps, "offset": 2}]}, params={"sps": sps}).rx()
+    run = Profile("t", {"steps": [{"sync": "timing", "method": "fixed", "sps": sps, "offset_samples": 2}]}, params={"sps": sps}).rx()
     out, stream, i = [], None, 0
     for b in blocks:
         d = rp.Data(x[i:i + b], Fs=1e3, sps=sps, stream=stream, flush=i + b >= len(x))

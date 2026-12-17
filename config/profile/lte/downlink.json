@@ -70,32 +70,24 @@
     "min_samples": "Fs*0.08",
     "comment": "baud: the subcarrier spacing; the MIB every 40 ms, SIB1 every 20 ms after it"
   },
+  "defaults": {
+    "map": {
+      "name": "lte/subframe",
+      "args": {"n_fft": {"param": "fft"}, "n_rb": {"param": "n_rb"}, "pci": 0, "ports": 4}
+    }
+  },
   "steps": [
     {
       "sync": "beacon",
       "name": "lte",
       "id": "cell",
-      "offset": {"param": "offset"},
-      "span": {"param": "span"},
+      "offset_hz": {"param": "offset"},
+      "span_hz": {"param": "span"},
       "ident": {"param": "pci"},
       "variant": {"param": "duplex"}
     },
-    {
-      "wave": "ofdm",
-      "id": "ofdm",
-      "map": "lte/subframe",
-      "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 4},
-      "back": {"expr": "fft//128"}
-    },
-    {
-      "sync": "ports",
-      "id": "est",
-      "map": "lte/subframe",
-      "ports": 4,
-      "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 4},
-      "block": 14,
-      "interpolate": false
-    },
+    {"wave": "ofdm", "id": "ofdm", "back": {"expr": "fft//128"}},
+    {"sync": "ports", "id": "est", "ports": 4, "block": 14, "interpolate": false},
     {
       "branch": "channels",
       "order": ["pbch", "pcfich", "pdcch", "pdcch_0", "pdcch_2", "pdsch"],
@@ -107,7 +99,7 @@
       "branches": {
         "pbch": [
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "pbch_cells",
             "map": "lte/pbch",
             "ports": 4,
@@ -138,8 +130,8 @@
               {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
               {"code": "insert", "length": 1920, "offset": {"hyp": "offset"}},
               {"code": "scramble", "name": "additive/lte_pbch", "args": {"pci": {"hcalc": "pci"}}},
-              {"code": "block", "name": "ratematch/lte_conv", "args": {"D": 40, "E": 1920}},
-              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"code": "fec", "id": "block", "name": "ratematch/lte_conv", "args": {"D": 40, "E": 1920}},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
               {"link": "header", "name": "lte_mib", "args": {"mask": {"hyp": "mask"}}, "publish": ["payload"]}
             ]
           }
@@ -147,7 +139,7 @@
         "pcfich": [
           {"sync": "port_subset", "id": "pf_ports", "ports": 1},
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "pf_cells",
             "map": "lte/pcfich",
             "args": {"n_rb": {"param": "n_rb"}, "n_fft": {"param": "fft"}, "pci": 0, "ports": 1}
@@ -155,13 +147,13 @@
           {"symbol": "spacetime", "id": "pf_div", "name": "single"},
           {"symbol": "constellation", "id": "pf_qpsk", "name": "psk/qpsk", "mapping": "dvb-s2"},
           {"code": "scramble", "id": "pf_scr", "name": "additive/lte_pcfich", "args": {"pci": 0, "ns": 0}},
-          {"code": "block", "id": "pf_code", "name": "linear/lte_cfi"},
+          {"code": "fec", "id": "pf_code", "name": "linear/lte_cfi"},
           {"link": "header", "id": "cfi", "name": "lte_cfi"}
         ],
         "pdcch": [
           {"sync": "port_subset", "id": "ports", "ports": 1},
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "cells",
             "map": "lte/control",
             "args": {
@@ -628,11 +620,12 @@
             ],
             "steps": [
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "ratematch/lte_conv",
                 "args": {"D": {"hcalc": "(k_tdd if tdd == 1 else k_fdd) + 16"}, "E": {"hyp": "E"}}
               },
-              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
               {
                 "link": "header",
                 "name": {"hyp": "header"},
@@ -650,7 +643,7 @@
         "pdcch_0": [
           {"sync": "port_subset", "id": "ports_0", "ports": 1},
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "cells_0",
             "map": "lte/control",
             "args": {
@@ -1117,11 +1110,12 @@
             ],
             "steps": [
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "ratematch/lte_conv",
                 "args": {"D": {"hcalc": "(k_tdd if tdd == 1 else k_fdd) + 16"}, "E": {"hyp": "E"}}
               },
-              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
               {
                 "link": "header",
                 "name": {"hyp": "header"},
@@ -1139,7 +1133,7 @@
         "pdcch_2": [
           {"sync": "port_subset", "id": "ports_2", "ports": 1},
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "cells_2",
             "map": "lte/control",
             "args": {
@@ -1606,11 +1600,12 @@
             ],
             "steps": [
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "ratematch/lte_conv",
                 "args": {"D": {"hcalc": "(k_tdd if tdd == 1 else k_fdd) + 16"}, "E": {"hyp": "E"}}
               },
-              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
               {
                 "link": "header",
                 "name": {"hyp": "header"},
@@ -1628,7 +1623,7 @@
         "pdsch": [
           {"sync": "port_subset", "id": "ports_d", "ports": 1},
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "cells_d",
             "map": "lte/pdsch",
             "args": {
@@ -1676,7 +1671,8 @@
             ],
             "steps": [
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "segmented/lte_transport",
                 "args": {"B": {"hcalc": "tbs + 24"}, "G": {"hcalc": "E"}, "rv": {"hyp": "rv"}, "qm": {"hcalc": "qm"}}
               },

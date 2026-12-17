@@ -25,17 +25,15 @@
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": 8,
       "search": 400,
-      "offset": -32,
+      "offset_samples": -32,
       "correct": true,
       "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": "ieee80211ah/1mhz",
       "symbols": [4, 5],
       "repeat": 32,
@@ -44,7 +42,7 @@
       "tune": {"window_samples": 32, "gate": 0.4}
     },
     {"wave": "ofdm", "map": "ieee80211ah/1mhz", "back": 2},
-    {"sync": "equalize", "method": "pilots", "map": "ieee80211ah/1mhz", "span": [-2, 7]},
+    {"sync": "equalize", "method": "pilots", "map": "ieee80211ah/1mhz", "span_samples": [-2, 7]},
     {"symbol": "carriers", "map": "ieee80211ah/1mhz"},
     {
       "branch": "fields",
@@ -57,8 +55,8 @@
           {"code": "interleave", "id": "deinterleave", "name": "block/ieee80211ah_1m"},
           {"code": "scramble", "id": "unturn", "name": "additive/ieee80211ah_rep"},
           {"code": "interleave", "id": "pairs", "name": "block/ieee80211ah_1m_pairs"},
-          {"code": "block", "id": "combine", "name": "repeat/2"},
-          {"code": "conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "combine", "name": "repeat/2"},
+          {"code": "fec", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "sig", "name": "ieee80211ah_sig_1m"}
         ]
       }

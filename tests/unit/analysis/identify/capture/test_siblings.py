@@ -10,7 +10,7 @@ from rpps.profile import _check
 
 FRONT = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
          {"sync": "carrier", "order": 4, "constellation": "psk/qpsk"}, {"symbol": "constellation", "name": "psk/qpsk"},
-         {"sync": "puncture_phase", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"}]
+         {"sync": "puncture_phase", "conv": "k7_171_133/1_2"}, {"code": "fec", "name": "k7_171_133/1_2"}]
 CHECKS = {"x25": "crc16_x25", "ccitt": "crc16_ccitt_false"}
 
 

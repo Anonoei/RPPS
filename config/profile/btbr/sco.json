@@ -75,7 +75,6 @@
     {
       "sync": "preamble",
       "id": "ac_wave",
-      "name": "ac_wave",
       "gate": 0.3,
       "search": 400,
       "correct": true,
@@ -94,7 +93,7 @@
       "partial": false,
       "steps": [
         {
-          "code": "block",
+          "code": "fec",
           "name": {
             "expr": "'concat/bt_br_hv1' if bytes == 10 else ('concat/bt_br_dm' if bytes == 20 else 'concat/bt_br_acl')"
           },

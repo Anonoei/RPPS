@@ -1,6 +1,7 @@
 """A signal profile's steps and how sure each is (rpps.analysis.identify.capture)"""
 import json
 import textwrap
+from ....profile.steps import code_kind
 from fractions import Fraction
 
 import numpy as np
@@ -228,8 +229,8 @@ def _describe(spec, fec, c):
             return "align", f"{spec.get('name', 'align')}: every {spec['period']} bytes starts with {pat}, polarity resolved"
         return kind, json.dumps({k: v for k, v in spec.items() if k != "sync"})
     if "code" in spec:
-        if spec["code"] in ("conv", "block", "interleave"):
-            return {"interleave": "deinterleave"}.get(spec["code"], "fec"), f"{spec['code']} {spec['name']}"
+        if spec["code"] in ("fec", "interleave"):
+            return {"interleave": "deinterleave"}.get(spec["code"], "fec"), f"{code_kind(spec)} {spec['name']}"
         if spec["code"] == "scramble":
             return "descramble", spec["name"]
         return spec["code"], json.dumps({k: v for k, v in spec.items() if k != "code"})
@@ -257,7 +258,7 @@ def _code_steps(p, fec, c):
             continue
         kind, what = _describe(spec, fec, c)
         detail = {}
-        if spec.get("code") == "conv" and fec.mismatch is not None:
+        if code_kind(spec) == "conv" and fec.mismatch is not None:
             detail = {"mismatch": fec.mismatch, "baseline": fec.baseline, "z": fec.z}
             what += f"  (re-encodes with {fec.mismatch*100:.2f}% mismatch, a wrong code {fec.baseline*100:.1f}%)"
         p.add(kind, what, detail=detail)

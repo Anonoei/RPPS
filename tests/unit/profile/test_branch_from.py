@@ -15,7 +15,7 @@ CHOSEN = {
             "qpsk": [{"symbol": "constellation", "id": "map", "name": "psk/qpsk"}],
             "8psk": [{"symbol": "constellation", "id": "map", "name": "psk/8psk"},
                      {"code": "scramble", "id": "mix", "name": "additive/ccsds"}]}},
-        {"code": "conv", "id": "fec", "name": "k7_171_133/7_8"}]}
+        {"code": "fec", "id": "fec", "name": "k7_171_133/7_8"}]}
 
 def put(tmp_path, name, obj):
     f = tmp_path/"profile"/"test"/f"{name}.json"

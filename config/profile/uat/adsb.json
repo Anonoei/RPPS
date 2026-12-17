@@ -23,21 +23,21 @@
     {"signal": "lowpass", "cutoff": 700000.0, "transition": 400000.0, "atten_db": 40},
     {"sync": "burst", "gap_s": 0.001, "min_s": 0.0002, "max_s": 0.0006, "tune": {"factor": 6.0, "window_samples": 8}},
     {"wave": "fm", "h": 0.6},
-    {"sync": "preamble", "id": "word_wave", "name": "word_wave", "sequence": "uat_adsb", "gate": 0.6, "correct": true},
+    {"sync": "preamble", "id": "word_wave", "word": "uat_adsb", "gate": 0.6, "correct": true},
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing", "method": "known", "anchor": "word_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "find_word", "id": "found", "sequence": "uat_adsb", "errors": 4},
+    {"sync": "find_word", "id": "found", "word": "uat_adsb", "errors": 4},
     {
       "branch": "message",
       "tx": {},
       "branches": {
         "basic": [
-          {"code": "block", "id": "rs_basic", "name": "rs/uat_short"},
+          {"code": "fec", "id": "rs_basic", "name": "rs/uat_short"},
           {"link": "header", "id": "basic", "name": "uat_basic", "select": {"mdb_type": 0}}
         ],
         "long": [
-          {"code": "block", "id": "rs_long", "name": "rs/uat_long"},
+          {"code": "fec", "id": "rs_long", "name": "rs/uat_long"},
           {"link": "header", "id": "long", "name": "uat_long"}
         ]
       }

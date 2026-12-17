@@ -160,7 +160,7 @@ def test_symbol_marker_and_puncture_round_trip(rng):
     marker, the frame drives the puncture and marker restarts, out come the symbols"""
     steps = [{"sync": "find_word", "id": "fs", "zc": {"roots": [25], "length": 63}, "length": 63 + 72, "threshold": 0.5},
              {"code": "insert", "id": "pre", "zc": {"length": 63, "root": 25}},
-             {"symbol": "puncture", "id": "status", "every": 36, "at": [35], "value": [1, 0]},
+             {"code": "take", "id": "status", "every": 36, "drop": [35], "value": [1, 0]},
              {"symbol": "constellation", "id": "map", "name": "psk/qpsk"}]
     controls = {"fs": {"drive": {"pre": {"frame": "frame"}, "status": {"frame": "frame"}}},
                 "pre": {"on": "tx", "frame": 140, "drive": {"pre": {"frame": True}, "status": {"frame": True}}}} # (a constant: a restart)
@@ -174,12 +174,12 @@ def test_symbol_marker_and_puncture_round_trip(rng):
 
 def test_frame_step_refuses_both_kinds():
     with pytest.raises(rp.errors.ConfigError, match="not both"):
-        _profile([{"sync": "find_word", "sequence": "p25_fs", "zc": {"roots": [25], "length": 63}},
+        _profile([{"sync": "find_word", "word": "p25_fs", "zc": {"roots": [25], "length": 63}},
                   {"symbol": "constellation", "name": "ask/4level"}]).rx()
 
 @pytest.mark.parametrize("cuts", [[], [7, 50], [1, 2, 3, 100]])
 def test_puncture_any_cut(rng, cuts):
-    p = _profile([{"symbol": "puncture", "id": "st", "every": 36, "at": [35], "value": [5, 0]}])
+    p = _profile([{"code": "take", "id": "st", "every": 36, "drop": [35], "value": [5, 0]}])
     x = rng.choice([-3, -1, 1, 3], 35*4 + 10).astype(np.complex64)
     whole = np.asarray(p.tx()(rp.Data(x, sps=1, flush=True)).data)
     assert len(whole) == 154 and np.allclose(whole[[35, 71, 107, 143]], 5)

@@ -45,7 +45,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "bs_voice": "dmr_bs_voice",
         "ms_voice": "dmr_ms_voice",
         "ts1_voice": "dmr_ts1_voice",
@@ -119,29 +119,29 @@
       },
       "branches": {
         "voice": [{"code": "uncoded", "id": "raw"}, {"link": "header", "id": "voice", "name": "dmr_voice"}],
-        "emb": [{"code": "block", "id": "qr", "name": "qr/16_7"}, {"link": "header", "id": "emb", "name": "dmr_emb"}],
+        "emb": [{"code": "fec", "id": "qr", "name": "qr/16_7"}, {"link": "header", "id": "emb", "name": "dmr_emb"}],
         "lc": [
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_emb_lc"},
-          {"code": "block", "id": "bptc", "name": "product/dmr_emb_lc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_emb_lc"},
           {"code": "interleave", "id": "order", "name": "block/dmr_emb_lc_order"},
           {"link": "header", "id": "lc", "name": "dmr_embedded_lc"}
         ],
         "tact": [
-          {"code": "block", "id": "tact_code", "name": "hamming/dmr_7_4"},
+          {"code": "fec", "id": "tact_code", "name": "hamming/dmr_7_4"},
           {"link": "header", "id": "tact", "name": "dmr_tact"}
         ],
         "slc": [
           {"code": "interleave", "id": "slc_interleave", "name": "block/dmr_short_lc"},
-          {"code": "block", "id": "slc_bptc", "name": "product/dmr_short_lc"},
+          {"code": "fec", "id": "slc_bptc", "name": "product/dmr_short_lc"},
           {"link": "header", "id": "slc", "name": "dmr_short_lc"}
         ],
         "idle_slot": [
-          {"code": "block", "id": "idle_golay", "name": "golay/20_8"},
+          {"code": "fec", "id": "idle_golay", "name": "golay/20_8"},
           {"link": "header", "id": "idle_slot", "name": "dmr_slot_type"}
         ],
         "idle_info": [
           {"code": "interleave", "id": "idle_interleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "idle_bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "idle_bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "idle_info", "name": "dmr_bptc"}
         ]
       },

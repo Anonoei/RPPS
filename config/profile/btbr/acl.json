@@ -88,7 +88,6 @@
     {
       "sync": "preamble",
       "id": "ac_wave",
-      "name": "ac_wave",
       "gate": 0.3,
       "search": 400,
       "correct": true,
@@ -108,7 +107,7 @@
       "tx": {"param": "bytes"},
       "steps": [
         {
-          "code": "block",
+          "code": "fec",
           "name": {"expr": "'concat/bt_br_dm' if fec == 1 else 'concat/bt_br_acl'"},
           "args": {"bits": {"hcalc": "bits"}}
         },

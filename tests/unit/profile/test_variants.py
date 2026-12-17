@@ -14,7 +14,7 @@ VARIANT = {
         "payload": {"default": 32, "choices": [32, 64], "identify": False}},
     "steps": [
         {"symbol": "constellation", "shape": {"param": "modulation.shape"}},
-        {"code": "conv", "name": {"expr": "'k7_171_133/' + rate"}}]}
+        {"code": "fec", "name": {"expr": "'k7_171_133/' + rate"}}]}
 
 @pytest.fixture
 def layer(tmp_path, config_layer):
@@ -38,7 +38,7 @@ def test_match_profile_finds_a_variant(layer):
     assert _named(name, params) == "test/variant (modulation=8psk, rate=3_4)"
 
 def test_match_profile_without_a_match():
-    assert match_profile([{"symbol": "constellation", "shape": "64QAM"}, {"code": "conv", "name": "k7_171_133/7_8"}]) == \
+    assert match_profile([{"symbol": "constellation", "shape": "64QAM"}, {"code": "fec", "name": "k7_171_133/7_8"}]) == \
         (None, None, None)
 
 AUTOS = ("dvbt/auto", "isdbt/auto", "dvbt2/auto", "drm/am", "drm/plus", "dab/auto", "dvbsh/tdm_auto")

@@ -738,20 +738,24 @@ class BranchTxRunner:
         if isinstance(spec.get("sequence"), dict): # A sync step's word: the one it finds in (and so sends for) the frame
             sid = spec["sequence"].get("step")
             st = self._steps.get(sid)
-            if set(spec["sequence"]) != {"step"} or st is None or not {"sequences", "sequence", "word"} & set(st.spec):
-                raise ConfigError(f"{where}: {{\"step\": id}} names a step with a \"sequences\", \"sequence\" or "
-                                  f"\"word\", not {spec['sequence']!r}")
+            if set(spec["sequence"]) != {"step"} or st is None or not {"words", "word"} & set(st.spec):
+                raise ConfigError(f"{where}: {{\"step\": id}} names a step with a \"word\" or \"words\", not "
+                                  f"{spec['sequence']!r}")
             words = {}
             def word(fields):
-                if "sequences" in st.spec:
+                if "words" in st.spec:
                     w = self._fields_of(sid, fields).get("word")
-                    if w not in st.spec["sequences"]:
+                    if w not in st.spec["words"]:
                         raise ValueError(f"{self.name}: step {sid!r}'s field \"word\" is one of "
-                                         f"{sorted(st.spec['sequences'])}, not {w!r}")
-                    ref = st.spec["sequences"][w] # (a name, or {"sequence", "args"})
-                    ref = dict(ref) if isinstance(ref, dict) else {"sequence": ref}
+                                         f"{sorted(st.spec['words'])}, not {w!r}")
+                    given = st.spec["words"][w] # (a word, or {"word", "args"}; "sequence" is the name it goes by here)
+                    given = given if isinstance(given, dict) else {"word": given}
+                    if "sequence" in given:
+                        given = {"word": given["sequence"], **{k: v for k, v in given.items() if k != "sequence"}}
                 else:
-                    ref = {k: st.spec[k] for k in ("sequence", "word", "bits") if k in st.spec}
+                    given = {k: st.spec[k] for k in ("word", "bits", "args") if k in st.spec}
+                from .steps._core import word_name
+                ref = {"sequence": word_name(given), "args": given.get("args")} if word_name(given) else given
                 key = str(sorted(ref.items()))
                 if key not in words:
                     words[key] = self._word(ref, where, out.range)

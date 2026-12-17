@@ -944,7 +944,7 @@ def _rx_input(p, args):
         import numpy as np
         if np.iscomplexobj(np.load(args.file, mmap_mode="r")):
             return "symbols"
-    first = next((s for s in p.steps if (s.category, s.kind) not in (("signal", "conjugate"), ("code", "drop"))), None)
+    first = next((s for s in p.steps if (s.category, s.kind) != ("signal", "conjugate") and not ((s.category, s.kind) == ("code", "take") and "every" not in s.spec)), None)
     if first is None:
         return "samples"
     if first.category == "symbol":

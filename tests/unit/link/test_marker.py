@@ -111,7 +111,7 @@ def test_frame_sync_finds_a_bit_word_under_any_rotation(turn, rng):
     left 90, 180 or 270 degrees off is put right by the word, and the marker after the mapping strips it"""
     uw = "0x" + rng.integers(0, 256, 100, dtype=np.uint8).tobytes().hex()
     p = rp._config.load_obj("profile", "test/uw", {"base": "profile", "steps": [
-        {"sync": "find_word", "id": "uw", "name": "uw", "word": uw, "bits": 800, "threshold": 0.3},
+        {"sync": "find_word", "id": "uw", "word": uw, "bits": 800, "threshold": 0.3},
         {"symbol": "constellation", "name": "qpsk"},
         {"code": "insert", "word": uw, "bits": 800, "length": 4000}]})
     pay = rng.integers(0, 2, 4*4000).astype(bool)

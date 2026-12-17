@@ -34,8 +34,8 @@
       "tune": {"window_s": 0.02}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 24}, "tail": {"word": 0, "bits": 24}},
-    {"sync": "find_word", "id": "sync", "sequence": "ert_scm_start", "errors": 2, "polarity": false, "length": 150},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x000000"}, "tail": {"word": "0x000000"}},
+    {"sync": "find_word", "id": "sync", "word": "ert_scm_start", "errors": 2, "polarity": false, "length": 150},
     {"code": "line", "id": "chips", "name": "thomas"},
     {"link": "header", "id": "message", "name": "ert_scm"}
   ],

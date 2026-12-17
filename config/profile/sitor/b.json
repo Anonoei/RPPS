@@ -28,10 +28,10 @@
     {
       "sync": "find_period",
       "period": 14,
-      "unit": 1,
       "threshold": 0.7,
       "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]},
-      "tune": {"acquire_periods": 8, "misses": 24}
+      "tune": {"acquire_periods": 8, "misses": 24},
+      "polarity": true
     },
     {
       "code": "diversity",

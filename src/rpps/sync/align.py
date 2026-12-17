@@ -3,7 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from .. import events
-from ..base import BitStage
+from ..base import BitStage, Digital, dtype
+from ..base.rpps import Pipe, align as _whole
+from ..base.types import Category, Rep
 from ..base.device import bits_of, BITS
 from ..base.control import publish, anchor
 from .checks import build as build_check
@@ -286,3 +288,40 @@ class Align(BitStage):
             return None
         return bits_of(gpu.align_rows(rows, self._allowed, self.period, self.unit, self.acquire, self.threshold, self.misses,
                                       self.polarity, self.start == "pattern", incap=i.cap), i)
+
+class AlignTx(Pipe):
+    """The transmit side of an `Align`: known bits written into every period, over what the steps before left there
+
+        framed = bits * rp.sync.AlignTx(512, [(range(8), [0, 0, 0, 1, 1, 0, 1, 1])])   # an alignment word at each period's start
+
+    period: bits per period. writes: [(positions within the period, the bits there)]. The stream is whole periods: its
+    last is filled out with zeros. Receiving, the bits pass as they are (the `Align` finds them)"""
+    CATEGORY = Category.SYNC
+
+    def __init__(self, period, writes):
+        self.period = int(period)
+        at = [np.asarray(list(p), np.int64).reshape(-1) for p, _ in writes]
+        bits = [np.asarray(b, bool).reshape(-1) for _, b in writes]
+        if not at or any(len(p) != len(b) for p, b in zip(at, bits)):
+            raise ValueError("AlignTx: each write is as many bits as positions")
+        self.at, self.bits = np.concatenate(at), np.concatenate(bits)
+        if len(self.at) and not 0 <= self.at.min() <= self.at.max() < self.period:
+            raise ValueError(f"AlignTx: the bits written are within a period of {self.period}")
+
+    def __str__(self):
+        return f"AlignTx({len(self.at)}/{self.period})"
+
+    def takes(self, encode):
+        return {Rep.DATA, Rep.CHANNEL}
+
+    def pos_rate(self, decode):
+        return 1.0
+
+    def encode(self, data):
+        ctx = dict(data.ctx)
+        y = _whole(ctx, (self, "tx"), np.asarray(data.bits()).astype(bool).reshape(-1), self.period, pad=True).copy()
+        y.reshape(-1, self.period)[:, self.at] = self.bits
+        return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
+
+    def decode(self, data):
+        return data

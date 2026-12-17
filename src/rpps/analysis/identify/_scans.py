@@ -4,6 +4,7 @@ import functools
 
 import numpy as np
 
+from ...profile.steps import code_kind
 from ...events import checkpoint
 from ...math.fft import autocorrelation
 from ... import _accel
@@ -442,8 +443,8 @@ def _behind(state):
     out = set()
     def steps(node, found):
         if isinstance(node, dict):
-            if node.get("code") in found and isinstance(node.get("name"), str):
-                found[node["code"]].add(node["name"])
+            if code_kind(node) in found and isinstance(node.get("name"), str):
+                found[code_kind(node)].add(node["name"])
             node = node.values()
         if not isinstance(node, str) and hasattr(node, "__iter__"):
             for v in node:

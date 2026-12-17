@@ -158,7 +158,7 @@ def test_bad_hop():
 # ---- A preamble the profile attaches
 
 def attach_profile(**pre):
-    step = {"sync": "preamble", "id": "pre", "name": "pre", "word": "0x1acffc1d", "bits": 32, "gate": 0.8, "attach": True}
+    step = {"sync": "preamble", "id": "pre", "word": "0x1acffc1d", "bits": 32, "gate": 0.8, "attach": True}
     step = {k: v for k, v in {**step, **pre}.items() if v is not None}
     return rp._config.load_obj("profile", "test/attach", {
         "base": "profile",

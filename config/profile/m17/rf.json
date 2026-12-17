@@ -29,18 +29,14 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {"lsf": "m17_lsf", "stream": "m17_stream", "packet": "m17_packet"},
+      "words": {"lsf": "m17_lsf", "stream": "m17_stream", "packet": "m17_packet"},
       "length": 192,
       "scale": true,
       "polarity": false,
       "threshold": 0.93
     },
     {"symbol": "constellation", "id": "map", "name": "ask/4level"},
-    {
-      "code": "insert",
-      "lead": {"word": "0x77", "bits": 8, "repeat": 48},
-      "tail": {"word": "0x555D", "bits": 16, "repeat": 24}
-    },
+    {"code": "insert", "lead": {"word": "0x77", "repeat": 48}, "tail": {"word": "0x555D", "repeat": 24}},
     {"code": "scramble", "id": "derandomize", "name": "additive/m17"},
     {"code": "interleave", "id": "deinterleave", "name": "block/m17"},
     {
@@ -56,11 +52,11 @@
       "known": [{"range": [0, 16], "sequence": {"step": "fs"}}],
       "branches": {
         "lsf": [
-          {"code": "block", "id": "lsf_code", "name": "uep/m17_lsf"},
+          {"code": "fec", "id": "lsf_code", "name": "uep/m17_lsf"},
           {"link": "header", "id": "lsf", "name": "m17_lsf"}
         ],
         "lich": [
-          {"code": "block", "id": "golay", "name": "golay/24_12"},
+          {"code": "fec", "id": "golay", "name": "golay/24_12"},
           {
             "link": "reassemble",
             "id": "lich",
@@ -77,11 +73,11 @@
           {"link": "header", "id": "lsd", "name": "m17_lsd"}
         ],
         "stream": [
-          {"code": "block", "id": "stream_code", "name": "uep/m17_stream"},
+          {"code": "fec", "id": "stream_code", "name": "uep/m17_stream"},
           {"link": "header", "id": "stream", "name": "m17_stream"}
         ],
         "packet": [
-          {"code": "block", "id": "packet_code", "name": "uep/m17_packet"},
+          {"code": "fec", "id": "packet_code", "name": "uep/m17_packet"},
           {
             "link": "reassemble",
             "id": "packet",

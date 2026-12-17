@@ -18,7 +18,7 @@
   "steps": {
     "lowpass": {"cutoff": {"expr": "sep/2 + 0.6*rate"}},
     "burst": {"min_s": 0.02, "max_s": 1.2, "gap_s": 0.02},
-    "sync_wave": {"sequence": "wmbus_n_b_start"},
-    "sync": {"sequence": "wmbus_n_b_start", "errors": 1}
+    "sync_wave": {"word": "wmbus_n_b_start"},
+    "sync": {"word": "wmbus_n_b_start", "errors": 1}
   }
 }

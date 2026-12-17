@@ -6,8 +6,8 @@
   ],
   "tags": ["wmbus"],
   "steps": {
-    "sync_wave": {"sequence": "wmbus_n_a_start"},
-    "sync": {"sequence": "wmbus_n_a_start"},
+    "sync_wave": {"word": "wmbus_n_a_start"},
+    "sync": {"word": "wmbus_n_a_start"},
     "frame": {"name": "wmbus_a"}
   }
 }

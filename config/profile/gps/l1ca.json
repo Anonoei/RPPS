@@ -58,14 +58,14 @@
     {
       "sync": "find_period",
       "period": 300,
-      "unit": 1,
       "threshold": 0.7,
       "check": {
         "all": [{"word": "0x8B", "bits": 8}, {"code": "gps_lnav", "at": [0, 30, 60, 90, 120, 150, 180, 210, 240, 270]}]
       },
-      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4}
+      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4},
+      "polarity": true
     },
-    {"code": "words", "name": "gps_lnav"},
+    {"code": "fec", "id": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}
   ],
   "controls": {

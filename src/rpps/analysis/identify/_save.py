@@ -8,7 +8,7 @@ LSB = [7, 6, 5, 4, 3, 2, 1, 0] # A byte's bits, last first
 def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
     """Save `bits`'s layers [(hypothesis, Guess or None)]: each guessed definition as <folder>/guess/<name> (a second one
     of a folder <name>_2), and, when every layer can be run, the profile guess/<name> that decodes the bits, with the
-    steps that align each layer where its words start (`code drop`, an inversion, a byte's bits turned round). Returns
+    steps that align each layer where its words start (`code take`, an inversion, a byte's bits turned round). Returns
     (files, why): the files written, the profile last, and why there is no profile (None when there is one)
 
     dest: a config directory laid out like config/, or a config path's name (default the first added with
@@ -93,9 +93,9 @@ def save_product(steps, name, dest=None, det=None, overwrite=False):
               {"sync": "carrier", "constellation": f"guess/{key}"},
               {"sync": "find_word", "layout": {"$use": "word"}, "length": P, "scale": True, **threshold},
               {"symbol": "constellation", "name": f"guess/{key}"},
-              *([{"code": "drop", "count": skip}] if skip else []),
+              *([{"code": "take", "first": skip}] if skip else []),
               {"code": "take", "every": P*b, "first": (start - skip) % (P*b), "count": count},
-              {"code": "block", "id": "fec", "name": f"product/guess/{key}"},
+              {"code": "fec", "id": "fec", "name": f"product/guess/{key}"},
               *([{"code": "scramble", "name": f"feedthrough/{r['descramble']}"}] if r.get("descramble") else [])]
     obj = {"comment": "found by rpps identify: " + next(s.what for s in steps if s.kind == "fec" and s.detail is d),
            "params": {"sps": {"default": 4}},
@@ -108,7 +108,7 @@ def save_product(steps, name, dest=None, det=None, overwrite=False):
 _LSB_STEP = "lsb" # (replaced by the definition's name once it is written)
 
 def _skip(n):
-    return [{"code": "drop", "count": int(n)}] if n else []
+    return [{"code": "take", "first": int(n)}] if n else []
 
 def _invert(p):
     return [{"code": "line", "name": "invert"}] if p.get("polarity") else []
@@ -132,11 +132,11 @@ def _steps(h, ref):
     if h.kind == "hdlc":
         return _invert(p) + [{"link": "framing", "id": "frame", "name": "hdlc"}], None
     if h.kind == "conv-config": # (a code there is a definition of)
-        return _skip(p.get("offset", 0)) + [{"code": h.coding[0], "name": h.coding[1]}], None
+        return _skip(p.get("offset", 0)) + [{"code": "interleave" if h.coding[0] == "interleave" else "fec", "name": h.coding[1]}], None
     if h.kind not in ("rs", "rs-blind", "block-blind"):
         return None, "no profile step does it as found"
-    block = [{"code": h.coding[0], "name": h.coding[1]}] if h.coding else (
-        [{"code": "block", "name": f"guess/{ref}"}] if ref else None)
+    block = [{"code": "interleave" if h.coding[0] == "interleave" else "fec", "name": h.coding[1]}] if h.coding else (
+        [{"code": "fec", "name": f"guess/{ref}"}] if ref else None)
     if block is None:
         return None, "no definition guessed"
     if h.kind == "block-blind":

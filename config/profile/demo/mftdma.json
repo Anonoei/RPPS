@@ -54,7 +54,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {"uw1": "demo_uw1", "uw2": "demo_uw2", "uw3": "demo_uw3"},
+      "words": {"uw1": "demo_uw1", "uw2": "demo_uw2", "uw3": "demo_uw3"},
       "cfo": true,
       "threshold": 0.75
     },
@@ -67,8 +67,8 @@
       "window_symbols": 32
     },
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk"},
-    {"code": "insert", "id": "uw", "sequence": "demo_uw1"},
-    {"code": "block", "id": "fec", "name": "ldpc/ieee80211n_648_1_2"},
+    {"code": "insert", "id": "uw", "word": "demo_uw1"},
+    {"code": "fec", "id": "fec", "name": "ldpc/ieee80211n_648_1_2"},
     {"code": "scramble", "id": "scr", "name": "additive/ccsds"},
     {"link": "header", "id": "hdr", "name": "demo_burst"}
   ],
@@ -76,7 +76,7 @@
     "fs": {
       "table": "demo/mftdma_types",
       "drive": {
-        "uw": {"frame": "frame", "sequence": "sequence"},
+        "uw": {"frame": "frame", "word": "sequence"},
         "map": {"name": "constellation"},
         "fec": {"name": "code"},
         "hdr": {"frame": "frame", "length": "bits"}
@@ -85,7 +85,7 @@
     "burst": {
       "on": "tx",
       "drive": {
-        "uw": {"sequence": "word"},
+        "uw": {"word": "word"},
         "map": {"name": "constellation"},
         "fec": {"name": "code"},
         "hdr": {"length": "bits"}

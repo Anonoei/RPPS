@@ -22,7 +22,7 @@ FOUND = "found by search" # what the comment of a step a search added begins wit
 SYNC = ("find_period", "find_word") # the sync kinds that work on bits
 ON = {"signal": (Kind.SAMPLES, Kind.SYMBOLS), "wave": (Kind.SAMPLES,), "symbol": (Kind.SYMBOLS,), "code": (Kind.BITS,),
       "link": (Kind.BITS,), "sync": (Kind.SAMPLES, Kind.SYMBOLS)} # the layers a category's steps work on (sync: `_on`)
-DEFINITIONS = {("code", "block"): ("fec", "block"), ("code", "conv"): ("fec", "conv"), ("code", "scramble"): ("scramble", None),
+DEFINITIONS = {("code", "fec"): ("fec", ("block", "conv", "words")), ("code", "scramble"): ("scramble", None),
                ("code", "interleave"): ("interleave", None), ("link", "crc"): ("crc", None), ("link", "framing"): ("frame", None),
                ("link", "header"): ("header", None), ("link", "compression"): ("compression", None),
                ("link", "encapsulation"): ("encapsulation", None),
@@ -172,7 +172,7 @@ def _names(resource, folder, category):
     out = [f"{c}/{n}" for c, names in found.items() for n in names]
     if folder is None:
         return sorted(out)
-    return sorted(n.removeprefix(folder + "/") for n in out if n.startswith(folder + "/")) # (fec: within block/ or conv/)
+    return sorted(n.removeprefix(f + "/") for n in out for f in folder if n.startswith(f + "/")) # (fec: within block/, conv/, words/)
 
 class Workbench(chain.Chain):
     """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read)"""
@@ -431,7 +431,7 @@ class Workbench(chain.Chain):
             return None, []
         ahead = self.steps[layer:]
         between = 0
-        while between < len(ahead) and (ahead[between].get("symbol") == "rotate" or ahead[between].get("signal") == "conjugate"):
+        while between < len(ahead) and (chain_steps.turned(ahead[between]) is not None or ahead[between].get("signal") == "conjugate"):
             between += 1
         demap = ahead[between] if between < len(ahead) and ahead[between].get("symbol") == "constellation" else None
         if mod or demap is None:

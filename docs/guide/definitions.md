@@ -134,7 +134,7 @@ every OFDM step), `"define"` names the value and `{"$use": name}` puts it where 
 ```json
 {"define": {"grid": {"map": "dvbt/2k", "args": {"cp": 64}},
             "layer": [{"symbol": "carriers", "id": "cells_{x}", "$use": "grid"},
-                      {"code": "conv", "id": "viterbi_{x}", "name": "k7_171_133/1_2"}]},
+                      {"code": "fec", "id": "viterbi_{x}", "name": "k7_171_133/1_2"}]},
  "steps": [{"wave": "ofdm", "$use": "grid"},
            {"$use": "layer", "$with": {"x": "a"}},
            {"$use": "layer", "$with": {"x": "b"}}]}
@@ -160,7 +160,7 @@ where its expression holds:
                                                          "16qam": {"shape": "16QAM", "threshold": 0.85}}},
            "fec": {"default": "hamming", "choices": ["hamming", "none"]}},
 "steps": [..., {"symbol": "constellation", "shape": {"param": "modulation.shape"}}, ...,
-          {"code": "block", "name": "hamming/7_4", "when": "fec == 'hamming'"}]
+          {"code": "fec", "name": "hamming/7_4", "when": "fec == 'hamming'"}]
 ```
 - A value that is not one of the choices is an error naming them; `"choices": [...]` (a list) only checks the value.
 - A choice matches its key or the key's text (`0.2` is `"0.2"`: JSON keys are strings).

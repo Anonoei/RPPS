@@ -142,7 +142,7 @@
       }
     },
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "concat/dvbrcs2_burst",
       "args": {

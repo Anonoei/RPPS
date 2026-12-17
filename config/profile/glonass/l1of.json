@@ -57,14 +57,15 @@
       "sync": "find_period",
       "period": 200,
       "unit": 1,
+      "polarity": true,
       "threshold": 0.95,
       "check": {"word": "0x3E375096", "bits": 30, "errors": 3},
       "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4}
     },
-    {"code": "insert", "sequence": "glonass_time_mark", "length": 170},
+    {"code": "insert", "word": "glonass_time_mark", "length": 170},
     {"code": "line", "name": "thomas", "check": false},
     {"code": "line", "name": "nrzm"},
-    {"code": "words", "name": "glonass_string"},
+    {"code": "fec", "name": "glonass_string"},
     {"link": "header", "name": "glonass_string"}
   ],
   "controls": {

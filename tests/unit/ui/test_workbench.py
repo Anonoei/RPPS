@@ -48,7 +48,7 @@ def test_a_wrong_step_changes_nothing_and_code_of_its_own_is_refused(rs_file):
         _refused(w)
 
 def _refused(w):
-    for step in ({"code": "block", "name": "rs/no_such"}, {"code": "class", "class": "os.system"},
+    for step in ({"code": "fec", "name": "rs/no_such"}, {"code": "class", "class": "os.system"},
                  {"code": "line", "name": "invert", "class": "x"}, {"sync": "timing"}, {"signal": "lowpass"}):
         with pytest.raises(Exception):
             w.add(step)
@@ -74,7 +74,7 @@ def test_forms_come_from_the_declared_keys():
     assert f["wave"]["shape"]["pick"] == "pulse" and "rrc/0p35" in f["wave"]["shape"]["names"]
     assert "mat" in f["sync"]["timing"]["keys"]["method"]["choices"]
     assert "qpsk" in f["sync"]["carrier"]["keys"]["constellation"]["choices"]
-    block = f["code"]["block"]
+    block = f["code"]["fec"]
     assert block["keys"]["name"]["required"] and "rs/204_188" in block["names"]
     for category, kinds in f.items(): # every key of every kind: there is nothing the page can't draw
         for kind, form in kinds.items():
@@ -83,9 +83,9 @@ def test_forms_come_from_the_declared_keys():
 
 def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
     with Workbench(rs_file, dest=tmp_path/"mine") as w:
-        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "block", "name": "rs/204_188"})
+        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "fec", "name": "rs/204_188"})
         w.move(1, 0) # decoding before descrambling: every word fails
-        assert [s["code"] for s in w.steps] == ["block", "scramble"]
+        assert [s["code"] for s in w.steps] == ["fec", "scramble"]
         assert w.state()["layers"][1]["words"]["failed"] == 30
         w.move(0, 1)
         assert w.state()["layers"][2]["words"]["failed"] == 0
@@ -173,19 +173,19 @@ def test_a_guessed_definition_is_saved_with_the_profile(tmp_path, config_layer):
 
 def test_a_step_is_changed_in_place(rs_file):
     with Workbench(rs_file) as w:
-        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "drop", "count": 8})
-        w.replace(1, {"code": "drop", "count": 16})
+        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "take", "first": 8})
+        w.replace(1, {"code": "take", "first": 16})
         assert w.state()["layers"][2]["count"] == w.state()["layers"][1]["count"] - 16
-        for k, step in ((1, {"code": "drop", "count": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
+        for k, step in ((1, {"code": "take", "first": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
             with pytest.raises(Exception):
                 w.replace(k, step)
-        assert w.steps[1] == {"code": "drop", "count": 16} and not any(l["error"] for l in w.state()["layers"])
+        assert w.steps[1] == {"code": "take", "first": 16} and not any(l["error"] for l in w.state()["layers"])
 
 def test_what_is_listed_to_pick_can_be_added(rs_file):
     """The picker adds a listed definition with a click: its name must be written as a step writes it"""
     f = forms()
     assert "qpsk" in f["symbol"]["constellation"]["names"]
-    picks = [("code", "block", "rs/204_188"), ("code", "line", "invert"), ("code", "scramble", "feedthrough/v35"),
+    picks = [("code", "fec", "rs/204_188"), ("code", "line", "invert"), ("code", "scramble", "feedthrough/v35"),
              ("link", "framing", "hdlc"), ("link", "crc", "crc32_ieee")]
     with Workbench(rs_file) as w:
         for category, kind, name in picks:
@@ -355,14 +355,14 @@ def test_undo_and_redo(tmp_path, rng):
     with Workbench(path) as w:
         assert not w.undo() and not w.redo()
         w.add({"code": "line", "name": "invert"})
-        w.add({"code": "drop", "count": 8})
+        w.add({"code": "take", "first": 8})
         steps, count = list(w.steps), w.state()["layers"][-1]["count"]
         w.remove(0)
         assert w.undo() and w.steps == steps and w.state()["layers"][-1]["count"] == count
         assert w.undo() and w.steps == steps[:1] and w.state()["redo"]
         assert w.redo() and w.steps == steps
         with pytest.raises(Exception):
-            w.add({"code": "block", "name": "nothing/at_all"})
+            w.add({"code": "fec", "name": "nothing/at_all"})
         assert w.steps == steps and w.state()["redo"] # (a change that failed is not one)
         w.add({"code": "line", "name": "invert"})
         assert not w.redo()
@@ -429,6 +429,8 @@ def test_every_step_is_named_and_said():
     verbs = {}
     for category, kinds in f.items():
         for kind, form in kinds.items():
+            if not rp.profile.steps.REGISTRY[category][kind].__module__.startswith("rpps."): # (one a test registered)
+                continue
             assert (category, kind) in chain_steps.VERBS, f"{category} {kind} has no name"
             assert form["about"], f"{category} {kind} says nothing of what it does"
             assert form["about"].endswith("."), f"{category} {kind}: a sentence"
@@ -471,7 +473,7 @@ def test_steps_a_search_adds_say_so(rs_file, config_layer):
 def test_a_step_that_inserts_on_transmit_is_offered_to_a_receiver():
     f = forms()
     assert f["code"]["insert"]["receive"] is True
-    assert f["code"]["block"]["receive"] is True
+    assert f["code"]["fec"]["receive"] is True
 
 
 def test_the_samples_a_symbol_are_assumed_until_something_says_them(tmp_path):

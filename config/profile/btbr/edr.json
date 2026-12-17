@@ -80,7 +80,6 @@
     {
       "sync": "preamble",
       "id": "sync_wave",
-      "name": "sync_wave",
       "gate": 0.3,
       "correct": true,
       "word": {"expr": "sync"},

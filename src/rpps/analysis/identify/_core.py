@@ -109,7 +109,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                             equivalent=[h.params["stream"] for h in same], z=conv.z, mismatch=conv.params["mismatch"],
                             baseline=conv.params["baseline"], report=rep, n=len(y))
         steps = pre + symbol_steps(key) + [{"sync": "puncture_phase", "conv": out.name},
-                                           {"code": "conv", "name": out.name}]
+                                           {"code": "fec", "name": out.name}]
         info = decode_tail(bit_streams(y, c, differential, keys=[key])[key], cached("/".join(conv.coding)))
         events.emit("trying", f"what is inside {out.name}")
         # Frames behind a marker first, the code inside them (CCSDS TM concatenated): found, a Reed-Solomon scan over
@@ -148,10 +148,10 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                 out.complete = False # Too few codewords to see the markers that start them: more symbols may show them
             if pat is not None:
                 p["pattern"] = pat
-                steps += [{"sync": "find_period", "period": n, "pattern": pat, "name": "packets"}]
+                steps += [{"sync": "find_period", "period": n, "pattern": pat, "id": "packets"}]
                 if p["interleaver"]:
                     steps += [{"code": "interleave", "name": p["interleaver"]}]
-                steps += [{"code": "block", "name": rs.name}]
+                steps += [{"code": "fec", "name": rs.name}]
         out.steps = steps
         return _finish(out, c, profiles, baud, measured)
 
@@ -194,7 +194,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
     if v is not None:
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="block", name=v.coding[1], stream=v.params["stream"],
                             offset=v.params["offset"], period=v.params["n"], z=v.z, report=rep, n=len(y))
-        out.steps = pre + symbol_steps(out.stream) + [{"code": "block", "name": out.name}]
+        out.steps = pre + symbol_steps(out.stream) + [{"code": "fec", "name": out.name}]
         if blind: # Its words may be the rows of a product code (a turbo product code): columns of them that are codewords too
             coded, n1 = head[out.stream], out.period
             p = blind_block.product(coded, n1, out.offset)

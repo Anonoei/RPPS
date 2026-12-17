@@ -74,6 +74,7 @@
     },
     "lost": {"windows": 3, "message": "tps"}
   },
+  "defaults": {"map": {"name": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}}},
   "steps": [
     {
       "sync": "ofdm",
@@ -82,22 +83,9 @@
       "n_cp": {"expr": "mode.n//guard.d"},
       "window_s": 0.004
     },
-    {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
-    {
-      "sync": "ofdm",
-      "id": "pattern",
-      "method": "pilots",
-      "map": {"expr": "'dvbt/' + mode"},
-      "args": {"cp": {"expr": "mode.n//guard.d"}},
-      "shifts": {"param": "shifts"}
-    },
-    {
-      "sync": "equalize",
-      "method": "pilots",
-      "id": "pilots",
-      "map": {"expr": "'dvbt/' + mode"},
-      "args": {"cp": {"expr": "mode.n//guard.d"}}
-    },
+    {"wave": "ofdm", "back": 8},
+    {"sync": "ofdm", "id": "pattern", "method": "pilots", "shifts": {"param": "shifts"}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots"},
     {
       "branch": "channels",
       "frame": {"expr": "68*mode.n"},
@@ -110,11 +98,10 @@
           {
             "sync": "find_word",
             "id": "tps_frame",
-            "sequences": {"odd": {"word": "0x35EE", "bits": 16}, "even": {"word": "0xCA11", "bits": 16}},
+            "words": {"odd": {"word": "0x35EE"}, "even": {"word": "0xCA11"}},
             "length": 67,
             "polarity": false,
-            "threshold": 0.75,
-            "name": "tps_frame"
+            "threshold": 0.75
           },
           {"symbol": "constellation", "id": "tps_bits", "name": "psk/bpsk"},
           {"code": "uncoded", "id": "tps_data"},
@@ -135,24 +122,11 @@
             "args": {"v": {"expr": "constellation.v"}},
             "id": "bit_deinterleave"
           },
-          {"code": "conv", "name": {"param": "rate.conv"}, "id": "inner"},
-          {
-            "sync": "find_period",
-            "id": "packets",
-            "period": 204,
-            "pattern": {"sequence": "dvbs_sync"},
-            "name": "packets"
-          },
+          {"code": "fec", "name": {"param": "rate.conv"}, "id": "inner"},
+          {"sync": "find_period", "id": "packets", "period": 204, "pattern": {"word": "dvbs_sync"}},
           {"code": "interleave", "name": "forney/12_17"},
-          {"code": "block", "name": "rs/204_188"},
-          {
-            "sync": "find_period",
-            "id": "frames",
-            "period": 188,
-            "pattern": {"sequence": "dvbs_sync"},
-            "name": "frames",
-            "start": "pattern"
-          },
+          {"code": "fec", "id": "block", "name": "rs/204_188"},
+          {"sync": "find_period", "id": "frames", "period": 188, "pattern": {"word": "dvbs_sync"}, "start": "pattern"},
           {
             "code": "scramble",
             "name": "additive/dvb_energy",

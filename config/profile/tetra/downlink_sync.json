@@ -16,27 +16,19 @@
     {
       "sync": "preamble",
       "id": "train_wave",
-      "name": "train_wave",
-      "sequence": "tetra_sync_training",
+      "word": "tetra_sync_training",
       "gate": 0.5,
       "correct": true,
-      "offset": {"expr": "-107*sps"}
+      "offset_samples": {"expr": "-107*sps"}
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk"},
-    {
-      "sync": "find_word",
-      "id": "sync",
-      "sequence": "tetra_freq_correction",
-      "errors": 2,
-      "length": 120,
-      "insert": false
-    },
+    {"sync": "find_word", "id": "sync", "word": "tetra_freq_correction", "errors": 2, "length": 120, "insert": false},
     {"code": "scramble", "name": "additive/tetra_bsch"},
     {"code": "interleave", "name": "block/tetra_bsch"},
-    {"code": "conv", "name": "tetra_rcpc/2_3"},
+    {"code": "fec", "name": "tetra_rcpc/2_3"},
     {"link": "header", "id": "bsch", "name": "tetra_sync"}
   ]
 }

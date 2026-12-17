@@ -33,7 +33,7 @@
   },
   "define": {
     "burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148"}]],
-    "pick": {"sync": "timing", "method": "fixed", "offset": {"param": "slot_offset"}},
+    "pick": {"sync": "timing", "method": "fixed", "offset_samples": {"param": "slot_offset"}},
     "eq": {
       "sync": "equalize",
       "method": "mlse",
@@ -63,7 +63,7 @@
           {"$use": "eq", "id": "tch_eq"},
           {"code": "interleave", "id": "diagonal", "name": "forney/gsm_tch_fs"},
           {"code": "interleave", "id": "tch_deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "tch_code", "name": "concat/gsm_tch_fs"},
+          {"code": "fec", "id": "tch_code", "name": "concat/gsm_tch_fs"},
           {"code": "interleave", "id": "reorder", "name": "block/gsm_tch_fs_reorder"},
           {"link": "header", "id": "speech", "name": "gsm_tch_fs"}
         ],
@@ -71,7 +71,7 @@
           {"$use": "pick", "id": "sacch_pick"},
           {"$use": "eq", "id": "sacch_eq"},
           {"code": "interleave", "id": "sacch_deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "sacch_code", "name": "uep/gsm_xcch"},
+          {"code": "fec", "id": "sacch_code", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "sacch", "name": "gsm_xcch"}
         ]
       }

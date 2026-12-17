@@ -44,7 +44,7 @@ def test_the_tests_catch_a_key_a_builder_reads_undeclared(monkeypatch):
 @pytest.mark.parametrize("spec, said", [
     ({"code": "diversity", "unit": 7}, "needs 'step', 'copies'"),
     ({"wave": "shape", "pulse": "rrc/0p35", "sps": "four"}, "'sps' takes a number, not 'four'"),
-    ({"signal": "decimate", "ratio": 2.5}, "'ratio' takes a whole number"),
+    ({"signal": "resample", "down": 2.5, "taps": 0}, "'down' takes a whole number"),
     ({"wave": "ssb", "sideband": "both"}, "'sideband' is one of usb, lsb"),
     ({"code": "diversity", "unit": 7, "stepp": 1, "copies": [0]}, "needs 'step'; is 'stepp' meant to be 'step'"),
     ({"sync": "carrier", "method": "dd"}, "sync carrier dd: needs 'constellation'"),
@@ -57,7 +57,7 @@ def test_a_wrong_step_says_what_is_wrong(spec, said):
 
 def test_null_leaves_the_default_and_numpy_values_will_do():
     build({"wave": "am", "alpha": None})
-    build({"signal": "decimate", "ratio": np.int64(2)})
+    build({"signal": "resample", "down": np.int64(2), "taps": 0})
 
 def test_a_setting_from_the_defaults_counts():
     spec = {"sync": "carrier", "method": "dd"}
@@ -94,16 +94,16 @@ def test_the_command_says_what_a_step_takes(capsys):
 def test_the_schema(tmp_path):
     assert main(["schema", "-o", str(tmp_path / "s.json")]) == 0
     s = json.loads((tmp_path / "s.json").read_text())
-    assert "decimate" in s["$defs"]["step"]["properties"]["signal"]["enum"]
+    assert "resample" in s["$defs"]["step"]["properties"]["signal"]["enum"]
     jsonschema = pytest.importorskip("jsonschema")
     v = jsonschema.Draft7Validator(s)
     for f in sorted((_config.PATH_CONFIG / "profile").rglob("*.json")):
         errors = [f"{list(e.path)}: {e.message[:200]}" for e in v.iter_errors(json.loads(f.read_text()))]
         assert not errors, (f, errors[:3])
-    for bad in ([{"signal": "decimate"}], [{"signal": "decimate", "ratio": "x"}], [{"signal": "decimate", "ratio": 2, "rat": 1}],
+    for bad in ([{"signal": "resample"}], [{"signal": "resample", "down": "x", "taps": 0}], [{"signal": "resample", "down": 2, "taps": 0, "rat": 1}],
                 [{"signal": "decimat", "ratio": 2}]):
         assert not v.is_valid({"steps": bad}), bad
-    assert v.is_valid({"steps": [{"signal": "decimate", "ratio": {"param": "r"}}]})
+    assert v.is_valid({"steps": [{"signal": "resample", "down": {"param": "r", "taps": 0}}]})
 
 def test_every_top_level_key_of_a_profile_is_listed(capsys):
     from rpps.profile._schema import KEYS
@@ -143,3 +143,37 @@ def test_every_step_says_what_it_does():
               if not about and title.split()[1] not in ("class",)
               and REGISTRY[category].get(title.split()[1], _describe.sections).__module__.startswith("rpps.")]
     assert not silent
+
+def test_a_profile_says_its_resource_map_once():
+    """`defaults.map` is the map of the OFDM steps that name none; a step that names one, or gives its FFT, keeps its own"""
+    from rpps.profile.steps._core import mapped
+    d = {"map": {"name": "a/b", "args": {"cp": 8}}}
+    assert mapped({"symbol": "carriers"}, d) == {"symbol": "carriers", "map": "a/b", "args": {"cp": 8}}
+    assert mapped({"sync": "equalize", "method": "pilots"}, {"map": "a/b"})["map"] == "a/b"
+    for own in ({"symbol": "carriers", "map": "c/d"}, {"wave": "ofdm", "n_fft": 64}, {"sync": "preamble"},
+                {"sync": "equalize"}, {"symbol": "constellation"}):
+        assert mapped(own, d) is own
+
+def test_timing_feeds_a_fractionally_spaced_equalizer():
+    """A timing step gives the equalizer right after it its samples a symbol, unless it says `out` itself"""
+    from rpps.profile.steps._core import timing_for, context
+    eq, ctx = {"sync": "equalize", "sps": 2}, context()
+    assert timing_for({"sync": "timing"}, eq, ctx)["out"] == 2
+    for spec, after in (({"sync": "timing", "out": 1}, eq), ({"sync": "timing"}, {"sync": "equalize"}),
+                        ({"sync": "timing", "method": "mm"}, eq), ({"sync": "carrier"}, eq)):
+        assert timing_for(spec, after, ctx) is spec
+
+@pytest.mark.parametrize("step, word", [
+    ({"period": 16, "markers": [0x1b], "polarity": False}, None),
+    ({"period": 128, "check": {"all": [{"word": "0xb38", "bits": 12, "at": [0]}]}}, None),
+    ({"period": 128, "check": {"same": [128], "bits": 12}, "send": {"word": "0xb38"}}, "given")])
+def test_find_period_sends_its_framing(step, word):
+    """A `find_period` that says `send` writes its framing on transmit, and finds it again"""
+    period = 128
+    step = {"sync": "find_period", "id": "frame", "send": True, "acquire_periods": 8, "threshold": 0.95, **step}
+    p = rp._config.load_obj("profile", "test/framed", {"base": "profile", "steps": [step, {"code": "take", "every": period, "first": 16, "count": period - 16}]})
+    sent = np.random.default_rng(3).integers(0, 2, 60*(period - 16)).astype(bool)
+    bits = p.tx()(rp.Data(sent, flush=True))
+    assert len(bits.data) == 60*period
+    back = np.asarray((p.rx()(rp.Data(np.asarray(bits.data), flush=True))).data).astype(bool)
+    assert len(back) >= 40*(period - 16) and np.array_equal(back, sent[len(sent) - len(back):])

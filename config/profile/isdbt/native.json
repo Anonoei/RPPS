@@ -92,11 +92,11 @@
       },
       {"symbol": "constellation", "id": "demap_{x}", "name": "qam/dvbt2_qpsk"},
       {"code": "interleave", "id": "bit_{x}", "name": "forney/isdbt_bit", "args": {"nc": {"param": "mode.nc"}}},
-      {"code": "conv", "id": "viterbi_{x}", "name": "k7_171_133/1_2"},
+      {"code": "fec", "id": "viterbi_{x}", "name": "k7_171_133/1_2"},
       {"code": "interleave", "id": "byte_{x}", "name": "forney/isdbt_byte", "args": {"nc": {"param": "mode.nc"}}},
       {"code": "scramble", "id": "energy_{x}", "name": "additive/isdbt_energy", "args": {"nc": {"param": "mode.nc"}}},
       {
-        "code": "block",
+        "code": "fec",
         "id": "rs_{x}",
         "name": "rs/204_188",
         "message": {
@@ -152,9 +152,8 @@
     {"wave": "ofdm", "back": {"expr": "mode.q*4"}, "$use": "grid"},
     {
       "sync": "ofdm",
-      "id": "carrier",
+      "id": "carrier_offset",
       "method": "pilots",
-      "name": "carrier_offset",
       "map": {"param": "mode.map"},
       "args": {"$use": "grid_args", "use": "carrier"},
       "tune": {"shifts": {"param": "shifts"}, "window_symbols": 24}
@@ -200,7 +199,7 @@
           },
           {"symbol": "constellation", "id": "tmcc_demap", "name": "psk/bpsk"},
           {
-            "code": "block",
+            "code": "fec",
             "id": "tmcc_code",
             "name": "ldpc/isdbt_tmcc",
             "args": {"m": {"expr": "mode.q*(13 + 4*(differential + (1 if partial and partial_differential else 0)))"}}

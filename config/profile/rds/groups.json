@@ -24,14 +24,12 @@
     {
       "sync": "find_period",
       "period": 26,
-      "unit": 1,
       "threshold": 0.6,
-      "polarity": false,
       "start": "pattern",
       "check": {"code": "rds"},
       "tune": {"acquire_periods": 8, "misses": 12}
     },
-    {"code": "words", "name": "rds"},
+    {"code": "fec", "id": "words", "name": "rds"},
     {"link": "header", "name": "rds_group"}
   ]
 }

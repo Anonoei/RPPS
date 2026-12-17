@@ -15,13 +15,13 @@ of any width: 100 bytes are 200 hex digits.
 
 There are two places to find it, both after demodulation and before the FEC:
 
-- **Among bits:** `{"sync": "find_word", "sequence": "<word>", "length": <bits after it>, "polarity": true, "errors": 40}`
+- **Among bits:** `{"sync": "find_word", "word": "<word>", "length": <bits after it>, "polarity": true, "errors": 40}`
   after the symbol mapping. The word is taken off on receive and put before each frame on transmit; `"keep": true` leaves
   it in the frame, and `"insert": false` is for a word some other step transmits. Without `length` a frame runs to the
   next word, or to where a header's control says. `errors` is how many of the word's bits may be wrong (`{"param": ...}`
   works too), and `polarity` matches the inverted word too. Use this when the carrier leaves no ambiguity, or only an
   inversion (BPSK).
-- **Among symbols:** `{"sync": "find_word", "sequence": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
+- **Among symbols:** `{"sync": "find_word", "word": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
   maps the word to symbols through its own steps, and the match measures the word's phase, so a QPSK or 8PSK carrier
   left a quarter turn off is put right by the word. Its tolerance is the normalised correlation `threshold`: random
   data correlates about 1/sqrt(symbols), 0.05 for a 400-symbol word.
@@ -85,10 +85,10 @@ A frame sync can look for several words at once and say which it found. Each alt
 matched is published with the frame as `word`, with its own fields, so `controls` drive the steps after it from a table,
 the same way a header's fields do:
 
-- `"sequences": {"bs_voice": "dmr_bs_voice", ...}`: words given as bits, mapped to symbols by the profile's own steps
+- `"words": {"bs_voice": "dmr_bs_voice", ...}`: words given as bits, mapped to symbols by the profile's own steps
   (DMR's eight sync patterns: voice or data, base station or mobile).
 - `"zc": {"roots": [25, 29, 34], "length": 63, "shifts": [0]}`: a set of Zadoff-Chu sequences, published with `root`
-  and `shift`. One complex sequence alone is a definition of type `zc` named by `"sequence"`.
+  and `shift`. One complex sequence alone is a definition of type `zc` named by `"word"`.
 - `"before": 54, "length": 132`: the frame starts that many symbols ahead of its word (a sync word in the middle of a
   burst) and is that long; `length` can be driven by a control too.
 - Real levels (an FM discriminator's) stay real, and the match's phase is a polarity. `"scale": true` puts the levels
@@ -102,8 +102,8 @@ the same way a header's fields do:
   against the candidates and the best published as `modulation`.
 
 On transmit, `{"code": "insert", "zc": {"length": 63, "root": 25}}` puts known symbols before each frame (its `root`,
-`shift` or `sequence` set per frame by a control), and strips them on receive. `{"symbol": "puncture", "every": 36,
-"at": [35]}` drops a symbol at those places of every period (P25's status symbols) and puts `value` there on transmit.
+`shift` or `word` set per frame by a control), and strips them on receive. `{"code": "take", "every": 36,
+"drop": [35]}` drops a symbol at those places of every period (P25's status symbols) and puts `value` there on transmit.
 
 ```python
 --8<-- "examples/zc_modes.py"
@@ -146,7 +146,7 @@ step).
 
 Several receive antennas are a block (n, antennas) ([`rpps.base`](../api/base.md), Several channels): `"per_channel":
 true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every transmit port's channel from per-port
-maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
+maps, `{"symbol": "carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
 `{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect. A burst's preamble is found over all antennas at once
 (`ieee80211n/ht_mixed` with `antennas` set reads up to four streams).
 
@@ -320,11 +320,11 @@ carriers cuts each burst on its own carrier, and with a plan names its place:
 - `{"sync": "burst", "carriers": [{"freq", "width", "rate"}, ...], "sps": 4}`: bursts on many carriers of one wideband
   capture, each carrier brought to baseband at `sps` samples a symbol (`rp.sync.Bursts`). Each burst's fields
   (`carrier`, `freq`, `start`) reach the steps after it; its type comes from its unique word (a frame sync with
-  `sequences`), its length and code from a table keyed on the word.
+  `words`), its length and code from a table keyed on the word.
 - `"plan": "<name>"` (or `control(plan=...)`): each burst is placed in the plan (`superframe`, `frame`, `slot`,
   `tx_type`, `assignment`), and its decoded messages carry those under `fields["burst"]`. The plan's time in the capture
   (its origin) is given, or found: the bursts vote for it, and their unique words keep it there (the clock is tracked).
-  `"gate": "plan"` cuts every slot the plan gives, whether its energy shows or not.
+  `"by": "plan"` cuts every slot the plan gives, whether its energy shows or not.
 - Transmitting, the plan places each burst: `tx(data, fields={"superframe", "frame", "slot"})`.
 - When a burst's type changes more than a few parameters (its layout, unique word, code and lengths together), the
   burst step's controls entry loads the steps after it for each burst: `"controls": {"burst": {"params": {"waveform":
@@ -412,7 +412,7 @@ Slow telegraphy and broadcast data need few steps of their own, each generic and
 | `{"sync": "startstop", "data": 5, "stop": 1.5, "mark": 1}` | asynchronous characters from a discriminator's levels, each on its own start edge (`rpps.sync.StartStop`) | `rtty/ita2` |
 | `{"sync": "timing", "method": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
 | `{"sync": "find_period", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
-| `{"code": "words", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
+| `{"code": "fec", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
 | `{"code": "diversity", "unit": 7, "step": 2, "copies": [0, 5], "weight": 4}` | copies sent apart, combined (`rpps.code.Diversity`) | `sitor/b` |
 | `{"link": "text", "name": "ita2"}` | characters by an alphabet (config/alphabet), text in messages (`rpps.link.text`) | `rtty/ita2`, `psk31/bpsk`, `morse/ook`, `sitor/b` |
 
@@ -462,8 +462,8 @@ one branch:
     "from": "baud",
     "default": "1000000",
     "branches": {
-      "1000000": [{"code": "conv", "name": "k7_171_133/1_2"}],
-      "2000000": [{"code": "conv", "name": "k7_171_133/3_4"}]
+      "1000000": [{"code": "fec", "name": "k7_171_133/1_2"}],
+      "2000000": [{"code": "fec", "name": "k7_171_133/3_4"}]
     }
   }
 ]

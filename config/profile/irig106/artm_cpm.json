@@ -8,6 +8,7 @@
   "tags": ["irig106"],
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
   "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.3*baud", "min_samples": "sps*8192"},
+  "idle": {"random": 8, "tail": 512, "comment": "PCM telemetry never stops: with no data, pseudo-random bits"},
   "steps": [
     {"sync": "cpm", "name": "multih/artm", "sps": {"param": "sps"}},
     {"wave": "cpm", "name": "multih/artm"},

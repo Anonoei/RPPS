@@ -66,7 +66,7 @@ needs no description of its own: what the branches read, and what they don't:
                                                       and `known` count frame items (symbols), whatever the trunk reads
      "points": [1, -1],                               a frame of symbols: known bits sent as these (a 0's, a 1's)
      "known": [{"range": [0, 48], "sequence": {"step": "fs"}},    the frame sync's word for the frame (the one its
-                                                                  field `word` names of its `sequences`, or its own)
+                                                                  field `word` names of its `words`, or its own)
                {"range": [148, 157], "word": "0x1ff", "bits": 9},  any word or sequence ("if": over the fields)
                {"after": "data", "scramble": "additive/dvbs2_bb"}], from a branch's last item to the frame's end
      "transmit_only": ["cach"],                       branches a receiver doesn't read (a repeater's CACH), given

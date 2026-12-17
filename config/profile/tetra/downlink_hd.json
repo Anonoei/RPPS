@@ -29,8 +29,7 @@
     {
       "sync": "preamble",
       "id": "train_wave",
-      "name": "train_wave",
-      "sequence": "tetra_normal_training_2",
+      "word": "tetra_normal_training_2",
       "gate": 0.5,
       "correct": true,
       "search": {"expr": "search*sps"}
@@ -41,7 +40,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequence": "tetra_normal_training_2",
+      "word": "tetra_normal_training_2",
       "before": 122,
       "length": 255,
       "threshold": 0.8,
@@ -67,7 +66,7 @@
             "name": "additive/tetra",
             "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 30}
           },
-          {"code": "block", "id": "rm", "name": "rm/tetra_30_14"},
+          {"code": "fec", "id": "rm", "name": "rm/tetra_30_14"},
           {"link": "header", "id": "aach", "name": "tetra_aach"}
         ],
         "sch_hd1": [
@@ -84,7 +83,7 @@
                 "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 216}
               },
               {"code": "interleave", "id": "deinterleave_1", "name": "block/tetra", "args": {"n": 216, "a": 101}},
-              {"code": "conv", "id": "conv_1", "name": "tetra_rcpc/2_3"},
+              {"code": "fec", "id": "conv_1", "name": "tetra_rcpc/2_3"},
               {"link": "header", "id": "mac_1_pdu", "name": "tetra_mac", "args": {"bits": 124}}
             ]
           }
@@ -103,7 +102,7 @@
                 "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 216}
               },
               {"code": "interleave", "id": "deinterleave_2", "name": "block/tetra", "args": {"n": 216, "a": 101}},
-              {"code": "conv", "id": "conv_2", "name": "tetra_rcpc/2_3"},
+              {"code": "fec", "id": "conv_2", "name": "tetra_rcpc/2_3"},
               {"link": "header", "id": "mac_2_pdu", "name": "tetra_mac", "args": {"bits": 124}}
             ]
           }

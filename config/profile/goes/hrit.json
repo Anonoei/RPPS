@@ -15,7 +15,7 @@
     "shape": {"pulse": "rrc/0p30"},
     "+after:constellation": [
       {"sync": "puncture_phase", "conv": "k7_171_133/1_2"},
-      {"code": "conv", "name": "k7_171_133/1_2"},
+      {"code": "fec", "name": "k7_171_133/1_2"},
       {"code": "line", "name": "nrzm"}
     ]
   }

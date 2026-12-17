@@ -73,7 +73,6 @@
     {
       "sync": "preamble",
       "id": "sync_wave",
-      "name": "sync_wave",
       "word": {"param": "preamble"},
       "bits": {"param": "preamble_bits"},
       "gate": 0.5,
@@ -92,7 +91,7 @@
       "length": {"param": "bits"}
     },
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "turbo/dvbrcs",
       "args": {"couples": {"expr": "n"}, "rate": {"param": "rate"}, "order": {"param": "order"}}

@@ -71,7 +71,7 @@
       "name": "block/lora",
       "args": {"sf": {"param": "sf"}, "cr": 4, "reduced": 1}
     },
-    {"code": "block", "id": "hamming", "name": "hamming/lora_8_4"},
+    {"code": "fec", "id": "hamming", "name": "hamming/lora_8_4"},
     {"link": "header", "id": "hdr", "name": "lora_phdr"}
   ],
   "controls": {

@@ -54,10 +54,10 @@
     {"sync": "timing"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/qpsk_axes", "mapping": "R000 Grey Normal"},
-    {"code": "insert", "id": "carrier", "lead": {"word": 0, "bits": 32, "repeat": 4}},
-    {"sync": "find_word", "id": "sync", "sequence": "iridium_downlink", "errors": 2, "polarity": false, "length": 864},
+    {"code": "insert", "id": "carrier", "lead": {"word": "0x00000000", "repeat": 4}},
+    {"sync": "find_word", "id": "sync", "word": "iridium_downlink", "errors": 2, "polarity": false, "length": 864},
     {"code": "interleave", "id": "deinterleave", "name": "block/iridium_ring"},
-    {"code": "block", "id": "bch", "name": "bch/iridium"},
+    {"code": "fec", "id": "bch", "name": "bch/iridium"},
     {"link": "header", "id": "alert", "name": "iridium_ring"}
   ],
   "controls": {

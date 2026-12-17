@@ -84,7 +84,7 @@ def p25p2_thirds(rng, duids):
     """(samples at 8 a symbol, thirds' `slot` fields): 4 slots of 180 symbols a third, the information ISCH of slot
     0, 4, 8 before each (its second half in the slot), each slot's DUID codeword in its four dibits"""
     prof = rp.profile.load("p25/phase2")
-    words = next(s for s in prof.obj["steps"] if s.get("sync") == "find_word")["sequences"]
+    words = next(s for s in prof.obj["steps"] if s.get("sync") == "find_word")["words"]
     code = rp.code.load("block/linear/p25p2_duid").encoder
     bits, slots = [rng.integers(0, 2, 400).astype(bool)], []
     for n, four in enumerate(duids):
@@ -153,4 +153,4 @@ def test_a_short_p25_signal_is_still_a_candidate():
 def test_inline_sync_words_count():
     """identify names a profile by its sync words alone: words written in the step count as named ones do"""
     from rpps.analysis.identify.capture._framed import _sync_words
-    assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["frame"]
+    assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["fs"]

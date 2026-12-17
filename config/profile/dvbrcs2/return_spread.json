@@ -105,7 +105,8 @@
       "carriers": {"param": "carriers"},
       "pad": 0.0006,
       "gap_s": 0.001,
-      "tune": {"factor": 1.4, "window_samples": 512, "gate": {"param": "gate"}}
+      "tune": {"factor": 1.4, "window_samples": 512},
+      "by": {"param": "gate"}
     },
     {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
     {
@@ -142,7 +143,7 @@
     {"symbol": "spread", "id": "despread", "sequence": "repetition", "args": {"n": {"param": "sf"}}},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "concat/dvbrcs2_burst",
       "args": {

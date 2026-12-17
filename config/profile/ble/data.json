@@ -43,7 +43,6 @@
     {
       "sync": "preamble",
       "id": "aa_wave",
-      "name": "aa_wave",
       "gate": 0.6,
       "correct": true,
       "word": {"expr": "aa*256 + (170 if aa % 2 == 0 else 85)"},

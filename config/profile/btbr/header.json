@@ -73,21 +73,13 @@
       "tune": {"factor": 6.0, "window_samples": 8}
     },
     {"wave": "fm", "h": 0.32},
-    {
-      "sync": "preamble",
-      "id": "ac_wave",
-      "name": "ac_wave",
-      "gate": 0.3,
-      "correct": true,
-      "word": {"expr": "access"},
-      "bits": 72
-    },
+    {"sync": "preamble", "id": "ac_wave", "gate": 0.3, "correct": true, "word": {"expr": "access"}, "bits": 72},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {"sync": "find_word", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
     {"code": "insert", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
-    {"code": "block", "id": "fec", "name": "repeat/3"},
+    {"code": "fec", "id": "fec", "name": "repeat/3"},
     {
       "code": "try",
       "id": "whiten",

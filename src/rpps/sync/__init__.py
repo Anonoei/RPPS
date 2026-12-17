@@ -96,7 +96,7 @@ from .time.mat import best_tau, matrix_mf, centres_in
 from . import rate, quality, cumulants
 from .rate import find_baud, find_rate
 from .acquire_fec import AcquireFEC
-from .align import Align
+from .align import Align, AlignTx
 from .skip import Skip
 from .spread import SpreadSync
 from .puncture import Puncture

@@ -28,14 +28,14 @@
     {
       "sync": "find_word",
       "id": "sync",
-      "sequence": "flex_sync_6400",
+      "word": "flex_sync_6400",
       "scale": true,
       "polarity": false,
       "threshold": 0.8,
       "max_length": 6000
     },
     {"symbol": "constellation", "id": "map", "name": "ask/4level_flex"},
-    {"code": "insert", "id": "word", "sequence": "flex_sync_6400"},
+    {"code": "insert", "id": "word", "word": "flex_sync_6400"},
     {
       "branch": "blocks",
       "tx": {"frame": 11552},
@@ -177,13 +177,13 @@
       ],
       "branches": {
         "fiw": [
-          {"code": "block", "id": "twice", "name": "repeat/2"},
-          {"code": "block", "id": "fiw_bch", "name": "bch/pocsag"},
+          {"code": "fec", "id": "twice", "name": "repeat/2"},
+          {"code": "fec", "id": "fiw_bch", "name": "bch/pocsag"},
           {"link": "header", "id": "fiw", "name": "flex_fiw"}
         ],
         "words": [
           {"code": "interleave", "id": "phases", "name": "block/flex_phases"},
-          {"code": "block", "id": "bch", "name": "bch/pocsag"},
+          {"code": "fec", "id": "bch", "name": "bch/pocsag"},
           {"link": "header", "id": "words", "name": "flex_words"}
         ]
       }

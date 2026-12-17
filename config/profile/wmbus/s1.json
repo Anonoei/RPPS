@@ -16,10 +16,10 @@
   },
   "steps": {
     "burst": {"max_s": 0.3, "gap_s": 0.006},
-    "sync_wave": {"sequence": "wmbus_s_start"},
-    "+before:sync": [{"code": "insert", "lead": {"word": 1, "bits": 2, "repeat": {"expr": "pairs - 15"}}}],
-    "sync": {"sequence": "wmbus_s_start"},
-    "block": null,
+    "sync_wave": {"word": "wmbus_s_start"},
+    "+before:sync": [{"code": "insert", "lead": {"word": "0b01", "repeat": {"expr": "pairs - 15"}}}],
+    "sync": {"word": "wmbus_s_start"},
+    "fec": null,
     "+after:sync": [{"code": "line", "name": "manchester"}]
   }
 }

@@ -74,7 +74,6 @@
     {
       "sync": "preamble",
       "id": "ac_wave",
-      "name": "ac_wave",
       "gate": 0.3,
       "search": 400,
       "correct": true,
@@ -93,7 +92,7 @@
       "partial": true,
       "tx": {"param": "bytes"},
       "steps": [
-        {"code": "block", "name": "concat/bt_br_dv", "args": {"bits": {"hcalc": "bits"}}},
+        {"code": "fec", "name": "concat/bt_br_dv", "args": {"bits": {"hcalc": "bits"}}},
         {"code": "scramble", "name": "additive/bt_whiten", "args": {"clk": {"param": "clk"}}},
         {"link": "header", "name": "bt_br_dv", "args": {"uap": {"param": "uap"}, "bytes": {"hyp": "n"}}}
       ],

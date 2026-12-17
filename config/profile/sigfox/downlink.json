@@ -32,22 +32,15 @@
       "tune": {"factor": 6.0, "window_samples": 8}
     },
     {"wave": "fm", "h": {"expr": "sep/rate"}},
-    {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": "sigfox_dl_start",
-      "gate": 0.6,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "sync_wave", "word": "sigfox_dl_start", "gate": 0.6, "correct": true},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "tll", "ted": "zx", "tune": {"loop_bw": 0.02, "damping": 1.0}},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"code": "insert", "lead": {"word": "0x2AAAAAAAAAAAAA", "bits": 56}},
-    {"sync": "find_word", "id": "sync", "sequence": "sigfox_dl_start", "errors": 2, "length": 120},
+    {"code": "insert", "lead": {"word": "0x2AAAAAAAAAAAAA"}},
+    {"sync": "find_word", "id": "sync", "word": "sigfox_dl_start", "errors": 2, "length": 120},
     {"code": "scramble", "name": "additive/sigfox_dl", "args": {"seed": {"expr": "(devid*seqnum) % 512 or 511"}}},
     {"code": "interleave", "id": "words", "name": "block/sigfox_dl"},
-    {"code": "block", "name": "hamming/sigfox_dl_15_11"},
+    {"code": "fec", "name": "hamming/sigfox_dl_15_11"},
     {"code": "interleave", "id": "octets", "name": "block/sigfox_dl_octets"},
     {"link": "header", "id": "frame", "name": "sigfox_dl"}
   ]

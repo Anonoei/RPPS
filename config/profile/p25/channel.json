@@ -51,7 +51,7 @@
   "detect": {
     "params": ["phase"],
     "window": 19200,
-    "accept": {"est": "frame.frames", "min": 2},
+    "accept": {"est": ["fs.frames", "isch.frames"], "min": 2},
     "lost": {"windows": 2, "unchecked": true, "rewind": true}
   }
 }

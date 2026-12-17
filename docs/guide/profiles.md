@@ -145,7 +145,7 @@ I into Q while Q is half a symbol late.
 
 - The `wave` steps (`shape`, `fm`, `cpm`, `vsb`) take the profile's `sps` param; a step says `"sps"` only to differ.
 - A step that loads a definition names its kind and reference as the loaders take them:
-  `{"code": "conv", "name": "k7_171_133/3_4"}`, `{"code": "interleave", "name": "forney/12_17"}`,
+  `{"code": "fec", "name": "k7_171_133/3_4"}`, `{"code": "interleave", "name": "forney/12_17"}`,
   `{"symbol": "constellation", "name": "psk/qpsk"}`.
 - Sync steps name **what** is estimated (`carrier`, `timing`, `equalize`, `frame`) and get the first-class method;
   another is chosen in `defaults`: `{"timing": {"method": "oerder_meyr", "min_symbols": 256, "gate": 0}}`.

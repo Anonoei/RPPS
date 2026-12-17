@@ -59,9 +59,9 @@
       "tune": {"window_s": 0.15}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 8}, "tail": {"word": 0, "bits": 8}},
-    {"code": "insert", "id": "periods", "lead": {"word": 65280, "bits": 16, "repeat": {"expr": "periods - 2"}}},
-    {"sync": "find_word", "id": "sync", "sequence": "somfy_rts_start", "errors": 2, "polarity": false},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x00"}, "tail": {"word": "0x00"}},
+    {"code": "insert", "id": "periods", "lead": {"word": "0xFF00", "repeat": {"expr": "periods - 2"}}},
+    {"sync": "find_word", "id": "sync", "word": "somfy_rts_start", "errors": 2, "polarity": false},
     {"code": "line", "id": "chips", "name": "prefix", "words": ["1100", "0011"], "check": false},
     {"code": "scramble", "id": "obfuscation", "name": "feedthrough/somfy_rts"},
     {"link": "header", "id": "message", "name": "somfy_rts"}

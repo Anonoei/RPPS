@@ -62,21 +62,13 @@
       "tune": {"factor": 6.0, "window_samples": 8}
     },
     {"wave": "fm", "h": {"param": "h"}},
-    {
-      "sync": "preamble",
-      "id": "start_wave",
-      "name": "start_wave",
-      "word": {"expr": "start"},
-      "bits": 48,
-      "gate": 0.5,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "start_wave", "word": {"expr": "start"}, "bits": 48, "gate": 0.5, "correct": true},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "start_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
     {"sync": "find_word", "id": "sfd", "word": {"expr": "start"}, "bits": 48, "errors": 2},
     {"code": "interleave", "name": "block/ieee802154g_fec", "when": "spread == 1"},
-    {"code": "conv", "name": {"expr": "'ieee802154g_rsc' if scheme == 'rsc' else 'ieee802154g_nrnsc'"}},
+    {"code": "fec", "name": {"expr": "'ieee802154g_rsc' if scheme == 'rsc' else 'ieee802154g_nrnsc'"}},
     {"link": "header", "id": "phr", "name": "ieee802154g_phr_plain"}
   ],
   "controls": {

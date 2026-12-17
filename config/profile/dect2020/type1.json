@@ -25,6 +25,7 @@
     "min_samples": "Fs*100e-6",
     "comment": "baud: the subcarrier spacing"
   },
+  "defaults": {"map": "dect2020/pcc"},
   "steps": [
     {
       "sync": "burst",
@@ -36,19 +37,18 @@
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "map": "dect2020/pcc",
       "symbols": [0],
       "search": 300,
       "correct": true,
       "tune": {"window_samples": 112, "gate": 0.4}
     },
-    {"wave": "ofdm", "map": "dect2020/pcc", "back": 2},
-    {"sync": "equalize", "method": "pilots", "map": "dect2020/pcc"},
-    {"symbol": "carriers", "map": "dect2020/pcc"},
+    {"wave": "ofdm", "back": 2},
+    {"sync": "equalize", "method": "pilots"},
+    {"symbol": "carriers"},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "scramble", "id": "scr", "name": "additive/dect2020_pcc"},
-    {"code": "block", "id": "fec", "name": "chain/lte_turbo_block", "args": {"K": 56, "E": 196}},
+    {"code": "fec", "id": "fec", "name": "chain/lte_turbo_block", "args": {"K": 56, "E": 196}},
     {"link": "header", "id": "pcc", "name": "dect2020_pcc1"}
   ]
 }

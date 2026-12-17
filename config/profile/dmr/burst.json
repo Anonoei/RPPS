@@ -45,7 +45,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "bs_voice": "dmr_bs_voice",
         "bs_data": "dmr_bs_data",
         "ms_voice": "dmr_ms_voice",
@@ -76,17 +76,17 @@
       "known": [{"range": [108, 156], "sequence": {"step": "fs"}}],
       "branches": {
         "slot": [
-          {"code": "block", "id": "golay", "name": "golay/20_8"},
+          {"code": "fec", "id": "golay", "name": "golay/20_8"},
           {"link": "header", "id": "slot_type", "name": "dmr_slot_type"}
         ],
         "data": [
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "info", "name": "dmr_bptc"}
         ],
         "csbk": [
           {"code": "interleave", "id": "csbk_deinterleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "csbk_bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "csbk_bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "csbk", "name": "dmr_csbk"}
         ]
       },

@@ -20,12 +20,13 @@ from ..._sentinel import SENTINEL
 @functools.lru_cache(maxsize=None)
 def _markers(state):
     from ... import sequence
+    from ...profile.steps import word_name
     from .._shipped import _profiles
     out = {}
     for _, obj, _ in _profiles():
         for s in obj.get("steps", []):
-            ref = s.get("sequence")
-            if not isinstance(ref, str) or not (s.get("sync") == "find_word" or s.get("code") == "insert") or ref in out:
+            ref = word_name(s)
+            if ref is None or not (s.get("sync") == "find_word" or s.get("code") == "insert") or ref in out:
                 continue
             try:
                 bits = np.asarray(sequence.load(ref).bits, dtype=np.uint8).reshape(-1)
@@ -70,15 +71,15 @@ class Frames:
     @property
     def steps(self):
         L = self.period - len(markers().get(self.marker, ()))
-        out = [{"sync": "find_word", "id": "asm", "sequence": self.marker, "length": L, "keep": True, "polarity": True,
+        out = [{"sync": "find_word", "id": "asm", "word": self.marker, "length": L, "keep": True, "polarity": True,
                 "errors": settings.marked.MAX_ERRORS},
-               {"code": "insert", "id": "marker", "sequence": self.marker, "length": L}]
+               {"code": "insert", "id": "marker", "word": self.marker, "length": L}]
         if self.scrambler:
             out.append({"code": "scramble", "name": self.scrambler, "length": L})
         if self.interleaver:
             out.append({"code": "interleave", "name": self.interleaver, "args": {"depth": self.depth}})
         if self.code:
-            out.append({"code": "block", "name": self.code})
+            out.append({"code": "fec", "name": self.code})
         return out
 
     def __repr__(self):

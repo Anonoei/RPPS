@@ -5,9 +5,17 @@
 `bits` is the word in the order it is sent: most significant bit first ("msb", the default) or least ("lsb", Bluetooth).
 A delimiter search (rp.sync.Delimiter) and a marker (rp.code.Marker) name one, so the two agree.
 """
+import re
+
 import numpy as np
 
 from ..errors import ConfigError
+
+def word_literal(v):
+    """Bits a word written as its digits has ("0xEB90": 16, "0b101": 3), None for anything else (a definition's name)"""
+    if isinstance(v, str) and (m := re.fullmatch(r"0[xX]([0-9a-fA-F]+)|0[bB]([01]+)", v)):
+        return 4*len(m[1]) if m[1] else len(m[2])
+    return None
 
 def word_bits(word, bits=None, order="msb"):
     """The bits of a word in transmission order: from an int (or hex string) of `bits` bits, or from a list/array of bits as given"""

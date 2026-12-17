@@ -27,12 +27,11 @@
       "check": {"word": "0xFC0333CCFCC0C30F", "bits": 64, "errors": 10},
       "tune": {"misses": 8},
       "polarity": true,
-      "name": "frames",
       "start": "pattern"
     },
-    {"code": "insert", "sequence": "aero_head", "words": 16, "length": 4992},
+    {"code": "insert", "word": "aero_head", "words": 16, "length": 4992},
     {"code": "interleave", "name": "block/aero"},
-    {"code": "conv", "name": "k7_133_171/1_2"},
+    {"code": "fec", "name": "k7_133_171/1_2"},
     {"code": "scramble", "name": "additive/vdl_pn15", "length": 2496},
     {"link": "header", "name": "aero_su"}
   ]

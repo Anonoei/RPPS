@@ -40,7 +40,7 @@
     },
     {"wave": "shape", "pulse": "rrc/0p20", "held": true, "tx_pulse": "rrc/0p20_inverse_sinc"},
     {"sync": "timing"},
-    {"sync": "find_word", "id": "fs", "sequence": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
+    {"sync": "find_word", "id": "fs", "word": "nxdn_fsw", "length": 192, "scale": true, "threshold": 0.9},
     {"symbol": "constellation", "name": "ask/4level"},
     {"code": "scramble", "id": "descramble", "name": "additive/nxdn"},
     {
@@ -81,12 +81,12 @@
         "lich": [{"link": "header", "id": "lich", "name": "nxdn_lich"}],
         "sacch": [
           {"code": "interleave", "id": "sacch_il", "name": "block/nxdn_sacch"},
-          {"code": "block", "id": "sacch_conv", "name": "uep/nxdn_sacch"},
+          {"code": "fec", "id": "sacch_conv", "name": "uep/nxdn_sacch"},
           {"link": "header", "id": "sacch", "name": "nxdn_sacch"}
         ],
         "superframe": [
           {"code": "interleave", "id": "sf_il", "name": "block/nxdn_sacch"},
-          {"code": "block", "id": "sf_conv", "name": "uep/nxdn_sacch"},
+          {"code": "fec", "id": "sf_conv", "name": "uep/nxdn_sacch"},
           {"link": "header", "id": "sf_sacch", "name": "nxdn_sacch"},
           {
             "link": "reassemble",
@@ -100,17 +100,17 @@
         ],
         "facch1": [
           {"code": "interleave", "id": "facch1_il", "name": "block/nxdn_facch1"},
-          {"code": "block", "id": "facch1_conv", "name": "uep/nxdn_facch1"},
+          {"code": "fec", "id": "facch1_conv", "name": "uep/nxdn_facch1"},
           {"link": "header", "id": "facch1", "name": "nxdn_facch1"}
         ],
         "facch1_2": [
           {"code": "interleave", "id": "facch1_2_il", "name": "block/nxdn_facch1"},
-          {"code": "block", "id": "facch1_2_conv", "name": "uep/nxdn_facch1"},
+          {"code": "fec", "id": "facch1_2_conv", "name": "uep/nxdn_facch1"},
           {"link": "header", "id": "facch1_2", "name": "nxdn_facch1"}
         ],
         "udch": [
           {"code": "interleave", "id": "udch_il", "name": "block/nxdn_udch"},
-          {"code": "block", "id": "udch_conv", "name": "uep/nxdn_udch"},
+          {"code": "fec", "id": "udch_conv", "name": "uep/nxdn_udch"},
           {"link": "header", "id": "udch", "name": "nxdn_udch"}
         ],
         "voice": [{"link": "header", "id": "voice", "name": "nxdn_voice"}],

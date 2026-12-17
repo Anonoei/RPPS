@@ -34,9 +34,17 @@ def _subcarrier(kind, spec, rep, ctx):
 @register_step("signal", "resample")
 @_one
 def _resample(spec, ctx):
-    """Rational resampling by up/down (a capture at 2.5 MS/s to 4 samples a symbol at 500 kBd: up 4, down 5)"""
+    """Rational resampling by up/down (a capture at 2.5 MS/s to 4 samples a symbol at 500 kBd: up 4, down 5). "taps": 0, with
+    `down` alone: no filter, every down-th sample kept, from sample `first`"""
     from ... import signal
-    return signal.sample.re.Polyphase(_need(spec, "up", "signal resample"), _need(spec, "down", "signal resample"), spec.get("taps"))
+    up, down = spec.get("up", 1), _need(spec, "down", "signal resample")
+    if spec.get("taps") == 0:
+        if up != 1:
+            raise ConfigError("signal resample: without a filter (taps 0) samples are only left out: `up` is 1")
+        return signal.sample.down.Decimate(down, spec.get("first", 0))
+    if "first" in spec:
+        raise ConfigError("signal resample: `first` is for keeping samples without a filter (taps 0)")
+    return signal.sample.re.Polyphase(up, down, spec.get("taps"))
 
 @register_step("signal", "channelize")
 @_one
@@ -71,7 +79,8 @@ declare_steps("signal",
     highpass=_FIR,
     bandpass=_FIR,
     bandstop=_FIR,
-    resample={"up": "int! interpolation", "down": "int! decimation", "taps": "int|list the polyphase filter"},
+    resample={"up": "int interpolation (1)", "down": "int! decimation", "taps": "int|list the polyphase filter; 0: none",
+    "first": "int without a filter: the first sample kept"},
     channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
     "oversample": "float output rate, in widths"},
     shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
@@ -80,10 +89,6 @@ declare_steps("signal",
                 "phase": "float the subcarrier's turns at the first sample"})
 
 # ---- the steps that are one class: their keys are its arguments, the defaults its own (rpps.profile.steps._core)
-
-step_class("signal", "decimate", "signal.sample.down.Decimate",
-    "",
-    {"ratio": "int! keep one sample in this many", "offset": "int the first kept"})
 
 step_class("signal", "dc_block", "signal.DCBlock",
     "",

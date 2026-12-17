@@ -87,7 +87,6 @@
       "sync": "find_word",
       "id": "frame",
       "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
-      "bits": 288,
       "length": {"expr": "frame_cus*2016//modulation.bits//2016*2176"},
       "cfo": "track"
     },
@@ -128,12 +127,12 @@
       "known": [{"range": [0, 288], "sequence": {"step": "frame"}}, {"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "signalling": [
-          {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
+          {"code": "fec", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
           {"link": "header", "id": "signalling", "name": "dvbsh_signalling", "select": {"version": 0}}
         ],
         "data": [
           {"code": "interleave", "id": "time", "name": "forney/dvbsh"},
-          {"code": "block", "id": "turbo", "name": "turbo/dvbsh"},
+          {"code": "fec", "id": "turbo", "name": "turbo/dvbsh"},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
           {
             "link": "header",

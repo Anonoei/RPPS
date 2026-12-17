@@ -31,7 +31,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "bs_data": "dmr_bs_data",
         "ms_data": "dmr_ms_data",
         "ts1_data": "dmr_ts1_data",
@@ -52,19 +52,19 @@
       "known": [{"range": [108, 156], "sequence": {"step": "fs"}}],
       "branches": {
         "slot": [
-          {"code": "block", "id": "golay", "name": "golay/20_8"},
+          {"code": "fec", "id": "golay", "name": "golay/20_8"},
           {"link": "header", "id": "slot_type", "name": "dmr_slot_type"}
         ],
         "lc": [
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_bptc"},
           {
             "code": "scramble",
             "id": "mask",
             "name": "additive/dmr_full_lc",
             "args": {"mask": {"expr": "[0x969696, 0x999999][kind - 1]"}}
           },
-          {"code": "block", "id": "rs", "name": "rs/dmr_12_9"},
+          {"code": "fec", "id": "rs", "name": "rs/dmr_12_9"},
           {"link": "header", "id": "lc", "name": "dmr_full_lc"}
         ]
       }

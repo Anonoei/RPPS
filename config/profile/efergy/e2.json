@@ -51,8 +51,8 @@
       "tune": {"window_s": 0.04, "gate": 1.5}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 16}, "tail": {"word": 0, "bits": 8}},
-    {"sync": "find_word", "id": "sync", "sequence": "efergy_e2_start", "errors": 1, "polarity": false},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x0000"}, "tail": {"word": "0x00"}},
+    {"sync": "find_word", "id": "sync", "word": "efergy_e2_start", "errors": 1, "polarity": false},
     {"code": "line", "id": "chips", "name": "prefix", "words": ["001", "011"]},
     {"link": "header", "id": "message", "name": "efergy_e2"}
   ]

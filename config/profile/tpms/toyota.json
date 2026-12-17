@@ -42,20 +42,13 @@
       "tune": {"factor": 6.0, "window_samples": 64}
     },
     {"wave": "fm", "h": {"expr": "sep/rate"}},
-    {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": "tpms_toyota_start",
-      "gate": 0.5,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "sync_wave", "word": "tpms_toyota_start", "gate": 0.5, "correct": true},
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing", "method": "oerder_meyr", "min_symbols": 64, "window_s": 0, "clock": false},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"code": "insert", "id": "lead", "lead": {"word": 1, "bits": 2}},
-    {"code": "insert", "id": "tail", "tail": {"word": 0, "bits": 8}},
-    {"sync": "find_word", "id": "sync", "sequence": "tpms_toyota_start", "errors": 1, "polarity": false, "length": 144},
+    {"code": "insert", "id": "lead", "lead": {"word": "0b01"}},
+    {"code": "insert", "id": "tail", "tail": {"word": "0x00"}},
+    {"sync": "find_word", "id": "sync", "word": "tpms_toyota_start", "errors": 1, "polarity": false, "length": 144},
     {
       "code": "line",
       "id": "phase",

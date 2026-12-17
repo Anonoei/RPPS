@@ -77,9 +77,9 @@
       "tune": {"window_s": 0.25}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "tail": {"word": 0, "bits": 24}},
-    {"code": "insert", "id": "preamble", "lead": {"word": 1717986918, "bits": 32}},
-    {"sync": "find_word", "id": "sync", "sequence": "oregon_v2_start", "errors": 2, "polarity": false},
+    {"code": "insert", "id": "quiet", "tail": {"word": "0x000000"}},
+    {"code": "insert", "id": "preamble", "lead": {"word": "0x66666666"}},
+    {"sync": "find_word", "id": "sync", "word": "oregon_v2_start", "errors": 2, "polarity": false},
     {"code": "line", "id": "bits", "name": "prefix", "words": ["1001", "0110"], "check": false},
     {"link": "header", "id": "message", "name": "oregon_v2"}
   ]

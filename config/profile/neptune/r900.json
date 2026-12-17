@@ -66,17 +66,10 @@
       "tune": {"window_s": 0.02}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 170, "bits": 8}, "tail": {"word": 0, "bits": 8}},
-    {
-      "sync": "find_word",
-      "id": "sync",
-      "sequence": "neptune_r900_start",
-      "errors": 3,
-      "polarity": false,
-      "length": 168
-    },
-    {"code": "block", "id": "symbols", "name": "codebook/neptune_r900"},
-    {"code": "block", "id": "rs", "name": "rs/neptune_r900"},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0xAA"}, "tail": {"word": "0x00"}},
+    {"sync": "find_word", "id": "sync", "word": "neptune_r900_start", "errors": 3, "polarity": false, "length": 168},
+    {"code": "fec", "id": "symbols", "name": "codebook/neptune_r900"},
+    {"code": "fec", "id": "rs", "name": "rs/neptune_r900"},
     {"link": "header", "id": "message", "name": "neptune_r900"}
   ]
 }

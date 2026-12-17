@@ -28,7 +28,7 @@ that gave nothing. `until="step"` keeps what that step gave (`Trace.out`).
 
 A transform step names a pair, runs as written on receive and inverted, in reverse, on transmit; a sync step is skipped on
 transmit. Profiles take `params` like any definition; `defaults` holds sync methods and loop settings. A step that loads a
-definition names its kind and reference as the loaders take them: `{"code": "conv", "name": "k7_171_133/3_4"}`,
+definition names its kind and reference as the loaders take them: `{"code": "fec", "name": "k7_171_133/3_4"}`,
 `{"symbol": "constellation", "name": "psk/qpsk"}`. The kinds are in `rpps.profile.steps`; how a wave step pairs on
 receive and transmit is in `rpps.wave`.
 
@@ -44,7 +44,7 @@ receive and transmit is in `rpps.wave`.
 | Overlapping frames | a frame sync's `"overlap"`: a sync word inside a frame starts a frame of its own (TDMA slots sharing a stream) | `rpps.sync.FrameSync` |
 | Bursts | `{"sync": "burst"}`: the steps after it are built anew for every burst (a branch step at the end too: receive; its controls entry's `"params"`: loaded with the burst's own parameters); transmitting places bursts on one stream (`gap_s`, `at=`, `ramp_s`, `freq=`, `hop`); `carriers`: bursts on many carriers, `plan`: placed in a burst time plan (each burst's fields drive its steps, its messages carry them; transmitting, the plan places them) | `rpps.profile.burst`, `rpps.sync.Burst`, `rpps.sync.BurstTx`, `rpps.sync.Bursts`, `rpps.plan` |
 | Patterns anywhere in time and frequency; spreading codes | `{"sync": "find_pattern"}`: a block per detection of a pattern definition (frequency, drift), the steps after it per detection, as bursts (their fields drive controls; messages carry them as `detection`); transmitting frames each burst with the pattern. `{"sync": "track_code"}`: a continuous code found, tracked and despread | `rpps.sync.PatternSearch`, `rpps.sync.PatternTrack`, `rpps.sequence.pattern` |
-| Preambles | `{"sync": "preamble"}` after a burst step: by repetition or a waveform the profile makes from a `sequence` word; `"attach": true` sends it on transmit | `rpps.sync.Preamble` |
+| Preambles | `{"sync": "preamble"}` after a burst step: by repetition or a waveform the profile makes from its `word`; `"attach": true` sends it on transmit | `rpps.sync.Preamble` |
 | Chosen branches | `{"branch": ..., "from": "mod", "branches": {...}}`: a param picking the branch whose steps stand there | `rpps._config.chosen_branches` |
 | Branches transmitted | the branch step's frame: `rp.profile.load("p25/tsdu").tx()` sends frames of {branch: bits}, placed by `take` and `select`, driven by the controls, its `known` regions (a sync step's word) where no branch reads; `"tx"` for what a receiver can't say (a plan, a modulator) | `rpps.profile.branch_tx`, `rpps.profile.branch` |
 | Branches | a last `{"branch": ...}` step fans the chain out; a header in one branch drives the branches after it, `frame` makes them read whole frames, `take` only parts of each (a code split around a sync word, or the ranges a header signalled), `select` only the frames a trunk step's or an earlier branch's step's fields accept, and the branch step's own `controls` entry gives each frame's length | `rpps.profile.branch` |

@@ -26,7 +26,7 @@
     {"wave": "fm", "deviation": 2012.46118, "squelch": true},
     {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
-    {"sync": "find_word", "id": "fs", "sequence": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
+    {"sync": "find_word", "id": "fs", "word": "ysf_sync", "length": 480, "scale": true, "threshold": 0.85},
     {"symbol": "constellation", "name": "ask/4level"},
     {
       "branch": "frames",
@@ -57,37 +57,37 @@
       "branches": {
         "fich": [
           {"code": "interleave", "id": "fich_il", "name": "block/ysf_fich"},
-          {"code": "block", "id": "fich_conv", "name": "uep/ysf_fich"},
-          {"code": "block", "id": "golay", "name": "golay/24_12"},
+          {"code": "fec", "id": "fich_conv", "name": "uep/ysf_fich"},
+          {"code": "fec", "id": "golay", "name": "golay/24_12"},
           {"link": "header", "id": "fich", "name": "ysf_fich"}
         ],
         "csd1": [
           {"code": "interleave", "id": "csd1_il", "name": "block/ysf_dch"},
-          {"code": "block", "id": "csd1_conv", "name": "uep/ysf_dch"},
+          {"code": "fec", "id": "csd1_conv", "name": "uep/ysf_dch"},
           {"code": "scramble", "id": "csd1_white", "name": "additive/ysf_dch"},
           {"link": "header", "id": "csd1", "name": "ysf_csd1"}
         ],
         "csd2": [
           {"code": "interleave", "id": "csd2_il", "name": "block/ysf_dch"},
-          {"code": "block", "id": "csd2_conv", "name": "uep/ysf_dch"},
+          {"code": "fec", "id": "csd2_conv", "name": "uep/ysf_dch"},
           {"code": "scramble", "id": "csd2_white", "name": "additive/ysf_dch"},
           {"link": "header", "id": "csd2", "name": "ysf_csd2"}
         ],
         "data": [
           {"code": "interleave", "id": "data_il", "name": "block/ysf_dch"},
-          {"code": "block", "id": "data_conv", "name": "uep/ysf_dch"},
+          {"code": "fec", "id": "data_conv", "name": "uep/ysf_dch"},
           {"code": "scramble", "id": "data_white", "name": "additive/ysf_dch"},
           {"link": "header", "id": "data", "name": "ysf_data"}
         ],
         "data2": [
           {"code": "interleave", "id": "data2_il", "name": "block/ysf_dch"},
-          {"code": "block", "id": "data2_conv", "name": "uep/ysf_dch"},
+          {"code": "fec", "id": "data2_conv", "name": "uep/ysf_dch"},
           {"code": "scramble", "id": "data2_white", "name": "additive/ysf_dch"},
           {"link": "header", "id": "data2", "name": "ysf_data"}
         ],
         "short": [
           {"code": "interleave", "id": "short_il", "name": "block/ysf_fich"},
-          {"code": "block", "id": "short_conv", "name": "uep/ysf_fich"},
+          {"code": "fec", "id": "short_conv", "name": "uep/ysf_fich"},
           {"code": "scramble", "id": "short_white", "name": "additive/ysf_dch_short"},
           {"link": "header", "id": "short", "name": "ysf_data_short"}
         ],

@@ -31,11 +31,11 @@
     {"sync": "carrier", "order": 2, "constellation": "bpsk"},
     {"symbol": "constellation", "name": "bpsk"},
     {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"},
-    {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+    {"code": "fec", "id": "conv", "name": "k7_171_133/ccsds_1_2"},
     {
       "sync": "find_word",
       "id": "asm",
-      "sequence": "ccsds_asm",
+      "word": "ccsds_asm",
       "length": {"expr": "8*255*depth"},
       "polarity": true,
       "errors": 2
@@ -43,7 +43,8 @@
     {"code": "scramble", "name": "additive/ccsds", "length": {"expr": "8*255*depth"}},
     {"code": "interleave", "name": "block/ccsds_rs", "args": {"depth": {"param": "depth"}}},
     {
-      "code": "block",
+      "code": "fec",
+      "id": "block",
       "name": {"param": "rs"},
       "message": {
         "kind": "frame",

@@ -7,6 +7,7 @@ from ... import _work
 from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
+from ...sequence.word import word_literal
 
 STAGE, DECODE, ENCODE = "+", "/", "*" # How an operator is applied: data + op, data / op, data * op
 
@@ -279,15 +280,26 @@ _SYNC_DEFAULTS = {
     "ofdm": {"method": "cp"},            # symbol timing; "pilots" and "frame" from a resource map
 }
 
+def word_name(m):
+    """The definition a step's `word` names, None where the word is given inline (or not at all)"""
+    v = m.get("word")
+    return v if isinstance(v, str) and word_literal(v) is None else None
+
 def _word(m, where):
-    """(word, bits, order) a step gives: a `sequence` of type word, or `word` + `bits` (+ `order`) inline"""
-    if "sequence" in m:
+    """(word, bits, order) a step's `word` gives (+ `order`): "0x..." or "0b...", as long as its digits say (or `bits`); a
+    word definition's name; or a whole number, with `bits`"""
+    if name := word_name(m):
         from ... import sequence
-        w = sequence.load(m["sequence"])
+        w = sequence.load(name, **(m.get("args") or {}))
         if not hasattr(w, "bits") or not hasattr(w, "value"):
-            raise ConfigError(f"{where}: sequence {m['sequence']!r} is not a word")
+            raise ConfigError(f"{where}: {name!r} is not a word")
         return w.bits, None, "msb"
-    return _need(m, "word", where), _need(m, "bits", where), m.get("order", "msb")
+    w = _need(m, "word", where)
+    if (n := word_literal(w)) is not None:
+        return w, m.get("bits", n), m.get("order", "msb")
+    if "bits" not in m:
+        raise ConfigError(f"{where}: the word {w!r} needs `bits`, its length (or write it as 0x or 0b digits)")
+    return w, m["bits"], m.get("order", "msb")
 
 def _given(spec, keys, **convert):
     """The operator's arguments the step gives (the operator's defaults stand for the rest); convert: {key: function}"""
@@ -323,9 +335,68 @@ def tuned(spec):
     out = {**dict(dict.items(inside)), **{k: v for k, v in dict.items(spec) if k != "tune"}}
     return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
 
+# The steps that take the profile's resource map where they name none (`defaults.map`), by their methods (None: the kind
+# has none): those that cannot do without one, and those that take "n_fft" instead where they give that. A step a map
+# would change (sync preamble) names its own
+MAPPED = {("symbol", "carriers"): None, ("symbol", "frame_order"): None,
+          ("sync", "ports"): None, ("sync", "equalize"): frozenset(("pilots",)),
+          ("sync", "ofdm"): frozenset(("cp", "pilots", "frame", "preamble", "word")), ("wave", "ofdm"): None}
+
+def mapped(spec, defaults, overrides=None):
+    """`spec` with the profile's `defaults.map` ("<name>", or {"name", "args"}) as its "map" and "args", where the step is
+    one that takes it and names none; otherwise `spec` itself"""
+    given = defaults.get("map") if defaults else None
+    keys = dict.keys(spec)
+    if not given or "map" in keys or "args" in keys or "n_fft" in keys:
+        return spec
+    cat = next((k for k in keys if k in REGISTRY), None)
+    kind = dict.get(spec, cat) if cat else None
+    if not isinstance(kind, str) or (cat, kind) not in MAPPED:
+        return spec
+    methods = MAPPED[cat, kind]
+    if methods is not None:
+        method = dict.get(spec, "method")
+        for src in ((overrides or {}).get(kind, {}), defaults.get(kind, {}), _SYNC_DEFAULTS.get(kind, {})):
+            method = method or src.get("method")
+        if method not in methods:
+            return spec
+    named = {"map": given["name"], **({"args": given["args"]} if "args" in given else {})} if isinstance(given, dict) \
+        else {"map": given}
+    out = {**dict(dict.items(spec)), **named}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
+def timing_for(spec, after, ctx):
+    """`spec`, the step before `after`, as it is built: a timing step gives a fractionally spaced equalizer behind it
+    (its "sps") that many samples a symbol, where its method can and it doesn't say ("out") itself"""
+    if dict.get(spec, "sync") != "timing" or "out" in dict.keys(spec) or dict.get(after, "sync") != "equalize":
+        return spec
+    sps = dict.get(after, "sps")
+    if not isinstance(sps, int) or sps < 2:
+        return spec
+    method = dict.get(spec, "method")
+    for src in (ctx["overrides"].get("timing", {}), ctx["defaults"].get("timing", {}), _SYNC_DEFAULTS["timing"]):
+        method = method or src.get("method")
+    keys = step_keys("sync", "timing", method) if method in METHODS.get("timing", {}) else None
+    if not keys or "out" not in keys:
+        return spec
+    out = {**dict(dict.items(spec)), "out": sps}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
+def code_kind(step):
+    """What a definition's code step is: "block", "conv" or "words" for a `code fec` by where its name is found ("fec"
+    where the name is not said yet), else its kind; None for a step of another category"""
+    kind = step.get("code")
+    if kind != "fec" or not isinstance(step.get("name"), str):
+        return kind
+    from ...code.coding import fec_folder
+    try:
+        return fec_folder(step["name"])
+    except (FileNotFoundError, ConfigError):
+        return kind
+
 def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
-    spec = tuned(spec)
+    spec = mapped(tuned(spec), ctx.get("defaults"), ctx.get("overrides"))
     ctx["known"] = ctx.pop("known_next", rep) # (what it receives, None where a chain's input may be bits or symbols)
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
@@ -403,7 +474,6 @@ def declare_merged(**kinds):
         MERGED.add(kind)
 
 ARGS = "dict the definition's params"
-NAME = "str the name its estimates are published under (stream.est)"
 SPS = "float samples a symbol (the profile's `sps` by default)"
 MAP = {"map": "str|dict! the resource map (config/ofdm, or inline)", "args": ARGS}
 LAYOUT = {"layout": "str|dict! the known symbols (config/layout, or inline)", "args": "dict the layout's params"}

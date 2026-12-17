@@ -26,18 +26,14 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequences": {"header": "dstar_header", "data": "dstar_data"},
+      "words": {"header": "dstar_header", "data": "dstar_data"},
       "max_length": 2016,
       "scale": true,
       "threshold": 0.88,
       "before": 72
     },
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {
-      "code": "insert",
-      "lead": {"word": "0xAAAAAAAAAAAAAA", "bits": 56},
-      "tail": {"word": "0xAAAAAAAA135E", "bits": 48}
-    },
+    {"code": "insert", "lead": {"word": "0xAAAAAAAAAAAAAA"}, "tail": {"word": "0xAAAAAAAA135E"}},
     {
       "branch": "frames",
       "take": {
@@ -101,7 +97,7 @@
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dstar"},
           {"code": "interleave", "id": "deinterleave", "name": "block/dstar_header"},
-          {"code": "block", "id": "conv", "name": "uep/dstar_header"},
+          {"code": "fec", "id": "conv", "name": "uep/dstar_header"},
           {"link": "header", "id": "header", "name": "dstar_header"}
         ],
         "slow": [

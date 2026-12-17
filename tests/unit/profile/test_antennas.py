@@ -9,8 +9,8 @@ from tests.unit.sync.test_spatial import ofdm_map, multipath, TAPS
 M = ofdm_map("cover")
 
 def profile(detect):
-    steps = [{"wave": "ofdm", "map": M, "per_channel": True}, {"sync": "ports", "map": M, "ports": 2, "span": [-2, 5], "snr": 30},
-             {"symbol": "port_carriers", "map": M, "ports": 2}, *detect, {"code": "uncoded"}]
+    steps = [{"wave": "ofdm", "map": M, "per_channel": True}, {"sync": "ports", "map": M, "ports": 2, "span_samples": [-2, 5], "snr": 30},
+             {"symbol": "carriers", "map": M, "ports": 2}, *detect, {"code": "uncoded"}]
     return rp.profile.Profile("t/antennas", {"steps": steps})
 
 MULTIPLEX = [{"sync": "spatial", "method": "mmse", "noise": 1e-3}, {"symbol": "layers", "args": {"layers": 2}},

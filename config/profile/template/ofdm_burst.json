@@ -14,6 +14,7 @@
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "requires": {"baud": "312.5e3", "Fs": "20e6", "bw": "16.6e6", "min_bw": "bw/4", "min_samples": "Fs*100e-6"},
   "loopback": {"bytes": 40, "frames": 1},
+  "defaults": {"map": "template/ofdm_burst"},
   "steps": [
     {
       "sync": "burst",
@@ -24,7 +25,6 @@
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": "template/ofdm_burst",
       "symbols": [0, 1],
       "repeat": 64,
@@ -32,9 +32,9 @@
       "correct": true,
       "tune": {"window_samples": 64, "gate": 0.4}
     },
-    {"wave": "ofdm", "map": "template/ofdm_burst", "back": 4},
-    {"sync": "equalize", "method": "pilots", "map": "template/ofdm_burst", "span": [-4, 14]},
-    {"symbol": "carriers", "map": "template/ofdm_burst"},
+    {"wave": "ofdm", "back": 4},
+    {"sync": "equalize", "method": "pilots", "span_samples": [-4, 14]},
+    {"symbol": "carriers"},
     {"symbol": "constellation", "name": "psk/qpsk"},
     {"code": "uncoded"},
     {"link": "header", "id": "pdu", "name": "template_pdu"}

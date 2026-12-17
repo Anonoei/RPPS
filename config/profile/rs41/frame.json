@@ -31,10 +31,10 @@
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "tll", "ted": "zx", "tune": {"loop_bw": 0.01, "damping": 1.0}},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "find_word", "id": "sync", "sequence": "rs41_header", "errors": 6, "length": 2496},
+    {"sync": "find_word", "id": "sync", "word": "rs41_header", "errors": 6, "length": 2496},
     {"code": "scramble", "id": "mask", "name": "additive/rs41", "length": 2496},
     {"code": "interleave", "id": "codewords", "name": "block/rs41_codewords"},
-    {"code": "block", "id": "rs", "name": "rs/rs41_156_132"},
+    {"code": "fec", "id": "rs", "name": "rs/rs41_156_132"},
     {"code": "interleave", "id": "message", "name": "block/rs41_message"},
     {
       "branch": "blocks",

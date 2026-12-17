@@ -30,6 +30,19 @@ from ..base.device import gpu_only
 
 _KEEP = object() # control(): the definition left as it is
 
+FEC = ("block", "conv", "words") # What a profile's `code fec` step names
+
+def fec_folder(name):
+    """Which of config/fec's folders (`FEC`) holds the code `name`"""
+    have = [f for f in FEC if _config.find("fec", f"{f}/{name}") is not None]
+    if len(have) > 1:
+        raise ConfigError(f"code fec: {name!r} is in {' and '.join('fec/' + f for f in have)}; give one of them another name")
+    if not have:
+        found = _config.ls("fec")
+        names = sorted({n for f in FEC for n in found.get(f, ())})
+        raise FileNotFoundError(f"code fec: no code {name!r} in config/fec ({', '.join(FEC)}){_config.hint('fec', name, names)}")
+    return have[0]
+
 class Decision(Enum):
     """Coding decision type: does the decoder get hard bits or LLRs"""
     HARD = 0
@@ -101,7 +114,10 @@ class Coding(base.rpps.Pipe):
             if name is None:
                 self.encoder = self.decoder = None
             else:
-                new = cached(f"{self.folder or type(self).__name__.lower()}/{name}", **self.load_args)
+                folder = self.folder or type(self).__name__.lower()
+                if folder == "fec": # (a profile's `code fec` step whose code a header names)
+                    folder = fec_folder(name)
+                new = cached(f"{folder}/{name}", **self.load_args)
                 self.encoder, self.decoder = new.encoder, new.decoder
             self.name = name or "none"
         if frame is not None:

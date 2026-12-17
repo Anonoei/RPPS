@@ -32,19 +32,12 @@
       "tune": {"factor": 6.0, "window_samples": 8}
     },
     {"wave": "fm", "h": {"expr": "sep/rate"}},
-    {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": "wmbus_t_start",
-      "gate": 0.6,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "sync_wave", "word": "wmbus_t_start", "gate": 0.6, "correct": true},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "tll", "ted": "zx", "tune": {"loop_bw": 0.02, "damping": 1.0}},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "find_word", "id": "sync", "sequence": "wmbus_t_start", "errors": 2},
-    {"code": "block", "name": "codebook/wmbus_3of6"},
+    {"sync": "find_word", "id": "sync", "word": "wmbus_t_start", "errors": 2},
+    {"code": "fec", "name": "codebook/wmbus_3of6"},
     {"link": "header", "id": "frame", "name": "wmbus_a"}
   ],
   "controls": {

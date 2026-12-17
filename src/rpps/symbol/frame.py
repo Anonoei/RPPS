@@ -514,10 +514,10 @@ class Marker(_Frame):
         tx: the marker, then the frame's symbols
 
     symbols: the marker; or `zc` (a length) and the Zadoff-Chu root and shift, controlled per frame (`root`, `shift`),
-    or `sequence` (a definition with symbols), so a transmitter sends the preamble that says what its frame is.
+    or `word` (a definition with symbols), so a transmitter sends the preamble that says what its frame is.
     length: symbols of a frame after the marker; None: frames as a profile's control starts them (`frame`).
     """
-    CONTROLS = {"frame": "live", "root": "live", "shift": "live", "sequence": "live"}
+    CONTROLS = {"frame": "live", "root": "live", "shift": "live", "word": "live"}
 
     def __init__(self, symbols=None, length=None, zc=None, root=None, shift=0, name="marker"):
         super().__init__()
@@ -537,12 +537,12 @@ class Marker(_Frame):
             from ..sequence import zadoff_chu
             self.symbols = zadoff_chu(self.root, self.zc, self.shift)
         if self.symbols is None:
-            raise ValueError("symbol Marker: its symbols, a sequence, or a Zadoff-Chu length and root")
+            raise ValueError("symbol Marker: its symbols, a word, or a Zadoff-Chu length and root")
 
-    def control(self, frame=None, root=None, shift=None, sequence=None):
-        if sequence is not None:
+    def control(self, frame=None, root=None, shift=None, word=None):
+        if word is not None:
             from .. import sequence as seq
-            self.symbols = np.asarray(seq.load(sequence).symbols, dtype=np.complex128)
+            self.symbols = np.asarray(seq.load(word).symbols, dtype=np.complex128)
         if root is not None or shift is not None:
             self.root = self.root if root is None else int(root)
             self.shift = self.shift if shift is None else int(shift)

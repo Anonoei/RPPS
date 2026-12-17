@@ -34,6 +34,6 @@
     },
     {"symbol": "keying", "name": "tones/jt65", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
     {"code": "interleave", "name": "block/jt65"},
-    {"code": "block", "name": "rs/jt65", "message": {"bits": 72, "kind": "jt65", "check": "rs/jt65"}}
+    {"code": "fec", "name": "rs/jt65", "message": {"bits": 72, "kind": "jt65", "check": "rs/jt65"}}
   ]
 }

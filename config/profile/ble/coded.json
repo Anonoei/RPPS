@@ -41,13 +41,13 @@
       "tune": {"factor": 6.0, "window_samples": 8}
     },
     {"wave": "fm", "h": 0.5},
-    {"sync": "preamble", "id": "aa_wave", "name": "aa_wave", "sequence": "ble_coded_aa", "gate": 0.6, "correct": true},
+    {"sync": "preamble", "id": "aa_wave", "word": "ble_coded_aa", "gate": 0.6, "correct": true},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "aa_wave"},
-    {"code": "insert", "id": "preamble", "sequence": "ble_coded_preamble"},
+    {"code": "insert", "id": "preamble", "word": "ble_coded_preamble"},
     {"symbol": "spread", "id": "pattern", "sequence": "ble_coded", "args": {"s": 8}},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"code": "conv", "name": "k4_17_13/1_2"},
+    {"code": "fec", "name": "k4_17_13/1_2"},
     {"link": "header", "id": "coding", "name": "ble_coded", "args": {"channel": {"param": "channel"}}},
     {"link": "header", "id": "pdu", "name": "ble_adv"}
   ],

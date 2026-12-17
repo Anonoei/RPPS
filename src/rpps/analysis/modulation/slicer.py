@@ -87,9 +87,9 @@ def steps(sps, offset, level=0.0, turn=None):
     high value a one. turn: of the complex samples themselves (the `differential` trace), the signal read at those
     instants, each symbol against the one before, turned back by `turn` [rad] (`bias`), the bit a 1 where the phase held"""
     out = [{"signal": "level", "level": round(float(level), 9)}] if level and turn is None else []
-    out.append({"sync": "timing", "method": "fixed", "sps": round(float(sps), 9), "offset": round(float(offset), 6)})
+    out.append({"sync": "timing", "method": "fixed", "sps": round(float(sps), 9), "offset_samples": round(float(offset), 6)})
     if turn is not None:
-        out += [{"symbol": "differential", "lag": 1}, {"symbol": "rotate", "degrees": [round(float(np.degrees(-turn)), 6)]}]
+        out += [{"symbol": "differential", "lag": 1}, {"code": "scramble", "phases": [round(float(np.degrees(-turn)), 6)]}]
     return out + [{"symbol": "constellation", "name": "bpsk", "mapping": "R180"}]
 
 @dataclass

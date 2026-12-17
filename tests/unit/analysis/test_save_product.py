@@ -33,8 +33,8 @@ def test_the_bits_it_takes(tmp_path, offset):
     obj = json.loads(files[-1].read_text())
     assert files[-1] == tmp_path/"profile/guess/t.json"
     after = obj["steps"][[s.get("symbol") for s in obj["steps"]].index("constellation") + 1:]
-    skip = next((s["count"] for s in after if s.get("code") == "drop"), 0)
-    take = next(s for s in after if s.get("code") == "take")
+    skip = next((s["first"] for s in after if s.get("code") == "take" and "every" not in s), 0)
+    take = next(s for s in after if s.get("code") == "take" and "every" in s)
     frames = 6
     rng = np.random.default_rng(7)
     sent = rng.integers(0, 2, (frames, 256)).astype(bool)

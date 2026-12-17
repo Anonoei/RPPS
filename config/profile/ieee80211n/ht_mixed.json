@@ -76,9 +76,9 @@
         "id": "{p}_ch",
         "map": {"param": "ht_map"},
         "args": {"ports": "{ports}"},
-        "span": [{"expr": "-16*w"}, {"expr": "14*w"}]
+        "span_samples": [{"expr": "-16*w"}, {"expr": "14*w"}]
       },
-      {"symbol": "port_carriers", "id": "{p}_cells", "map": {"param": "ht_map"}, "args": {"ports": "{ports}"}}
+      {"symbol": "carriers", "id": "{p}_cells", "map": {"param": "ht_map"}, "args": {"ports": "{ports}"}}
     ],
     "front_drive": {
       "{p}_ofdm": {"args.cp": {"calc": "(16 - 8*short_gi)*w"}, "args.ports": "nss"},
@@ -129,17 +129,15 @@
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": {"expr": "16*w"},
       "search": {"expr": "600*w"},
-      "offset": {"expr": "-64*w"},
+      "offset_samples": {"expr": "-64*w"},
       "correct": true,
       "tune": {"window_samples": {"expr": "96*w"}, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": {"param": "legacy_map"},
       "symbols": [1, 2],
       "repeat": {"expr": "64*w"},
@@ -231,10 +229,10 @@
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 1},
             "ports": 1,
-            "span": [{"expr": "-8*w"}, {"expr": "14*w"}]
+            "span_samples": [{"expr": "-8*w"}, {"expr": "14*w"}]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "lsig_cells",
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 1},
@@ -243,7 +241,7 @@
           {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "lsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "htsig": [
@@ -260,10 +258,10 @@
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 0},
             "ports": 1,
-            "span": [{"expr": "-8*w"}, {"expr": "14*w"}]
+            "span_samples": [{"expr": "-8*w"}, {"expr": "14*w"}]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "htsig_cells",
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 0},
@@ -272,7 +270,7 @@
           {"sync": "spatial", "id": "htsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "htsig_map", "name": "psk/bpsk_q"},
           {"code": "interleave", "id": "htsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "htsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "htsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "htsig", "name": "ieee80211n_htsig", "publish": ["failed"]}
         ],
         "ht": [
@@ -292,7 +290,7 @@
               "nrot": {"expr": "11 if w == 1 else 29"}
             }
           },
-          {"code": "conv", "id": "ht_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "ht_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "ht_scr"},
           {"$use": "psdu", "id": "psdu"}
         ],
@@ -308,7 +306,7 @@
             "args": {"ncbps": {"param": "nsd"}, "nbpsc": 1, "nss": 1}
           },
           {
-            "code": "block",
+            "code": "fec",
             "id": "ht_ldpc_code",
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": {"param": "nsd"}, "rate": "1_2", "stbc": 0}
@@ -332,7 +330,7 @@
               "nrot": {"expr": "11 if w == 1 else 29"}
             }
           },
-          {"code": "conv", "id": "stbc_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "stbc_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "stbc_scr"},
           {"$use": "psdu", "id": "psdu_stbc"}
         ],
@@ -347,7 +345,7 @@
             "args": {"ncbps": {"param": "nsd"}, "nbpsc": 1, "nss": 1}
           },
           {
-            "code": "block",
+            "code": "fec",
             "id": "stbc_ldpc_code",
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": {"param": "nsd"}, "rate": "1_2", "stbc": 1}
@@ -363,19 +361,13 @@
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 0},
             "ports": 1,
-            "span": [-8, 14]
+            "span_samples": [-8, 14]
           },
-          {
-            "symbol": "port_carriers",
-            "id": "a_cells",
-            "map": "ieee80211a/20mhz",
-            "args": {"signal_data": 0},
-            "ports": 1
-          },
+          {"symbol": "carriers", "id": "a_cells", "map": "ieee80211a/20mhz", "args": {"signal_data": 0}, "ports": 1},
           {"sync": "spatial", "id": "a_eq", "method": "zf"},
           {"symbol": "constellation", "id": "a_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "a_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "a_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "a_code", "name": "k7_133_171/1_2"},
           {"code": "scramble", "id": "a_scr", "name": "additive/ieee80211a_ofdm", "recover": 7},
           {"link": "header", "id": "legacy_psdu", "name": "ieee80211a_psdu"}
         ]

@@ -28,10 +28,14 @@ Profile steps were renamed. Old names are not read; the Python operators are unc
 | `sync puncture` | `sync puncture_phase` |
 | `sync pilots` | `sync equalize` with `"method": "pilots"` |
 | `sync runs` | `sync timing` with `"method": "runs"` |
-| `sync skip` | `code drop` |
+| `sync skip`, `code drop` with `count` | `code take` with `first` |
 | `code marker`, `symbol marker`, `code surround`, `code place` | `code insert` |
 | `symbol take`, `symbol interleave`, `symbol scramble` | `code take`, `code interleave`, `code scramble`, which take symbols too |
-| `symbol turn` | `symbol rotate` |
+| `code block`, `code conv`, `code words` | `code fec`: the definition's name says which |
+| `symbol puncture` with `at` | `code take` with `drop` |
+| `symbol turn`, `symbol rotate` with `degrees` | `code scramble` with `phases` |
+| `symbol port_carriers` | `symbol carriers` with `ports` |
+| `signal decimate` with `ratio`, `offset` | `signal resample` with `down`, `"taps": 0`, `first` |
 | `link frame`, `link delimited` | `link framing`, `link split` |
 
 Anything that used an old kind as a step's id needs the new kind, or an `"id"` with the old name.
@@ -48,6 +52,19 @@ Anything that used an old kind as a step's id needs the new kind, or an `"id"` w
 | `track` (ofdm) | `track_samples` |
 | `bw` of the `costas` and `tll` loops | `loop_bw` |
 | `bw` of `wave ssb` | `bw_hz` |
+| `offset` of a beacon; of a preamble, `timing` fixed; of `cpm` | `offset_hz`; `offset_samples`; `offset_symbols` |
+| `span` of a beacon; of `equalize` pilots, `ports`; of `ofdm` word, `squelch` noise | `span_hz`; `span_samples`; `span_symbols` |
+| `resolution` of a beacon | `resolution_hz` |
+| `gate` of a burst step, `"energy"` or `"plan"` | `by` |
+| `sequence` naming a step's known word or symbols | `word` |
+| `sequences`, a frame sync's alternatives | `words` |
+| `"word": 7376, "bits": 16` | `"word": "0x1cd0"` (a number with `bits` still works, for a computed word) |
+| `words`, the flag of `find_word` on a header | `publish_words` |
+| `"pattern": {"sequence": name}` of `find_period` | `"pattern": {"word": name}` |
+| `name` of a sync step, the name its estimates go under | `id` (so a step with an `id` and no `name` now publishes under its `id`) |
+
+A control that drove `sequence` of a `find_word` or `insert` step drives `word`. A `find_period` with a `check` has `unit` 1
+and `polarity` false unless it says otherwise (they were 8 and true).
 
 ### Added
 
@@ -89,6 +106,7 @@ Anything that used an old kind as a step's id needs the new kind, or an `"id"` w
 #### Transmit
 - Continuous transmit: packets go into one stream that never stops (`--continuous`, `--idle`)
 - A profile's `"idle"` says what it sends with no data (`ax25/afsk1200`, `ax25/g3ruh9600`, `gsm/tch_fs`)
+- IRIG 106 and MIL-STD-188-181 profiles transmit continuously
 - `rpps tx` refuses to send packets on a stream profile that has no `"idle"`
 
 #### Identify and analysis
@@ -103,6 +121,8 @@ Anything that used an old kind as a step's id needs the new kind, or an `"id"` w
 
 #### Profile and step features
 - `profile` step: another profile's steps in place
+- `defaults.map`: a profile's OFDM resource map, said once
+- `detect` `accept` takes a list of estimates, any of which counts
 - `framed` step: a sync word every N symbols, said once
 - `"tune"` groups a step's tuning settings
 - Every step kind and sync method describes itself in `rpps steps`
@@ -114,6 +134,7 @@ Anything that used an old kind as a step's id needs the new kind, or an `"id"` w
 - Branches: `"balance"` for bits the transmitter works out
 - Headers: `"value"` fields, `"failed": "keep"`, size-setting fields, `"header": true` on blocks
 - HDLC frames: `burst`, for frames behind a coded length header
+- `sync find_period` transmits its framing with `send`
 - `link split` `"pad_last"`
 - `link reassemble` `"resync"`, `"tail"` and `"frames"`
 - Beacons over several OFDM symbols, with subcarriers off the grid
@@ -166,6 +187,7 @@ Anything that used an old kind as a step's id needs the new kind, or an `"id"` w
 - Recurrence seeds wider than 64 bits overflowed
 - Header compression fields named like reserved ones were silently misread
 - `hdlc_nrzi` restarted the line level on every call
+- An `Encoder` failed for a profile with a parameter of its own called `rate`
 
 #### Commands
 - `rpps trace` crashed on a `find_word` that reinserts its word

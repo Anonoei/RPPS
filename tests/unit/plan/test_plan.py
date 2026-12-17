@@ -140,7 +140,7 @@ def test_plan_gate_cuts_what_energy_misses(rng):
     for gate in ("energy", "plan"):
         for st in obj["steps"]:
             if st.get("sync") == "burst":
-                st["gate"], st["origin"] = gate, -LEAD/8e6*NCR
+                st["by"], st["origin"] = gate, -LEAD/8e6*NCR
         rx, n = rp._config.load_obj("profile", "test/gate", obj).rx(), 0
         for blk in rp.source.Memory(y, Fs=8e6)(1 << 15):
             blk + rx

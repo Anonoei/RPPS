@@ -1,7 +1,7 @@
 """Steps of vestigial sideband signals and their framing: the pilot's lock, the matched filter, timing and equalization
 by a periodic word and a frame's known symbols, and trellis encoders taking the symbols in turn"""
 from ...base.types import Rep
-from ._core import STAGE, DECODE, ENCODE, register_step, register_sync_method, _need, _given, NAME, SPS, BW, GATE, declare_steps, declare_methods
+from ._core import STAGE, DECODE, ENCODE, register_step, register_sync_method, _need, _given, SPS, BW, GATE, declare_steps, declare_methods
 
 @register_step("sync", "tone")
 def _tone(kind, spec, rep, ctx):
@@ -25,14 +25,14 @@ def _word_timing(m, rep, ctx):
     """Timing and segment alignment from a word every "period" symbols (rpps.sync.time.WordTiming)"""
     from ... import sync
     return sync.time.WordTiming(_need(m, "word", "timing word"), _need(m, "period", "timing word"),
-                                **_given(m, ("sps", "window_words:window", "acquire_words:acquire", "clock", "bw", "gate", "misses:relock", "name")))
+                                **_given(m, ("sps", "window_words:window", "acquire_words:acquire", "clock", "bw", "gate", "misses:relock", "id:name")))
 
 @register_sync_method("equalize", "frame")
 def _frame_ls(m, rep, ctx):
     """A layout's frames found and equalized to real "levels" (rpps.sync.equalize.FrameLS)"""
     from ... import sync
     return sync.equalize.FrameLS(_need(m, "layout", "equalize frame"), _need(m, "levels", "equalize frame"), **_given(
-        m, ("taps", "pre", "blocks", "train", "iters", "forget", "threshold", "misses", "ignore", "data", "name")))
+        m, ("taps", "pre", "blocks", "train", "iters", "forget", "threshold", "misses", "ignore", "data", "id:name")))
 
 @register_step("code", "commutator")
 def _commutator(kind, spec, rep, ctx):
@@ -56,14 +56,14 @@ declare_steps("code",
 declare_methods("timing",
     word={"word": "any! the periodic word", "period": "int! symbols between", "sps": SPS, "window_words": "int words a window",
     "acquire_words": "int words to acquire", "clock": "float the clock's range", "bw": BW, "gate": GATE,
-    "misses": "int misses before it acquires again", "name": NAME})
+    "misses": "int misses before it acquires again"})
 
 declare_methods("equalize",
     frame={"layout": "str|dict! the frame's known symbols", "levels": "list! the real levels", "taps": "int taps",
     "pre": "int of them early", "blocks": "int frames trained on", "train": "int symbols a pass",
     "iters": "int passes", "forget": "float how fast old frames are forgotten",
     "threshold": "float the frame sync's", "misses": "int before it searches again",
-    "ignore": "list positions left out", "data": "int data symbols a frame", "name": NAME})
+    "ignore": "list positions left out", "data": "int data symbols a frame"})
 
 declare_steps("sync",
     tone={"freq": "float! the pilot [Hz, or cycles a symbol]", "window_samples": "int samples", "kp": "float loop gain",

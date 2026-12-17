@@ -33,7 +33,7 @@ def _wave_cpm(kind, spec, rep, ctx):
         return [(STAGE, signal.filters.ShiftFreqIdx(turn, 0.0))], tx, rep
     if how != "trellis":
         raise ConfigError(f"wave cpm: \"receive\" is \"trellis\" or \"laurent\", not {how!r}")
-    keys = ("reduce", "window_s:window", "min_symbols", "max_symbols", "tail", "phase", "offset", "bw", "fmax", "gate", "misses:relock",
+    keys = ("reduce", "window_s:window", "min_symbols", "max_symbols", "tail", "phase", "offset_symbols:offset", "bw", "fmax", "gate", "misses:relock",
             "maxlog")
     rx = wave.CPMDemod(mod, **_given(spec, keys), name=spec.get("id", "cpm"))
     return [(STAGE, rx)], tx, Rep.CHANNEL
@@ -46,7 +46,7 @@ declare_steps("wave",
                "symbol, for a linear receiver after it (GMSK read as BPSK)",
     "reduce": "any the receiver's reduced pulse",
     **WINDOW, "max_symbols": "int the most symbols a window holds", "tail": "int symbols held for the decision",
-    "phase": "bool track the carrier phase", "offset": "float the symbol offset", "bw": BW,
+    "phase": "bool track the carrier phase", "offset_symbols": "float the symbol offset", "bw": BW,
     "fmax": "float the largest frequency offset, of the symbol rate", "gate": GATE,
     "misses": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
 

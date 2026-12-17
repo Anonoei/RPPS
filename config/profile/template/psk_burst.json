@@ -16,11 +16,10 @@
     "sps": {"default": 4, "comment": "samples per symbol (4 MS/s at 1 Msym/s: 4)"},
     "rate": {"default": 1000000.0, "type": "float", "comment": "symbols/s"},
     "word": {
-      "default": 93827214139826,
-      "type": "int",
-      "comment": "preamble and sync word as one integer (first bit sent the most significant)"
-    },
-    "word_bits": {"default": 48, "type": "int", "comment": "its length"}
+      "default": "0x5555D9C4E1B2",
+      "type": "str",
+      "comment": "preamble and sync word, first bit sent first: 0x or 0b digits"
+    }
   },
   "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "1.35*rate", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
   "loopback": {"bytes": 20, "frames": 3},
@@ -35,27 +34,12 @@
       "tail": 8,
       "tune": {"factor": 3.0, "window_samples": 8}
     },
-    {
-      "sync": "preamble",
-      "id": "ac_wave",
-      "name": "ac_wave",
-      "gate": 0.5,
-      "correct": true,
-      "word": {"param": "word"},
-      "bits": {"param": "word_bits"}
-    },
+    {"sync": "preamble", "id": "ac_wave", "gate": 0.5, "correct": true, "word": {"param": "word"}},
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "qpsk"},
-    {
-      "sync": "find_word",
-      "id": "ac",
-      "errors": 2,
-      "keep": true,
-      "word": {"param": "word"},
-      "bits": {"param": "word_bits"}
-    },
-    {"code": "insert", "id": "sync", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
+    {"sync": "find_word", "id": "ac", "errors": 2, "keep": true, "word": {"param": "word"}},
+    {"code": "insert", "id": "sync", "word": {"param": "word"}},
     {"link": "header", "id": "pdu", "name": "template_pdu"}
   ]
 }

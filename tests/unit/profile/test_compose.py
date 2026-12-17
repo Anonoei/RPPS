@@ -121,7 +121,7 @@ def test_the_word_as_symbols():
 
 
 @pytest.mark.parametrize("over, says", [
-    ({"symbols": [0, 1]}, "either"), ({"bits": None}, "go together"), ({"word": 1 << 40}, "does not fit"),
+    ({"symbols": [0, 1]}, "either"), ({"bits": None}, "needs `bits`"), ({"word": 1 << 40}, "does not fit"),
     ({"length": 16}, "no longer than its word"), ({"lenght": 16}, "no key 'lenght'"),
     ({"constellation": "bpsk", "unaligned": True}, "one bit"), ({"word": None, "bits": None, "symbols": [0, 7]}, "labels 0 to 3")])
 def test_said_wrong(over, says):

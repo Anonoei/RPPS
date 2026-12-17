@@ -14,7 +14,7 @@ the receiver tries the candidates on the first samples, takes the one that check
                                           of the "keep" best (FFT size, prefix) pairs tried (default 2). Judged on the
                                           window's first "symbols" of each: enough to pass a silent start
       "accept": {"message": "fac", "count": 2},     a candidate is taken when its probe gives so many messages of that kind
-                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4}. "unchecked":
+                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4} (a list: any of them). "unchecked":
                                           true counts messages with no check too (a signalling block with a code but no
                                           CRC: one whose code failed still does not count)
       "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
@@ -89,8 +89,9 @@ class Detect:
         self.accept = _only(obj["accept"], ("message", "count", "est", "min", "unchecked"), (), f"{where} accept")
         if "message" not in self.accept and "est" not in self.accept:
             raise ConfigError(f"{where} accept: a \"message\" kind, an estimate (\"est\"), or both")
-        if "est" in self.accept and ("." not in self.accept["est"] or "min" not in self.accept):
-            raise ConfigError(f"{where} accept: \"est\" is \"<name>.<key>\" of stream.est, with its \"min\"")
+        est = self.accept.get("est", [])
+        if "est" in self.accept and (any("." not in e for e in ([est] if isinstance(est, str) else est) or [""]) or "min" not in self.accept):
+            raise ConfigError(f"{where} accept: \"est\" is \"<step id>.<key>\" of stream.est (or a list: any of them), with its \"min\"")
         learn = obj.get("learn") or []
         self.learn = [dict(r) for r in ([learn] if isinstance(learn, dict) else learn)]
         for r in self.learn:
@@ -260,11 +261,11 @@ class DetectRunner(Reporting):
                 if metric < int(acc.get("count", 1)):
                     return None
             if "est" in acc:
-                name, _, key = acc["est"].partition(".")
-                v = stream.est.get(name, {}).get(key)
-                if v is None or not v >= acc["min"]:
+                named = [e.partition(".") for e in ([acc["est"]] if isinstance(acc["est"], str) else acc["est"])]
+                got = [v for name, _, key in named if (v := stream.est.get(name, {}).get(key)) is not None]
+                if not got or not max(got) >= acc["min"]:
                     return None
-                metric = float(v)
+                metric = float(max(got))
             stale = False # (a rule learned params the probe was not made with: the rules after it read a new one's)
             for rule in spec.learn:
                 want = {k: src for k, src in rule["params"].items() if k not in self.profile.given}

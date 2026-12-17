@@ -37,7 +37,7 @@
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {"symbol": "constellation", "shape": "OOK"},
-    {"sync": "find_word", "id": "preamble", "sequence": {"param": "pair"}, "errors": 3},
+    {"sync": "find_word", "id": "preamble", "word": {"param": "pair"}, "errors": 3},
     {"link": "header", "id": "frame", "name": "dme"}
   ],
   "controls": {

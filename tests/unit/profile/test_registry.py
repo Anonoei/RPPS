@@ -21,12 +21,12 @@ class Gain(Stage):
 def test_every_category_and_kind_is_registered():
     kinds = steps.kinds()
     assert {"signal", "sync", "wave", "symbol", "code", "link"} <= set(kinds)
-    assert {"filter", "decimate", "class", "dc_block", "deemphasis", "shift"} <= set(kinds["signal"])
+    assert {"filter", "resample", "class", "dc_block", "deemphasis", "shift"} <= set(kinds["signal"])
     assert {"timing", "carrier", "equalize", "squelch"} <= set(kinds["sync"])
     assert {"oerder_meyr", "mat", "known", "fixed", "mm", "gardner", "tll"} <= set(steps.methods("timing"))
 
 def test_unknown_kind_lists_what_there_is():
-    with pytest.raises(ConfigError, match="have .*decimate"):
+    with pytest.raises(ConfigError, match="have .*resample"):
         steps.build({"signal": "nope"}, rp.base.types.Rep.SAMPLES, steps.context())
 
 def test_a_registered_kind_builds(monkeypatch):

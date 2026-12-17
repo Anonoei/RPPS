@@ -26,6 +26,6 @@
     ],
     "carrier": null,
     "puncture_phase": {"rails": true},
-    "+after:conv": [{"code": "line", "name": "nrzm"}]
+    "+after:fec": [{"code": "line", "name": "nrzm"}]
   }
 }

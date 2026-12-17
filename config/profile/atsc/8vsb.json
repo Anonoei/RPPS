@@ -49,12 +49,11 @@
     {"symbol": "pilots", "layout": "atsc/field", "repeat": true},
     {"code": "commutator", "name": "block/trellis/atsc_8vsb", "ways": 12, "period": 828, "advance": 4, "unit": 4},
     {"code": "interleave", "name": "forney/52_4", "args": {"trim": true}},
-    {"code": "block", "name": "rs/207_187"},
+    {"code": "fec", "name": "rs/207_187"},
     {"code": "scramble", "name": "additive/atsc"},
     {
       "code": "insert",
       "word": "0x47",
-      "bits": 8,
       "length": 1496,
       "restore": true,
       "message": {

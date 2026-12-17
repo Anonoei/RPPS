@@ -31,22 +31,14 @@
     {
       "sync": "preamble",
       "id": "train_wave",
-      "name": "train_wave",
-      "sequence": "tetra_extended_training",
+      "word": "tetra_extended_training",
       "gate": 0.5,
       "correct": true,
-      "offset": {"expr": "-44*sps"}
+      "offset_samples": {"expr": "-44*sps"}
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
-    {
-      "sync": "find_word",
-      "id": "fs",
-      "sequence": "tetra_extended_training",
-      "before": 44,
-      "length": 103,
-      "threshold": 0.6
-    },
+    {"sync": "find_word", "id": "fs", "word": "tetra_extended_training", "before": 44, "length": 103, "threshold": 0.6},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "qpsk"},
     {
@@ -67,7 +59,7 @@
             "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 168}
           },
           {"code": "interleave", "id": "deinterleave", "name": "block/tetra", "args": {"n": 168, "a": 13}},
-          {"code": "conv", "name": "tetra_rcpc/2_3"},
+          {"code": "fec", "name": "tetra_rcpc/2_3"},
           {"link": "header", "id": "mac", "name": "tetra_mac", "args": {"bits": 92}}
         ]
       }

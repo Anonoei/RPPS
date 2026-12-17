@@ -15,9 +15,9 @@ class Kind(StrEnum):
     MESSAGES = "messages"
 
 INPUTS = (Kind.SAMPLES, Kind.SYMBOLS, Kind.BITS)
-VERBS = {("code", "block"): "Decode", ("code", "conv"): "Decode", ("code", "scramble"): "Descramble",
+VERBS = {("code", "fec"): "Decode", ("code", "scramble"): "Descramble",
          ("code", "interleave"): "Deinterleave", ("code", "line"): "Line code", 
-    ("code", "take"): "Take some", ("code", "drop"): "Skip", ("link", "framing"): "Deframe", ("link", "crc"): "Check CRC",
+    ("code", "take"): "Take some", ("link", "framing"): "Deframe", ("link", "crc"): "Check CRC",
          ("link", "header"): "Read header", ("link", "split"): "Split packets", ("link", "encapsulation"): "Unpack",
          ("link", "compression"): "Decompress", ("sync", "cancel_tones"): "Cancel tones", ("sync", "find_period"): "Align to markers",
          ("sync", "find_word"): "Find frames", ("sync", "timing"): "Recover timing", ("sync", "carrier"): "Recover carrier",
@@ -26,10 +26,10 @@ VERBS = {("code", "block"): "Decode", ("code", "conv"): "Decode", ("code", "scra
          ("wave", "ssb"): "SSB demodulate", ("wave", "ofdm"): "OFDM demodulate", ("signal", "shift"): "Shift frequency",
          ("signal", "lowpass"): "Low-pass", ("signal", "highpass"): "High-pass", ("signal", "bandpass"): "Band-pass",
          ("signal", "resample"): "Resample", ("signal", "conjugate"): "Invert spectrum",
-         ("symbol", "constellation"): "Demap", ("symbol", "rotate"): "Rotate symbols",
+         ("symbol", "constellation"): "Demap",
          ("symbol", "differential"): "Differential demap", ("signal", "dc_block"): "Remove DC",
          ("signal", "bandstop"): "Band-stop",
-         ("signal", "channelize"): "Channelize", ("signal", "decimate"): "Decimate", ("signal", "deemphasis"): "De-emphasis",
+         ("signal", "channelize"): "Channelize", ("signal", "deemphasis"): "De-emphasis",
          ("signal", "erase"): "Erase spans", ("signal", "filter"): "Named filter", ("signal", "level"): "Offset and gain",
          ("signal", "subcarrier"): "Remove subcarrier",
          ("sync", "beacon"): "Follow beacon", ("sync", "cpm"): "CPM sync", ("sync", "track_code"): "Follow spreading code",
@@ -45,15 +45,12 @@ VERBS = {("code", "block"): "Decode", ("code", "conv"): "Decode", ("code", "scra
          ("symbol", "header"): "Physical header", 
          ("symbol", "keying"): "Detect keying", ("symbol", "layers"): "Layer mapping", 
          ("symbol", "multilevel"): "Multilevel demap", ("symbol", "pilots"): "Strip pilots",
-         ("symbol", "port_carriers"): "Port carriers", ("symbol", "puncture"): "Depuncture symbols",
          ("symbol", "qdelay"): "Undo Q delay", ("symbol", "spacetime"): "Space-time decode",
          ("symbol", "spatial_demap"): "Spatial demap", ("symbol", "spread"): "Despread", 
          ("code", "commutator"): "Commutated decode", ("code", "diversity"): "Combine copies", 
          ("code", "insert"): "Insert word", ("code", "try"): "Try hypotheses", ("code", "uncoded"): "Uncoded",
-         ("code", "words"): "Check words",
          ("link", "packets"): "Packets", ("link", "reassemble"): "Reassemble", ("link", "text"): "Text"} # what a step does, in words (else its kind)
-VERBS[("code", "block")] = "Block decode"
-VERBS[("code", "conv")] = "Convolutional decode"
+VERBS[("code", "fec")] = "Decode"
 
 ABOUT = {
     ("signal", "shift"): "Moves the signal up or down in frequency, to put it at zero.",
@@ -63,7 +60,6 @@ ABOUT = {
     ("signal", "bandpass"): "Keeps one band of frequencies.",
     ("signal", "bandstop"): "Removes one band of frequencies.",
     ("signal", "channelize"): "Takes one channel out of a wider capture and brings it to zero.",
-    ("signal", "decimate"): "Keeps every n-th sample: a lower sample rate, without a filter.",
     ("signal", "deemphasis"): "Undoes the pre-emphasis a transmitter applied to the audio or data.",
     ("signal", "erase"): "Mutes, or cuts out, spans of the samples.",
     ("signal", "filter"): "A filter from the library, picked by name.",
@@ -114,26 +110,20 @@ ABOUT = {
     ("symbol", "layers"): "Maps symbols to or from spatial layers.",
     ("symbol", "multilevel"): "Demaps a multilevel (coded modulation) definition.",
     ("symbol", "pilots"): "Removes known pilot symbols from among the data.",
-    ("symbol", "port_carriers"): "Takes the data cells of several antennas' OFDM carriers.",
-    ("symbol", "puncture"): "Puts back the symbols a transmitter dropped.",
     ("symbol", "qdelay"): "Undoes a cyclic delay of the Q part within blocks.",
     ("symbol", "spacetime"): "Decodes a space-time code (Alamouti).",
     ("symbol", "spatial_demap"): "Demaps symbols of several spatial layers together.",
     ("symbol", "spread"): "Takes off a spreading (chip) sequence.",
-    ("symbol", "rotate"): "Rotates the symbols by a fixed angle: fixes a phase ambiguity.",
-    ("code", "block"): "Decodes a block code (Reed-Solomon, BCH, Hamming...) by its definition.",
+    ("code", "fec"): "Decodes a code by its definition: a block code (Reed-Solomon, BCH...), a convolutional code (Viterbi) or check words.",
     ("code", "commutator"): "Decodes a code whose output is shared among several trellis encoders in turn.",
-    ("code", "conv"): "Decodes a convolutional code (Viterbi) by its definition.",
     ("code", "diversity"): "Combines repeated copies of the same bits.",
     ("code", "interleave"): "Undoes an interleaver, of bits or of symbols.",
     ("code", "line"): "Undoes a line code on the bits (NRZI, Manchester, inversion...).",
     ("code", "scramble"): "Takes off a scrambler: whitening of the bits, or a phase sequence on the symbols.",
-    ("code", "drop"): "Leaves out the first bits or symbols, where a code's words start.",
     ("code", "insert"): "A word or known symbols a transmitter puts in among the data: taken off on receive.",
     ("code", "take"): "Keeps some of the bits or symbols: every n-th, or a span.",
     ("code", "try"): "Tries several settings or hypotheses and keeps the one that checks.",
     ("code", "uncoded"): "Passes the bits on as they are: the signal carries no code.",
-    ("code", "words"): "Checks the bits against a table of words.",
     ("link", "compression"): "Decompresses a packet's contents.",
     ("link", "crc"): "Checks a frame's CRC; failing frames are marked failed.",
     ("link", "split"): "Splits packets from bits by a delimiter flag or length.",
@@ -156,16 +146,16 @@ def words(step):
 
 def turned(step):
     """How far a step turns symbols counterclockwise [degrees], for a step that only does that (`turn_step`), else None"""
-    if not isinstance(step, dict) or step.get("symbol") != "rotate" or step.get("offset"):
+    if not isinstance(step, dict) or step.get("code") != "scramble" or set(step) - {"code", "phases", "id"}:
         return None
-    degrees = step.get("degrees")
+    degrees = step.get("phases")
     return (360 - degrees[0]) % 360 if isinstance(degrees, (list, tuple)) and len(degrees) == 1 else None
 
 def turn_step(degrees):
-    """The step that turns symbols `degrees` counterclockwise, or None for a whole turn (a `symbol rotate` step takes its
-    degrees back on receive)"""
+    """The step that turns symbols `degrees` counterclockwise, or None for a whole turn (a `code scramble` step takes its
+    phases back on receive)"""
     back = round(-float(degrees) % 360, 3) % 360
-    return {"symbol": "rotate", "degrees": [back]} if back else None
+    return {"code": "scramble", "phases": [back]} if back else None
 
 def passband(steps, Fs):
     """(low, high) [Hz from the centre] of what a filter among `steps` left of samples at Fs, in the layer they give, or

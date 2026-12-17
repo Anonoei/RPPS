@@ -39,17 +39,15 @@
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": 16,
       "search": 600,
-      "offset": -64,
+      "offset_samples": -64,
       "correct": true,
       "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": "ieee80211a/20mhz",
       "symbols": [1, 2],
       "repeat": 64,
@@ -71,25 +69,26 @@
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 1},
             "ports": 1,
-            "span": [-8, 14]
+            "span_samples": [-8, 14]
           },
-          {
-            "symbol": "port_carriers",
-            "id": "lsig_cells",
-            "map": "ieee80211a/20mhz",
-            "args": {"signal_data": 1},
-            "ports": 1
-          },
+          {"symbol": "carriers", "id": "lsig_cells", "map": "ieee80211a/20mhz", "args": {"signal_data": 1}, "ports": 1},
           {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "lsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "usig": [
           {"wave": "ofdm", "id": "usig_ofdm", "map": "ieee80211ax/he_sig_a", "args": {}, "back": 4},
-          {"sync": "ports", "id": "usig_ch", "map": "ieee80211ax/he_sig_a", "args": {}, "ports": 1, "span": [-8, 14]},
-          {"symbol": "port_carriers", "id": "usig_cells", "map": "ieee80211ax/he_sig_a", "args": {}, "ports": 1},
+          {
+            "sync": "ports",
+            "id": "usig_ch",
+            "map": "ieee80211ax/he_sig_a",
+            "args": {},
+            "ports": 1,
+            "span_samples": [-8, 14]
+          },
+          {"symbol": "carriers", "id": "usig_cells", "map": "ieee80211ax/he_sig_a", "args": {}, "ports": 1},
           {"sync": "spatial", "id": "usig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "usig_map", "name": "psk/bpsk", "mapping": "R180"},
           {
@@ -98,7 +97,7 @@
             "name": "block/ieee80211n_ht",
             "args": {"ncbps": 52, "nbpsc": 1, "nss": 1}
           },
-          {"code": "conv", "id": "usig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "usig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "usigh", "name": "ieee80211be_usig", "publish": ["failed"]}
         ]
       }

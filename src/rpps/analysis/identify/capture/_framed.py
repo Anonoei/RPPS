@@ -203,7 +203,7 @@ def worded(z, det, period, measured=None):
         try:
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
             step = _symbol_sync(obj["steps"])
-            if step is None or "header" in step or not ("word" in step or "sequence" in step or "sequences" in step):
+            if step is None or "header" in step or not ("word" in step or "words" in step):
                 continue
             length = step.get("length")
             if not isinstance(length, int) or length <= 0:
@@ -373,28 +373,29 @@ def _sync_words(steps):
             out += _sync_words(b.get("steps", []) if isinstance(b, dict) else b)
         if s.get("sync") != "find_word":
             continue
-        words = s.get("sequences") or s.get("sequence") or ([s] if "word" in s else None)
-        words = list(words.values()) if isinstance(words, dict) and "word" not in words and "sequence" not in words \
-            else words if isinstance(words, list) else [words]
+        words = list(s["words"].values()) if "words" in s else [s if "bits" in s else s.get("word")]
         try:
             bits = [_word_length(w, load) for w in words]
         except Exception: # (a word not among the sequences)
             continue
         if all(v is not None and v >= settings.framed.SYNC_BITS for v in bits):
             # (the name its estimates go under: the step's defaults, rpps.profile.steps)
-            out.append(s.get("name", s.get("id", "delimiter") if bits and not _SYMBOL_KEYS & set(s) else "frame"))
+            out.append(s.get("id", "delimiter" if bits and not _SYMBOL_KEYS & set(s) else "frame"))
     return out
 
-_SYMBOL_KEYS = frozenset(("threshold", "sequences", "zc", "period", "before", "segments", "unaligned", "cpm", "layout"))
+_SYMBOL_KEYS = frozenset(("threshold", "words", "zc", "period", "before", "segments", "unaligned", "cpm", "layout"))
 
 def _word_length(w, load):
-    """Bits of a frame sync's word: a sequence's name, or inline ({"word", "bits"} or {"sequence"}); None unknown"""
+    """Bits of a frame sync's word: a sequence's name, 0x or 0b digits, or {"word", "bits"}; None unknown"""
     if isinstance(w, dict):
-        if "word" in w:
-            return w.get("bits")
-        w = w.get("sequence")
+        if "bits" in w:
+            return w["bits"]
+        w = w.get("word")
     if not isinstance(w, str):
         return None
+    from ....sequence.word import word_literal
+    if word_literal(w):
+        return (4 if w[:2].lower() == "0x" else 1) * (len(w) - 2)
     bits = getattr(load(w), "bits", None)
     return None if bits is None else len(bits)
 

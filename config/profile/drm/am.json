@@ -109,24 +109,12 @@
     ],
     "lost": {"windows": 2, "message": "fac"}
   },
+  "defaults": {"map": {"name": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}}},
   "steps": [
     {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window_s": 0.2},
-    {"wave": "ofdm", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}, "back": 8},
-    {
-      "sync": "ofdm",
-      "id": "pattern",
-      "method": "pilots",
-      "map": {"expr": "'drm/' + mode"},
-      "args": {"occupancy": {"param": "occupancy"}},
-      "shifts": {"param": "shifts"}
-    },
-    {
-      "sync": "equalize",
-      "method": "pilots",
-      "id": "pilots",
-      "map": {"expr": "'drm/' + mode"},
-      "args": {"occupancy": {"param": "occupancy"}}
-    },
+    {"wave": "ofdm", "back": 8},
+    {"sync": "ofdm", "id": "pattern", "method": "pilots", "shifts": {"param": "shifts"}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots"},
     {
       "branch": "channels",
       "frame": {"expr": "mode.ns*mode.n"},

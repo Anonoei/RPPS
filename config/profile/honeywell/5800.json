@@ -48,16 +48,9 @@
       "tune": {"window_s": 0.05}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 24}, "tail": {"word": 0, "bits": 24}},
-    {"code": "insert", "id": "preamble", "lead": {"word": 2, "bits": 2, "repeat": {"expr": "lead"}}},
-    {
-      "sync": "find_word",
-      "id": "sync",
-      "sequence": "honeywell_5800_start",
-      "errors": 1,
-      "polarity": false,
-      "length": 96
-    },
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x000000"}, "tail": {"word": "0x000000"}},
+    {"code": "insert", "id": "preamble", "lead": {"word": "0b10", "repeat": {"expr": "lead"}}},
+    {"sync": "find_word", "id": "sync", "word": "honeywell_5800_start", "errors": 1, "polarity": false, "length": 96},
     {"code": "line", "id": "chips", "name": "manchester"},
     {"link": "header", "id": "message", "name": "honeywell_5800"}
   ]

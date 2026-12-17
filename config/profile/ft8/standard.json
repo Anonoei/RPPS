@@ -33,7 +33,7 @@
       "rep": "symbols"
     },
     {"symbol": "keying", "name": "tones/ft8", "args": {"sps": {"param": "sps"}}, "noise": "estimate"},
-    {"code": "block", "name": "ldpc/ft8_174_91"},
+    {"code": "fec", "name": "ldpc/ft8_174_91"},
     {
       "link": "crc",
       "name": "crc14_ft8",

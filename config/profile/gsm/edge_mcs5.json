@@ -57,7 +57,7 @@
     {
       "sync": "find_word",
       "id": "fs",
-      "sequence": "gsm_sch",
+      "word": "gsm_sch",
       "cpm": "gmsk/gsm",
       "sps": {"param": "sps"},
       "trim": 2,
@@ -107,19 +107,19 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
+          {"code": "fec", "id": "sch_code", "name": "uep/gsm_sch"},
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "header": [
           {"$use": "psk_burst", "$with": {"p": "header"}},
           {"code": "interleave", "id": "header_deinterleave", "name": "block/gsm_mcs5_header"},
-          {"code": "block", "id": "header_code", "name": "uep/gsm_mcs5_header"},
+          {"code": "fec", "id": "header_code", "name": "uep/gsm_mcs5_header"},
           {"link": "header", "id": "header", "name": "gsm_mcs5"}
         ],
         "data": [
           {"$use": "psk_burst", "$with": {"p": "data"}},
           {"code": "interleave", "id": "data_deinterleave", "name": "block/gsm_mcs5_data"},
-          {"code": "block", "id": "data_code", "name": {"expr": "'uep/gsm_mcs5_' + puncturing"}},
+          {"code": "fec", "id": "data_code", "name": {"expr": "'uep/gsm_mcs5_' + puncturing"}},
           {"link": "header", "id": "data", "name": "gsm_mcs5_data"}
         ]
       }

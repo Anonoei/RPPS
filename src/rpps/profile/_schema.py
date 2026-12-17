@@ -37,7 +37,8 @@ def _kind(category, kind):
             props["method"] = _method(methods)
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
-    required = [k for k, v in (keys or {}).items() if v.required]
+    required = [k for k, v in (keys or {}).items() if v.required
+                and not (k == "map" and (category, kind) in _core.MAPPED)] # (that one may be the profile's "defaults".map)
     if required and not (category == "sync" and kind in _core.MERGED): # (those may come from the profile's "defaults")
         rule = {"allOf": [rule, {"if": {"required": [category], "properties": {category: {"const": kind}},
                                         "not": {"required": ["$use"]}},
@@ -65,7 +66,7 @@ KEYS = {
     "define": (_OBJ, "values written once, put in by {\"$use\": name, \"$with\": {...}} (guide Definitions)"),
     "extends": ({"type": "string"}, "the profile this one changes (guide Definitions, Parents and children)"),
     "abstract": ({"type": "boolean"}, "only to be extended"),
-    "defaults": (_OBJ, "sync methods and loop settings by step kind (rpps.profile)"),
+    "defaults": (_OBJ, "sync methods and loop settings by step kind, and `map`: the resource map of the steps that name none (rpps.profile)"),
     "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
     "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
     "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf, band, channels (rpps.profile.catalogue)"),

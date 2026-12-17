@@ -29,8 +29,8 @@
       "sync": "beacon",
       "name": "nbiot",
       "id": "cell",
-      "offset": {"expr": "offset + 7500"},
-      "span": {"param": "span"},
+      "offset_hz": {"expr": "offset + 7500"},
+      "span_hz": {"param": "span"},
       "ident": {"param": "pci"}
     },
     {"wave": "ofdm", "id": "ofdm", "map": "nbiot/subframe", "back": 2, "carrier": 7500.0, "carrier_period": 38400},
@@ -49,13 +49,7 @@
       "select": {"npbch": {"step": "cell", "when": "sf % 10 == 0"}},
       "branches": {
         "npbch": [
-          {
-            "symbol": "port_carriers",
-            "id": "npbch_cells",
-            "map": "nbiot/npbch",
-            "ports": 2,
-            "args": {"pci": 0, "ports": 2}
-          },
+          {"symbol": "carriers", "id": "npbch_cells", "map": "nbiot/npbch", "ports": 2, "args": {"pci": 0, "ports": 2}},
           {
             "code": "try",
             "id": "mib",
@@ -80,8 +74,8 @@
               {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
               {"code": "insert", "length": 1600, "offset": {"hyp": "offset"}},
               {"code": "scramble", "name": "additive/nbiot_npbch", "args": {"pci": {"hcalc": "pci"}}},
-              {"code": "block", "name": "ratematch/lte_conv", "args": {"D": 50, "E": 1600}},
-              {"code": "conv", "name": "k7_133_171_165/1_3"},
+              {"code": "fec", "id": "block", "name": "ratematch/lte_conv", "args": {"D": 50, "E": 1600}},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
               {"link": "header", "name": "nbiot_mib", "args": {"mask": {"hyp": "mask"}}}
             ]
           }

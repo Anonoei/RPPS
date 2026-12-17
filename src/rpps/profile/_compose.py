@@ -3,7 +3,7 @@ builds, runs and transmits a profile sees only the steps they give
 
 **Another profile's steps.** A deframer that reads decoded bits, after the profile that decodes them:
 
-    "steps": [..., {"code": "block", "name": "product/x"},
+    "steps": [..., {"code": "fec", "name": "product/x"},
               {"profile": "my/frame/e1", "id": "e1", "args": {"slot": {"param": "slot"}}}]
 
 The named profile's steps stand there, loaded with "args" (values for its params), and its "controls" join this profile's. An id of its steps
@@ -73,10 +73,11 @@ def _included(step, name, taken):
         inner = _config.resolve(_config.read(file), step.get("args"), f"profile/{ref}")
     finally:
         _LOADING.reset(token)
-    if inner.get("defaults"):
+    if set(inner.get("defaults") or ()) - {"map"}:
         raise ConfigError(f"{where}: it has sync \"defaults\", which would not reach its steps: put them on the steps")
     prefix = step.get("id", ref.split("/")[-1])
-    steps = [dict(s) for s in inner["steps"]]
+    from .steps._core import mapped
+    steps = [dict(mapped(s, inner.get("defaults"))) for s in inner["steps"]]
     controls = inner.get("controls") or {}
     ids = {_id(s) for s in steps}
     renamed = {i: f"{prefix}.{i}" for i in ids if i in taken}
@@ -108,7 +109,7 @@ def _framed(step, name):
             raise ConfigError(f"{where}: needs {k!r}")
     bps = len(symbol.load(spec["constellation"], spec.get("mapping")).points).bit_length() - 1
     if ("symbols" in spec) == ("word" in spec or "bits" in spec):
-        raise ConfigError(f"{where}: the word is either \"word\" and \"bits\", or \"symbols\"")
+        raise ConfigError(f"{where}: the word is either \"word\" or \"symbols\"")
     if "symbols" in spec:
         labels = [int(v) for v in spec["symbols"]]
         if bad := [v for v in labels if not 0 <= v < 1 << bps]:
@@ -117,9 +118,11 @@ def _framed(step, name):
         for v in labels:
             word = word << bps | v
     else:
-        if "word" not in spec or "bits" not in spec:
-            raise ConfigError(f"{where}: \"word\" and \"bits\" go together")
-        word, bits = int(spec["word"]), int(spec["bits"])
+        from .steps._core import _word
+        word, bits, _ = _word(spec, where)
+        if bits is None:
+            raise ConfigError(f"{where}: the word is given inline (0x or 0b digits), not by a definition's name")
+        word, bits = int(word, 0) if isinstance(word, str) else int(word), int(bits)
         if word < 0 or word >> bits:
             raise ConfigError(f"{where}: the word {word} does not fit in {bits} bits")
     length = int(spec["length"])

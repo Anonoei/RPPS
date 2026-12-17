@@ -41,15 +41,8 @@
       "tune": {"window_s": 0.05}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 24}, "tail": {"word": 0, "bits": 24}},
-    {
-      "sync": "find_word",
-      "id": "sync",
-      "sequence": "tpms_schrader_start",
-      "errors": 0,
-      "polarity": false,
-      "length": 120
-    },
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x000000"}, "tail": {"word": "0x000000"}},
+    {"sync": "find_word", "id": "sync", "word": "tpms_schrader_start", "errors": 0, "polarity": false, "length": 120},
     {"code": "line", "id": "chips", "name": "thomas"},
     {"link": "header", "id": "message", "name": "tpms_schrader"}
   ]

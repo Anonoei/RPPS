@@ -16,7 +16,7 @@ What a GNU Radio block is here, and how to bring in filters and codes made elsew
 | `iir_filter_ffd(fftaps, fbtaps)` | `ba_def(fftaps, fbtaps, convention="gnuradio")`. Default `oldstyle=True` adds the feedback terms, so `a = [1, -fbtaps[1:]]`; `oldstyle=False` is scipy's |
 | `single_pole_iir_filter_ff` | `iir` `single_pole` |
 | `differential_encoder_bb`, NRZI, Manchester | profile step `{"code": "line", "name": "nrzm" \| "nrzi" \| "manchester" \| "thomas" \| "invert"}` (`rp.code.Line`) |
-| `correlate_access_code`, sync words | `sequence/word` plus `{"sync": "find_word", "sequence": ...}` to find it and `{"code": "insert", "sequence": ...}` to attach / strip it |
+| `correlate_access_code`, sync words | `sequence/word` plus `{"sync": "find_word", "word": ...}` to find it and `{"code": "insert", "word": ...}` to attach / strip it |
 | `conjugate_cc` (spectral inversion) | `{"signal": "conjugate"}`; or a constellation map "inverted" at the symbol level |
 | `freq_xlating_fir_filter` + decimation | `{"signal": "channelize", "freq": ..., "width": ...}` (designed from the stream's rate) |
 | `rational_resampler` | `{"signal": "resample", "up": ..., "down": ...}` |

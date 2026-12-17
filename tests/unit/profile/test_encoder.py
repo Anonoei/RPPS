@@ -205,3 +205,9 @@ def test_device_sink_bursts_start_and_stop_each_write():
     with rp.source.DeviceSink(FakeRadio(), cf=1e6, Fs=12e3) as plain:
         with pytest.raises(ValueError, match="bursts"):
             plain.write(np.ones(3, np.complex64), at=1.0)
+
+def test_a_profile_param_called_rate():
+    enc = rp.profile.Encoder("dvbt/native", 1e6, continuous=True, rate="2/3")
+    assert enc.rate == 1e6 and len(enc.fill(units=400))
+    with pytest.raises(TypeError, match="data rate"):
+        rp.profile.Encoder("ax25/afsk1200")

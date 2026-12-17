@@ -24,12 +24,11 @@
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
     {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2", "window_bits": 600},
-    {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+    {"code": "fec", "name": "k7_171_133/ccsds_1_2"},
     {
       "sync": "find_period",
       "id": "messages",
       "period": 300,
-      "unit": 1,
       "threshold": 0.7,
       "polarity": true,
       "check": {"all": [{"word": "0x8B", "bits": 8}, {"crc": "crc24_lte_a", "over": [0, 276]}]},

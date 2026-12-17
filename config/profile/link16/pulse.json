@@ -29,10 +29,10 @@
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "find_word", "id": "sync", "sequence": "link16_sync", "errors": 4, "length": 992},
+    {"sync": "find_word", "id": "sync", "word": "link16_sync", "errors": 4, "length": 992},
     {"code": "scramble", "id": "cover", "name": "additive/link16_cover", "args": {"cover": {"param": "cover"}}},
-    {"code": "block", "name": "codebook/link16_ccsk", "id": "ccsk"},
-    {"code": "block", "name": "rs/link16_31_15", "id": "rs"},
+    {"code": "fec", "name": "codebook/link16_ccsk", "id": "ccsk"},
+    {"code": "fec", "name": "rs/link16_31_15", "id": "rs"},
     {"link": "header", "id": "word", "name": "link16_word"}
   ],
   "controls": {

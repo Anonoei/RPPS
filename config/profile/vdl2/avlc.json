@@ -36,8 +36,7 @@
     {
       "sync": "preamble",
       "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": "gbas_sync",
+      "word": "gbas_sync",
       "lead": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "gate": 0.2,
       "correct": true
@@ -46,8 +45,8 @@
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
-    {"code": "insert", "lead": {"word": "0x0", "bits": 18}, "tail": {"word": "0x0", "bits": 6}},
-    {"sync": "find_word", "id": "sync", "sequence": "gbas_sync", "errors": 6},
+    {"code": "insert", "lead": {"word": "0b000000000000000000"}, "tail": {"word": "0b000000"}},
+    {"sync": "find_word", "id": "sync", "word": "gbas_sync", "errors": 6},
     {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
     {"link": "framing", "id": "frames", "name": "avlc"}
   ],

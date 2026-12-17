@@ -29,7 +29,7 @@ def profile(order=("head", "body"), drive="fec", frame=None):
     return Profile("test/branch", {
         "steps": [{"branch": "split", "order": list(order), "frame": frame, "branches": {
             "head": [{"code": "uncoded", "id": "unc"}, {"link": "header", "id": "hdr", "name": "ble_adv"}],
-            "body": [{"code": "block", "id": "fec", "name": "hamming/7_4"}]}}],
+            "body": [{"code": "fec", "id": "fec", "name": "hamming/7_4"}]}}],
         "controls": {"hdr": {"table": "test_branch/codes", "drive": {drive: {"name": "code"}}}}})
 
 @pytest.fixture

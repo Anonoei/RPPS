@@ -90,7 +90,7 @@ def test_dpsk_is_sliced_as_the_change_of_phase_a_bit(tmp_path):
         head, _ = w.view(0, "slicer", 0, 2400, opts={"mode": "differential"})
         assert head["mode"] == "differential" and head["threshold"] == 0.0 and head["opening"] > 0.8
         said = w.slice(0, 8, head["offset"] % 8, 0.0, "differential")
-        assert "against the one before" in said and [list(s)[0] for s in w.steps] == ["sync", "symbol", "symbol", "symbol"]
+        assert "against the one before" in said and [list(s)[0] for s in w.steps] == ["sync", "symbol", "code", "symbol"]
         got = w.layers[-1]["data"]
         assert w.layers[-1]["rep"] == "bits" and max(agree(got, bits), agree(1 - got, bits)) > 0.97 # (a held phase is a 1)
         w.undo()

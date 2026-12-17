@@ -41,15 +41,15 @@
       "tail": 4,
       "tune": {"factor": 5.0, "window_samples": 8}
     },
-    {"sync": "preamble", "id": "sync_wave", "name": "sync_wave", "sequence": "gbas_sync", "gate": 0.2, "correct": true},
+    {"sync": "preamble", "id": "sync_wave", "word": "gbas_sync", "gate": 0.2, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
-    {"sync": "find_word", "id": "sync", "sequence": "gbas_sync", "errors": 6, "length": {"expr": "73 + 8*bytes"}},
+    {"sync": "find_word", "id": "sync", "word": "gbas_sync", "errors": 6, "length": {"expr": "73 + 8*bytes"}},
     {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
     {"code": "interleave", "id": "order", "name": "block/gbas_out", "args": {"bytes": {"param": "bytes"}}},
-    {"code": "block", "id": "fec", "name": "concat/gbas_burst", "args": {"bytes": {"param": "bytes"}}},
+    {"code": "fec", "id": "fec", "name": "concat/gbas_burst", "args": {"bytes": {"param": "bytes"}}},
     {"code": "interleave", "id": "bytes", "name": "block/gbas_bytes", "args": {"bytes": {"param": "bytes"}}},
     {"link": "header", "id": "train", "name": "gbas_train", "args": {"bytes": {"param": "bytes"}}},
     {"link": "header", "id": "packet", "name": "gbas_block", "args": {"bytes": {"param": "bytes"}}}

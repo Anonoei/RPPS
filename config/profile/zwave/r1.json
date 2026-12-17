@@ -14,8 +14,8 @@
     }
   },
   "steps": {
-    "sof_wave": {"sequence": "zwave_sof_r1"},
-    "sof": {"sequence": "zwave_sof_r1", "errors": 3, "insert": false},
+    "sof_wave": {"word": "zwave_sof_r1"},
+    "sof": {"word": "zwave_sof_r1", "errors": 3, "insert": false},
     "+after:sof": [{"code": "line", "name": "manchester"}],
     "burst": {"max_s": 0.1, "gap_s": 0.01},
     "mpdu": {"name": "zwave_r1"}

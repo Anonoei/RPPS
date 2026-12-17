@@ -38,17 +38,15 @@
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": 16,
       "search": 600,
-      "offset": -64,
+      "offset_samples": -64,
       "correct": true,
       "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": "ieee80211a/20mhz",
       "symbols": [1, 2],
       "repeat": 64,
@@ -70,19 +68,13 @@
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 1},
             "ports": 1,
-            "span": [-8, 14]
+            "span_samples": [-8, 14]
           },
-          {
-            "symbol": "port_carriers",
-            "id": "lsig_cells",
-            "map": "ieee80211a/20mhz",
-            "args": {"signal_data": 1},
-            "ports": 1
-          },
+          {"symbol": "carriers", "id": "lsig_cells", "map": "ieee80211a/20mhz", "args": {"signal_data": 1}, "ports": 1},
           {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "lsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "vhtsig": [
@@ -93,10 +85,10 @@
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 0},
             "ports": 1,
-            "span": [-8, 14]
+            "span_samples": [-8, 14]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "vhtsig_cells",
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 0},
@@ -110,7 +102,7 @@
           },
           {"symbol": "constellation", "id": "vhtsig_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "vhtsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "vhtsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "vhtsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "vhtsiga", "name": "ieee80211ac_vhtsiga", "publish": ["failed"]}
         ]
       }

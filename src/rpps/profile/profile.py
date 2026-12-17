@@ -2,7 +2,8 @@
 
     {"base": "profile", "comment": "...", "ref": "...",
      "params": {"sps": {"default": 4}},
-     "defaults": {"timing": {"method": "mat"}},           optional: how the receiver estimates what sync steps name
+     "defaults": {"timing": {"method": "mat"}},           optional: how the receiver estimates what sync steps name; and
+                                                          "map": the resource map of the OFDM steps that name none
      "steps": [ {"<category>": "<kind>", "id": ..., ...}, ... ]}     in receive order (see rpps.profile.steps)
      "controls": {"<header step id>": {...}}              optional: header-driven control (see rpps.profile.control)
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
@@ -28,7 +29,7 @@ def _warn(msg):
     warnings.warn(msg, ConfigWarning, stacklevel=4)
 
 def _label(where, i, spec):
-    """How an error names a step: "step 3 'viterbi' (code conv)", numbered from 1 as the definition lists them"""
+    """How an error names a step: "step 3 'viterbi' (code fec)", numbered from 1 as the definition lists them"""
     cat = next((k for k in dict.keys(spec) if k in _steps.REGISTRY), None)
     if cat is None:
         return f"{where}step {i + 1}"
@@ -165,7 +166,7 @@ class Profile:
         reads = getattr(self, "_ctx", {}).get("method_reads", {})
         for label, given in (("defaults", dict.get(self.obj, "defaults", None) or {}), ("sync", self._sync)):
             for kind, settings in given.items():
-                if not isinstance(settings, dict):
+                if not isinstance(settings, dict) or kind == "map":
                     continue
                 seen = set().union(*reads.get(kind, [set()]), getattr(settings, "read", ()))
                 left = sorted(k for k in settings if k not in seen and k != "comment")
@@ -211,7 +212,7 @@ class Profile:
                 drive = {}
                 for sid, ps in dict.items(entry["drive"]):
                     word = self._words.get(sid)
-                    moved = {p: v for p, v in dict.items(ps) if p in ("frame", "sequence")} if word else {}
+                    moved = {p: v for p, v in dict.items(ps) if p in ("frame", "word")} if word else {}
                     if moved:
                         drive.setdefault(word[0], {}).update(moved)
                     kept = {p: v for p, v in dict.items(ps) if p not in moved}
@@ -274,6 +275,8 @@ class Profile:
                 failed.append((_label(where, i, spec), e))
         if failed:
             raise _StepErrors(self.name, failed)
+        for i, after in enumerate(specs[1:]):
+            specs[i] = _steps.timing_for(specs[i], after, ctx)
         def build(i, spec, rep, known=None):
             ctx["known_next"] = known
             try:
@@ -310,7 +313,7 @@ class Profile:
         if self._sync.get("timing", {}).get("fuse", True):
             self._fuse(built)
         for i, st in enumerate(built):
-            if st.category == "sync" and st.kind == "preamble" and ("sequence" in st.spec or "word" in st.spec):
+            if st.category == "sync" and st.kind == "preamble" and "word" in st.spec:
                 self._template(i, specs, built)
             elif st.category == "sync" and st.kind == "find_word" and getattr(st.obj, "preamble", 0) is None:
                 self._frame_template(i, specs, built)
@@ -363,12 +366,10 @@ class Profile:
         j = next((k for k in range(i + 1, len(built)) if built[k].gives == Rep.CHANNEL), None)
         if j is None:
             raise ConfigError(f"{where}: no step after it maps symbols to bits, to make its waveform with")
-        if "sequence" in spec:
-            from .. import sequence
-            bits = np.asarray(sequence.load(spec["sequence"]).bits, bool)
-        else:
-            from ..sequence.word import word_bits
-            bits = np.asarray(word_bits(spec["word"], spec["bits"], spec.get("order", "msb")), bool)
+        from ..sequence.word import word_bits
+        from .steps._core import _word
+        word, n_bits, order = _word(spec, where)
+        bits = np.asarray(word if n_bits is None else word_bits(word, n_bits, order), bool)
         bits = np.concatenate((np.asarray(spec.get("lead", []), bool), bits))
         ctx = _steps.context(self.params, self.obj.get("defaults", {}), self._sync)
         fresh, rep = [], built[i].gives

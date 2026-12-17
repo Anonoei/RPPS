@@ -47,17 +47,10 @@
       "tail": 8,
       "tune": {"factor": 5.0, "window_samples": 8}
     },
-    {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": {"param": "link.word"},
-      "gate": 0.5,
-      "correct": true
-    },
+    {"sync": "preamble", "id": "sync_wave", "word": {"param": "link.word"}, "gate": 0.5, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p30"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
-    {"symbol": "rotate", "degrees": [45, 0]},
+    {"code": "scramble", "id": "rotate", "phases": [45, 0]},
     {
       "sync": "carrier",
       "id": "carrier",
@@ -68,16 +61,10 @@
       "tune": {"window_s": 0, "min_symbols": 64, "gate": 0}
     },
     {"symbol": "constellation", "name": "psk/pi4_qpsk"},
-    {
-      "sync": "find_word",
-      "id": "sync",
-      "sequence": {"param": "link.word"},
-      "errors": 6,
-      "length": {"param": "link.bits"}
-    },
+    {"sync": "find_word", "id": "sync", "word": {"param": "link.word"}, "errors": 6, "length": {"param": "link.bits"}},
     {"code": "scramble", "id": "scramble", "name": "additive/vdes"},
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "turbo/vdes",
       "args": {

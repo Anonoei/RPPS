@@ -22,7 +22,7 @@ RDS = {
         {"wave": "fm", "deviation": 75e3},                     # the FM multiplex
         {"signal": "shift", "freq": -57e3},                    # the RDS subcarrier to 0 Hz
         {"signal": "lowpass", "cutoff": 7.5e3, "taps": 101},
-        {"signal": "decimate", "ratio": 10},                   # 25 kS/s
+        {"signal": "resample", "down": 10, "taps": 0},                   # 25 kS/s
         {"signal": "resample", "up": 19, "down": 25},          # 19 kS/s: 16 samples a bit
         {"signal": "class", "class": "rpps.signal.filters.ShapingBiphase"}, # matched to the biphase symbol
         {"sync": "timing"},                                    # block estimation (Oerder & Meyr), tracked across windows

@@ -35,8 +35,8 @@
       "lead": 16
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 16}, "tail": {"word": 0, "bits": 116}},
-    {"sync": "find_word", "id": "sync", "sequence": "secplus_v1_start", "errors": 0, "polarity": false},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x0000"}, "tail": {"word": "0x00000000000000000000000000000"}},
+    {"sync": "find_word", "id": "sync", "word": "secplus_v1_start", "errors": 0, "polarity": false},
     {"link": "header", "id": "message", "name": "secplus_v1"}
   ]
 }

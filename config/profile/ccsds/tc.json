@@ -52,7 +52,6 @@
       "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
-      "bits": 16,
       "keep": true,
       "polarity": true,
       "errors": {"param": "errors"},
@@ -62,26 +61,20 @@
       "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
-      "bits": 16,
       "length": {"param": "length"},
       "keep": true,
       "polarity": true,
       "errors": {"param": "errors"},
       "when": "length > 0"
     },
-    {"code": "insert", "lead": {"word": "0x55", "bits": 8, "repeat": {"param": "acquisition"}}},
+    {"code": "insert", "lead": {"word": "0x55", "repeat": {"param": "acquisition"}}},
     {
       "code": "insert",
       "id": "marker",
       "word": "0xEB90",
-      "bits": 16,
-      "tail": {
-        "word": "0xC5C5C5C5C5C5C57955",
-        "bits": 72,
-        "comment": "the tail sequence, then an octet of idle sequence"
-      }
+      "tail": {"word": "0xC5C5C5C5C5C5C57955", "comment": "the tail sequence, then an octet of idle sequence"}
     },
-    {"code": "block", "id": "bch", "name": "bch/ccsds_tc"},
+    {"code": "fec", "id": "bch", "name": "bch/ccsds_tc"},
     {"code": "scramble", "id": "random", "name": "additive/ccsds_tc"},
     {"link": "header", "id": "frame", "name": {"param": "header"}}
   ],

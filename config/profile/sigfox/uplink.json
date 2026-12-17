@@ -38,7 +38,6 @@
     {
       "sync": "preamble",
       "id": "training",
-      "name": "training",
       "repeat": {"expr": "4*sps"},
       "search": {"expr": "40*sps"},
       "correct": true,
@@ -55,7 +54,7 @@
     },
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
-    {"sync": "find_word", "id": "pre", "sequence": "sigfox_ul_preamble", "errors": 2},
+    {"sync": "find_word", "id": "pre", "word": "sigfox_ul_preamble", "errors": 2},
     {
       "code": "try",
       "id": "uplink",
@@ -67,7 +66,7 @@
         "slice": "[0, 28 + 8*[8, 9, 12, 16, 20][cls]]"
       },
       "steps": [
-        {"code": "conv", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
+        {"code": "fec", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
         {"link": "header", "name": "sigfox_ul", "args": {"ftype": {"hyp": "ftype"}}}
       ]
     }

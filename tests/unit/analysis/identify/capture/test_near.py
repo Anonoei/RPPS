@@ -8,7 +8,7 @@ import rpps as rp
 
 STEPS = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
          {"sync": "carrier", "order": 2, "constellation": "bpsk"}, {"symbol": "constellation", "name": "bpsk"},
-         {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+         {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"}, {"code": "fec", "name": "k7_171_133/ccsds_1_2"},
          {"code": "line", "name": "nrzm"}]
 
 def define(root, name, extra):
@@ -51,7 +51,7 @@ def test_with_no_check_it_is_only_possible(tmp_path, config_layer):
 
 def test_a_profile_whose_check_never_passed_is_not_listed_as_having_none():
     from rpps.analysis.identify.capture._codes import could_check as _could_check
-    found = [{"sync": "timing"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"}]
+    found = [{"sync": "timing"}, {"code": "fec", "name": "k7_171_133/ccsds_1_2"}]
     assert not _could_check(found + [{"code": "line", "name": "nrzm"}, {"code": "scramble", "name": "feedthrough/v35"}], found)
-    for added in ({"link": "framing"}, {"code": "block", "name": "rs/204_188"}, {"sync": "find_period"}):
+    for added in ({"link": "framing"}, {"code": "fec", "name": "rs/204_188"}, {"sync": "find_period"}):
         assert _could_check(found + [added], found)

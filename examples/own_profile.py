@@ -17,7 +17,7 @@ import rpps as rp
 
 STEPS = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
          {"sync": "carrier", "order": 2, "constellation": "bpsk"}, {"symbol": "constellation", "name": "bpsk"},
-         {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"}, {"code": "conv", "name": "k7_171_133/ccsds_1_2"},
+         {"sync": "puncture_phase", "conv": "k7_171_133/ccsds_1_2"}, {"code": "fec", "name": "k7_171_133/ccsds_1_2"},
          {"code": "line", "name": "nrzm"}, {"link": "framing", "id": "frame", "name": "hdlc"}]
 
 def capture(frames, rng):

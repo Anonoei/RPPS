@@ -41,12 +41,11 @@
       "sync": "find_period",
       "id": "frames",
       "period": 1800,
-      "unit": 1,
       "acquire_periods": 1,
       "polarity": true,
       "check": {"block": "concat/gps_l1c_frame", "errors": 100}
     },
-    {"code": "block", "id": "frame", "name": "concat/gps_l1c_frame"},
+    {"code": "fec", "id": "frame", "name": "concat/gps_l1c_frame"},
     {
       "branch": "subframes",
       "tx": {},

@@ -51,9 +51,9 @@
       "tune": {"window_s": 0.15}
     },
     {"symbol": "constellation", "shape": "OOK"},
-    {"code": "insert", "id": "quiet", "lead": {"word": 0, "bits": 8}, "tail": {"word": 0, "bits": 8}},
-    {"code": "insert", "id": "stop", "tail": {"word": 1, "bits": 1}},
-    {"sync": "find_word", "id": "sync", "sequence": "x10_security_start", "errors": 1, "polarity": false},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x00"}, "tail": {"word": "0x00"}},
+    {"code": "insert", "id": "stop", "tail": {"word": "0b1"}},
+    {"sync": "find_word", "id": "sync", "word": "x10_security_start", "errors": 1, "polarity": false},
     {"code": "line", "id": "chips", "name": "prefix", "words": ["10", "1000"]},
     {"link": "header", "id": "message", "name": "x10_security"}
   ]

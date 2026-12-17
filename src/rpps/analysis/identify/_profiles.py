@@ -6,6 +6,7 @@ import json
 
 import numpy as np
 
+from ...profile.steps import code_kind
 from .. import settings
 from .._shipped import _profiles
 from ._streams import diff_alphabets
@@ -35,7 +36,7 @@ def _fec_steps(steps):
     is HDLC behind NRZI, not the HDLC a find names), with their args (an interleaver's depth: a variant of the profile).
     Scramblers and alignment are not compared: a find leaves those to the profile"""
     return [(s["code"], s.get("name"), json.dumps(s.get("args") or {}, sort_keys=True, default=str))
-            for s in _spelled_out(steps) if s.get("code") in ("block", "conv", "interleave", "line", "insert", "words", "diversity")]
+            for s in _spelled_out(steps) if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert", "words", "diversity")]
 
 
 def _codes_in_branches(steps):
@@ -62,7 +63,7 @@ def _profile_codes():
 def _codes_of(state):
     out = set()
     for name, obj, _ in _profiles():
-        out |= {st["name"] for st in obj.get("steps", []) if st.get("code") == "conv" and isinstance(st.get("name"), str)}
+        out |= {st["name"] for st in obj.get("steps", []) if code_kind(st) == "conv" and isinstance(st.get("name"), str)}
     return frozenset(out)
 
 
@@ -81,8 +82,8 @@ def _bind(name, params, steps):
             return None
         probe = {k: PROBE + i for i, k in enumerate(free)}
         mine = [s for s in _spelled_out(_config.resolve(raw, {**params, **probe}, f"profile/{name}")["steps"])
-                if s.get("code") in ("block", "conv", "interleave", "line", "insert")]
-        theirs = [s for s in _spelled_out(steps) if s.get("code") in ("block", "conv", "interleave", "line", "insert")]
+                if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert")]
+        theirs = [s for s in _spelled_out(steps) if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert")]
         if len(mine) != len(theirs):
             return None
         set_ = {}

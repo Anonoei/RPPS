@@ -46,7 +46,6 @@
     {
       "sync": "preamble",
       "id": "training",
-      "name": "training",
       "repeat": {"expr": "4*sps"},
       "search": {"expr": "80*sps"},
       "correct": true,

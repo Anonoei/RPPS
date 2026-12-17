@@ -54,13 +54,7 @@
     {"code": "scramble", "id": "turn_low", "sequence": "msk_turn_low", "step": 90, "length": 4},
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
-    {
-      "sync": "find_word",
-      "id": "start",
-      "sequence": "acars_sync",
-      "errors": {"param": "block_errors"},
-      "polarity": true
-    },
+    {"sync": "find_word", "id": "start", "word": "acars_sync", "errors": {"param": "block_errors"}, "polarity": true},
     {"link": "header", "id": "block", "name": "acars"}
   ],
   "controls": {

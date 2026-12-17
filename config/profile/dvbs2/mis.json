@@ -38,8 +38,8 @@
     {"symbol": "pilots", "id": "pilots", "layout": "dvbs2/pilots"},
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "interleave", "id": "bitil", "name": null},
-    {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2_64800_1_2"},
-    {"code": "block", "id": "bch", "name": "bch/dvbs2_1_2"},
+    {"code": "fec", "id": "ldpc", "name": "ldpc/dvbs2_64800_1_2"},
+    {"code": "fec", "id": "bch", "name": "bch/dvbs2_1_2"},
     {"code": "scramble", "id": "bbscram", "name": "additive/dvbs2_bb"},
     {
       "branch": "streams",

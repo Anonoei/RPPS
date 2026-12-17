@@ -1,5 +1,6 @@
 """The code of locked symbols: what was found, what may be built on it, and the searches when nothing fits (rpps.analysis.identify.capture)"""
 import numpy as np
+from ....profile.steps import code_kind
 from pysdrlib import units
 from ....sync.rolloff import measured_rolloff
 from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
@@ -18,7 +19,7 @@ def could_check(steps, found):
             for b in (s.get("branches") or {}).values():
                 yield from all_of(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
     def checking(ss):
-        return sum("link" in s or s.get("code") == "block" or s.get("sync") in ("find_word", "find_period", "burst")
+        return sum("link" in s or code_kind(s) in ("block", "fec") or s.get("sync") in ("find_word", "find_period", "burst")
                    or bool((s.get("message") or {}).get("check")) for s in all_of(ss))
     return checking(steps) > checking(found)
 

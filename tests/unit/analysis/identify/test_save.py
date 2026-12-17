@@ -46,7 +46,7 @@ def test_layers_that_run_as_found_make_a_profile(tmp_path, config_layer):
     assert why is None and files[-1] == tmp_path / "profile" / "guess" / "mine.json"
     config_layer(tmp_path)
     p = rp.profile.load("guess/mine")
-    assert [(s.category, s.kind) for s in p.steps] == [("code", "scramble"), ("code", "block")]
+    assert [(s.category, s.kind) for s in p.steps] == [("code", "scramble"), ("code", "fec")]
 
 
 def test_a_layer_no_step_runs_gives_no_profile(tmp_path):

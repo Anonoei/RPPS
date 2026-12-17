@@ -37,7 +37,7 @@
     {
       "sync": "find_word",
       "id": "frame",
-      "sequence": "cdma2000_pn",
+      "word": "cdma2000_pn",
       "length": 32768,
       "threshold": 0.1,
       "search": 0.006,
@@ -53,8 +53,8 @@
     {"symbol": "spread", "id": "despread", "sequence": "cdma2000_sync_walsh"},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {"code": "interleave", "id": "deinterleave", "name": "block/cdma2000_sync"},
-    {"code": "block", "id": "halve", "name": "repeat/2"},
-    {"code": "conv", "id": "viterbi", "name": "k9_753_561/1_2"},
+    {"code": "fec", "id": "halve", "name": "repeat/2"},
+    {"code": "fec", "id": "viterbi", "name": "k9_753_561/1_2"},
     {"code": "take", "id": "som", "every": 32, "first": 1, "count": 31, "start": [1]},
     {"link": "header", "id": "capsule", "name": "cdma2000_sync", "pad_to": 93}
   ],
