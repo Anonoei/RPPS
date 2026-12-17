@@ -7,6 +7,14 @@
   ],
   "ref": "rtl_433 (oregon_scientific_v1.c); checked on a recording",
   "tags": ["oregon-scientific"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 682.6, "type": "float", "comment": "chips a second"},

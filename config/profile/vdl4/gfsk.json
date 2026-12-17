@@ -13,6 +13,14 @@
   ],
   "ref": "ETSI EN 302 842-1 5.2, 6.2.13; ICAO Annex 10 Vol III; ICAO Doc 9816 (not read)",
   "tags": ["vdl4", "hdlc"],
+  "link": {
+    "access": "stdma",
+    "role": "peer",
+    "topology": ["broadcast", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 5, "type": "int", "min": 2, "comment": "samples per bit (96 kS/s: 5)"},
     "training": {

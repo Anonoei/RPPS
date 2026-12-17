@@ -280,7 +280,7 @@ class Folder:
         self._close(key, e.get("time"), spans)
 
     def _identified(self, s, key, e, spans):
-        s.update(profile=e.get("profile"), unsolved=e.get("unsolved"))
+        s.update(profile=e.get("profile"), unsolved=e.get("unsolved"), summary=e.get("summary"))
 
     def _received(self, s, key, e, spans):
         if e.get("folder"): # (by name: the folder may have been copied from the machine that wrote it)

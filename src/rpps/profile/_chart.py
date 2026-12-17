@@ -24,7 +24,7 @@ from ._chart_render import text, mermaid, html
 from . import settings
 
 class Chart:
-    """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "parents", "children",
+    """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "link", "parents", "children",
     "named_by", "params", "requires", "steps", "left_out", "controls", "kinds", "capture", "detect", "uses",
     "definitions"}, and a profile's "parallel" and "memory" (bytes of the arrays its receiving steps hold as built). A step also says its operator, what it takes and gives, and its spec; keys a definition has nothing for are empty"""
     def __init__(self, data):
@@ -72,7 +72,7 @@ def chart(ref, **params):
         raise ConfigError(f"{full}: no params {unknown} (it takes {sorted(declared) or 'none'})")
     values = {k: v for k, v in {**_config.examples(obj), **params}.items() if v is not None}
     data = {"ref": full, "file": _shown(file), "comment": obj.get("comment", ""), "standard": obj.get("ref", ""),
-            "tags": list(obj.get("tags") or []), "abstract": bool(obj.get("abstract")),
+            "tags": list(obj.get("tags") or []), "link": _config.check_link(obj.get("link"), "link"), "abstract": bool(obj.get("abstract")),
             "parents": _parents(file), "children": _children(domain, file), "named_by": _named_by(domain, name, full),
             "params": [_param(k, v, values) for k, v in declared.items()],
             "requires": {}, "steps": [], "left_out": [], "controls": [], "kinds": {}, "capture": {}, "detect": {},

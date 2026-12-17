@@ -5,5 +5,13 @@
   ],
   "ref": "ETSI TS 102 658; NXDN TS 1-A",
   "title": "dPMR / NXDN 6.25 kHz",
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "features": {"modulation": ["4fsk"], "baud": 2400, "bandwidth": 6250.0}
 }

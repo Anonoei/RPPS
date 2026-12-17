@@ -52,6 +52,8 @@ def cmd_ls(args):
             add(t, 0, set())
         _show("Tags  (python -m rpps ls --tag <tag>; a tag with others under it stands for them all, --tag a,b for either)", rows, width)
         return 0
+    if args.links or args.link:
+        return _ls_links(rp, args, width)
     if args.tag:
         _show(f"Tagged {args.tag}  (rp.tagged({args.tag!r}))", rp.tagged(args.tag, all=args.all), width)
         return 0
@@ -62,6 +64,43 @@ def cmd_ls(args):
     for name in args.category or CATEGORIES:
         title, fn = CATEGORIES[name]
         _show(title, fn(rp), width)
+    return 0
+
+def _ls_links(rp, args, width):
+    """ls --links: the fields and their values; ls --link FIELD=VALUE: what has them"""
+    if args.links:
+        used = rp.linked()
+        text = lambda c: c if isinstance(c, str) else " ".join(c) # (a long comment is written as lines)
+        for field, spec in rp.links().items():
+            have = used.get(field, {})
+            rows = {}
+            for value, v in spec["values"].items():
+                said = text(v.get("comment", ""))
+                if v.get("in"):
+                    said += f" (also found as {', '.join(v['in'])})"
+                rows[f"{value} ({len(have.get(value, {}).get('profile', ()))})"] = [said]
+            _show(f"{field}  ({text(spec.get('comment', ''))})", rows, width)
+        print("\nIn brackets: the profiles that say so. python -m rpps ls --link <field>=<value>")
+        return 0
+    query = {}
+    for given in args.link:
+        field, eq, values = given.partition("=")
+        if not eq or not values:
+            print(f"--link {given}: give it as FIELD=VALUE, such as access=tdma (python -m rpps ls --links)", file=sys.stderr)
+            return 1
+        query.setdefault(field, []).extend(values.split(","))
+    try:
+        found = rp.linked(query)
+        tagged = rp.tagged(args.tag, all=args.all) if args.tag else None
+    except rp.errors.ConfigError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if tagged is not None:
+        found = {d: [r for r in refs if r in tagged.get(d, ())] for d, refs in found.items()}
+    if args.category:
+        found = {d: refs for d, refs in found.items() if d in args.category}
+    title = " ".join(args.link) + (f", tagged {args.tag}" if args.tag else "")
+    _show(f"Link {title}", {d: refs for d, refs in found.items() if refs}, width)
     return 0
 
 def cmd_steps(args):
@@ -419,6 +458,8 @@ def add_ls(sub):
     p_ls.add_argument("--tag", help="only the definitions with this tag (a standard, a system or a family of them: dvb-s2, dvb, wifi, aviation; several with commas), across every resource")
     p_ls.add_argument("--path", help="only the definitions of this config path (its name; builtin: the shipped ones)")
     p_ls.add_argument("--tags", action="store_true", help="list the tags and how many definitions carry each")
+    p_ls.add_argument("--link", action="append", metavar="FIELD=VALUE", help="only the profiles and systems whose link is so: access=tdma, role=return (repeatable: all must hold; several values with commas: any; with --tag: both)")
+    p_ls.add_argument("--links", action="store_true", help="list the link fields, their values and how many profiles have each")
     p_ls.add_argument("--all", action="store_true", help="also the abstract parents other definitions extend")
     p_ls.add_argument("--blind", action="store_true",
                       help="only what the blind tools (survey, identify, solve) try: no examples, only the selected tags ($RPPS_SELECT_TAGS)")

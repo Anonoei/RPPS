@@ -7,6 +7,14 @@
   ],
   "ref": "rtlamr; rtl_433 (ert_scm.c); checked on recordings",
   "tags": ["ert"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "per-packet"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 32768.0, "type": "float", "choices": [32768.0], "comment": "chips a second"},

@@ -16,6 +16,14 @@
   ],
   "ref": "TIA-102.BAAA-A 7, 8, 9",
   "tags": ["p25-phase1"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "identify": false,
   "params": {"sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},

@@ -70,6 +70,7 @@ KEYS = {
     "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
     "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
     "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf, band, channels (rpps.profile.catalogue)"),
+    "link": (_OBJ, "what the link is by design: access, role, topology, adaptation, duplex, hopping (config/link.json; `rpps ls --links`) and pairs, the profiles of the other direction"),
     "capture": (_OBJ, "each message kind as a packet of a link type (rpps.link.capture)"),
     "parallel": ({}, "the step the parallel region starts at (rpps.profile.parallel)"),
     "identify": ({"type": "boolean"}, "false: identify does not try it"),

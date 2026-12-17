@@ -7,6 +7,14 @@
   ],
   "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)",
   "tags": ["glonass"],
+  "link": {
+    "access": "fdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 10, "type": "int", "min": 4, "comment": "samples per 10 ms symbol"},
     "acquire": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "strings scored to lock"}

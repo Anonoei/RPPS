@@ -7,6 +7,14 @@
   ],
   "ref": "rtl_433 (secplus_v1.c), argilo/secplus; checked on a recording",
   "tags": ["security-plus"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 16, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 2000.0, "type": "float", "comment": "chips a second"},

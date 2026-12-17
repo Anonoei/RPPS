@@ -7,6 +7,14 @@
   ],
   "ref": "iridium-toolkit (bitsparser.py) for the layout; checked on a recording",
   "tags": ["iridium"],
+  "link": {
+    "access": "tdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 4, "type": "int", "min": 4, "comment": "samples per symbol"}},
   "requires": {"baud": "25000", "Fs": "baud*sps", "bw": "35e3", "min_samples": "Fs*25e-3"},
   "loopback": {

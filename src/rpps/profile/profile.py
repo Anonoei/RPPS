@@ -103,6 +103,7 @@ class Profile:
             if bad := sorted(set(e.params) - set(self.params)):
                 raise ConfigError(f"profile {name}: controls[{header!r}] gives {bad}, which are not params of the profile "
                                   f"({sorted(self.params)})")
+        _config.check_link(obj.get("link"), f"profile {name}")
         self.region = _parallel.plan(obj.get("parallel"), self.steps, self.controls, f"profile {name}")
         self.capture = self._captures(obj.get("capture"))
         self.detect = None
@@ -138,7 +139,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle", "batch") # (receive_only, idle: by tx())
+    READ_ELSEWHERE = ("requires", "link", "detect", "loopback", "identify", "receive_only", "idle", "batch") # (receive_only, idle: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "counters")

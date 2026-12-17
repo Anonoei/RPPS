@@ -11,6 +11,14 @@
   ],
   "ref": "multimon-ng 10c0aeb68b (demod_flex_next.c); read off the air",
   "tags": ["flex"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "per-frame",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 16, "type": "int", "min": 4, "comment": "samples a symbol"}},
   "requires": {"baud": "3200", "Fs": "baud*sps", "bw": "15e3", "min_samples": "Fs*2"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window_s": 0, "clock": false}},

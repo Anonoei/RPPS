@@ -9,6 +9,14 @@
   ],
   "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)",
   "tags": ["glonass"],
+  "link": {
+    "access": "fdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "channel": {
       "default": 0,

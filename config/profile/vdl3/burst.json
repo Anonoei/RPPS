@@ -19,6 +19,14 @@
   ],
   "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4, Tables 6-1, 6-2",
   "tags": ["vdl3"],
+  "link": {
+    "access": "tdma",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "burst": {

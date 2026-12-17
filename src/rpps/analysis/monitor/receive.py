@@ -3,6 +3,7 @@ from pysdrlib import units
 from ...errors import OutOfMemory
 from .. import settings
 from ..signalfile import RECEIVED
+from . import links
 from .pace import Pace
 from .tracks import ranked
 
@@ -90,13 +91,31 @@ class Receivers:
             good = st.get("good", 0) if st.get("messages") else st.get("bits", 0)
             if good > track.good:
                 track.good, track.grew = good, position
-            elif self.stale > 0 and position - track.grew >= self.stale and key in want and track.made:
+            elif self.stale > 0 and position - track.grew >= self.stale and key in want and track.made \
+                    and "pair" not in entry(key): # (the other direction of one received may be quiet for as long as it likes)
                 self.tell("stalled", key, **st)
                 found += self.stop(key)
                 del want[key]
                 entry(key).pop("demod", None) # (identified again)
                 track.made, track.since = False, position
         return found
+
+    def beside(self, entry):
+        """[(demod, width, id)]: the other direction of each signal that is received well and shares its channel with it
+        (its profile's link: "pairs", and a duplex of the same channel), as each profile to try there"""
+        out = []
+        for key, track in self.tracks.running():
+            e, st = entry(key), self.receiver.status.get(key, {})
+            if e is None or "pair" in e or not st.get("good"):
+                continue
+            said = links.of(track.demod["profile"])
+            if not said["same"]:
+                continue
+            for other in said["pairs"]:
+                d = {"profile": other, "offset": track.demod["offset"],
+                     **{k: track.demod[k] for k in ("inverted_spectrum",) if k in track.demod}}
+                out.append((d, self._width(d) or e["width"], key))
+        return out
 
     def _received(self, key, demod, entry):
         """The id of a running receiver that is on this one's channel with its profile, None. (A box may be a fragment of

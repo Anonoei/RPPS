@@ -9,6 +9,14 @@
   ],
   "ref": "rtl_433 (x10_sec.c); checked on recordings",
   "tags": ["x10"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 32, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 1761.0, "type": "float", "comment": "chips a second"},

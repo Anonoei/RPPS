@@ -8,6 +8,14 @@
   ],
   "ref": "ETSI EN 300 744 V1.6.2",
   "tags": ["dvb-t"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "receive_only": "it finds the mode, guard, constellation and code rate: dvbt/native, given them, transmits",
   "params": {
     "mode": {

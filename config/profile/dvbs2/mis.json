@@ -9,6 +9,14 @@
   ],
   "ref": "EN 302 307-1 5.1.6",
   "tags": ["dvb-s2"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": ["broadcast", "star"],
+    "adaptation": ["fixed", "per-frame"],
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "pulse": {

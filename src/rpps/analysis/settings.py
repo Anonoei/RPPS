@@ -193,7 +193,10 @@ class monitor: # rpps.analysis.monitor
     BURST_LEAST = 0.002 # ... and this long [s] is identified from, though its signal is in too few looks to be there
     BURSTS = 32        # A signal's newest stretches on kept, to tell one seen again from a new one
     CLOCK = 5.0        # Seconds of the stream between the "clock" lines of status.jsonl (the page's clock when nothing else changes)
-    HOLD = 2.0         # Seconds a signal not found again stays
+    HOLD = 2.0         # Seconds a signal not found again stays, until its profile says more (HOLD_BY)
+    HOLD_BY = {"continuous": 1.0, # ... and after: by the "emission" of its link's access (rp.links). One that is always on is gone when it is off,
+               "burst": 4.0,      # one of bursts is quiet between them,
+               "either": 5.0}     # and a push-to-talk channel between overs
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
     STALE = 10.0       # Seconds a receiver may give nothing good before its signal is identified again (0: never)
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
@@ -239,6 +242,7 @@ class monitor: # rpps.analysis.monitor
     KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
     KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
     TRIAL_GOOD = 3     # Messages not failed, more than those failed, for a profile already received to take a new signal
+    HOP_GOOD = 1       # ... and for one that changes channel between packets: checks passed, none failed
     PRESENT = 0.7      # Share of the looks over CAPTURE that must find a signal (not held stale) before it is identified
 
 class pm: # rpps.analysis.modulation.pm

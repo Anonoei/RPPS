@@ -7,6 +7,7 @@
     "Transmits as ccsds/aos_packets"
   ],
   "ref": "GOES LRIT transmitter and receiver specifications 9.4, 9.5; goestools",
+  "link": {"role": "forward", "topology": "broadcast", "duplex": "one-way"},
   "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},
   "requires": {"baud": "293883", "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "3*sps*2*(32 + 8*255*depth)"},
   "steps": {

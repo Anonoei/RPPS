@@ -19,6 +19,14 @@
   ],
   "ref": "IEEE 802.11-05/1102r4 (the IEEE 802.11n joint proposal), IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11n", "ieee-802.11a"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "width": {"default": 20, "choices": [20, 40], "identify": false, "comment": "MHz: the channel's width"},
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},

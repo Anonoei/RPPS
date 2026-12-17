@@ -5,6 +5,14 @@
   ],
   "ref": "Galileo OS SIS ICD",
   "title": "Galileo E1 OS",
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["boc", "bpsk"],
     "chip_rate": 1022999.9999999999,

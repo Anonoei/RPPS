@@ -9,6 +9,14 @@
   ],
   "ref": "IEEE 802.11ax-2021 27.3.11",
   "tags": ["ieee-802.11ax", "ieee-802.11a"],
+  "link": {
+    "access": ["csma", "ofdma"],
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "receive_only": "only L-SIG and HE-SIG-A are read: a transmitter would send them without the HE training fields, HE-SIG-B and data after them",
   "params": {
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},

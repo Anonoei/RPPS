@@ -12,6 +12,7 @@ from ... import _memory
 from .. import settings
 from ..signalfile import SignalFile
 from ..survey.join import join_halves, together
+from . import links
 from .backlog import Backlog
 from .ask import Identifier
 from .receive import Receivers
@@ -80,6 +81,14 @@ def _channels(cf, Fs, identify):
     with _config.selecting(_config.KEEP if paths is None else paths, _config.KEEP if tags is None else tags):
         return profile.channels(cf, Fs)
 
+def _summary_of(file, key, info):
+    """What signal `key` of `file` was identified as in one line (rpps.profile.describe), or None"""
+    from ...profile.describe import of_signal
+    e = dict(next((s for s in (file.signals if file is not None else ()) if s["id"] == key), {}))
+    if (e.get("demod") or {}).get("profile") != info.get("profile"):
+        e["demod"] = {"profile": info.get("profile")}
+    return of_signal(e, (file.source["cf"] if file is not None else 0.0) or 0.0)
+
 class Monitor:
     """Follow a stream (see rpps.analysis.monitor)
 
@@ -104,6 +113,7 @@ class Monitor:
         s = settings.monitor
         self.Fs, self.cf, self.live = float(Fs), float(cf or 0.0), bool(live)
         self.hold = s.HOLD if hold is None else float(hold)
+        self._hold_given = hold is not None
         self.capture = s.CAPTURE if capture is None else float(capture)
         # (identify takes `capture` seconds, cut to the signal; a receiver is given what came before it, as much as settings.monitor.BACKLOG_SAMPLES)
         seconds = self.capture + s.MARGIN + min(s.LEAD + (s.LIVE_MARGIN if live else 0.0), s.BACKLOG_SAMPLES/self.Fs) if backlog is None else float(backlog)
@@ -167,13 +177,13 @@ class Monitor:
         ids = self.identifier
         ids.answers(self.position, self._entry) # (what is done first: its process is free for the next)
         covered = self.receivers.covering()
-        ids.ask_channels(self.position, self.backlog, covered)
+        ids.ask_channels(self.position, self.backlog, covered, beside=self.receivers.beside(self._entry))
         if self.live:
             ids.ask(self.position, self.backlog, self._entry, covered=covered)
         else: # (a file waits: nothing due at this block is left behind)
             ids.finish(self.position, self.backlog, self._entry, covered=covered)
-        for demod, width, cut in ids.channel_answers(wait=not self.live):
-            self._on_channel(demod, width, cut)
+        for demod, width, cut, of in ids.channel_answers(wait=not self.live):
+            self._on_channel(demod, width, cut, of)
         self.receivers.keep_pace(self.clock())
         found = self.receivers.follow(self.position, self.backlog, self._entry)
         found += self.receiver.feed(x, start=start)
@@ -266,6 +276,26 @@ class Monitor:
 
     # ---- the survey
 
+    def _holds(self, e):
+        """Seconds signal `e` stays when it is not found again: the hold given, or by how its profile's link says it is on
+        (settings.monitor.HOLD_BY, the longest where it may be several)"""
+        profile = (e.get("demod") or {}).get("profile")
+        if self._hold_given or not profile:
+            return self.hold
+        s = settings.monitor
+        return max((s.HOLD_BY[x] for x in links.of(profile)["emission"]), default=self.hold)
+
+    def _with_pairs(self):
+        """A signal that is the other direction of another, on its channel, is there while that one is: no box is its own"""
+        for e in self.file.signals:
+            if "pair" not in e:
+                continue
+            if self._entry(e["pair"]) is None: # (that one is gone from the file: this one is on its own)
+                del e["pair"]
+            elif (of := self.tracks.get(e["pair"])) is not None and of.seen is not None:
+                track = self.tracks[e["id"]]
+                track.seen = of.seen if track.seen is None else max(track.seen, of.seen)
+
     def _look(self, sv):
         """The survey into the file; what appeared and what is gone"""
         now, s = self.position, settings.monitor
@@ -283,10 +313,11 @@ class Monitor:
         self.file.update(boxes, near=True, keep=keep) # (one back after a while has its id)
         for key in self.file.found:
             self.tracks[key].seen = now
+        self._with_pairs()
         here = set()
         for e in self.file.signals:
             track = self.tracks.get(e["id"])
-            if track is None or track.seen is None or now - track.seen > self.hold*self.Fs:
+            if track is None or track.seen is None or now - track.seen > self._holds(e)*self.Fs:
                 continue
             here.add(e["id"])
             # (weak, or merged into a neighbour's box: not boxed, and still on)
@@ -352,6 +383,7 @@ class Monitor:
             if box.bursts and len(kept) >= 2 and box.snr >= settings.monitor.BURST_SNR \
                     and (track := self.tracks.get(key)) is not None: # (twice: a single blip is not asked about)
                 start, end = stretches[-1]
+                track.blip = int(end*self.Fs)
                 if end - start >= settings.monitor.BURST_LEAST:
                     track.burst = (int(start*self.Fs), int(end*self.Fs))
             # Only one that comes and goes is told of: its stretches until then, then each as it grows
@@ -362,15 +394,16 @@ class Monitor:
                 for was in grown:
                     self._tell("burst", key, **was)
 
-    def _on_channel(self, demod, width, cut=None):
+    def _on_channel(self, demod, width, cut=None, of=None):
         """A profile read its fixed channel: that channel is one signal. It takes the id of what the survey had there
-        (the lowest, of those with no demod; the others were pieces of it), or one of its own"""
+        (the lowest, of those with no demod; the others were pieces of it), or one of its own. of: it read the other
+        direction of that signal, on its channel: a signal of its own, there while that one is"""
         offset, now = demod["offset"], self.position
         here = [e for e in self.file.signals if abs(e["offset"] - offset) <= 0.5*width and e["width"] <= width]
         mine = [e for e in here if (e.get("demod") or {}).get("profile") == demod["profile"]]
-        if any(e.get("skip") for e in here):
+        if any(e.get("skip") for e in here) or of is not None and self._entry(of) is None:
             return
-        free = [e for e in here if not (e.get("demod") or {}).get("profile")]
+        free = [e for e in here if not (e.get("demod") or {}).get("profile")] if of is None else []
         if mine:
             e = mine[0]
         else:
@@ -378,7 +411,7 @@ class Monitor:
                 e = min(free, key=lambda e: e["id"])
                 e.update(offset=offset, width=width, demod={**demod, "solved": True})
             else:
-                e = self.file.add(offset, width, demod={**demod, "solved": True})
+                e = self.file.add(offset, width, demod={**demod, "solved": True}, **({} if of is None else {"pair": of}))
             self.tracks[e["id"]].made = True
         self.identifier.hold(e["id"], e, cut)
         for other in free:
@@ -407,6 +440,10 @@ class Monitor:
         return self._index[2].get(key)
 
     def _tell(self, event, key, **info):
+        if event == "identified" and info.get("profile") and (plan := links.of(info["profile"])["plan"]):
+            info["plan"] = plan # (its bursts are where the other direction says: what reads that)
+        if event == "identified" and (said := _summary_of(getattr(self, "file", None), key, info)):
+            info["summary"] = said
         if self.report is not None:
             self.report(event, key, {"time": self.position/self.Fs, **info})
 

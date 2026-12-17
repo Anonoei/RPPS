@@ -11,6 +11,14 @@
   ],
   "ref": "IEEE 802.15.4-2020 20.2",
   "tags": ["ieee-802.15.4g"],
+  "link": {
+    "access": "csma",
+    "role": "peer",
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": ["none", "per-packet"]
+  },
   "params": {
     "sfd": {
       "default": 0,

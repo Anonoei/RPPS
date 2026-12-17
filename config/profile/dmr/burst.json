@@ -16,6 +16,14 @@
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 9.1, 9.3.6, B.1.1, B.3.1",
   "tags": ["dmr"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
   "defaults": {

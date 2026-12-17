@@ -761,31 +761,60 @@ function detail() {
     const box = $("detail");
     if (!s) return;
     $("message-bar").hidden = !(s.messages > 0); // (there is nothing to filter before a message)
-    const title = document.createElement("h3");
-    title.textContent = `${mhz(s)} ${unit()}  ${s.profile ?? "not identified"}`;
-    const said = [
-        `Signal ${s.id}, ${there(s) ? "there now" : "gone"}` + (s.state ? `, ${s.state}` : "") + (s.why ? `: ${s.why}` : ""),
-        [s.width !== null && `${freq(s.width)} wide`, s.snr !== null && `SNR ${s.snr.toFixed(1)} dB`,
-            s.baud && freq(s.baud, "Bd"), s.duty !== null && `on ${(s.duty * 100).toFixed(0)}% of the time`].filter(Boolean).join(" · "),
-        received(s) ? `${s.messages} messages, ${s.good} good, ${s.failed} failed, ${s.bits} bits` + (s.dropped ? `, ${s.dropped} samples dropped` : "") : "",
-        !s.profile && s.unsolved ? (ADVICE[s.unsolved.split(":")[0]] ?? `Not identified: ${s.unsolved}`) : "",
-        s.capture ? (s.profile ? "" : "The Workbench can search for what is missing.")
-            : s.source ? "No samples of it were kept: the Workbench opens the file the run read, cut to this signal."
-            : there(s) ? "No samples of it yet: they are kept once the run has identified it."
-            : "No samples of it were kept, so it cannot be opened in the Workbench. Run rpps monitor with --keep, or start the run from this page.",
-    ];
-    const now = JSON.stringify([title.textContent, said, s.capture, s.source, s.messages > 0]);
+    // each section's [label, value, class of the value]; one with no value is left out
+    const measured = [["Width", s.width !== null && freq(s.width)], ["SNR", s.snr !== null && `${s.snr.toFixed(1)} dB`],
+        ["Symbol rate", s.baud && freq(s.baud, "Bd")], ["On", s.duty !== null && `${(s.duty * 100).toFixed(0)}% of the time`]];
+    const got = !received(s) ? [] : [["Messages", `${s.messages}`], ["Good", `${s.good}`, s.good > 0 && "received"],
+        ["Failed", `${s.failed}`, s.failed > 0 && "danger"], ["Bits", `${s.bits}`], ["Dropped", s.dropped && `${s.dropped} samples`, "warning"]];
+    const advice = !s.profile && s.unsolved ? (ADVICE[s.unsolved.split(":")[0]] ?? s.unsolved) : "";
+    const hint = s.capture ? (s.profile ? "" : "The Workbench can search for what is missing.")
+        : s.source ? "No samples of it were kept: the Workbench opens the file the run read, cut to this signal."
+        : there(s) ? "No samples of it yet: they are kept once the run has identified it."
+        : "No samples of it were kept, so it cannot be opened in the Workbench. Run rpps monitor with --keep, or start the run from this page.";
+    const badges = [there(s) ? "there now" : "gone", ...s.state ? [s.state] : []];
+    const now = JSON.stringify([mhz(s), s.id, s.profile, badges, s.why, measured, got, s.summary, advice, hint, s.capture, s.source, s.messages > 0]);
     if (now === detailed) { plot_signal(); return; } // (a button drawn again while pressed would miss its click)
     detailed = now;
     box.className = "";
+    const make = (tag, name, text) => {
+        const node = document.createElement(tag);
+        if (name) node.className = name;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    };
+    const section = (label, ...held) => {
+        const part = make("section");
+        part.append(make("div", "group-name", label), ...held);
+        return part;
+    };
+    const fields = rows => {
+        const list = make("dl");
+        for (const [label, value, colour] of rows)
+            if (value) list.append(make("dt", "", label), make("dd", colour || "", value));
+        return list;
+    };
+    const head = make("header");
+    const title = make("h3", "", `${mhz(s)} ${unit()}`);
+    const who = make("div", `profile ${kindOf(s) || "muted"}`, s.profile ?? "not identified");
+    const tags = make("div", "tags");
+    tags.append(make("span", "muted", `Signal ${s.id}`),
+        ...badges.map(text => make("span", `tag${text === "failed" ? " danger" : text === "there now" ? " received" : ""}`, text)));
+    head.append(title, who, tags);
+    if (s.why) head.append(make("div", s.state === "failed" ? "danger" : "muted", s.why));
     const plot = document.createElement("canvas");
     plot.id = "detail-plot";
     plot.title = "the spectrum round this signal, its box between the lines";
-    box.replaceChildren(title, ...s.offset !== null ? [plot] : [], ...said.filter(Boolean).map(text => {
-        const line = document.createElement("div");
-        line.textContent = text;
-        return line;
-    }));
+    const parts = [head, ...s.offset !== null ? [plot] : []];
+    if (s.summary) {
+        const line = make("code", "layers");
+        s.summary.split(":").forEach((word, i) => line.append(...i ? [":", make("wbr"), word] : [word])); // (it breaks between layers)
+        parts.push(section("Summary", line));
+    }
+    if (measured.some(row => row[1])) parts.push(section("Signal", fields(measured)));
+    if (got.length) parts.push(section("Received", fields(got)));
+    if (advice) parts.push(section("Not identified", make("div", "", advice)));
+    if (hint) parts.push(make("p", "hint muted", hint));
+    box.replaceChildren(...parts);
     plot_signal();
     const actions = document.createElement("div");
     actions.className = "actions";

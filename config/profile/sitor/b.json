@@ -11,6 +11,14 @@
   ],
   "ref": "ITU-R M.476-5 Annex 1 1.2, 1.4, 2, 3.2; ITU-R M.540-2 Annex II",
   "tags": ["sitor", "navtex"],
+  "link": {
+    "access": "scpc",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 16, "type": "int", "min": 8, "comment": "samples per bit (1600 S/s: 16)"},
     "end": {"default": "NNNN", "type": "str", "identify": false, "comment": "what ends a message"}

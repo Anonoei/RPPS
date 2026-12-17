@@ -11,6 +11,7 @@ from ... import _config, _env, _memory
 from .. import settings
 from ...profile.ring import InPieces
 from ..signalfile import SignalFile
+from . import links
 from .channels import narrow, channel_bytes, length, trimmed
 from .tracks import ranked
 
@@ -60,8 +61,17 @@ def _identify(entry, samples, Fs, cf, kw, shift=0.0):
     _memory.release() # (a process kept for hours: not what its largest signal took)
     return [_shifted(s, shift) for s in f.signals]
 
+def _reads(msgs, hops):
+    """Whether what a trial's demod gave says it reads the signal. hops: its profile changes channel between packets, so
+    one channel may hold only a packet or two: then a check passed and none failed is enough"""
+    s = settings.monitor
+    good = sum(m.crc_ok is not False for m in msgs)
+    if good >= s.TRIAL_GOOD and good > len(msgs) - good:
+        return True
+    return hops and good == len(msgs) and sum(m.crc_ok is True for m in msgs) >= s.HOP_GOOD
+
 def _try(offset, samples, Fs, cf, known, shift=0.0):
-    """The first of the demods `known` that reads the signal at `offset` of the samples, there; None"""
+    """The first of the demods `known` that reads the signal at `offset` of the samples (`_reads`), there; None"""
     _memory.release() # (what the trial before this one left)
     from ...profile import Decoder
     for d in known:
@@ -71,8 +81,7 @@ def _try(offset, samples, Fs, cf, known, shift=0.0):
             msgs = dec.feed(samples) + dec.close()
         except Exception: # (one that can't read here is not this signal's: identify says what is)
             continue
-        good = sum(m.crc_ok is not False for m in msgs)
-        if good >= settings.monitor.TRIAL_GOOD and good > len(msgs) - good:
+        if _reads(msgs, links.following(d["profile"])):
             return {**d, "offset": d["offset"] + shift}
     return None
 
@@ -116,6 +125,7 @@ class Identifier:
         self.channels = list(channels) # [(profile, offset, width)]: the fixed carriers the stream holds
         self._channel_jobs, self._channel_tried = {}, {} # {(profile, offset): its trial; where it was asked}
         self._channel_cuts = {} # {(profile, offset): the samples its trial read, to keep once it has an id}
+        self._channel_of = {}   # {(profile, offset): the signal whose other direction its trial looks for}
         self.cutter = ThreadPoolExecutor(1, "rpps-cut") # (the channels asked are cut apart from the stream, one burst at a time)
         method = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
         context = multiprocessing.get_context(method)
@@ -137,45 +147,54 @@ class Identifier:
         self.tries.submit(_ready)
 
     def learn(self, demod):
-        """A receiver of this demod has given something good: try it elsewhere"""
-        d = {k: v for k, v in demod.items() if k != "offset"}
+        """A receiver of this demod has given something good: try it elsewhere, and the profiles of its other direction"""
+        d = links.anywhere({k: v for k, v in demod.items() if k != "offset"})
         if d not in self.known:
             self.known.append(d)
+            for other in links.of(d["profile"])["pairs"]:
+                if not any(k["profile"] == other for k in self.known):
+                    self.known.append({"profile": other})
 
     @property
     def busy(self):
         return any(t.job is not None or t.trial is not None for t in self.tracks.values())
 
-    def ask_channels(self, position, backlog, covered):
+    def ask_channels(self, position, backlog, covered, beside=()):
         """Try each profile on its fixed channels that nothing is received on, every CHANNEL_RETRY seconds from the
         first CHANNEL_CAPTURE of the stream on. covered(entry, profile): whether that profile receives there already
-        (another's receiver may well span the channel: a carrier shares a wider one's band)"""
+        (another's receiver may well span the channel: a carrier shares a wider one's band). beside: more to try so,
+        [(demod, width, id)]: the other direction of signal `id`, on its channel (Receivers.beside)"""
         s = settings.monitor
         n = int(s.CHANNEL_CAPTURE*self.Fs)
-        due = [c for c in self.channels if c[:2] not in self._channel_jobs
-               and position - self._channel_tried.get(c[:2], -np.inf) >= s.CHANNEL_RETRY*self.Fs
-               and not covered({"offset": c[1], "width": c[2]}, c[0])]
+        asked = [({"profile": name}, offset, width, None) for name, offset, width in self.channels]
+        asked += [({k: v for k, v in d.items() if k != "offset"}, d["offset"], width, of) for d, width, of in beside]
+        due = [c for c in asked if (c[0]["profile"], c[1]) not in self._channel_jobs
+               and position - self._channel_tried.get((c[0]["profile"], c[1]), -np.inf) >= s.CHANNEL_RETRY*self.Fs
+               and not covered({"offset": c[1], "width": c[2]}, c[0]["profile"])]
         if not due or backlog.count(max(position - n, 0)) < n:
             return
         items = []
-        for name, offset, width in due:
-            self._channel_tried[name, offset] = position
+        for demod, offset, width, of in due:
+            key = demod["profile"], offset
+            self._channel_tried[key] = position
             future = Future()
-            self._channel_jobs[name, offset] = future, width
-            items.append(((name, offset), [{"profile": name}], {"offset": offset, "width": width}, future))
+            self._channel_jobs[key] = future, width
+            self._channel_of[key] = of
+            items.append((key, [demod], {"offset": offset, "width": width}, future))
         self.cutter.submit(self._send, items, backlog.pieces(position - n))
 
     def channel_answers(self, wait=False):
-        """-> [(demod, width, samples to `hold` or None)] of the fixed channels a trial has read since the last call
+        """-> [(demod, width, samples to `hold` or None, the signal it is the other direction of or None)] of the
+        channels a trial has read since the last call
         (wait: of all asked)"""
         found = []
         for key, (job, width) in list(self._channel_jobs.items()):
             if wait or job.done():
                 failed = job.exception() is not None # (waits for it: till then the cutter knows it for a channel's)
                 del self._channel_jobs[key]
-                cut = self._channel_cuts.pop(key, None)
+                cut, of = self._channel_cuts.pop(key, None), self._channel_of.pop(key, None)
                 if not failed and (d := job.result()) is not None:
-                    found.append((d, width, cut))
+                    found.append((d, width, cut, of))
         return found
 
     def retry(self, key):
@@ -228,6 +247,14 @@ class Identifier:
         in few looks (`_present`)"""
         return track.burst is not None and position - self.capture*self.Fs <= track.burst[0] and track.burst[1] <= position
 
+    def _blipped(self, track, position, todo):
+        """The hopping profiles of the demods `todo` to try on a signal that was on in the last `capture` seconds, however
+        briefly: a transmitter that hops may leave one short packet a channel, too little to identify from and enough for
+        a profile that is known. []: none, or it was not on"""
+        if track.blip is None or not position - self.capture*self.Fs <= track.blip <= position:
+            return []
+        return [d for d in todo if links.following(d["profile"])]
+
     def _present(self, track):
         """Whether the survey found it in most looks of late (one the stream just split off has none: it is)"""
         looks = track.looks
@@ -256,6 +283,8 @@ class Identifier:
             if not settled or self._holds_burst(track, position) \
                     or (position - track.since >= self.capture*self.Fs and self._present(track)):
                 want[key] = todo
+            elif hop := self._blipped(track, position, todo):
+                want[key] = hop
         if not want:
             return
         trying = any(t.trial is not None for t in self.tracks.values())

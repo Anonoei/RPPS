@@ -13,6 +13,14 @@
   ],
   "ref": "CCSDS 231.0-B-4 3, 5, 6; CCSDS 232.0-B-4 4.1",
   "tags": ["ccsds"],
+  "link": {
+    "access": "scpc",
+    "role": "forward",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "header": {"default": "ccsds_tc", "choices": ["ccsds_tc", "ccsds_tc_fecf"], "comment": "without or with the FECF"},

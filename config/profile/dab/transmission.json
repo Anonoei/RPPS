@@ -18,6 +18,14 @@
   ],
   "ref": "ETSI EN 300 401 V2.1.1, TS 102 563 V2.1.1",
   "tags": ["dab"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "receive_only": "its null symbol and phase reference symbol (OFDM training) are not built to transmit",
   "params": {
     "mode": {

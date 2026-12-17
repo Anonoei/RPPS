@@ -4,5 +4,6 @@
     "DECT portable part (PP) transmissions: the RFP's packets with the inverted S-field (a 0 the higher frequency of",
     "the preamble's first bit)"
   ],
+  "link": {"role": "return", "pairs": ["dect/rfp"]},
   "steps": {"sync_wave": {"word": "dect_pp_sync"}, "s_field": {"word": "dect_pp_sync"}}
 }

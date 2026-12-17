@@ -12,6 +12,14 @@
   ],
   "ref": "g4klx MMDVMHost (YSFDefines.h, YSFFICH.cpp, YSFPayload.cpp) and MMDVM (YSFTX.cpp)",
   "tags": ["ysf"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},

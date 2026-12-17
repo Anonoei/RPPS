@@ -11,6 +11,14 @@
   ],
   "ref": "ETSI EN 301 545-2 (DVB-RCS2's MF-TDMA model); IEEE 802.11n 20.3.11.7 (the LDPC code); a demo, not a standard's waveform",
   "tags": ["example"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "per-packet"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples a symbol of every carrier's bursts"},
     "plan": {"default": "demo/mftdma", "comment": "the burst time plan (\"\": none, detection only, with `carriers`)"},

@@ -65,6 +65,7 @@ def load_system(name, obj):
     unknown = set(obj.get("features") or {}) - set(WEIGHTS)
     if unknown:
         raise ConfigError(f"system/{name}: no features {sorted(unknown)} (has {sorted(WEIGHTS)})")
+    _config.check_link(obj.get("link"), f"system/{name}")
     return {"name": obj.get("title", name), "ref": obj.get("ref"), "id": name, "profile": obj.get("profile"),
             "also": list(obj.get("also") or []),
             "tags": list(obj.get("tags") or []),
@@ -73,7 +74,8 @@ def load_system(name, obj):
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
 _config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it",
-                                      "also": "list other profiles whose decode counts as it"})
+                                      "also": "list other profiles whose decode counts as it",
+                                      "link": "dict what the link is by design, over its profile's (config/link.json)"})
 
 DOMAIN = _config.register_domain("system", {"system": load_system})
 

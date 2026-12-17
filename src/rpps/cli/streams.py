@@ -480,10 +480,17 @@ def _counts(st):
         text += f", {st['dropped']} samples dropped"
     return text
 
+def _groups(f):
+    """A line for each thing a signals file holds over several channels (rp.analysis.SignalFile.groups)"""
+    said = {"hopping": "{profile}: one hopping signal, on {n} channels", "network": "{profile}: one network, of {n} carriers"}
+    return [said[g["kind"]].format(profile=g["profile"], n=len(g["offsets"])) for g in f.groups()]
+
 def _summary(f):
     """A signals file's channels in words: those with a profile a line each, the others counted"""
+    from rpps.profile.describe import of_signal
     cf = f.source["cf"]
     lines, unnamed = [], 0
+    by_id = {s["id"]: s for s in f.signals}
     for c in f.summary():
         if c["profile"] is None:
             unnamed += 1
@@ -492,6 +499,9 @@ def _summary(f):
         ids = ", ".join(map(str, c["ids"][:6])) + (", ..." if len(c["ids"]) > 6 else "")
         lines.append(f"{_units().format((cf + c['offset']), 'Hz', precision=4, prefix='M')} {c['profile']}: " +
                      _counts({"state": "done", **got}) + f" (signal{'s' if len(c['ids']) > 1 else ''} {ids})")
+        if said := of_signal(by_id[c["ids"][0]], cf):
+            lines.append(f"    {said}")
+    lines += _groups(f)
     if unnamed:
         lines.append(f"{unnamed} channel{'s' if unnamed > 1 else ''} not identified")
     return lines
@@ -1060,12 +1070,15 @@ def _monitor(args):
             return
         name = mon.names.get(key, f"signal {key}") if key is not None else "monitor"
         words = {"appeared": lambda: f"appeared at {_units().format((src.cf + info['offset']), 'Hz', precision=4, prefix='M')}, {info['width']/1e3:.4g} kHz wide",
-                 "identified": lambda: info["profile"] or f"not identified ({info['unsolved']})",
+                 "identified": lambda: info["profile"] + (f" (time plan: rp.plan.builder({info['plan'].removeprefix('builder/')!r}))" if info.get("plan") else "")
+                               if info["profile"] else f"not identified ({info['unsolved']})",
                  "receiving": lambda: "receiving" + _where(info), "stopped": lambda: _counts(info), "gone": lambda: "gone",
                  "stalled": lambda: "nothing good lately: identifying again", "waiting": lambda: f"waiting: {info['why']}",
                  "pruned": lambda: f"stopped: {info['why']}",
                  "failed": lambda: f"failed: {info['why']}"}
         line = f"{name}: " + words[event]()[:100]
+        if event == "identified" and info.get("summary"):
+            line += f"  [{info['summary']}]"
         say(f"{info['time']:8.2f} s  {line}")
         if on_log is not None:
             on_log(line)
@@ -1253,7 +1266,7 @@ def add_monitor(sub):
     p.add_argument("--control", action="store_true", help='take commands from stdin as it runs, a JSON object a line: '
                    '{"pause": true}, {"set": "gain", "value": "30dB"} (a control of the radio, as pysdrlib.controls names them)')
     p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
-    p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2)")
+    p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2, and once identified 1 to 5 by how its profile is on)")
     p.add_argument("--capture", type=_time, help="seconds of a signal it is identified from (default: 1)")
     p.add_argument("--stale", type=_time, help="seconds of nothing good before identifying again, 0: never (default: 10)")
     p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")

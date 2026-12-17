@@ -11,6 +11,14 @@
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 9.1.6, B.3.6, B.3.12; g4klx MMDVMHost 84afb18238 DMRFullLC.cpp",
   "tags": ["dmr"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"},
     "kind": {"default": 1, "type": "int", "choices": [1, 2], "comment": "1: voice LC header, 2: terminator with LC"}

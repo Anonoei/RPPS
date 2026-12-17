@@ -10,6 +10,14 @@
   ],
   "ref": "JAERO",
   "tags": ["inmarsat-aero"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 4}},
   "requires": {"baud": "5250", "Fs": "baud*sps", "bw": "10500", "min_samples": "Fs*2"},
   "steps": [

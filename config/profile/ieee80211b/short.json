@@ -7,6 +7,14 @@
   ],
   "ref": "IEEE 802.11-2020 16.2.2.3",
   "tags": ["ieee-802.11b"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 2, "comment": "samples per chip (2 reads as well as 4, at less work)"},
     "signal": {

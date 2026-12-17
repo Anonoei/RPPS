@@ -77,6 +77,8 @@ def text(d, width=110):
         wrap(d["comment"], "  ")
     if d["standard"]:
         wrap(d["standard"], "         ", "  ref:   ")
+    if d.get("link"):
+        wrap("; ".join(f"{k} {', '.join(v)}" for k, v in d["link"].items()), "         ", "  link:  ")
     out.append(f"  file:  {d['file']}")
     for key, label in (("parents", "extends"), ("children", "extended by"), ("named_by", "named by")):
         if d.get(key):

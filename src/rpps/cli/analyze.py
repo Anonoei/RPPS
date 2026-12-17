@@ -392,6 +392,8 @@ def _signal_file_identify(args):
             view.clear()
         say(f"{i:>3}  {p.profile_name or ('solved, no profile' if p.solved else 'unknown')}"
             + ("" if p.unsolved is None else f"  ({p.unsolved.kind}: {p.unsolved.what})")[:90])
+        if p.summary and not args.verbose:
+            say(f"       {p.summary}")
         if args.verbose:
             say(p.text())
         if kept is not None:
@@ -418,6 +420,9 @@ def _signal_file_identify(args):
         f.save() # (--config alone changes it too)
         say(f"{len(done)} identified, {sum(f.demod(s) is not None for s in f.signals)} of {len(f.signals)} signals can be "
             f"received: {f.path}")
+        from .streams import _groups
+        for line in _groups(f):
+            say(line)
     return 0
 
 def _read_bits(path, fmt):
@@ -534,11 +539,13 @@ def _symbols(args):
     else:
         print(f"{len(x.ravel())} symbols: {d.kind} {d.name}" + (f", profile {d.profile_name}" if d.profile_name else "")
               + (", spectrum inverted" if d.inverted else ""))
+        if said := d.summary():
+            print(f"  {said}")
     layers = [(h.kind, h.name, h.z) for h in d.inner]
     if layers:
         print(_layers(layers))
     _json_line(args.json, {"file": args.file, "found": d.found, "kind": d.kind, "name": d.name, "profile": d.profile_name,
-                           "inner": [{"kind": k, "name": n, "z": z} for k, n, z in layers]})
+                           "summary": d.summary(), "inner": [{"kind": k, "name": n, "z": z} for k, n, z in layers]})
     return 0
 
 def _layers(layers):

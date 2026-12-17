@@ -15,6 +15,14 @@
   ],
   "ref": "ETSI TS 103 636-3 V1.5.1 (2024-03), ETSI TS 103 636-4 V1.5.1 6.2",
   "tags": ["dect-2020"],
+  "link": {
+    "access": ["tdma", "random"],
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "tdd",
+    "hopping": "none"
+  },
   "receive_only": "the data channel (PDC), the DRS and symbols of a whole packet's length are not built: a transmission would be the control channel alone",
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "requires": {

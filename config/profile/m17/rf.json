@@ -17,6 +17,14 @@
   ],
   "ref": "M17 Protocol Specification (github.com/M17-Project/M17_spec), Physical and Data Link Layers",
   "tags": ["m17"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "9e3", "min_samples": "Fs*0.2"},
   "loopback": {"branches": {"packet": 184}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "packet"}}},

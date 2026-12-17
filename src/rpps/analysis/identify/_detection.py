@@ -44,6 +44,19 @@ class CodeDetection:
         self.profile_ties = self.profile_ties or []
         self.short_frames = bool(self.short_frames)
 
+    def summary(self, pulse=None):
+        """Its layers in one line (rp.profile.summary), a blind find no definition places marked "?"; None with nothing
+        found. pulse: the pulse definition's name, where it was measured"""
+        from ...profile import describe as said
+        if not self.found:
+            return None
+        if self.profile_name:
+            return said.of_profile(self.profile_name, self.inverted, self.profile_params)
+        else:
+            line = said.of_steps(self.steps, bool(self.inverted), pulse=pulse, mod=self.mod)
+        loose = [f"{h.name}?" for h in self.inner if h.guess is not None]
+        return ":".join([line, *loose] if line else loose) or None
+
     @property
     def differential(self):
         return self.stream is not None and self.stream[0] == "diff"

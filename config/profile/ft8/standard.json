@@ -9,6 +9,14 @@
   ],
   "ref": "S. Franke, B. Somerville, J. Taylor, QEX July/August 2020; WSJT-X lib/ft8",
   "tags": ["ft8"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": ["broadcast", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 64, "type": "int", "min": 20, "comment": "samples per symbol"},
     "freq": {"default": 100.0, "type": "float", "min": 0, "comment": "tone 0 searched within +-freq Hz"},

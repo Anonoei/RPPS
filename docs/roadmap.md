@@ -187,10 +187,12 @@ code family, MIMO or CPM, is fine). Correct first, then measured.
 
 Not checked against the system's text; writing one may show something missing.
 
-- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2 voice (`p25/phase2` reads the slots), TETRA's other bursts and channels, MPT1327, DSC, FLEX, FX.25
-- **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, HFDL, ALE 2G and 3G, Olivia
+- **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2 voice (`p25/phase2` reads the slots), TETRA's other bursts and channels, MPT1327, EDACS, Motorola Type II, Tetrapol, DSC, FLEX's other rates, FX.25
+- **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, ALE 2G and 3G, Olivia
 - **Satellite and telemetry:** CCSDS USLP, Proximity-1, LDPC telemetry and C2, TT&C beyond `ccsds/tc_pm`, IESS-308/309
-- **Satellite systems:** Iridium, Inmarsat C and the other Aero channels, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1
+- **Satellite systems:** Iridium beyond its ring alerts, Inmarsat C, BGAN and the other Aero channels, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1, SiriusXM
+- **Weather satellites:** GK-2A LRIT (close to `goes/lrit`), GOES GRB (on DVB-S2), GOES DCS
+- **Aviation navigation and calling:** VOR, ILS, NDB, SELCAL
 - MIL-STD-188-182 / 183 are not assessed
 
 ### Known to need more

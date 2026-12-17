@@ -1,0 +1,154 @@
+{
+  "comment": [
+    "What a link is by design: the fields a profile's (or a system's) \"link\" takes and the values of each.",
+    "A field is a value or a list of them (DVB-S2 is used as tdm and as scpc).",
+    "One link direction is described, the one the profile receives. A value may be `in` others:",
+    "asking for those finds it too (access=tdma finds mf-tdma). \"pairs\" has no values here:",
+    "it names the profiles of the other direction. `python -m rpps ls --links` shows them, `python -m rpps ls --link",
+    "access=tdma` what has them"
+  ],
+  "fields": {
+    "access": {
+      "comment": "how transmitters share the spectrum and time",
+      "values": {
+        "scpc": {
+          "comment": "one transmitter has the carrier to itself, continuously or for as long as it is on",
+          "emission": "continuous",
+          "emitters": "one",
+          "carriers": "one",
+          "timing": "none"
+        },
+        "fdma": {
+          "comment": "a channel each, held for a transmission (push-to-talk) or for good (GLONASS)",
+          "emission": "either",
+          "emitters": "one",
+          "carriers": "many",
+          "timing": "none"
+        },
+        "tdm": {
+          "comment": "one transmitter multiplexing its users or services in time (MCPC, a base station, a broadcast)",
+          "emission": "continuous",
+          "emitters": "one",
+          "carriers": "one",
+          "timing": "own"
+        },
+        "ofdma": {
+          "comment": "one grid of subcarriers and symbols shared out among users",
+          "emission": "either",
+          "emitters": "one",
+          "carriers": "one",
+          "timing": "scheduled"
+        },
+        "tdma": {
+          "comment": "transmitters take turns on a carrier, in slots",
+          "emission": "burst",
+          "emitters": "many",
+          "carriers": "one",
+          "timing": "scheduled"
+        },
+        "mf-tdma": {
+          "comment": "slots over several carriers: a transmitter's next burst may be on another",
+          "in": ["tdma"],
+          "emission": "burst",
+          "emitters": "many",
+          "carriers": "many",
+          "timing": "scheduled"
+        },
+        "stdma": {
+          "comment": "slots the transmitters reserve among themselves, with no one assigning them (AIS, VDL Mode 4)",
+          "in": ["tdma"],
+          "emission": "burst",
+          "emitters": "many",
+          "carriers": "one",
+          "timing": "self-organized"
+        },
+        "random": {
+          "comment": "a transmitter sends when it has something, or in a slot it picks itself (ALOHA)",
+          "emission": "burst",
+          "emitters": "many",
+          "carriers": "one",
+          "timing": "unscheduled"
+        },
+        "csma": {
+          "comment": "random access that listens before it sends",
+          "in": ["random"],
+          "emission": "burst",
+          "emitters": "many",
+          "carriers": "one",
+          "timing": "unscheduled"
+        },
+        "cdma": {
+          "comment": "transmitters or channels on top of each other, told apart by their codes",
+          "emission": "either",
+          "emitters": "many",
+          "carriers": "one",
+          "timing": "none"
+        }
+      }
+    },
+    "role": {
+      "comment": [
+        "which end is transmitting. Not uplink and downlink: those mean opposite things in aviation and at a satellite"
+      ],
+      "values": {
+        "forward": {
+          "comment": "from a hub, base station, control station or broadcaster out to its users or terminals"
+        },
+        "return": {
+          "comment": "from a terminal, device, aircraft or spacecraft back to the station that serves or collects it"
+        },
+        "peer": {"comment": "from a station to other stations or anyone in range, none of them the hub"}
+      }
+    },
+    "topology": {
+      "comment": "who talks to whom",
+      "values": {
+        "point-to-point": {"comment": "one station to one other"},
+        "broadcast": {"comment": "one or more stations to whoever listens, expecting no particular receiver"},
+        "star": {"comment": "terminals talk through, or to, a hub or base station"},
+        "mesh": {"comment": "stations talk to each other directly, any to any"}
+      }
+    },
+    "adaptation": {
+      "comment": "how often the modulation and coding can change",
+      "values": {
+        "fixed": {"comment": "set for the link and held: read once"},
+        "per-frame": {
+          "comment": "may change from frame to frame of a continuous signal (DVB-S2 ACM): read every frame"
+        },
+        "per-burst": {"comment": "each burst or packet says, or is assigned, its own: read every burst"}
+      }
+    },
+    "duplex": {
+      "comment": "how the two directions share, and so where to look for the other",
+      "values": {
+        "one-way": {"comment": "there is no other direction", "other": "none"},
+        "simplex": {
+          "comment": "both directions on one frequency, taking turns as traffic has it (push-to-talk, CSMA)",
+          "other": "same-channel"
+        },
+        "tdd": {
+          "comment": "both directions on one frequency, in scheduled turns: the other is in the gaps",
+          "other": "same-channel"
+        },
+        "fdd": {"comment": "the other direction is on another frequency", "other": "another-channel"}
+      }
+    },
+    "hopping": {
+      "comment": "whether a transmitter changes frequency as it goes, and so whether one channel holds it",
+      "values": {
+        "none": {"comment": "it stays on its channel", "retunes": "never"},
+        "per-packet": {
+          "retunes": "between-packets",
+          "comment": [
+            "another frequency from one packet or burst to the next, by a pattern, an assignment or its own pick"
+          ]
+        },
+        "in-packet": {
+          "comment": "frequency changes within a packet (Link 16): no one channel holds a whole one",
+          "retunes": "within-packets"
+        }
+      }
+    }
+  }
+}

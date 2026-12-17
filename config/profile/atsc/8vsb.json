@@ -9,6 +9,14 @@
   ],
   "ref": "ATSC A/53 Part 2",
   "tags": ["atsc"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 2, "comment": "samples per symbol (21.524 MS/s at 2)"},
     "taps": {"default": 64, "comment": "equalizer taps, a symbol apart: 24 reach back, the rest ahead (echoes)"},
@@ -19,6 +27,7 @@
     "baud": 10762237.762237761,
     "Fs": "baud*sps",
     "bw": 6000000.0,
+    "min_bw": 3000000.0,
     "min_samples": "sps*1000000"
   },
   "idle": {

@@ -18,6 +18,14 @@
   ],
   "ref": "ICAO Annex 10 Vol I Appendix B 3.6.2, 3.6.3; Attachment D 7.15",
   "tags": ["gbas"],
+  "link": {
+    "access": "tdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "bytes": {

@@ -51,7 +51,7 @@ from . import events
 from .events import Event
 from . import _config
 from ._config import (add_config_path, use_shipped, select_tags, selected_tags, select_paths, selected_paths, selecting, config_paths,
-                      domains, tags, tagged, config_cache)
+                      domains, tags, tagged, links, linked, config_cache)
 from ._config import load_ref as load
 from ._effort import set_effort, effort
 

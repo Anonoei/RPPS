@@ -9,6 +9,14 @@
   ],
   "ref": "ITA2: ITU-R M.476-5 Table 1; rate, shift, stop bits, mark: W1HKJ fldigi mode notes, https://www.w1hkj.org/modes/rtty.htm",
   "tags": ["rtty"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["broadcast", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "baud": {"default": 45.45, "type": "float", "min": 10.0, "comment": "bit/s"},
     "shift": {"default": 170.0, "type": "float", "min": 20.0, "comment": "Hz between space and mark"},

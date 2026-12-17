@@ -10,6 +10,14 @@
   ],
   "ref": "EN 302 307-1",
   "tags": ["dvb-s2"],
+  "link": {
+    "access": ["tdm", "scpc"],
+    "role": "forward",
+    "topology": ["broadcast", "star", "point-to-point"],
+    "adaptation": ["fixed", "per-frame"],
+    "duplex": ["one-way", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "modcod": {"default": 4, "comment": "transmit: the MODCOD of a frame the caller gives none for (4: QPSK 1/2)"},

@@ -12,6 +12,15 @@
   ],
   "ref": "ETSI EN 301 545-2 V1.5.1 7.3.6.1, 7.3.7.1.5, table A-2",
   "tags": ["dvb-rcs2"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": ["none", "per-packet"],
+    "pairs": ["dvbrcs2/forward"]
+  },
   "params": {
     "waveform": {
       "default": 1,

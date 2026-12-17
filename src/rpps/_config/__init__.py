@@ -16,10 +16,11 @@ Each module imports only those listed above it:
     keys        The keys a definition or a step takes, declared and checked
     listing     What there is: `ls`, tags per file, and what selected paths use
     loading     Definitions loaded into objects
+    links       What a profile's or a system's link is by design ("link"), and what has which
     write       Definitions written
 """
 from ..errors import ConfigError, ConfigWarning
-from . import common, current, paths, registry, disk, reading, selection, files, definitions, params, keys, listing, loading, write
+from . import common, current, paths, registry, disk, reading, selection, files, definitions, params, keys, listing, loading, links as _links_module, write
 from .common import (BYTE_ORDER, _HERE, PATH_CONFIG, BUILTIN, _NAME, KEEP, close, 
     suggest, LISTED, hint, _copy)
 from .current import (_env_paths, _check_name, search_memo, _ENV_CACHE, _PROCESS_KEPT)
@@ -49,6 +50,7 @@ from .keys import (Keys, unused, warn_unused, DEFINITION_KEYS, load_obj, _BadVal
 from .listing import (ls, _ls, _NOT_REFS, _in_selected_paths, _selected_used, _named, 
     in_path, file_tags, map_tags)
 from .loading import (tagged, _RESOLVED_KEPT, resolve_file, load, load_ref, load_given)
+from .links import (links, check_link, link_of, linked)
 from .write import (new, _FIRST, WIDTH, format_json, _has_bundles, comment_lines, _format_comment, 
     save, _plain, _destination, file_obj, LOG_CODING, LOG_CODING_TYPES, LOG_SCRAM, LOG_MOD, 
     LOG_MOD_CONST)

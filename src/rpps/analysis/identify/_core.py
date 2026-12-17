@@ -44,6 +44,8 @@ def symbols(x, constellation, names=None, blind=False, differential=True, profil
     y = np.asarray(x, dtype=np.complex128)
     P = repeat_period(y) if len(y) >= 1024 else None
     out = _identify(y, constellation, names, blind, differential, profiles, baud, prior, measured)
+    if profiles:
+        out = _as_twin(out, y, constellation, differential, baud, measured)
     if P is not None:
         # A code over copies is only as good as it is on one: the layers inside it (RS behind a convolutional code over
         # repeated packets) still use every copy
@@ -92,9 +94,13 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                  lambda b, h: h.params["mismatch"] < 0.5*(b.params["mismatch"] + b.params["baseline"]))
     if conv is not None and profiles:
         # Codes that are one another under a different map (a rate 1/2 code with its generators swapped is the same code
-        # with I and Q swapped) fit as well, and which one wins is chance: prefer the one a shipped profile decodes with
+        # with I and Q swapped) fit exactly as well: of those, the one most shipped profiles decode with (`symbols` reads
+        # the signal as the others when that one names no profile). One no profile uses gives way to one that fits nearly as well
         shipped = _profile_codes()
-        if conv.coding[1] not in shipped:
+        twins = [h for h in _twins(rep, conv) if h.coding[1] in shipped]
+        if twins:
+            conv = max(twins, key=lambda h: shipped[h.coding[1]])
+        elif conv.coding[1] not in shipped:
             alike = [h for h in rep.hyps if h.coding[1] in shipped and h.z > rep.z_crit
                      and h.params["mismatch"] < 0.5*(conv.params["mismatch"] + conv.params["baseline"])]
             if alike:
@@ -211,6 +217,30 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
     out.short_frames = short # (a sync marker repeats, but fewer times than the frames' search needs: more symbols may show them)
     out.complete = len(y) >= settings.streams.CONV_SYMBOLS and not short # The scans above look no further: more symbols would not change this
     return _blind_tiers(out, head, c, y) if blind else out
+
+
+def _twins(rep, conv):
+    """The hypotheses that fit exactly as `conv` does, `conv`'s own code first: the same code under other maps"""
+    fit = lambda h: np.isclose([h.params["mismatch"], h.params["baseline"]], [conv.params["mismatch"], conv.params["baseline"]],
+                               rtol=1e-9, atol=1e-12).all()
+    return [conv] + [h for h in rep.hyps if h is not conv and h.z > rep.z_crit and fit(h)]
+
+
+def _as_twin(out, y, constellation, differential, baud, measured):
+    """`out`, or when its convolutional code names no profile and a twin of it does, the signal read as that twin"""
+    if not (out.found and out.kind == "conv" and out.profile_name is None and out.report is not None):
+        return out
+    conv = next((h for h in out.report.hyps if h.coding[1] == out.name and h.params["stream"] == out.stream), None)
+    if conv is None:
+        return out
+    shipped = _profile_codes()
+    for name in dict.fromkeys(h.coding[1] for h in _twins(out.report, conv)):
+        if name != out.name and name in shipped:
+            other = _identify(y, constellation, [name], False, differential, True, baud, None, measured)
+            if other.profile_name is not None:
+                other.report = out.report
+                return other
+    return out
 
 
 def _framed_layer(y, c, differential):

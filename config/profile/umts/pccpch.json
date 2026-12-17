@@ -11,6 +11,14 @@
   ],
   "ref": "3GPP TS 25.211 5.3.3.1, 25.212 4.2, 25.213 5.2.2",
   "tags": ["umts"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "the CPICH the frame is found by and the synchronisation channel are not sent (the frame step has no transmit side)",
   "params": {
     "primary": {"default": 0, "type": "int", "min": 0, "max": 511, "comment": "the cell's primary scrambling code"},
@@ -26,6 +34,7 @@
     "baud": "3.84e6",
     "Fs": "baud*sps",
     "bw": "4.7e6",
+    "min_bw": "2e6",
     "min_samples": "Fs*0.04"
   },
   "steps": [

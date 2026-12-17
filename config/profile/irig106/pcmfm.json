@@ -7,6 +7,14 @@
   ],
   "ref": "IRIG 106-23 Chapter 2, 2.3.3.2",
   "tags": ["irig106"],
+  "link": {
+    "access": "scpc",
+    "role": "return",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
   "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.6*baud", "min_samples": "sps*8192"},
   "loopback": {"bytes": 200},

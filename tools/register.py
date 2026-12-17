@@ -56,6 +56,8 @@ def main(argv=None):
             lacks.append(f"tags not in config/tags.json: {missing}")
         if not obj.get("tags"):
             lacks.append("no tags")
+        if not name.startswith("template/") and (none := sorted(set(rp.links()) - set(rp._config.link_of("profile", name)))):
+            lacks.append(f"its \"link\" says no {', '.join(none)} (rpps ls --links)")
         if f"`{name}`" not in changelog:
             lacks.append("no `CHANGELOG.md` line naming it (under Unreleased, Added)")
         if f"`{name}`" not in roadmap:

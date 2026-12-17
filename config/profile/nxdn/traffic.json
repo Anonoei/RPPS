@@ -13,6 +13,14 @@
   ],
   "ref": "g4klx MMDVMHost NXDNControl.cpp, NXDNLICH.cpp, NXDNSACCH.cpp, NXDNFACCH1.cpp, NXDNUDCH.cpp, NXDNCRC.cpp, NXDNConvolution.cpp (NXDN TS 1-A)",
   "tags": ["nxdn"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s at 2400: 10)"},
     "symbol_rate": {"default": 2400, "choices": [2400, 4800], "comment": "symbols a second"}

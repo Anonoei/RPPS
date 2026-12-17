@@ -11,6 +11,14 @@
   ],
   "ref": "IEEE Std 802.11-2020 clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
   "tags": ["ieee-802.11ah"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "loopback": {"branches": {"sig": 0}, "frames": 3, "rate": 1000000.0, "fields": {"sig": {"mcs": 2, "length": 100}}},
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "requires": {"baud": "31.25e3", "Fs": "1e6", "bw": "0.85e6", "min_bw": "bw/4", "min_samples": "Fs*1e-3"},

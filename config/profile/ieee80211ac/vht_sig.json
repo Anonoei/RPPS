@@ -9,6 +9,14 @@
   ],
   "ref": "IEEE 802.11ac-2013 22.3.8.3",
   "tags": ["ieee-802.11ac", "ieee-802.11a"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "receive_only": "only L-SIG and VHT-SIG-A are read: a transmitter would send them without the VHT training fields, VHT-SIG-B and data after them",
   "params": {
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},

@@ -9,6 +9,14 @@
   ],
   "ref": "WSJT-X lib/wsprd: wsprd.c, wsprsim_utils.c, fano.c",
   "tags": ["wspr"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 64, "type": "int", "min": 8, "comment": "samples per symbol"},
     "freq": {"default": 15.0, "type": "float", "min": 0, "comment": "centre searched within +-freq Hz"},

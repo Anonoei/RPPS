@@ -7,6 +7,14 @@
   ],
   "ref": "ITU-T G.9959 7, 8.1.3",
   "tags": ["zwave"],
+  "link": {
+    "access": "csma",
+    "role": "peer",
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per bit (40 kbit/s at 320 kS/s: 8)"},
     "rate": {"default": 40000.0, "type": "float", "choices": [40000.0], "comment": "bit/s"},

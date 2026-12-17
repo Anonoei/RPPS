@@ -9,6 +9,7 @@
     "As SatDump decodes it; there is no public specification here. Transmits as ccsds/aos_packets"
   ],
   "ref": "SatDump pipelines/Meteor-M, meteor_lrpt_decoder; CCSDS 131.0-B-5, 732.0-B-4",
+  "link": {"role": "forward", "topology": "broadcast", "duplex": "one-way"},
   "params": {
     "depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"},
     "rs": {"default": "rs/ccsds_255_223", "comment": "the conventional basis, as Meteor sends it"},

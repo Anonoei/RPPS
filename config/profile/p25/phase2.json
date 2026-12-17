@@ -13,6 +13,14 @@
   ],
   "ref": "TIA-102.BBAB",
   "tags": ["p25-phase2"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "only the ISCH and each slot's burst type are read: a transmitter would send them without the bursts' signalling and voice",
   "identify": false,
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 8)"}},

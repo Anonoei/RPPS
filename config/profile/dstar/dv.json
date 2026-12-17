@@ -14,6 +14,14 @@
   ],
   "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
   "tags": ["dstar"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a bit (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.2"},
   "loopback": {"branches": {"voice": 1512, "slow": 160}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "data"}}},

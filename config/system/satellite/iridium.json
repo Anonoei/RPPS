@@ -1,10 +1,19 @@
 {
   "comment": [
-    "Iridium: what the identifier matches a measured signal against (BPSK or DQPSK or QPSK, 25 kBd, 41.667 kHz wide);",
-    "recognised by its features only: no profile receives it"
+    "Iridium: what the identifier matches a measured signal against (BPSK or DQPSK or QPSK, 25 kBd, 41.667 kHz wide).",
+    "iridium/ring_alert receives the ring alerts, one channel of it"
   ],
   "ref": "Iridium (ITU filings)",
   "title": "Iridium",
+  "profile": "iridium/ring_alert",
+  "link": {
+    "access": ["mf-tdma", "tdm"],
+    "role": ["forward", "return"],
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": ["tdd", "one-way"],
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["bpsk", "dqpsk", "qpsk"],
     "baud": 25000.0,

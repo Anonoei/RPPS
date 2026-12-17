@@ -22,6 +22,14 @@
   ],
   "ref": "3GPP TS 45.001, 45.002, 45.003, 45.004; TS 44.018 9.1.30a",
   "tags": ["gsm"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
     "bcc": {

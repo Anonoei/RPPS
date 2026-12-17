@@ -8,6 +8,14 @@
   ],
   "ref": "US patent 5761206, rtl_433 (interlogix.c); checked on recordings",
   "tags": ["interlogix"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 8197.0, "type": "float", "comment": "chips a second"},

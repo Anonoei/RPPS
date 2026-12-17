@@ -11,6 +11,14 @@
   ],
   "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening",
   "tags": ["lora"],
+  "link": {
+    "access": "random",
+    "role": ["return", "forward", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": ["none", "per-packet"]
+  },
   "params": {
     "sf": {
       "default": 7,

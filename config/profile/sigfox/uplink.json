@@ -14,6 +14,15 @@
   ],
   "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered); ETSI TR 103 435 V1.1.1; IETF draft-zuniga-lpwan-sigfox-system-description",
   "tags": ["sigfox"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "per-packet",
+    "pairs": ["sigfox/downlink"]
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol"},
     "rate": {

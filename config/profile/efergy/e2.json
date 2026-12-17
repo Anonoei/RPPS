@@ -7,6 +7,14 @@
   ],
   "ref": "rtl_433 (efergy_e2_classic.c); checked on recordings",
   "tags": ["efergy"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 16, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 15310.0, "type": "float", "comment": "chips a second"},

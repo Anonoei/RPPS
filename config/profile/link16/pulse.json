@@ -14,6 +14,14 @@
   ],
   "ref": "MIL-STD-6016, STANAG 5516 (not read); Lekkakos, NPS 2008 and DTIC ADA508987 (public theses)",
   "tags": ["link16"],
+  "link": {
+    "access": ["tdma", "random"],
+    "role": "peer",
+    "topology": "mesh",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "in-packet"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per chip (5 Mchip/s: 4 at 20 MS/s)"},
     "cover": {

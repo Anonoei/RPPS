@@ -16,6 +16,14 @@
   ],
   "ref": "EN 302 307-2 V1.4.1 5.5.2-5.5.4",
   "tags": ["dvb-s2x"],
+  "link": {
+    "access": ["tdm", "scpc"],
+    "role": "forward",
+    "topology": ["broadcast", "star", "point-to-point"],
+    "adaptation": "per-frame",
+    "duplex": ["one-way", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "walsh": {

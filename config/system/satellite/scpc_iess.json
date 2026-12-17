@@ -6,6 +6,14 @@
   "ref": "INTELSAT IESS-308, IESS-309",
   "tags": ["iess-308"],
   "title": "SCPC (IESS-308/309 IDR/IBS)",
+  "link": {
+    "access": "scpc",
+    "role": ["forward", "return"],
+    "topology": ["point-to-point", "star"],
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["qpsk", "bpsk"],
     "baud": {"range": [42000.0, 2100000.0]},

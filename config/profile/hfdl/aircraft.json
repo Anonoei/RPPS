@@ -14,6 +14,14 @@
   ],
   "ref": "ARINC 635; dumphfdl",
   "tags": ["hfdl"],
+  "link": {
+    "access": ["tdma", "random"],
+    "role": "return",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 4, "comment": "samples per symbol (7200 S/s: 4)"}},
   "requires": {"baud": "1800", "Fs": "baud*sps", "bw": "3000", "min_samples": "Fs*2.5"},
   "loopback": {

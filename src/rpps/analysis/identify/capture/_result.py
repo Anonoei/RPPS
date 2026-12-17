@@ -149,6 +149,55 @@ class SignalID:
                   {"sync": "carrier", "constellation": mod}]
         return steps, round(sps, 4), None
 
+    def _reading(self):
+        """(modulation in words, its pulse's definition, symbol rate, offset from the centre [Hz]) by the reading that was
+        used: the linear chain's where it was (an "acquire" step), else FSK's, the bursts' or OFDM's. What none says is None"""
+        mid = getattr(self.signal, "mid", None)
+        by = {s.kind: s for s in self.steps}
+        acq, demod, det = by.get("acquire"), by.get("demodulate"), self.det
+        if acq is not None and acq.status != UNSOLVED and det is not None and det.baud:
+            pulse = f"rrc/{det.beta:.2f}".replace(".", "p") if det.beta else None
+            return det.mod, pulse, det.baud, None if mid is None else mid + (det.cfo or 0.0)
+        d = demod.detail if demod is not None else {}
+        if "M" in d:
+            return d["name"].replace("-", "").upper(), None, d.get("baud"), mid
+        if d.get("demodulated"):
+            return d["mod"], None, d.get("baud"), mid
+        if self.ofdm is not None or (demod is not None and demod.what.startswith("OFDM")):
+            return "OFDM", None, None, mid
+        return None, None, None, mid
+
+    @property
+    def summary(self):
+        """Its place, symbol rate and layers in one line, as far as they are known; None without layers"""
+        from ....profile import describe as said
+        _, _, baud, offset = self._reading()
+        if not baud and self.profile_name:
+            baud = said.baud_of(self.profile_name, self.profile_params)
+        return said.placed(self.layers, offset, float(getattr(self.signal, "cf", None) or 0.0), baud)
+
+    @property
+    def layers(self):
+        """Its layers in one line (rp.profile.summary): the named profile's, else what was found, ending in "?" where
+        a step is unsolved. None where not even a modulation was found, and for a profile that can't be loaded here"""
+        from ....profile import describe as said
+        if self.profile_name:
+            return said.of_profile(self.profile_name, self._inverted, self.profile_params)
+        if not self.carries_data:
+            return None
+        mod, pulse, _, _ = self._reading()
+        if self.fec is not None and self.fec.found:
+            line = self.fec.summary(pulse)
+        elif mod:
+            line = said.of_steps([], self._inverted, pulse=pulse, mod=mod)
+        else:
+            return None
+        return line if self.solved else f"{line}:?"
+
+    @property
+    def _inverted(self):
+        return bool(self.inverted if self.inverted is not None else self.fec is not None and self.fec.inverted)
+
     @property
     def demod(self):
         """What receives the signal from the capture's own samples, plain values (None without a profile, or where the
@@ -169,8 +218,7 @@ class SignalID:
                 out["baud"] = float(self.det.baud)
             if sig.width:
                 out["bw"] = float(min(settings.result.CHANNEL*sig.width, sig.Fs or np.inf))
-        inverted = self.inverted if self.inverted is not None else bool(self.fec is not None and self.fec.inverted)
-        out["inverted_spectrum"] = bool(inverted)
+        out["inverted_spectrum"] = self._inverted
         return out
 
     def rx(self):
@@ -181,7 +229,7 @@ class SignalID:
 
     def to_dict(self):
         return {"name": self.name, "solved": self.solved, "profile": self.profile_name, "params": self.profile_params,
-                "demod": self.demod,
+                "summary": self.summary, "demod": self.demod,
                 "systems": [{"name": m.name, "score": m.score} for m in self.systems],
                 "symbols": self.symbols, "seconds": round(self.seconds, 3),
                 "steps": [s.to_dict() for s in self.steps]}
@@ -196,6 +244,8 @@ class SignalID:
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
         head = self.name + (f"  -> {'profile ' + prof if prof else 'no data' if not self.carries_data else 'solved' if self.solved else 'UNSOLVED'}")
         out = [_wrap(head, 4)]
+        if said := self.summary:
+            out.append(_wrap(f"    {said}", 6))
         if self.systems:
             out.append(_wrap("    by its measures: " + ", ".join(f"{m.name} ({m.score:.2f})" for m in self.systems), 6))
         w = max([len(s.kind) for s in self.steps] + [4])

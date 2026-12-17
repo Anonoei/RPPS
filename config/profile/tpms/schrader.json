@@ -7,6 +7,14 @@
   ],
   "ref": "rtl_433 (schraeder.c); checked on recordings",
   "tags": ["tpms"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
     "rate": {"default": 8165.0, "type": "float", "comment": "chips a second"},

@@ -11,6 +11,14 @@
   ],
   "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
   "tags": ["rs41"],
+  "link": {
+    "access": "scpc",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
     "rate": {"default": 4800.0, "type": "float", "choices": [4800.0], "comment": "bits a second"},

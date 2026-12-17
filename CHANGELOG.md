@@ -8,12 +8,25 @@ what to use instead.
 
 ### Highlights
 
+- A profile match is described in one line, `1251.2500MHz:1.3333MBd:RRC_0.35:QPSK_R090_CONJ:Inverted:CONV_K7_3/4:INT_FORNEY_12.17:RS_204.188:SCR_DVB`: frequency, symbol rate, pulse, modulation with its bit map's rotation and conjugation, spectral inversion, then the codes, scramblers, interleavers and framing. `rpps identify`, `rpps monitor` and the Monitor page show it, a signals file and the monitor's `identified` events carry it as `summary`, and `rp.profile.summary(name)` gives a profile's in Python. A signal that is not solved ends in `?` where what is known of it stops
+- A signals file with keys this version doesn't know opens: they are warned about and dropped
 - New profiles, including GLONASS, VDL2, HFDL, Inmarsat Aero and many ISM sensors and meters
 - Continuous transmit
 - Better tools for working from a recording
 - Turbo product codes in `identify`
 - Header compression, including ROHC
 - Fewer, clearer profile step names (breaking)
+
+### Monitoring and identifying, by what a link is
+- `rpps monitor` receives both directions of a signal that shares its channel (a DECT base station and its handsets), and
+  tries a received profile's other direction on new signals
+- `rpps monitor` follows a transmitter that hops between packets onto its next channel from a single short packet
+- An identified signal is held for a time that suits how it is on (1 s always on, 4 s bursts, 5 s push-to-talk); `--hold`
+  still sets one time for all
+- `rpps identify` and `rpps monitor` say when several channels are one hopping signal or one MF-TDMA network
+  (`rp.analysis.SignalFile.groups()`), and a DVB-RCS2 return link says which plan builder reads its time plan
+- `identify` is 30-40% faster on a narrowband carrier it doesn't recognize: ATSC, UMTS and cdma2000 are no longer tried on
+  signals far too narrow to be them
 
 ### Breaking
 Profile steps were renamed. Old names are not read; the Python operators are unchanged.
@@ -90,6 +103,9 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Tyre pressure sensors (`tpms/schrader`, `tpms/ford`, `tpms/toyota`)
 - Security sensors (`honeywell/5800`, `interlogix/sensor`, `x10/security`)
 - Remotes (`somfy/rts`, `secplus/v1`, `secplus/v2`)
+
+#### Definitions
+- Profiles and systems say what their link is: access (SCPC, TDM, TDMA, MF-TDMA...), role, topology, adaptation, duplex, hopping and the profiles of the other direction. `rpps ls --links`, `rpps ls --link access=tdma`, `rp.linked(...)`
 
 #### Command line
 - `rx`, `trace`, `identify`, `survey` and `monitor` read `.wav`; `tx` writes it

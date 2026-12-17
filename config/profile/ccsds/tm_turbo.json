@@ -11,6 +11,14 @@
   ],
   "ref": "CCSDS 131.0-B-5 6, 9, 10",
   "tags": ["ccsds"],
+  "link": {
+    "access": "tdm",
+    "role": "return",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "k": {

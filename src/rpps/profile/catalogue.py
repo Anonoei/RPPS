@@ -81,15 +81,16 @@ FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # Wh
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
 
 class ProfileInfo:
-    """A profile, described: name, comment, ref, tags, params ({name: {"default", "comment", and "choices" when it has them}}), requires (evaluated:
+    """A profile, described: name, comment, ref, tags, link ({field: [values]}: rp.linked), params ({name: {"default", "comment", and "choices" when it has them}}), requires (evaluated:
     baud, Fs, bw, min_samples, None where they wait for a baud not given; input; from_cf as written; comment), kinds (the
     message kinds it gives, sorted: what `Profile.rx(kinds=...)` and the Decoder take; the profile is built, with the params
     given, when first asked)"""
-    __slots__ = ("name", "comment", "ref", "tags", "params", "requires", "_given", "_kinds")
-    FIELDS = ("name", "comment", "ref", "tags", "params", "requires", "kinds")
+    __slots__ = ("name", "comment", "ref", "tags", "link", "params", "requires", "_given", "_kinds")
+    FIELDS = ("name", "comment", "ref", "tags", "link", "params", "requires", "kinds")
 
-    def __init__(self, name, comment, ref, tags, params, requires, given=None):
-        self.name, self.comment, self.ref, self.tags, self.params, self.requires = name, comment, ref, tags, params, requires
+    def __init__(self, name, comment, ref, tags, link, params, requires, given=None):
+        self.name, self.comment, self.ref, self.tags, self.link = name, comment, ref, tags, link
+        self.params, self.requires = params, requires
         self._given, self._kinds = dict(given or {}), None
 
     @property
@@ -188,7 +189,8 @@ def info(name, baud=None, **params):
     ps = {k: {"default": v.get("default") if isinstance(v, dict) else v,
               "comment": v.get("comment") if isinstance(v, dict) else None,
               **({"choices": list(v["choices"])} if isinstance(v, dict) and "choices" in v else {})} for k, v in decl.items()}
-    return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []), ps,
+    return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []),
+                       _config.check_link(obj.get("link"), f"profile/{name}"), ps,
                        requirements(req, values, baud, f"profile/{name}"), params)
 
 def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, cf=None, **params):

@@ -50,8 +50,8 @@ def _snapshot_file(roots):
 def _read_tree(roots):
     """{path: (time, text)} of every .json below the directories, read settings.disk.THREADS at a time"""
     wanted = {str(r) for r in paths.roots()}
-    # (the shipped directory when it is not searched: its tags.json alone, which `tags` reads always)
-    entries = [e for r in roots for e in _walk(r) if str(r) in wanted or e.name == "tags.json"] if roots else []
+    # (the shipped directory when it is not searched: its tags.json and link.json alone, which `tags` and `links` read always)
+    entries = [e for r in roots for e in _walk(r) if str(r) in wanted or e.name in ("tags.json", "link.json")] if roots else []
     def one(e):
         try:
             return e.path, (e.stat().st_mtime_ns, Path(e.path).read_text())

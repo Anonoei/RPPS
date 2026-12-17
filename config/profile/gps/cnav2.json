@@ -10,6 +10,14 @@
   ],
   "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
   "tags": ["gps"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "requires": {
     "band": [[1164000000.0, 1610000000.0]],
     "baud": "100",

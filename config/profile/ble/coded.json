@@ -12,6 +12,14 @@
   ],
   "ref": "Bluetooth Core 5.4 Vol 6 Part B 2.2, 3.1-3.3",
   "tags": ["ble"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": "broadcast",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "per-packet"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
     "channel": {"default": 37, "comment": "advertising channel index (37, 38, 39): seeds the whitening"},

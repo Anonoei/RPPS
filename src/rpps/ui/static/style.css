@@ -51,8 +51,20 @@ tbody tr.chosen { background: var(--border-muted); }
 tbody tr.gone { color: var(--text-muted); }
 .received { color: var(--success); }
 .identified { color: var(--info); }
-#detail { padding: 6px; border-bottom: 1px solid var(--border); }
-#detail h3 { margin: 0 0 4px; }
+#detail { padding: 6px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+#detail h3 { margin: 0; }
+#detail .profile { margin-top: 1px; font-family: monospace; }
+#detail .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.75rem; }
+#detail .tag { padding: 0 7px; border: 1px solid var(--border); border-radius: 9px; color: var(--text-muted); }
+#detail .tag.received { border-color: var(--success); color: var(--success); }
+#detail .danger { color: var(--danger); border-color: var(--danger); }
+#detail section { margin-top: 10px; }
+#detail section > .group-name { margin: 0 0 3px; }
+#detail dl { display: grid; grid-template-columns: 6.5em 1fr; gap: 2px 8px; margin: 0; }
+#detail dt { color: var(--text-muted); }
+#detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+#detail .layers { display: block; padding: 5px 7px; background: var(--bg-dark); border: 1px solid var(--border-muted); border-radius: 4px; font: 0.78rem/1.45 monospace; }
+#detail .hint { margin: 10px 0 0; font-size: 0.78rem; }
 #messages { flex: 1; overflow: auto; font-family: monospace; font-size: 0.8rem; }
 #messages details { padding: 1px 6px; border-bottom: 1px solid var(--border-muted); }
 #messages summary { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -9,6 +9,15 @@
   ],
   "ref": "ETSI EN 300 392-2 5, 8.2, 9.4.4",
   "tags": ["tetra"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none",
+    "pairs": ["tetra/uplink", "tetra/uplink_f", "tetra/uplink_hd"]
+  },
   "receive_only": "only the BSCH is read: a transmitter would send it without the broadcast block (AACH), the second block and the continuous downlink's other bursts",
   "params": {"sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"}},
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},

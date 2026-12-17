@@ -9,6 +9,14 @@
   ],
   "ref": "WSJT-X lib/gen65.f90, lib/setup65.f90, lib/wrapkarn.c; S. Franke, J. Taylor, QEX May/June 2016",
   "tags": ["jt65"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": ["broadcast", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 256, "type": "int", "min": 140, "comment": "samples per symbol"},
     "freq": {"default": 20.0, "type": "float", "min": 0, "comment": "sync tone searched within +-freq Hz"},

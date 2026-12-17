@@ -9,6 +9,14 @@
   ],
   "ref": "ETSI ES 201 980 V4.2.1",
   "tags": ["drm"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "receive_only": "its OFDM reference cells (time, frequency and gain references) are not built to transmit",
   "params": {
     "mode": {

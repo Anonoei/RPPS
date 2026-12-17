@@ -1,6 +1,8 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import copy
 import functools
+from collections import Counter
+from types import MappingProxyType
 import math
 import json
 
@@ -55,16 +57,16 @@ def _symbol_steps(steps):
 
 
 def _profile_codes():
-    """The names of the convolutional codes the profiles the blind tools try decode with"""
+    """{name: how many of the profiles the blind tools try decode with it} of the convolutional codes they use"""
     from ... import _config
     return _codes_of(_config.state())
 
 @functools.lru_cache(maxsize=None)
 def _codes_of(state):
-    out = set()
+    out = Counter()
     for name, obj, _ in _profiles():
-        out |= {st["name"] for st in obj.get("steps", []) if code_kind(st) == "conv" and isinstance(st.get("name"), str)}
-    return frozenset(out)
+        out.update({st["name"] for st in obj.get("steps", []) if code_kind(st) == "conv" and isinstance(st.get("name"), str)})
+    return MappingProxyType(out)
 
 
 PROBE = 900001 # A value no param has: an arg that comes out as it (or PROBE + k) is that param's

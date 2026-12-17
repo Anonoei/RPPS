@@ -11,6 +11,14 @@
   ],
   "ref": "3GPP TS 36.211 V13.13.0 10.2, 36.212 6.4.1, 36.331 6.7.2",
   "tags": ["nb-iot"],
+  "link": {
+    "access": "ofdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-frame",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "its reference and synchronization signals are not built to transmit",
   "params": {
     "offset": {"default": 0.0, "comment": "where the carrier is from the centre of the samples [Hz]"},

@@ -18,6 +18,14 @@
   ],
   "ref": "ICAO Annex 10 Vol IV 3.1.2.2, 3.1.2.3",
   "tags": ["adsb"],
+  "link": {
+    "access": "random",
+    "role": ["peer", "return"],
+    "topology": ["broadcast", "star"],
+    "adaptation": "fixed",
+    "duplex": ["one-way", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {
       "default": 4,

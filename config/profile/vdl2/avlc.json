@@ -12,6 +12,14 @@
   ],
   "ref": "ICAO Annex 10 Vol III Part I 6.4; dumpvdl2",
   "tags": ["vdl2"],
+  "link": {
+    "access": "csma",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 4, "comment": "samples per symbol (42 kS/s: 4)"}},
   "requires": {
     "baud": "10500",

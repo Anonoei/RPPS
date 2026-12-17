@@ -5,6 +5,14 @@
   ],
   "ref": "GLONASS ICD",
   "title": "GLONASS L1 OF",
+  "link": {
+    "access": "fdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["bpsk"],
     "chip_rate": 511000.0,

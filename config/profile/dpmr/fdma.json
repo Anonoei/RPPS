@@ -15,6 +15,14 @@
   ],
   "ref": "ETSI TS 102 658 V2.6.1 4 to 7, 14",
   "tags": ["dpmr"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s: 10)"}},
   "requires": {"baud": "2400", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.5"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},

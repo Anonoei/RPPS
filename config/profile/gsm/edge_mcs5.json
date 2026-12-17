@@ -10,6 +10,14 @@
   ],
   "ref": "3GPP TS 45.002, 45.003 5.1.9.1, 45.004 3",
   "tags": ["gsm"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "one traffic timeslot: the carrier's other timeslots and multiframe are not described to transmit",
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},

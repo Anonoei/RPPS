@@ -12,6 +12,14 @@
   ],
   "ref": "ITU-R M.1371-5 Annex 2",
   "tags": ["ais", "hdlc"],
+  "link": {
+    "access": ["stdma", "csma"],
+    "role": "peer",
+    "topology": ["broadcast", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "per-packet"
+  },
   "params": {
     "sps": {"default": 5, "type": "int", "min": 2, "comment": "samples per bit (48 kS/s: 5)"},
     "training": {

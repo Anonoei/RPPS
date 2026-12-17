@@ -12,6 +12,14 @@
   ],
   "ref": "IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11a"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "loopback": {"branches": {"data": 768}, "frames": 3, "rate": 16000000.0, "fields": {"signal": {"rate": 13}}},
   "requires": {

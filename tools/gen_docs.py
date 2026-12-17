@@ -182,6 +182,8 @@ def profile_section(name, chart):
             out.append(f"{label}: " + ", ".join(profile_link(r) for r in d[key]))
     if d["abstract"]:
         return "\n\n".join(out + ["Abstract"])
+    if d["link"]:
+        out.append(table(("Link", ""), [(escape(k), escape(", ".join(v))) for k, v in d["link"].items()]))
     if needs(d):
         out.append(table(("Needs", ""), [(escape(k), escape(v)) for k, v in needs(d)]))
     if d["params"]:

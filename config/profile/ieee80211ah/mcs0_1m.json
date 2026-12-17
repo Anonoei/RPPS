@@ -11,6 +11,14 @@
   ],
   "ref": "IEEE Std 802.11-2020 clause 23; the data field as measured off transmissions (IQEngine, 1 MHz at MCS 0)",
   "tags": ["ieee-802.11ah"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "loopback": {"branches": {"data": 800}, "frames": 3, "rate": 1000000.0},
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "requires": {"baud": "31.25e3", "Fs": "1e6", "bw": "0.85e6", "min_bw": "bw/4", "min_samples": "Fs*1e-3"},

@@ -212,6 +212,41 @@ framed profiles, `identify.bits`, the catalogue and the CRC, scrambler, convolut
 `blind=True` (`rp.profile.ls(blind=True)`, `rp.code.names("conv", blind=True)`...). Keep the shipped
 `profile/demo/`, `plan/demo/`, `table/demo/` and `demo_*` definitions that way, so they cost a blind search nothing.
 
+## Links
+`"link"` says what a profile's link is by design. Tags say which standard a definition belongs to; the link says what
+kind of thing it is, across standards:
+```json
+"link": {"access": "mf-tdma", "role": "return", "topology": "star", "adaptation": "per-burst", "duplex": "fdd",
+         "hopping": "none", "pairs": ["dvbrcs2/forward"]}
+```
+
+| Field | Says | Values |
+|---|---|---|
+| `access` | how transmitters share the spectrum and time | `scpc`, `fdma`, `tdm`, `ofdma`, `tdma` (with `mf-tdma`, `stdma`), `random` (with `csma`), `cdma` |
+| `role` | which end is transmitting (not uplink and downlink, which aviation and satellites use differently) | `forward`, `return`, `peer` |
+| `topology` | who talks to whom | `point-to-point`, `broadcast`, `star`, `mesh` |
+| `adaptation` | how often the modulation and coding can change | `fixed`, `per-frame`, `per-burst` |
+| `duplex` | how the two directions share | `one-way`, `simplex`, `tdd`, `fdd` |
+| `hopping` | whether a transmitter changes frequency as it goes | `none`, `per-packet`, `in-packet` |
+| `pairs` | the profiles of the other direction | profile names |
+
+It describes the direction the profile receives. A field is a value or a list of them (DVB-S2 is `["tdm", "scpc"]`), and a
+child changes its parent's one field at a time. A system has its profile's link, with its own `"link"` over it. The values
+and what each means are in [link.json](https://github.com/Anonoei/RPPS/blob/main/config/link.json), and a `link.json` in
+your own config directory adds to them. A value finds those within it: `access=tdma` lists `mf-tdma` profiles too.
+```
+python -m rpps ls --links                              # the fields, their values, how many profiles have each
+python -m rpps ls --link access=tdma --link role=return  # both must hold; access=scpc,tdm: either
+python -m rpps ls --link topology=broadcast --tag aviation
+rp.linked(access="tdma", role="return")                # {"profile": [names], "system": [names]}
+rp.profile.info("dvbrcs2/return").link                 # {"access": ["mf-tdma"], ...}
+```
+
+Some of it is used: `rpps monitor` receives both directions of a DECT channel from `pairs` and `"duplex": "tdd"`, follows a
+`per-packet` hopper onto its other channels, and holds a signal for as long as its `access` suggests. Code goes by the
+properties link.json gives each value (`tdd`'s `"other": "same-channel"`, `per-packet`'s `"retunes": "between-packets"`), so
+a value your own link.json adds gets the same treatment by saying the same.
+
 ## What a definition takes
 Each kind of definition declares its keys, by resource, folder and `type`: a missing required one or a value of the wrong
 type is an error naming the definition when it loads.

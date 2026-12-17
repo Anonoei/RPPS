@@ -8,6 +8,15 @@
   ],
   "ref": "ETSI EN 300 175-2 4, 5; EN 300 175-3 6, 7",
   "tags": ["dect-classic"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "tdd",
+    "hopping": "none",
+    "pairs": ["dect/pp"]
+  },
   "params": {
     "sps": {"default": 4, "type": "int", "comment": "samples per bit (1.152 Mbit/s at 4.608 MS/s: 4)"},
     "rate": {"default": 1152000.0, "type": "float", "choices": [1152000.0], "comment": "bit/s"},

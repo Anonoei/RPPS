@@ -13,6 +13,14 @@
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "loopback": {
     "params": {"mode": "1k", "start": "tps"},
     "branches": {"data": 23936},

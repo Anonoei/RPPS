@@ -13,6 +13,14 @@
   ],
   "ref": "ICAO Annex 10 Vol I 3.5.4.1; MIL-STD-291C (TACAN); pair timing as cited in public sources, the standard text not read",
   "tags": ["dme", "tacan"],
+  "link": {
+    "access": "random",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 1, "comment": "samples per chip (half-microsecond): 1 at 2 MS/s"},
     "pair": {

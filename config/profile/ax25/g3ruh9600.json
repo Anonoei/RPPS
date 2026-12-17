@@ -8,6 +8,14 @@
   ],
   "ref": "AX.25 v2.2 3; J. Miller G3RUH, 9600 Baud Packet Radio Modem Design (AMSAT); Dire Wolf gen_tone.c for the order of NRZI and scrambler",
   "tags": ["ax.25", "hdlc"],
+  "link": {
+    "access": "csma",
+    "role": "peer",
+    "topology": ["broadcast", "mesh", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 5, "type": "int", "min": 3, "comment": "samples per bit (48 kS/s: 5)"},
     "deviation": {"default": 3000.0, "type": "float", "comment": "peak FM deviation [Hz]"},

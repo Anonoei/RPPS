@@ -17,6 +17,14 @@
   ],
   "ref": "ITU-R M.584-2 Annex 1",
   "tags": ["pocsag"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "bit_rate": {"default": 1200, "choices": [512, 1200, 2400], "comment": "bit/s"},
     "sps": {"default": 32, "type": "int", "min": 8, "comment": "samples per bit (1200 bit/s at 38.4 kS/s: 32)"},

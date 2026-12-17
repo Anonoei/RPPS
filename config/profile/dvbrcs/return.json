@@ -16,6 +16,14 @@
   ],
   "ref": "ETSI EN 301 790 V1.5.1 6.2, 6.3, 6.4.1, 6.4.4, 6.5",
   "tags": ["dvb-rcs"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": ["none", "per-packet"]
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "baud": {

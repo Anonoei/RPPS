@@ -7,6 +7,15 @@
   ],
   "ref": "ETSI EN 300 392-2 V3.8.1 8.2, 8.3.1, 9.4.4.2.5",
   "tags": ["tetra"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none",
+    "pairs": ["tetra/uplink", "tetra/uplink_f", "tetra/uplink_hd"]
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
     "search": {

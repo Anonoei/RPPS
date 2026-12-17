@@ -10,6 +10,15 @@
   ],
   "ref": "ETSI EN 300 392-2 8.2, 8.3.1.4.3, 9.4.4.2.1",
   "tags": ["tetra"],
+  "link": {
+    "access": ["tdma", "random"],
+    "role": "return",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none",
+    "pairs": ["tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},

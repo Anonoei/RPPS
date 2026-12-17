@@ -16,6 +16,14 @@
   ],
   "ref": "Rec. ITU-R M.2092-2 Annex 2 (A2-1.2), Tables 1-6, 8",
   "tags": ["vdes"],
+  "link": {
+    "access": ["tdma", "stdma"],
+    "role": "peer",
+    "topology": ["broadcast", "star"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "link": {

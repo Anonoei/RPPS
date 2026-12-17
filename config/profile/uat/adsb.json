@@ -10,6 +10,15 @@
   ],
   "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
   "tags": ["uat"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": "broadcast",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none",
+    "pairs": ["uat/uplink"]
+  },
   "params": {"sps": {"default": 4, "type": "int", "min": 2, "comment": "samples per bit (4.166668 MS/s: 4)"}},
   "requires": {"baud": "1041667", "Fs": "baud*sps", "bw": "1.3e6", "min_samples": "Fs*300e-6"},
   "loopback": {

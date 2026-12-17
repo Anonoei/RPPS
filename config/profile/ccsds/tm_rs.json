@@ -9,6 +9,14 @@
   ],
   "ref": "CCSDS 131.0-B-4 4, 8, 10",
   "tags": ["ccsds"],
+  "link": {
+    "access": "tdm",
+    "role": "return",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "depth": {"default": 5, "comment": "Reed-Solomon interleaving depth I (1 to 8)"},
