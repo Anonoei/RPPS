@@ -1,6 +1,6 @@
 """What the page draws of a layer of samples or symbols: the numbers a plot takes, as float32 or bytes. Spectra are the
 library's (rpps.analysis.survey); here they are only cut to what a screen can show"""
-from enum import StrEnum
+from rpps._compat import StrEnum
 
 import numpy as np
 

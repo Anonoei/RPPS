@@ -411,9 +411,9 @@ A release has these sections, in this order, leaving out those with nothing in t
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.12-3.14, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (three shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; `ruff check`; the fast tests against the oldest pysdrlib `pyproject.toml` allows; on pull requests to `main`, a release wheel |
+| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.10-3.15, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (three shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; `ruff check`; the fast tests against the oldest pysdrlib `pyproject.toml` allows; on pull requests to `main`, a release wheel |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
-| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
+| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.10-3.15; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
 | `docker-publish.yml` | called by the release; by hand with a tag | builds the release's image from PyPI, tests it, pushes it to ghcr.io and Docker Hub |
 
 No commit is tested twice: a pull request from `dev` shows its push's checks, and a push to `main` whose files already

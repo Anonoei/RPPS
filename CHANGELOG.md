@@ -83,6 +83,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Added
 
 #### Profiles
+- Python 3.10, 3.11 and 3.15 (3.10 to 3.15 now), with wheels for each.
 - GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
 - VDL Mode 2 (`vdl2/avlc`), HF Data Link (`hfdl/aircraft`), Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`)
 - APRS (`aprs/afsk1200`): AX.25 addresses with the digipeater path, packet type and text, both directions
@@ -193,6 +194,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Changed
 
 #### Receiving
+- `rpps build` shows its progress: the files compiled of how many, those being compiled and how long it has taken. What pip and
+  the compiler print is shown when a build fails, or with `-v`.
 - `ais/vhf` reads more frames in noise, with a narrower low-pass once the carrier offset is off
 - `ais/vhf` reads carriers 1.2 kHz off frequency, where it lost half its frames
 - DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency
@@ -224,6 +227,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Fixed
 
 #### Profiles and definitions
+- `rpps serve` prints its address at once (it first read every profile, 5-9 s), and Ctrl-C stops it at once: it waited for what
+  was still being worked on, and pressing Ctrl-C again then printed a traceback.
 - Identify names keyed FSK bursts (Z-Wave) where the survey's box was one tone of the signal, a sliver of it, or only
   its preamble's tone.
 - DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.

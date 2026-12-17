@@ -1,4 +1,10 @@
 """`rpps serve`: the page, the token, and what the socket gives (rpps.ui.server)"""
+import os
+import signal
+import subprocess
+import sys
+import textwrap
+import threading
 import asyncio
 import json
 import urllib.error
@@ -116,3 +122,43 @@ def test_state_messages_and_what_follows(tmp_path):
                     pass
                 assert msg["items"] == [{"n": 1}] and not msg["reset"]
     asyncio.run(run())
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Ctrl-C is sent to the process as SIGINT")
+def test_ctrl_c_does_not_wait_for_work_in_a_thread(tmp_path):
+    """`rpps serve` stops while a plot or a survey is still being made, however many times Ctrl-C is pressed"""
+    code = textwrap.dedent('''
+        import asyncio, sys, time
+        from rpps.ui import views
+        once = []
+        async def follow(self, server):
+            if not once:
+                once.append(1)
+                busy = asyncio.create_task(asyncio.to_thread(time.sleep, 120))
+                await asyncio.sleep(0.2)
+                print("busy", flush=True)
+                await busy
+        views.App.follow = follow
+        from rpps import cli
+        sys.exit(cli.main(["serve", "--port", "0", "--work", sys.argv[1]]))
+    ''')
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p)}
+    p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, env=env)
+    watchdog = threading.Timer(90, p.kill)
+    watchdog.start()
+    try:
+        assert any(line.startswith("busy") for line in p.stdout), "the server did not start"
+        for _ in range(3):
+            if p.poll() is not None:
+                break
+            p.send_signal(signal.SIGINT)
+            try:
+                p.wait(8)
+            except subprocess.TimeoutExpired:
+                pass
+        out, _ = p.communicate(timeout=30)
+        assert p.returncode == 0 and "Traceback" not in out, out
+    finally:
+        watchdog.cancel()
+        if p.poll() is None:
+            p.kill()

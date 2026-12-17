@@ -44,7 +44,10 @@ def user_unit():
 def config_args(path, positional=True):
     """The command line options a config file stands for ("path" is the positional: left out where `positional` is
     False, the command line gave one). ValueError saying what is wrong"""
-    import tomllib
+    if sys.version_info >= (3, 11):
+        import tomllib
+    else:
+        import tomli as tomllib
     try:
         with open(path, "rb") as f:
             data = tomllib.load(f)

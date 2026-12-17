@@ -30,14 +30,14 @@ jobs:
           #windows-11-arm, macos-15-intel, macos-latest
         ]
         # One job a wheel, side by side: every CPython in requires-python (and [tool.cibuildwheel]'s build)
-        python: [cp312, cp313, cp314]
+        python: [cp310, cp311, cp312, cp313, cp314, cp315]
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Build wheels
-        uses: pypa/cibuildwheel@298ed2fb2c105540f5ed055e8a6ad78d82dd3a7e # v3.3.1
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         env:
           CIBW_BUILD: ${{ matrix.python }}-*
         with:

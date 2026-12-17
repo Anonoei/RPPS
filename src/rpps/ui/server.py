@@ -1,5 +1,8 @@
 """The page and its websocket (rpps.ui, **The socket**): `rpps serve`"""
 import asyncio
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
 import ipaddress
 import json
 import re
@@ -199,9 +202,41 @@ class Server:
             await asyncio.sleep(self.poll)
             await self.app.follow(self)
 
+class _Threads(ThreadPoolExecutor):
+    """What `rpps serve` runs apart from the loop (asyncio.to_thread: a plot, a survey): in threads that don't hold the
+    program up when it is stopped. A ThreadPoolExecutor's own are waited for, however long their work takes, and a
+    Ctrl-C during that wait ends in a traceback"""
+    def __init__(self):
+        super().__init__(1) # (none of its own: the loop takes no other kind of executor)
+        self._free = threading.Semaphore(settings.server.THREADS)
+        self._going = set()
+
+    def submit(self, fn, /, *args, **kwargs):
+        future = Future()
+        def run():
+            with self._free:
+                try:
+                    if future.set_running_or_notify_cancel():
+                        try:
+                            future.set_result(fn(*args, **kwargs))
+                        except BaseException as e:
+                            future.set_exception(e)
+                finally:
+                    self._going.discard(threading.current_thread())
+        thread = threading.Thread(target=run, name="rpps-serve", daemon=True)
+        self._going.add(thread)
+        thread.start()
+        return future
+
+    def shutdown(self, wait=True, *, cancel_futures=False):
+        until = time.monotonic() + settings.server.STOP # (a file half saved gets this long)
+        for thread in list(self._going) if wait else ():
+            thread.join(max(until - time.monotonic(), 0))
+
 def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="rpps_work", allow_host=(), allow_all=False, **source):
     """Serve until interrupted, printing the address to open"""
     async def run():
+        asyncio.get_running_loop().set_default_executor(_Threads())
         async with Server(path, host, port, format=format, dest=dest, work=work, allow_host=allow_host, allow_all=allow_all,
                           **source) as s:
             print(_s.rpps_serve(s_url=s.url), flush=True)

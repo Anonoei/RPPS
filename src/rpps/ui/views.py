@@ -5,7 +5,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from enum import StrEnum
+from rpps._compat import StrEnum
 from pathlib import Path
 from typing import Callable
 
@@ -1112,7 +1112,8 @@ class App:
         self.catalogue = Catalogue(None if dest is None else Path(dest))
 
     async def start(self):
-        self._shared = await asyncio.to_thread(lambda: (forms(), usually(), profiles()))
+        # (what every page's workbench is given of the library: seconds to read, so not before the address is up)
+        self._reading = asyncio.create_task(asyncio.to_thread(lambda: (forms(), usually(), profiles())))
         for view in (self.monitor, self.compose, self.catalogue):
             await view.start()
 
@@ -1137,6 +1138,7 @@ class App:
         async with self._joining:
             s = self.sessions.get(session) if session else None
             if s is None:
+                self._shared = await asyncio.shield(self._reading)
                 s = await asyncio.to_thread(self._session, not session)
                 self.sessions[session or f"ws{id(ws)}"] = s
             s.left = None

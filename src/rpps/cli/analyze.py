@@ -130,11 +130,16 @@ def cmd_bursts(args):
             _json_line(args.json, {"file": name, "group": i, **g.describe(), **({} if t is None else {"trial": t.describe()})})
     return 0
 
+def _relative(path, folder):
+    """path as text from folder, up out of it where needed (Path.relative_to does that from 3.12)"""
+    return os.path.relpath(Path(path).resolve(), folder)
+
+
 def _signal_file(rp, args, src, sv):
     """The SignalFile of a survey: -o's, with its ids and what was filled in kept when it is of the same source"""
     path = None if args.out == "-" else Path(args.out)
     here = Path.cwd() if path is None else path.parent.resolve()
-    rel = lambda p: str(Path(p).resolve().relative_to(here, walk_up=True)) if path is not None else str(Path(p).resolve())
+    rel = lambda p: _relative(p, here) if path is not None else str(Path(p).resolve())
     source = {"file": None if args.file is None else rel(args.file), "device": args.device, "format": args.fmt,
               "Fs": float(sv.Fs), "cf": float(sv.cf), "gain": args.gain}
     config = [rel(d) for d in args.config or ()]
@@ -367,7 +372,7 @@ def _signal_file_identify(args):
         f = (rp.analysis.SignalFile.from_dict(json.loads(sys.stdin.read())) if piped
              else rp.analysis.SignalFile.load(args.file))
         here = Path.cwd() if f.path is None else f.path.parent.resolve()
-        f.config += [c for d in args.config or () if (c := str(Path(d).resolve().relative_to(here, walk_up=True))) not in f.config]
+        f.config += [c for d in args.config or () if (c := _relative(d, here)) not in f.config]
         for d in args.config or ():
             rp.add_config_path(d)
         if args.only and not args.config:

@@ -7,6 +7,7 @@ RPPS_BUILD_JOBS.
 import os
 
 VARIABLES = {
+    "RPPS_BUILD_PROGRESS": "setup.py prints the files it compiles, for the progress `rpps build` shows",
     "RPPS_BUILD_JOBS": "files compiled at once when building the kernels (default: a job a CPU)",
     "RPPS_CACHE_DIR": "where the built config is kept (rpps cache; default: the user's cache directory)",
     "RPPS_CONFIG": "extra config directories, each \"path\" or \"name=path\"",

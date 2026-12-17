@@ -2,7 +2,7 @@
 <img src="https://raw.githubusercontent.com/Anonoei/RPPS/main/docs/assets/wordmark.svg" alt="RPPS" width="330">
 
 [![PyPI](https://img.shields.io/pypi/v/rpps)](https://pypi.org/project/rpps/)
-[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://pypi.org/project/rpps/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/rpps/)
 [![Tests](https://github.com/Anonoei/RPPS/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Anonoei/RPPS/actions/workflows/tests.yml)
 [![Docs](https://img.shields.io/badge/docs-anonoei.github.io%2FRPPS-blue)](https://anonoei.github.io/RPPS/)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](https://github.com/Anonoei/RPPS/blob/main/LICENSE)

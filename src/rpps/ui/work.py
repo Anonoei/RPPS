@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 from collections import deque
-from enum import StrEnum
+from rpps._compat import StrEnum
 from pathlib import Path
 
 from . import settings

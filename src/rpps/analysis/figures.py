@@ -11,7 +11,7 @@ matplotlib, `rpps serve`'s Workbench in the browser
 
 Levels and thresholds are rpps.analysis.settings.figures'."""
 from dataclasses import dataclass
-from enum import StrEnum
+from rpps._compat import StrEnum
 
 import numpy as np
 

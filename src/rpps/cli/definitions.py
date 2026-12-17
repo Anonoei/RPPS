@@ -11,6 +11,11 @@ from .._definitions_doc import rows as _rows
 from .. import _strings
 _s = _strings.of(__name__)
 
+class _ChoicesOrNone(list):
+    """argparse's choices for a nargs="*" positional: before 3.12 it checks the empty list itself against them"""
+    def __contains__(self, value):
+        return value == [] or super().__contains__(value)
+
 def cmd_ls(args):
     import rpps as rp
     width = min(shutil.get_terminal_size((100, 20)).columns, 120)
@@ -478,7 +483,7 @@ def cmd_fmt(args):
 
 def add_ls(sub):
     p_ls = sub.add_parser("ls", help=_s.list_the_definitions_there_are_by())
-    p_ls.add_argument("category", nargs="*", choices=list(CATEGORIES), help=_s.limit_output_to_these_categories_default())
+    p_ls.add_argument("category", nargs="*", choices=_ChoicesOrNone(CATEGORIES), help=_s.limit_output_to_these_categories_default())
     p_ls.add_argument("--tag", help=_s.only_the_definitions_with_this_tag())
     p_ls.add_argument("--path", help=_s.only_the_definitions_of_this_config())
     p_ls.add_argument("--tags", action="store_true", help=_s.list_the_tags_and_how_many())

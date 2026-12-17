@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING, Any
 import functools
 import json
 import secrets
-from enum import StrEnum
+from rpps._compat import StrEnum
 
 import numpy as np
 

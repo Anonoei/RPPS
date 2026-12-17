@@ -30,6 +30,11 @@ class BuildWithConfig(build_py):
                 shutil.rmtree(dst)
             shutil.copytree(ROOT / name, dst, ignore=shutil.ignore_patterns("__pycache__"))
 
+def _progress(*what):
+    """A line for `rpps build`'s progress bar, when it is the one building"""
+    if os.environ.get("RPPS_BUILD_PROGRESS"):
+        print("@rpps-build", *what, flush=True)
+
 AVX2_FILES = ("loops_avx2.cpp", "fft_avx2.cpp") # (csrc/rpps_native/simd: each includes the loops, or the FFT kernel, for one build)
 
 class OptionalBuildExt(build_ext):
@@ -51,9 +56,15 @@ class OptionalBuildExt(build_ext):
         def compile_each(sources, **kw): # A file a job; the AVX2 files alone get the AVX2 flag
             def one(src):
                 extra = avx2 if Path(src).name in AVX2_FILES else []
-                return compile_all([src], **{**kw, "extra_postargs": list(kw.get("extra_postargs") or []) + extra})
+                _progress("start", Path(src).name)
+                objects = compile_all([src], **{**kw, "extra_postargs": list(kw.get("extra_postargs") or []) + extra})
+                _progress("done", Path(src).name)
+                return objects
+            _progress("files", len(sources), jobs)
             with ThreadPoolExecutor(jobs) as pool:
-                return [o for objects in pool.map(one, sources) for o in objects]
+                objects = [o for made in pool.map(one, sources) for o in made]
+            _progress("link")
+            return objects
         compiler.compile = compile_each
         if compiler.compiler_type != "msvc":
             # 32-byte vectors pass only between simd/loops.inl's inlined helpers: GCC's note that their calling convention

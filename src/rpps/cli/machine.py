@@ -57,24 +57,105 @@ def cmd_info(args):
 
 def cmd_build(args):
     """Build the C++ kernels in place, for the Python that runs this (a source checkout: `csrc/` next to `src/`)"""
+    import platform
     import subprocess
     import sys
+    import time
     root = Path(__file__).resolve().parents[3]
     if not (root / "csrc" / "rpps_native").is_dir() or not (root / "setup.py").is_file():
         print(_s.rpps_build_no_c_sources_next(path_file_resolve=Path(__file__).resolve().parents[1]))
         return 1
+    verbose, t0 = bool(getattr(args, "verbose", False)), time.monotonic()
+    print(_s.building_the_kernels(python=platform.python_version(), machine=platform.machine(), executable=sys.executable))
+    print(_s.checking_the_build_tools(), flush=True)
     pip = [sys.executable, "-m", "pip", "install", "setuptools>=77", "pybind11>=2.12"] # (build_ext runs without isolation)
-    print("Running", " ".join(pip), flush=True)
-    if subprocess.run(pip, cwd=root).returncode:
+    got = subprocess.run(pip, cwd=root, **({} if verbose else {"stdout": subprocess.PIPE, "stderr": subprocess.STDOUT, "text": True}))
+    if got.returncode:
+        print(got.stdout or "", end="")
+        print(_s.the_build_tools_could_not_be_installed(), file=sys.stderr)
         return 1
     build = [sys.executable, "setup.py", "build_ext", "-i", "--force"] # (--force: setup.py does not see pysdrlib's headers change, and would copy the old build back)
-    print("Running", " ".join(build), flush=True)
     with _set_aside(root / "src" / "rpps") as built:
         _env.put("RPPS_REQUIRE_NATIVE", 1) # (asked for: a build that fails is an error here, not setup.py's warning)
-        if subprocess.run(build, cwd=root).returncode:
+        if verbose:
+            code = subprocess.run(build, cwd=root).returncode
+        else:
+            code = _compile(build, root)
+        if code:
             return 1
         built()
+    print(_s.kernels_built_in(took=_clock(time.monotonic() - t0)), flush=True)
     return subprocess.run([sys.executable, "-m", "rpps", "info"]).returncode # (the new build, in a process that loads it)
+
+def _clock(seconds):
+    return f"{int(seconds)//60}:{int(seconds) % 60:02d}"
+
+def _compile(command, root):
+    """Run setup.py's build, showing the files it has compiled instead of what the compiler prints (kept for a build
+    that fails) -> its exit code"""
+    import subprocess
+    import sys
+    import threading
+    import time
+    from .._terminal import Redraw
+    view = Redraw(sys.stdout)
+    said, going, state = [], {}, {"files": 0, "done": 0, "jobs": 0, "link": False}
+    lock, t0 = threading.Lock(), time.monotonic()
+    _env.put("RPPS_BUILD_PROGRESS", 1)
+    child = subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    def read():
+        for line in child.stdout:
+            if not line.startswith("@rpps-build "):
+                said.append(line)
+                continue
+            _, what, *rest = line.split()
+            with lock:
+                now = time.monotonic()
+                if what == "files":
+                    state["files"], state["jobs"] = int(rest[0]), int(rest[1])
+                    if not view.tty:
+                        print(_s.compiling_files(files=state["files"], jobs=state["jobs"]), flush=True)
+                elif what == "start":
+                    going[rest[0]] = now
+                elif what == "done":
+                    took = now - going.pop(rest[0], now)
+                    state["done"] += 1
+                    if not view.tty:
+                        print(f"  [{state['done']:>2}/{state['files']}] {rest[0]}  {_clock(took)}", flush=True)
+                else:
+                    state["link"] = True
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        while reader.is_alive():
+            reader.join(0.2)
+            with lock:
+                view.draw(_bar(state, going, time.monotonic(), t0, view.size().columns))
+        code = child.wait()
+    except BaseException:
+        child.kill()
+        raise
+    finally:
+        view.clear()
+    if code:
+        sys.stdout.write("".join(said))
+        print(_s.the_kernels_did_not_build(), file=sys.stderr)
+    return code
+
+def _bar(state, going, now, t0, width):
+    """The progress lines: how many files are compiled, and those being compiled with how long each has been"""
+    took, n = _clock(now - t0), state["files"]
+    if not n:
+        return [f"  {_s.getting_ready()}  {took}"]
+    cells = max(10, min(40, width - 40))
+    full = cells*state["done"]//n
+    doing = _s.linking() if state["link"] else _s.compiling()
+    lines = [f"  {doing:<{len(_s.compiling())}}  {'█'*full}{'░'*(cells - full)}  {state['done']}/{n}  {took}"]
+    slowest = sorted(going.items(), key=lambda kv: kv[1])
+    lines += [f"    {name:<28} {_clock(now - since)}" for name, since in slowest[:8]]
+    if len(slowest) > 8:
+        lines.append(f"    + {len(slowest) - 8}")
+    return lines
 
 @contextmanager
 def _set_aside(package):
@@ -118,6 +199,7 @@ def add_info(sub):
 
 def add_build(sub):
     p_build = sub.add_parser("build", help=_s.build_the_c_kernels_in_place())
+    p_build.add_argument("-v", "--verbose", action="store_true", help=_s.show_what_pip_and_the_compiler_print())
     p_build.set_defaults(fn=cmd_build)
 
 def add_cache(sub):

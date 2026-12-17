@@ -29,6 +29,8 @@ class server: # rpps.ui.server
     PROGRESS = 0.1 # Seconds between the progress of a change that is sent
     KEEP = 600.0 # Seconds a page's workbench is kept after the page goes, for its return
     DOWNLOAD = 1 << 29 # Bytes of a file the page is given, at most
+    THREADS = 16  # Plots, surveys and the like worked on at once, at most (`rpps serve`)
+    STOP = 1.0    # Seconds what is still being worked on is given when `rpps serve` is stopped
 
 class plots: # rpps.ui.plots
     NFFT = 4096 # Bins of a spectrum, at most

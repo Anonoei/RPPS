@@ -6,7 +6,7 @@ import json
 import re
 import tempfile
 import zipfile
-from enum import StrEnum
+from rpps._compat import StrEnum
 from pathlib import Path
 
 import numpy as np
