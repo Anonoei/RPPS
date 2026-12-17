@@ -13,7 +13,9 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
         {"at": {"count": 8}, "chirp": 1},                          a linear chirp over the band in one unit (-1: down),
                                                                    "shift": samples advanced cyclically, "samples": cut
         {"at": {"count": 10}, "sequence": "gps_ca", "args": {"prn": 3}, "sps": 2},    a sequence's chips, `sps` samples
-                                                                   each; "secondary": [1, -1, ...] copies of it, signed,
+                                                                   each (a recurrence, which runs on for ever, with
+                                                                   "chips": how many, a 1 bit is -1);
+                                                                   "secondary": [1, -1, ...] copies of it, signed,
                                                                    as one segment (a secondary code: coherent over it);
                                                                    "subcarrier": c, a square wave of c cycles a chip
                                                                    (sine phase) on every chip: BOC(1,1) is 1 (`sps` 2 or more);
@@ -34,6 +36,7 @@ import numpy as np
 
 from ..errors import ConfigError
 from .waveforms import chirp, _sample
+from .recurrence import Recurrence
 from .word import Word
 
 
@@ -169,8 +172,12 @@ def _wave(spec, unit):
             w = s[spec.get("index", 0)]
         elif isinstance(s, Word):
             w = 1.0 - 2.0*s.bits
+        elif isinstance(s, Recurrence):
+            if int(spec.get("chips", 0)) < 1:
+                raise ValueError(f"sequence {spec['sequence']!r} is a recurrence: \"chips\" says how many of its bits are the code")
+            w = 1.0 - 2.0*s.bits(int(spec["chips"]), int(spec.get("from", 0)))
         else:
-            raise ValueError(f"sequence {spec['sequence']!r} has no samples (a code, a set, a word or symbols)")
+            raise ValueError(f"sequence {spec['sequence']!r} has no samples (a code, a set, a word, a recurrence or symbols)")
         sps = int(spec.get("sps", 1))
         w = np.repeat(np.asarray(w), sps)
         if "subcarrier" in spec:
@@ -203,7 +210,7 @@ def _load(name, obj):
     segments = []
     for spec in obj["segments"]:
         unknown = set(spec) - {"at", "tones", "spacing", "chirp", "shift", "samples", "sequence", "args", "sps", "index",
-                               "secondary", "subcarrier", "waveform", "weight"}
+                               "chips", "from", "secondary", "subcarrier", "waveform", "weight"}
         if unknown:
             raise ValueError(f"a segment takes no {sorted(unknown)}")
         w = _wave(spec, unit)

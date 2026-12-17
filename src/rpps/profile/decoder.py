@@ -113,6 +113,19 @@ class Decoder:
                     bw = w
         return bw
 
+    def front(self, samples):
+        """(what the front end makes of the whole of `samples`, its rate [Hz]): the signal at `offset`, at the rate the profile's
+        first step takes, without running the profile (rp.profile.trace of a capture that is not there yet). ValueError where
+        the rate has to be measured first"""
+        from ..base import Data
+        if self._front is None:
+            raise ValueError(f"{self.name} leaves the symbol rate open: give it (baud)")
+        x = np.asarray(samples)
+        if self.inverted_spectrum:
+            x = np.conj(x)
+        y = Data(x.astype(np.complex64), Fs=self.Fs, sps=1, flush=True) + self._front
+        return np.asarray(y.data), self._Fs_req
+
     @classmethod
     def from_demod(cls, demod, Fs, cf=None, **kwargs):
         """The Decoder for what rpps.analysis.identify says receives a signal (SignalID.demod, or the same read back from

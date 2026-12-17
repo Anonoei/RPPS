@@ -69,7 +69,7 @@ class WavSink:
 class Wav(Source):
     """A PCM WAV file as a source, scaled to [-1, 1): one channel gives real samples (audio); two give I and Q
     (`iq=True`: an SDR's IQ recording) or, with iq=False, the first channel. Fs is the file's rate"""
-    def __init__(self, path, iq=None, cf=0.0):
+    def __init__(self, path, iq=None, cf=0.0, sps=0.0):
         self.path = str(path)
         with wave.open(self.path, "rb") as w:
             self.channels, self.width, rate, self.frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
@@ -78,7 +78,7 @@ class Wav(Source):
         self.iq = self.channels == 2 if iq is None else bool(iq)
         if self.iq and self.channels != 2:
             raise ValueError(f"{path}: IQ needs 2 channels, it has {self.channels}")
-        super().__init__(float(rate), cf)
+        super().__init__(float(rate), cf, sps)
 
     def __str__(self):
         return f"Wav({self.path}, {self.channels} ch, {8*self.width}-bit, {self.Fs:g} Hz)"

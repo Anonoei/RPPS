@@ -206,7 +206,7 @@ def _why_timing(e):
     if best <= 0:
         return ["no window had anything to time by: too few samples, or zeros"]
     return [f"symbol timing never started: the best symbol-rate line was {best:.2f}, under the gate {gate:g}",
-            "check the rate (--baud, sps); a signal with few transitions (unscrambled idle) has a weak line, and "
+            "check that the samples are at the profile's rate (sps samples a symbol); a signal with few transitions (unscrambled idle) has a weak line, and "
             "\"gate\": 0 on the step times it anyway"]
 
 def _why_delimit(e):

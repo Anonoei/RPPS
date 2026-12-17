@@ -1,7 +1,7 @@
 {
   "comment": [
-    "GLONASS L1 OF: what the identifier matches a measured signal against (BPSK, 511 kchip/s);",
-    "recognised by its features only: no profile receives it"
+    "GLONASS L1 OF: what the identifier matches a measured signal against (BPSK, 511 kchip/s).",
+    "glonass/l1of receives it, given the frequency channel"
   ],
   "ref": "GLONASS ICD",
   "title": "GLONASS L1 OF",

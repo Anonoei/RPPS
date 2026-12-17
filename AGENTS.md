@@ -7,6 +7,22 @@ signals: filters, sync, modulation, FEC, framing, and whole standards (DVB-S/S2,
 LTE and 5G NR to SIB1) as JSON profiles, plus blind analysis of unknown signals. It stays **signal agnostic**: a new
 signal should be new definitions plus existing operators.
 
+## If you have a recording
+
+Look here before writing a script. Captures are raw samples, `.npy`, `.wav` (two channels: I and Q) or SigMF; a raw one
+needs `--fs` unless its name says the rate.
+
+| To | Run |
+|---|---|
+| see the frames a profile decodes | `rpps rx P capture --messages` |
+| the capture is at another rate than P's, or the signal is off centre | add `--freq 0`, or the offset: `--freq 250k` (P leaves the symbol rate open: `--baud 9600`) |
+| it decodes nothing: find the step that loses the signal | `rpps trace P capture` (the same `--fs`, `--freq`, `--baud`) |
+| look at what a step gave | `rpps trace P capture --until STEP --out step.npy` |
+| check bits against a standard's sample data | `rpps trace P capture --until STEP --expect 0x1acffc1d` |
+| compare with another decoder | `rpps rx P capture --against frames.txt` (a frame a line, in hex) |
+| make a file for another decoder to read | `rpps tx P out.wav --rate BAUD --random 4k` or `rpps tx P out.cf32 --rate BAUD --in data.bin` |
+| not know what the signal is | `rpps identify capture` |
+
 ## Commands
 
 ```

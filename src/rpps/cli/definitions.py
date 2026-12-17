@@ -1,9 +1,10 @@
 """ls, steps, keys, schema, show, check, new, graph, fmt: the definitions (rpps.cli)"""
 import json
+import shlex
 import shutil
 import sys
 from pathlib import Path
-from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args)
+from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args, _front_args, _rate_hint)
 from .._definitions_doc import rows as _rows
 
 def cmd_ls(args):
@@ -246,12 +247,24 @@ def cmd_trace(args):
     that gave nothing (rpps.profile.trace)"""
     import numpy as np
     import rpps as rp
-    x, Fs = None, args.fs
+    x, Fs, hint = None, args.fs, None
+    front = args.freq is not None or args.baud is not None
+    if args.out and args.sweep:
+        print("trace: --out is of one run, not of a --sweep", file=sys.stderr)
+        return 1
+    if front and not args.file:
+        print("trace: --freq and --baud are for a capture", file=sys.stderr)
+        return 1
     if args.file:
         try:
             src, _ = _capture(rp, args)
             x, Fs = np.concatenate([np.asarray(d.data) for d in src(1 << 20)]), src.Fs
-        except (OSError, ValueError) as e:
+            if front:
+                x, Fs = rp.profile.Decoder(args.ref, Fs=Fs, offset=args.freq or 0.0, cf=src.cf or None, baud=args.baud,
+                                           **_params(args.param)).front(x)
+            else:
+                hint = _rate_hint(rp, args.ref, Fs, _params(args.param))
+        except (OSError, ValueError, rp.errors.ConfigError) as e:
             print(e, file=sys.stderr)
             return 1
     def jv(text):
@@ -276,9 +289,52 @@ def cmd_trace(args):
             return 1
         if label is None:
             print(t.text())
+            found = sum(ok for _, ok in t.messages.values())
+            if hint and not found:
+                print(f"  {hint}")
+            elif (cmd := _trace_next(args, t, found)):
+                print(f"  {cmd}")
+            if args.out:
+                try:
+                    print(f"  {_save_step(t, args.out)}")
+                except ValueError as e:
+                    print(f"trace: {e}", file=sys.stderr)
+                    return 1
         else:
             print(f"{label:24s} " + (", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in t.messages.items()) or "no messages"))
     return 0
+
+def _trace_next(args, t, found):
+    """The command that usually follows this trace, in words, or None"""
+    given = [] if not args.file else [shlex.quote(str(args.file))]
+    for flag, v in (("--fs", args.fs), ("--cf", args.cf or None), ("--fmt", args.fmt), ("--freq", args.freq), ("--baud", args.baud)):
+        if v is not None:
+            given += [flag, f"{v:g}" if isinstance(v, float) else shlex.quote(str(v))]
+    for kv in args.param:
+        given += ["--param", shlex.quote(kv)]
+    if found and args.file and not args.until and not args.set:
+        return "every message: " + " ".join(["rpps", "rx", args.ref, *given, "--messages"])
+    if args.file and t.first_empty is not None:
+        return "to see what that step was given, save the step before it (--until STEP --out x.npy), or compare with: " \
+               f"rpps trace {args.ref} --loopback"
+    return None
+
+def _save_step(t, path):
+    """--out: what the last step run gave, as a .npy (bursts joined). What was written, in words"""
+    import numpy as np
+    got = t.out
+    if isinstance(got, dict):
+        raise ValueError(f"--out: the last step run gave branches ({', '.join(got)}): name one of their steps with --until branch/step")
+    if got is None:
+        raise ValueError("--out: the last step could not be run, so there is nothing to write")
+    parts = list(got) if isinstance(got, (list, tuple)) else [got]
+    x = np.concatenate([np.asarray(q.data) for q in parts], axis=-1) if parts else np.zeros(0)
+    path = Path(path)
+    if path.suffix != ".npy":
+        raise ValueError(f"--out writes a .npy, not {path.name}")
+    np.save(path, x)
+    rate = next((q.Fs for q in parts if getattr(q, "Fs", None)), None)
+    return f"wrote {path}: {x.shape[-1]} {x.dtype} values" + (f" at {rate:g} a second" if rate else "")
 
 def cmd_new(args):
     """Start a definition of your own: a child of one there is (--from), or its required keys to fill in"""
@@ -420,10 +476,12 @@ def add_trace(sub):
     p_t = sub.add_parser("trace", help="run a profile step by step on a capture or its own transmission: where does the signal get lost")
     p_t.add_argument("ref", help="a profile's name")
     _capture_args(p_t, optional=True)
+    _front_args(p_t)
     p_t.add_argument("--sps", type=float, help="samples per symbol of the capture (default: the profile's)")
     _param_arg(p_t, "a parameter")
     p_t.add_argument("--loopback", action="store_true", help="instead of a capture, what the profile transmits (its \"loopback\")")
     p_t.add_argument("--until", metavar="STEP", help="stop after this step (its id)")
+    p_t.add_argument("--out", metavar="FILE.npy", help="save what the last step run gave (with --until: that step's samples, symbols or bits)")
     p_t.add_argument("--expect", metavar="BITS", help="bits from the standard's sample data (0/1 or 0x hex): the last step's output is matched "
                      "against them, naming a shift, an inversion or a bit order that is wrong")
     p_t.add_argument("--set", action="append", default=[], metavar="STEP.KEY=VALUE", help="change a key of a step for this run (JSON value), "

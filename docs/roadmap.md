@@ -98,6 +98,7 @@ All are tested on synthetic signals; "on air" marks those also seen on real ones
 - 802.15.4g MR-FSK, plain and with its FEC (`ieee802154g/fsk`, `ieee802154g/fsk_coded`)
 - GPS L2C and L5 (`gps/l2c`, `gps/l5`, `gps/cnav`, `gps/cnav_l5`)
 - GPS L1C (`gps/l1c`, `gps/cnav2`)
+- GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
 - Bluetooth LE data channels (`ble/data`) and Coded advertising (`ble/coded`)
 - DME pulse pairs (`dme/x`, `dme/y_reply`), HFDL (`hfdl/aircraft`), Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`), VDL Mode 2, 3 and 4 (`vdl2/avlc`, `vdl3/burst`, `vdl4/gfsk`), GBAS (`gbas/vdb`), VDES (`vdes/ter`)
 - Wireless M-Bus (`wmbus/t1`, `wmbus/s1`, `wmbus/c1_a`, `wmbus/c1_b`, `wmbus/n_a`, `wmbus/n_b`), 802.15.4 sub-GHz (`ieee802154/oqpsk_915`, `ieee802154/bpsk_868`), 802.11b short preamble (`ieee80211b/short`)
@@ -189,7 +190,7 @@ Not checked against the system's text; writing one may show something missing.
 - **Land mobile, paging, maritime:** P25 phase 1 voice and phase 2 voice (`p25/phase2` reads the slots), TETRA's other bursts and channels, MPT1327, DSC, FLEX, FX.25
 - **HF:** MIL-STD-188-110 (the 2400 bit/s short-interleave data layout ships), STANAG 4285, HFDL, ALE 2G and 3G, Olivia
 - **Satellite and telemetry:** CCSDS USLP, Proximity-1, LDPC telemetry and C2, TT&C beyond `ccsds/tc_pm`, IESS-308/309
-- **Satellite systems:** Iridium, Inmarsat C and the other Aero channels, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1, GLONASS L1
+- **Satellite systems:** Iridium, Inmarsat C and the other Aero channels, Orbcomm, NOAA HRPT, Argos, Cospas-Sarsat, Meteor LRPT 80k, Galileo E1
 - MIL-STD-188-182 / 183 are not assessed
 
 ### Known to need more

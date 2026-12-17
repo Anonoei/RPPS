@@ -74,6 +74,7 @@ nav = [
     "profiles/flex.md",
     "profiles/ft8.md",
     "profiles/gbas.md",
+    "profiles/glonass.md",
     "profiles/goes.md",
     "profiles/gps.md",
     "profiles/gsm.md",

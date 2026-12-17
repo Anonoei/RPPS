@@ -1,0 +1,79 @@
+{
+  "comment": [
+    "GLONASS L1OF navigation strings of one satellite from complex samples, received and transmitted.",
+    "A satellite is a frequency channel (FDMA): give its signal at the centre and its number, as   rpps rx",
+    "glonass/l1of capture --fs 6.625M --freq -1687.5k --param channel=-3 --messages The ranging code is followed (the",
+    "same code on every satellite), then the 100 symbol/s prompts are glonass/gnav's chain:",
+    "time mark, meander, relative code, Hamming check. A string's number and idle bit are header fields and the rest",
+    "of its 72 bits of data is the payload; strings that fail the check are marked (crc_ok false)"
+  ],
+  "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)",
+  "tags": ["glonass"],
+  "params": {
+    "channel": {
+      "default": 0,
+      "type": "int",
+      "min": -7,
+      "max": 13,
+      "comment": "frequency channel: the carrier is 1602 MHz + channel x 562.5 kHz"
+    },
+    "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per chip"},
+    "doppler": {"default": 6000.0, "type": "float", "min": 0, "comment": "carrier searched within +-doppler Hz"},
+    "periods": {
+      "default": 10,
+      "type": "int",
+      "min": 1,
+      "identify": false,
+      "comment": "code periods the search adds up"
+    },
+    "acquire": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "strings scored to lock"}
+  },
+  "requires": {
+    "band": [[1598000000.0, 1610000000.0]],
+    "baud": "511000",
+    "Fs": "baud*sps",
+    "bw": "1022000",
+    "min_samples": "Fs*12"
+  },
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false},
+    "carrier": {"method": "costas", "order": 2, "loop_bw": 0.06}
+  },
+  "steps": [
+    {
+      "sync": "track_code",
+      "id": "follow",
+      "sequence": "pattern/glonass_l1of",
+      "args": {"sps": {"param": "sps"}, "periods": {"param": "periods"}},
+      "freq": {"param": "doppler"},
+      "carrier": {"expr": "1602000000 + 562500*channel"},
+      "sps": 10
+    },
+    {"wave": "shape", "pulse": "rect/symbol", "sps": 10},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "sync": "find_period",
+      "period": 200,
+      "unit": 1,
+      "threshold": 0.95,
+      "check": {"word": "0x3E375096", "bits": 30, "errors": 3},
+      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4}
+    },
+    {"code": "insert", "sequence": "glonass_time_mark", "length": 170},
+    {"code": "line", "name": "thomas", "check": false},
+    {"code": "line", "name": "nrzm"},
+    {"code": "words", "name": "glonass_string"},
+    {"link": "header", "name": "glonass_string"}
+  ],
+  "controls": {
+    "header": {
+      "on": "tx",
+      "frame": 72,
+      "drive": {"header": {"idle": "idle", "string": "string"}},
+      "comment": "transmitting, a string's number and its 72 bits of data; the check bits and the time mark are put on"
+    }
+  },
+  "loopback": {"bits": 864, "rate": 100, "comment": "12 strings' data"}
+}

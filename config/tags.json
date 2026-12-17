@@ -88,6 +88,7 @@
       "ref": "ICAO Annex 10 Vol I Appendix B 3.6",
       "in": ["aviation"]
     },
+    "glonass": {"comment": "GLONASS L1OF, L2OF", "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)", "in": ["satellite"]},
     "gps": {"comment": "GPS L1 C/A, L2C and L5", "ref": "IS-GPS-200", "in": ["satellite"]},
     "gsm": {"comment": "GSM", "ref": "3GPP TS 45.004, 45.003", "in": ["3gpp"]},
     "hdlc": {

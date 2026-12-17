@@ -197,6 +197,12 @@ def _check(full, domain, name, file, loopback, n_bytes, params, air=None):
                 found.transmits = True
             except Exception as e:
                 found.transmits = str(e)
+    if found.ok and found.transmits is True:
+        for st in found.steps:
+            if (st["category"], st["kind"]) == ("signal", "conjugate"):
+                found.warnings.append(f"{full}: step {st['id']!r} (signal conjugate) is receive-only, and the profile transmits: what it "
+                                      "sends is mirrored from what it receives. A loopback need not show it. Put the inversion where both "
+                                      "directions have it (a constellation's mapping, a carrier's \"opposite\"), or take the transmitter out")
     if found.ok:
         req = _config.read(file).get("requires") or {}
         if left := [k for k in ("Fs", "bw") if req.get(k) is None]:

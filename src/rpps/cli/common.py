@@ -110,7 +110,7 @@ def _json_line(path, obj):
 def _capture_args(p, optional=False, radio=False):
     """The options of a command that reads a capture; radio: or a radio instead (--device)"""
     p.add_argument("file", **({"nargs": "?"} if optional or radio else {}),
-                   help="capture: raw samples, .npy, or a SigMF recording" + (" (or --device)" if radio else ""))
+                   help="capture: raw samples, .npy, .wav (2 channels: I and Q), or a SigMF recording" + (" (or --device)" if radio else ""))
     p.add_argument("--fs", type=_hz, help="sample rate [Hz], as 2.4M (default: what a SigMF recording or the file's name says, as x_2.4Msps.cs16 or a gqrx or rtl_433 name)")
     p.add_argument("--fmt", help="sample format of a raw file or a tcpiq:// or udpiq:// stream, see rp.source.formats.ls() (default: "
                    "what the extension names, such as .cs16 or .cu8, else cf32)")
@@ -204,6 +204,53 @@ def _device(rp, args, **kw):
         print(f"listening on port {src.sdr.port} for {args.fmt or 'cf32'} samples", file=sys.stderr)
     return src
 
+def _sample_sink(rp, path, fmt):
+    """Where a command writes samples: a .wav (complex samples as I and Q in two channels, at half scale) or a raw file"""
+    if str(path).lower().endswith(".wav") and fmt is None:
+        return _WavSamples(rp, path)
+    return rp.source.Sink(fmt, path)
+
+class _WavSamples:
+    """Transmitted samples as a 16-bit WAV. Complex ones are I and Q at half scale (a constant-envelope signal of amplitude 1
+    with filter overshoot fits); what still clips is counted and said when the file is closed"""
+    def __init__(self, rp, path):
+        self.rp, self.path, self._w, self.clipped = rp, path, None, 0
+
+    def write(self, data):
+        import numpy as np
+        x = np.asarray(getattr(data, "data", data)).reshape(-1)
+        if self._w is None:
+            self._w = self.rp.source.WavSink(self.path, rate=data.meta.Fs, channels=2 if x.dtype.kind == "c" else 1)
+        y = 0.5*(np.stack((x.real, x.imag), axis=1) if x.dtype.kind == "c" else x.astype(np.float64))
+        self.clipped += int(np.count_nonzero(np.abs(y) >= 1))
+        self._w.write(y)
+        return self
+
+    def close(self):
+        if self._w is not None:
+            self._w.close()
+        if self.clipped:
+            print(f"{self.path}: {self.clipped} values clipped at full scale", file=sys.stderr)
+
+def _front_args(p):
+    """--freq and --baud, the same on every command that brings a capture's signal to a profile (rp.profile.Decoder)"""
+    p.add_argument("--freq", type=_hz, help="the signal's centre from the capture's [Hz], as 250k (0: it is centred): it is shifted and "
+                   "resampled to the profile's rate (rp.profile.Decoder)")
+    p.add_argument("--baud", type=_baud, help="the symbol rate [Bd], as 42.667k, for a profile that leaves it open: the "
+                   "capture is resampled to it")
+
+def _rate_hint(rp, profile, Fs, params):
+    """What to say where a capture is not at the rate its profile takes and nothing resamples it, or None"""
+    try:
+        want = rp.profile.info(profile, **params).requires.get("Fs")
+    except Exception: # (the run itself says what is wrong with the profile or its params)
+        return None
+    if not want or not Fs or abs(Fs/want - 1) < 0.02:
+        return None
+    u = _units()
+    return (f"this capture is at {u.format(Fs, 'S/s')} and {profile} expects {u.format(want, 'S/s')}: add --freq 0 to resample it "
+            "(or the signal's offset from the capture's centre, as --freq 250k)")
+
 def _capture(rp, args, sps=0.0):
     """The source `rpps survey`, `profile` and `rx` read from a file, and what it took it to be, in words"""
     if args.file is None:
@@ -216,6 +263,16 @@ def _capture(rp, args, sps=0.0):
         return src, f"{name}: SigMF, {u.format(src.Fs, 'S/s')} at {u.format(src.cf, 'Hz')}, {src.datatype} (its metadata)"
     said = rp.source.formats.recorded(name)
     fs, cf = args.fs or said.get("Fs"), args.cf or said.get("cf", 0.0)
+    if name.lower().endswith(".wav") and args.fmt is None:
+        import wave
+        try:
+            src = rp.source.Wav(name, cf=cf, sps=sps)
+        except (wave.Error, EOFError) as e:
+            raise ValueError(f"{name}: not a PCM WAV file ({e or 'it is empty'})") from None
+        if args.fs: # (a file whose header says another rate than it was sampled at)
+            src.Fs = src.stream.src_Fs = float(args.fs)
+        kind = "I and Q" if src.iq else "real" if src.channels == 1 else f"the first of {src.channels} channels"
+        return src, f"{name}: WAV, {kind}, {u.format(src.Fs, 'S/s')} ({'--fs' if args.fs else 'its header'}) at {u.format(cf, 'Hz')}"
     if fs is None:
         raise ValueError(f"{name}: give --fs (it isn't SigMF, and no naming in config/filename reads a sample rate from its name)")
     how = "--fs" if args.fs else "its name"

@@ -39,6 +39,7 @@
       ["hfdl_a", "0x2DDE3A2B81ECC49CF9046A9B4A16197F", 127, "msb", null, ["hfdl"], "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording", "HFDL preamble sequence A, sent twice after the prekey"],
       ["hfdl_m", "0x3B7A2CBE2066C73AE13055A4A791A87F", 127, "msb", null, ["hfdl"], "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording", "HFDL m-sequence: M1 is it from the shift that names the rate and slot, M2 its first 15 bits from there"],
       ["hfdl_t", "0x09AF", 15, "msb", null, ["hfdl"], "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording", "HFDL training sequence: nine before the data and one after every 30 data symbols"],
+      ["glonass_time_mark", "0x3E375096", 30, "msb", null, ["glonass"], "GLONASS ICD L1, L2 edition 5.1 (2008) 3.3.2.2", "GLONASS time mark: the 30 symbols of 10 ms that end every 2 s string"],
       ["aero_uw", "0xE15AE893", 32, "msb", null, ["inmarsat-aero"], "JAERO aerol.cpp; checked on a recording", "Inmarsat Aero 10500 P channel unique word, as each rail carries it"],
       ["ieee80211b_sfd", "0xF3A0", 16, "lsb", null, ["ieee-802.11b"], "IEEE 802.11-2020 16.2.3.3", "IEEE 802.11b long PLCP start frame delimiter 0xF3A0, 16 bits sent least significant bit first"],
       ["ieee80211b_short_sfd", "0x05CF", 16, "lsb", null, ["ieee-802.11b"], "IEEE 802.11-2020 16.2.3.2", "IEEE 802.11b short PLCP start frame delimiter 0x05CF (the long one's bits reversed), 16 bits sent least significant bit first"],

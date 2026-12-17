@@ -6,9 +6,17 @@ what to use instead.
 
 ## Unreleased
 
+### Highlights
+
+- New profiles, including GLONASS, VDL2, HFDL, Inmarsat Aero and many ISM sensors and meters
+- Continuous transmit
+- Better tools for working from a recording
+- Turbo product codes in `identify`
+- Header compression, including ROHC
+- Fewer, clearer profile step names (breaking)
+
 ### Breaking
-Profile steps have fewer kinds, clearer names and arguments that say their unit. Old names are not read; a profile of
-your own needs these changes (the Python operators and their arguments are unchanged).
+Profile steps were renamed. Old names are not read; the Python operators are unchanged.
 
 | Was | Now |
 |---|---|
@@ -26,8 +34,7 @@ your own needs these changes (the Python operators and their arguments are uncha
 | `symbol turn` | `symbol rotate` |
 | `link frame`, `link delimited` | `link framing`, `link split` |
 
-A step's id is its kind unless it has an `id`, so controls, patches and message kinds that used an old kind as the id need
-the new one, or an `"id"` with the old name.
+Anything that used an old kind as a step's id needs the new kind, or an `"id"` with the old name.
 
 | Argument was | Now |
 |---|---|
@@ -42,187 +49,143 @@ the new one, or an `"id"` with the old name.
 | `bw` of the `costas` and `tll` loops | `loop_bw` |
 | `bw` of `wave ssb` | `bw_hz` |
 
-### Changed
-- `rpps identify` tries the profiles that sync on a unique word: where the frames found are a whole number of a profile's own
-  frame length, the profile is run on the symbols and names the signal when its checks pass. Only profiles whose frame sync
-  has a header were tried before. Where nothing else is found, one whose long unique word is in the symbols again and again
-  is named as a guess (frames that are all the same show no period, and a product code alone has no check to pass).
-- A step's tuning settings (gates, windows, iterations: how it works, not what the signal is) can be grouped under
-  `"tune": {...}`. `rpps steps` and the Workbench list them apart, and the shipped profiles write them there.
-- Every step kind and sync method says what it does in `rpps steps` and the reference page.
-- A profile step `{"profile": name, "args": {...}}` puts another profile's steps and controls there, so a deframer can
-  follow any profile that decodes its bits.
-- A profile step `{"framed": {...}}` is a sync word every so many symbols said once (word, symbols a frame, constellation):
-  the two word searches and the constellation, with their lengths worked out.
-- The timing step takes `"out"`: samples given a symbol on the tracked clock. With `"out": 2` a block equalizer's
-  `"sps": 2` (T/2 taps) runs in a profile on a continuous carrier; its fractionally spaced solve is loaded, so it holds
-  where the roll-off leaves most of the band empty.
-- A feedthrough scrambler takes `"invert"` and `"adverse"`, and `feedthrough/v35_itu` is V.35 as the Recommendation's
-  Appendix I has it, odd parity and adverse-state detector included. `feedthrough/v35` is the polynomial alone.
-- A context compression's `"tx"` takes `"refresh"`: a context's full packet sent again every so many packets, or once a
-  given clock value has moved on so far.
-- `rp.analysis.code.block.linear.solve_block` solves a long systematic code (an LDPC code of hundreds of bits) from error-free words
-  at a known block length, where the rank search found no code or a wrong dimension.
-- New constellation `qam/8qam` (8QAM on every other point of a 16QAM grid). `identify` reads a signal as it where a 16QAM
-  reading's symbols sit on half the points, and no longer takes the rule that says which points are used for a code.
-- `identify` no longer names a profile on check passes its own search would give on noise (a `try` step's hypotheses
-  against a short CRC: Bluetooth EDR eSCO tries 3904 a frame against a CRC-16).
-- `rp.sync.solve_word` and `rpps syncword`: how many bits of a sync word to require, over the whole word, in a row, or both (a `find_word` step's new `run`),
-  from the chance noise matches against the chance the word is missed at a bit error rate (independent or in bursts).
-- `rpps identify` looks for a product code in framed symbols before it judges the decisions or counts frames for a rank search,
-  again at a lower share of checking rows when the frames have bit errors, and at half the period when two frames were
-  taken for one
-- `rp.analysis.framing.segments.search` finds IP packets sent in fragments: the header's length and which of its bits marks the
-  last fragment. `rpps identify` notes them on bursts that carry a CRC
-- The blind product code search finds axes of extended double-error BCH codes, and tells them from the Hamming code their words
-  are also words of
-- `rpps identify` names the header compression bursts' packets are under, where the bursts carry a CRC
-- `rpps identify` finds a product code in frames that are all the same (idle data, or a scrambler that starts again with each
-  frame), where no unique word stands out: the period is where the symbols come again, and one frame's rows are words enough
-  (`analysis.code.block.product.find_repeated_product`)
-- `rpps identify` on a product code whose decoded bits are idle data through a self-synchronizing scrambler names the
-  scrambler (of those with a definition), and `--save` puts it in the profile. The saved profile's frame sync takes its
-  threshold from how well the unique word was seen to correlate, so it no longer gives frames from before the loops settle
-- A raw capture's file name can give its sample rate, centre frequency and format, so `rpps identify x_915000000_2000000.cs16`
-  needs no `--fs` or `--cf`, and `rp.source.File(path)` alone takes them. Shipped: gqrx's and rtl_433's names, a rate or frequency
-  with its unit (`x_2.4Msps_915MHz.cs16`) and `<cf>_<Fs>` last. New resource `filename`: a naming format of your own is a JSON
-  file in the `filename/` folder of a config directory (a regular expression with groups `Fs`, `cf`, `fmt`). Flags and arguments
-  given still win
-- Right-click opens a menu in the Monitor's signal table (open in the Workbench, try again, copy the frequency), on the Workbench's chain steps (edit, move, remove) and on a box (cut out, cut out and search, measure, delete); the scrollbars are thin and in the page's colours. **Cut out and search** searches once the cut is done, and not when it fails; the samples a symbol are called assumed only until something sets or finds them; the box menu closes on Esc or a click elsewhere; the search that is running is called **Search and add**; the Generator's Make stays off while it is making; a phone's plots-first order waits for a file.
-- The Monitor opens a signal of a run of one of the server's files in the Workbench even when no samples were kept: the file, cut to the signal's band and time. A drawn or found box has a menu (**Cut out**, **Cut out and search**, **Measure**, **Delete**), and the box list shows only where boxes are drawn. The Monitor and the Workbench say frequencies and rates alike (37.2 kHz), and a signal's box on the waterfall no longer reaches above the newest row.
-- The workbench's **Search and add** says where it stopped and what to try ("Got as far as bits. No code, scrambler or framing was found. …"); older steps' Edit and Remove buttons show on hover so their settings are not cut off; the Generator's Make waits, and says why, until there is a profile or a step.
-- The Monitor says what it read of a signal it could not finish ("modulation read at 1.00 MBd, code not known"), no longer says a Workbench search is possible when no samples are kept, and says what keeps them (`--keep`, or a run started from the page). The workbench marks its source's samples a symbol as assumed when it is the default, closes the next-step panel after a **Search and add** (the chain and Save stay in view), and on a narrow window puts its plots before the chain.
-- The workbench's chain is in a band for each stage (Samples, Symbols, Bits, Messages), one colour each, with the stages still to come dimmed; steps are badged **auto**, **picked**, **profile** or **edited**; the picker lists **Not for this layer** and leaves out steps only a transmitter takes; the Generator's step list names steps in words with their sentence.
-- The workbench's next-step panel is three blocks by who does the work: **✦ Automatic** (**Search and add**, was Search all), **☰ Options** (**Look for options**: one name for the search of each layer, with what it looks for beneath, and results that are added only when chosen) and **✎ Pick a step**, which opens with **Usually next** (what the shipped profiles most often put after the last step), a Samples → Symbols → Bits → Messages strip showing where the chain is, and a sentence for every step. Steps a search added carry an **auto** badge and a `comment` ("found by search: …") that a saved profile keeps.
-- The Monitor's signal table numbers signals as their boxes are, sorts by any column, filters by text and by identified, and dims what nothing was read from; a chosen signal's panel says in words what became of it and what to try; the page says what to do before a run is shown; **Open in Workbench** opens with a note of what the Monitor made of the signal and a way back.
-- The workbench's next-step panel stays in view under the chain (the chain scrolls above it), stays open after a step is added with its filter cleared, and older steps shrink to one line.
-- The workbench says what each step is: all 96 kinds have a name of their own (62 were their kind capitalised, as "Qdelay" or "Startstop"; no two share one, so "Decode" is "Block decode" and "Convolutional decode") and a sentence the picker shows under it and the filter reads. A step's card puts its settings on their own line with frequencies and times in units (782.25 kHz, 128 µs), and has Edit and Remove in words. A step with settings opens its form from its Preview too, not an error.
-- The Monitor cuts the quiet out of a signal's channel before identify reads it (the stretches between its bursts, a couple of milliseconds kept each side): a signal that comes and goes is named from its bursts alone, in a fraction of the time. `tools/bench_gaps.py` measures it on burst profiles at several duty cycles.
-- A radio's monitor identifies one signal at a time unless `--jobs` says more (it was two): on a fast stream the second
-  process made the radio overflow more often.
-- `rpps serve`'s Workbench opens no radio: it takes files, recordings and signals the Monitor kept. **Record** is in the
-  Monitor, under **Source**, **Stream**, and a recording has **Open in workbench** there. The Workbench's **Watch live**,
-  **Again** and **Pause** are gone.
-- `rpps serve --allow-tx` is taken with any `--host`, not only the loopback address. The page has no password: with
-  `--host 0.0.0.0` anyone who reaches it can then transmit.
-
 ### Added
-- Honeywell 5800 security sensors (`honeywell/5800`), receive and transmit: the same on-off keyed Manchester chain under a CRC-16, checked on recordings against rtl_433
-- Schrader tyre pressure sensors (`tpms/schrader`), receive and transmit, checked on recordings against rtl_433
-- FLEX paging at 6400 bit/s (`flex/6400`), receive and transmit: the frame information word and the frame's 352 codewords, checked on a recording against multimon-ng. Link headers take `"failed": "keep"`: a payload the code under it could not decode all of comes out as a failed message.
-- Itron ERT meter messages, receive and transmit: `ert/scm`, `ert/scm_plus` and `ert/idm` (on-off keying at 32768 chips a second, Manchester coded, timed from the runs the chips make), checked on recordings against rtl_433. CRC `crc16_ert_scm`
-- Wireless M-Bus mode S1 (`wmbus/s1`: Manchester chips, long or short preamble) and mode N at 2400 or 4800 bit/s in frame formats A and B (`wmbus/n_a`, `wmbus/n_b`), received and transmitted.
-- Sigfox downlink (`sigfox/downlink`), received and transmitted: descrambled with the device id and sequence number given as params, Hamming (15,11) over the interleaved words, CRC-8 checked.
-- DMR voice LC header and terminator with LC (`dmr/lc`), received and transmitted: BPTC (196,96), RS (12,9) under the burst type's mask.
-- IEEE 802.11ah (HaLow) SIG of the 1 MHz short format, received (CRC-4 checked) and transmitted with its training fields (`ieee80211ah/sig_1m`), with `crc4_ieee80211ah` in the CRC catalogue.
-- Ford and Toyota tyre pressure sensors, received and transmitted (`tpms/ford`, `tpms/toyota`), with `sum8` and `crc8_tpms_toyota` checks.
-- X10 security sensors, received and transmitted (`x10/security`), with the parity check `crc1_parity`.
-- Efergy e2 electricity transmitters, received and transmitted (`efergy/e2`).
-- Somfy RTS blind and awning remotes, received and transmitted (`somfy/rts`).
-- Neptune R900 water meter radios with their Reed-Solomon code, received and transmitted (`neptune/r900`). `sync timing` `method: runs` takes `skew`: how far a transmitter holds its marks on past their end; `hold` transmits them so.
-- Chamberlain / LiftMaster Security+ 1.0 and 2.0 garage door remotes, received and transmitted (`secplus/v1`, `secplus/v2`). A header field may be `value`: an expression worked out from the fields before it, with no bits of its own. `sync timing` `method: runs` takes `lead`: silence given before the first mark.
-- VDL Mode 2, received and transmitted (`vdl2/avlc`): AVLC frames out of the air bursts. An HDLC frame definition takes `burst`: the frames in a burst that gives its length in a coded header and sends them over interleaved Reed-Solomon codewords. Pulse `rc/0p60`.
-- HF Data Link, received and transmitted at every rate and slot (`hfdl/aircraft`): squitters and MPDUs with their header FCS checked. A framed header may have fields that set its own size, and a `compose` sequence takes words as its parts.
-- Inmarsat Aero 10500 bit/s P channel, received and transmitted (`inmarsat/aero_10500`): signal units with their CRC checked. `sync carrier` method `staggered` takes a `word` for offset QPSK with no preamble, and `code insert` takes `words` in turn, from a `compose` sequence that gives bits.
-- Oregon Scientific weather sensors, received and transmitted: protocol 1 (`oregon/v1`) and protocol 2.1, for the BTHGN129, BTHR918, BHTR968 and RTGN318 (`oregon/v2`).
-- Iridium ring alerts, received and transmitted (`iridium/ring_alert`).
-- Interlogix / GE / UTC security sensors, received and transmitted (`interlogix/sensor`). `code line` `prefix` takes `marks`: chips a transmitter puts before one bit of every frame.
-- IEEE 802.11ah (HaLow) 1 MHz PPDUs with their data field at MCS 0, received and transmitted (`ieee80211ah/mcs0_1m`): travelling pilots, A-MPDU delimiters, each MPDU's FCS checked. `link split` takes `pad_last`: transmitting, the last record too is padded to the alignment.
-- TETRA normal downlink bursts, with one full slot (`tetra/downlink_f`) or two half slots (`tetra/downlink_hd`): AACH through the Reed-Muller (30,14) code and SCH/F or SCH/HD under the cell's scrambling, received and transmitted (phase adjustment bits worked out).
-- A branch's `known` region takes `"balance"`: bits a transmitter works out from the rest of the frame, so that words of them sum to a given value (TETRA's phase adjustment bits).
-- Vaisala RS41 radiosonde frames (`rs41/frame`), received and transmitted: Reed-Solomon corrected, the six sub-blocks each CRC checked, serial, frame number, GPS time and position read.
-- NB-IoT downlink to the master information block (`nbiot/downlink`, receive only): cell search on the NPSS and NSSS (`beacon/nbiot`), NPBCH with and without the symbol rotation of later Release 13 versions.
-- A beacon definition's primary and secondary can each be a run of OFDM symbols, and its subcarriers can be off the grid with each symbol starting at phase zero (`"carrier"`).
-- `lora/implicit` at spreading factors 5 and 6, in the form gr-lora_sdr sends.
-- A link header's `"blocks"` take `"header": true`: the first block's CRC is over the header's fields too.
-- `rpps identify --save` writes a profile for a turbo product code it found in framed symbols: the frame, the bit map and the code, which `rpps rx` decodes with.
-- `rpps.analysis.framing.bits.patterned`: which bit positions of a frame follow a known pattern from frame to frame, for overhead bits whose values a standard gives and whose places it does not.
-- `rpps.analysis.sequence.scrambler.known_search`: an additive LFSR scrambler's taps, seed and restart from bits that are known before scrambling in every frame (idle signalling bits).
-- `code take` `"flag": {"at": 8, "is": 1}`: only the blocks whose flag bit says they carry something give their bits (a side channel's slots with a "data present" bit, a justification bit).
-- `sync delimit` `"stride": 8`: the word starts only on every 8th bit of the stream, so a delimiter that is a byte is not found across two bytes.
-- A command that processes samples says so when the compiled kernels are not built, and how to build them.
-- `wave stagger` takes a sample rate at which its delay is not quite a whole number of samples (within 0.02 symbol: `rp.wave.settings.stagger.ERROR`).
-- `rpps rx --freq` and `--baud`: a signal off the capture's centre, or at a rate that is not the capture's, is shifted and resampled to the profile's rate (through `rp.profile.Decoder`): `rpps rx x/profile wide.npy --fs 2M --freq 250k --baud 64k`.
-- A block code type `check`: `{"type": "check", "crc": "crc16_ccitt_false", "k": 1000}` is a fixed number of message bits and their CRC or checksum. Unlike `{"link": "crc"}` it gives a bit stream, so a descrambler or another code can follow; blocks that fail are marked failed.
-- `sync frame` `"unaligned": 2`: a unique word of bits that may start on either bit of a symbol (or any of `n`), looked for from each.
-- `rpps trace` says why the first step that gave nothing gave nothing, where the step knows: the best symbol-rate line against the timing gate, how close a delimiter's word came. A step whose output is partly marked failed says how much.
-- A checksum definition takes `"digits": "hex"`: the value is sent as upper-case ASCII hex digits (NMEA 0183's `*47`, Modbus ASCII's LRC), and either case is read.
-- Header compression definitions (`"type": "context"`): a full packet can start with fields of its own before the header (`"prefix"`, such as a type and a sequence number), and the context id can be one a layer before gives (`"cid": {"value": "flow"}`, `"cid": "flow"` in `tx`) where the packet does not carry it.
-- Header compression definitions whose headers take their shape from the full packet (tags, an L2 type): `"layout"` keeps what its prefix says for field positions, `"hold"` keeps the header past a full packet without all of it, `"emit"` gives out part of the context's header, a `{"bytes": ...}` item replaces header bytes that change length (options, a source list), an `update` takes an `"if"`, and `"lost": "keep"` is for formats that catch up by their own sequence number.
-- ROHC header compression, both ways: `link/compression/rohc` (RFC 3095 and RFC 3843, unidirectional mode: the uncompressed, RTP, UDP and IP-only profiles over IPv4), with the ROHC CRC-3, -7 and -8 in the CRC catalogue (`crc3_rohc`, `crc7_rohc`, `crc8_rohc`).
-- Header compression definitions whose packet is picked and checked by computation: `"lead"` reads bytes before the type is known (padding, a context id), a full type can `"build"` its header from `"items"`, a `"verify"` entry takes `"equals"` and `{"received": ...}` parts (a CRC over the rebuilt header), and `tx` takes a list of compressed types tried in order, with `"checks"` filled in.
-- Product codes of three or more axes (`"axes"`, a code each, the contiguous one first) and shortened product codes (`"shorten"`: zero bits at the start of the array that are not sent), decoded hard or soft like the two-dimensional ones.
-- `rpps identify` finds a turbo product code in framed symbols: each axis's length and generator polynomial, a shortened start, a parity axis and the blocks a frame holds (`rpps.analysis.code.block.product.find_product`). A unique word too short for its frame's length to show in the coherence is found by coming again symbol for symbol (`rpps.analysis.framing.frames.find_repeated`).
-- The blind checksum search (`rpps.analysis.framing.checksum.search`) finds a checksum written as hex digits, last in the frame or before a line end.
-- `rpps.analysis.framing.compression.search`: which header compression (or other compression) definition a stream of packets is under, by the IPv4 packets it rebuilds from them.
-- `link reassemble` `"resync"`: after a gap in the count, fragments are passed over through the next `last`, so the tail of a message whose start was lost is not given out as one.
-- `link reassemble` transmitting: a fragment's `"tx"` fields see `k`, the running count of its channel; `"tx"` takes `"tail"` (a short last fragment goes with the one before) and `"frames"` (each fragment starts a frame of the header after it).
-- Idle, one definition for every signal: a profile's `"idle"` is what it feeds into its own chain when it has nothing to send, given as `unit`, `payload`, `zeros` or `random` (and `fields` for an idle frame with a header), or `fill: "flag"`; a profile that ends in branches gives `{"branches": {branch: feed}}`, one per branch that draws items, used between frames and for the end's drain. Whether a transmitter is continuous follows from the signal (`Profile.stream()`: no burst step; branches: frames of a plan or counters) and `continuous()` needs the idle too: a stream without one is refused by `Encoder(..., continuous=True)`, naming the missing fact. Every transmitter has `fill(n)`, `pace(seconds, rate)`, `queue()` and `flush()`; a branch transmitter sends packets in the next frame that has room for them. `gsm/tch_fs` has a filler for every branch that draws items (speech frames of zeros with `class1a` 0, the CCCH fill frame of TS 44.006 8.4.2.3, the SACCH's L1 header with no timing advance value (TS 44.004 6.1) and the DCCH fill frame), so it sends speech frames as a stream the receiver reads whole; a feed's `fields` are the header fields its units carry. `dvbsh/tdm` (frames given) and `dab/*` (no transmitter) are not streams.
-- `rpps check --loopback` sends the loopback's frames as one stream that never stops where its `"loopback"` says `"continuous": seconds` of idle between them (the two `ax25` profiles do).
-- `"idle": {"carrier": true}`: a signal whose idle is the bare carrier (`CarrierTxRunner`): each call a transmission, `fill(n)` the unmodulated carrier at the chain's level and last phase.
-- `rpps tx` with a packet source refuses a stream profile that has no `"idle"` instead of sending bursts per packet, saying the fact is missing; `--no-continuous` or `--gap` is the explicit choice.
-- Continuous transmit: a transmitter that never stops. A profile with an `"idle"` block (`profile.continuous()`) sends the packets of `rpps tx --from-tap`, `--from-tun` and `--from-pcap` as one stream, and any other keys up a burst for each: `--no-continuous` and `--continuous` (`--in`, `--random`) override (`rp.profile.ContinuousTx`, `Encoder(..., continuous=True)`). It sends the profile's idle (flags) whenever no packet is waiting and puts each packet into that stream where the flag being sent ends: no key-up, no silence, no restart of the line coding, shaping or carrier between packets. Packets from a TAP/TUN interface, a pcap, or `--in`/`--random` data; `--idle --duration` sends the idle alone. It holds `settings.continuous.AHEAD_S` ahead of the radio and wakes at a packet, and `--report` says how long each waited (`latency_s`), what was dropped or left out, and any underrun. The Generator's TAP does the same, and says so.
-- A profile's `"idle": {"fill": "flag", "at": "<frame step>"}` is the flags of its HDLC or byte-stuffed framing as filler (`ax25/afsk1200` and `ax25/g3ruh9600` have it): flags go in at whatever bit a stuffed frame ends, the framing's start (training, TXDELAY) and end are sent once per transmission, and `tx()` is unchanged (`tx(continuous=True)` is the stream). Framing definitions give `flags(n)`, `bare(frames)`, `start(lead)` and `end()`.
-- The Monitor's **Try again** (a signal it read nothing of is identified once more now; `{"retry": id}` to `rpps monitor --control`, `Identifier.retry`) and the spectrum round a chosen signal on its panel.
-- The Monitor's **Runs** have a box each (shift-click: a range; **all**), and one **Delete** takes all that are ticked, after one question.
-- The Monitor's **Runs** say what each came to (frequency, length, signals found), and that each is saved by itself. One stopped or failed before it read
-  anything is listed too.
-- `rpps serve`'s Monitor: **Pause** and **Resume** (the radio stays open), and the radio's own controls (gain and its
-  stages, tracking, filter, antenna, reference error, clock, bias tee, DC correction) changed as a run goes.
-  `rpps monitor --control` takes the same from stdin, and `rpps.source.Device.between_blocks` runs a call on the
-  thread that reads.
-- The Monitor page is laid out by what comes first: the run's state with its buttons, the radio, the source, then the
-  runs; a setting changed under a run going offers to restart it.
-- The Monitor page shows the source's state as a run goes: samples read, the rate they come at, peak level, gain,
-  samples lost, overload and an unlocked radio. `rpps monitor` writes it to `status.jsonl` each second (`"health"`).
-- The Monitor's runs are picked from their list, then loaded, renamed or deleted, or the settings they read with
-  (radio, file or recording) copied back into **Source**.
-- The Monitor's **File** source takes a file: sent from the browser, or picked from a folder of the server's named with
-  `rpps serve --files DIR`. Start monitors I/Q samples, and searches symbols or bits for codes and frames.
-- The web Generator builds the transmit chain: a profile's steps changed, moved, taken out or added to, or a chain of
-  your own.
-- The web Generator sends what the system puts on a TAP interface as frames through the chain (RF out only, with
-  `--allow-tx`). `rpps tx` takes `--raw-packets` and `--report` for it.
-- The web Generator makes a profile's test data (the transmission `rpps check --loopback` receives): profiles whose
-  frames take more than one message (DMR, D-STAR, M17, P25, TETRA, ADS-B and others) make a recording too.
+
+#### Profiles
+- GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
+- VDL Mode 2 (`vdl2/avlc`)
+- HF Data Link (`hfdl/aircraft`)
+- Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`)
+- Iridium ring alerts (`iridium/ring_alert`)
+- TETRA normal downlink bursts (`tetra/downlink_f`, `tetra/downlink_hd`)
+- IEEE 802.11ah, 1 MHz (`ieee80211ah/sig_1m`, `ieee80211ah/mcs0_1m`)
+- NB-IoT downlink to the MIB, receive only (`nbiot/downlink`)
+- DMR voice LC header and terminator (`dmr/lc`)
+- LoRa implicit header at SF5 and SF6 (`lora/implicit`)
+- Sigfox downlink (`sigfox/downlink`)
+- Wireless M-Bus modes S1 and N (`wmbus/s1`, `wmbus/n_a`, `wmbus/n_b`)
+- FLEX paging at 6400 bit/s (`flex/6400`)
+- Vaisala RS41 radiosondes (`rs41/frame`)
+- Itron ERT meters (`ert/scm`, `ert/scm_plus`, `ert/idm`)
+- Neptune R900 water meters (`neptune/r900`)
+- Efergy e2 electricity meters (`efergy/e2`)
+- Oregon Scientific weather sensors (`oregon/v1`, `oregon/v2`)
+- Tyre pressure sensors (`tpms/schrader`, `tpms/ford`, `tpms/toyota`)
+- Security sensors (`honeywell/5800`, `interlogix/sensor`, `x10/security`)
+- Remotes (`somfy/rts`, `secplus/v1`, `secplus/v2`)
+
+#### Command line
+- `rx`, `trace`, `identify`, `survey` and `monitor` read `.wav`; `tx` writes it
+- `rpps rx --freq` and `--baud` shift and resample a capture to the profile's rate; `trace` takes both too
+- `rpps rx --against FILE` compares received frames with another decoder's
+- `rpps trace --until STEP --out FILE.npy` saves a step's output
+- `rpps trace` says why a step gave nothing, and when the capture's rate is wrong
+- `rpps check` warns of a receive-only `signal conjugate` in a profile that transmits
+- `rpps check --loopback` can send its frames as one continuous stream
+- `rpps syncword`: how many bits of a sync word to require
+- Sample rate, frequency and format are read from a capture's file name (`filename` definitions)
+- Commands say when the compiled kernels are not built
+
+#### Transmit
+- Continuous transmit: packets go into one stream that never stops (`--continuous`, `--idle`)
+- A profile's `"idle"` says what it sends with no data (`ax25/afsk1200`, `ax25/g3ruh9600`, `gsm/tch_fs`)
+- `rpps tx` refuses to send packets on a stream profile that has no `"idle"`
+
+#### Identify and analysis
+- `identify` finds turbo product codes, and `--save` writes a profile for one
+- `identify` names the header compression on bursts that carry a CRC
+- IP fragment search (`analysis.framing.segments.search`)
+- Header compression search (`analysis.framing.compression.search`)
+- Checksums written as hex digits are found by the blind checksum search
+- Frame bits that follow a known pattern (`analysis.framing.bits.patterned`)
+- Scrambler search from known idle bits (`analysis.sequence.scrambler.known_search`)
+- Long systematic code solver (`analysis.code.block.linear.solve_block`)
+
+#### Profile and step features
+- `profile` step: another profile's steps in place
+- `framed` step: a sync word every N symbols, said once
+- `"tune"` groups a step's tuning settings
+- Every step kind and sync method describes itself in `rpps steps`
+- `sync timing`: `"out"` samples a symbol; `method: runs` takes `skew`, `hold` and `lead`
+- `sync find_word`: `"stride"` for byte-aligned words, `"unaligned"` for words at any bit of a symbol
+- `sync carrier` method `staggered` takes a `word`, for offset QPSK with no preamble
+- `wave stagger` accepts a delay that is not quite a whole number of samples
+- `code take` `"flag"`, `code insert` `"words"`, `code line` `"marks"`
+- Branches: `"balance"` for bits the transmitter works out
+- Headers: `"value"` fields, `"failed": "keep"`, size-setting fields, `"header": true` on blocks
+- HDLC frames: `burst`, for frames behind a coded length header
+- `link split` `"pad_last"`
+- `link reassemble` `"resync"`, `"tail"` and `"frames"`
+- Beacons over several OFDM symbols, with subcarriers off the grid
+
+#### Codes, scramblers and compression
+- Product codes of three or more axes, and shortened ones
+- Block code type `check`: message bits and their CRC
+- Constellation `qam/8qam`
+- Scrambler options `"invert"` and `"adverse"`, and `feedthrough/v35_itu`
+- Checksums sent as ASCII hex digits (`"digits": "hex"`)
+- Spreading codes from a recurrence, with no chip table
+- ROHC header compression, both directions (`link/compression/rohc`)
+- Header compression definitions: prefixes, layouts, computed packet types, `"refresh"`
+
+#### `rpps serve` (experimental)
+- Monitor: pause, resume, and change radio controls during a run
+- Monitor: source health (rate, level, samples lost, overload)
+- Monitor: file source, from the browser or `--files DIR`
+- Monitor: load, rename and delete saved runs
+- Monitor: try a signal again, and see its spectrum
+- Generator: edit or build the transmit chain, make test data, transmit from a TAP interface
+
+### Changed
+
+#### Identify
+- Tries profiles that sync on a unique word
+- Looks for a product code before other blind codes, including in idle frames
+- Product code search finds extended double-error BCH axes
+- Names the scrambler over idle data in a product code
+- No longer names a profile on check passes that noise would give
+
+#### Monitor and `rpps serve`
+- Bursty signals are identified from their bursts alone, much faster
+- A radio's monitor identifies one signal at a time unless `--jobs` says more
+- Monitor's signal table sorts, filters, and says what became of each signal
+- Workbench chain laid out by stage, with named steps and suggested next steps
+- Right-click menus on signals, steps and boxes
+- The Workbench opens no radio; recording moved to the Monitor
+- `rpps serve --allow-tx` works with any `--host` (the page has no password)
 
 ### Fixed
-- A profile ending in branches applied controls marked `"on": "rx"` to its branches when transmitting.
-- `rpps trace` failed with an IndexError on a profile whose `find_word` puts its word back on transmit (one step in the definition, two loaded).
-- Wireless M-Bus frame format B (`wmbus/c1_b`): the first CRC is over the frame from its length octet, and the first block holds 116 octets of data; frames from real meters failed their check.
-- dPMR headers (`dpmr/fdma`): their CRC-8 is checked on receive and put in on transmit; `crc8` is no longer a field to give.
-- TETRA transmitters (`tetra/uplink`, `tetra/uplink_f`): the four tail bits after the block code were not sent, so every coded block was short.
-- A header inside a `code try` can be given its fields when transmitting; they were handed to the codes of the chain too, which refused them.
-- A recurrence sequence with a seed wider than 64 bits no longer overflows.
-- `rp.sync.time.OerderMeyr` gave slightly different symbols depending on where the input was cut into blocks: the last
-  symbols of a window that ended with a block were read with the next window's timing.
-- `rpps identify`: a frequency picks the signal that holds it, not the first one near it (`--table` too); a signal that carries no data is said to carry none; symbols that only repeat (idle data) under a candidate inner code are reported as not solved, with what would settle it, and a product code in frames is tried before other blind codes.
-- `rpps identify`: idle data through a scrambler and then differentially encoded is reported as a recurrence after differential decoding, not as a sparse (LDPC) code.
-- `rpps.analysis.framing.frames.find`: the period of a scrambler over idle data, broken here and there, is not a frame with a unique word nearly the length of it.
-- The blind block code search no longer names a code from parity checks that hold only on the words they were solved from: a signal with a stretch of repeating frames could come out as solved with a code whose checks held half the time.
-- A header compression definition with a variable or prefix field named like one the decoder keeps (`size`, `first`) is refused when it loads; the variable was silently read as the other value.
-- A frame definition that does its own NRZI (`hdlc_nrzi`) goes on from the line level it ended a call at, as a stream of calls should (each call started again from level 0).
-- The monitor identifies a signal that comes and goes, from a whole burst of it: in too few looks to count as there, it
-  was never asked about, and a band of short bursts had nothing identified however long it ran.
-- The monitor's bursts and spectrum rows are stamped where their samples are: each was a block early (26 ms at 10 MS/s
-  in blocks of 2^18).
-- The monitor takes a strong burst's side lines into its box, where they came out as signals of their own.
-- The Monitor's waterfall boxes a signal that comes and goes burst by burst, over the time and band each was on: a box
-  started when the signal was noticed and ran on for seconds past it. `rpps monitor`'s `status.jsonl` has a `"burst"`
-  line for each.
-- The Workbench's address no longer carries the layout of its views unless it was changed.
-- Searching a file of bits (`rpps identify --as bits`, the workbench's Search all) reads HDLC frames as they are, where
-  it guessed a scrambler from their flags, and finds the shipped convolutional codes on coded bits, where it named a block
-  code.
-- `rpps tx --from-tun/--from-tap` into a radio sends each packet as it comes, as a burst of its own; one the profile
-  can't send is left out and said, instead of ending the run, and Ctrl-C ends it in order.
 
-- `rpps serve`: settings changed while the Monitor ran did nothing, and the source card went missing from the Monitor
-  when the Workbench changed.
-- `rpps serve`: a run started on the Monitor is shown at once, with how long it has been starting and what it last said,
-  in place of the run shown before (which stayed until the new one had written something: tens of seconds where a radio
-  is slow to open, and for good where it failed to). A run that fails, or gives nothing new for 8 s, says so on the page.
-  `rpps monitor` says when it opens its radio and when it has.
+#### Profiles and definitions
+- `wmbus/c1_b`: first CRC and first block length were wrong
+- `dpmr/fdma`: header CRC-8 was not checked or sent
+- `tetra/uplink`, `tetra/uplink_f`: tail bits were not transmitted
+- Branching profiles applied receive-only controls when transmitting
+- A header inside `code try` could not be given its fields when transmitting
+- `OerderMeyr` timing depended on where the input was cut into blocks
+- Recurrence seeds wider than 64 bits overflowed
+- Header compression fields named like reserved ones were silently misread
+- `hdlc_nrzi` restarted the line level on every call
+
+#### Commands
+- `rpps trace` crashed on a `find_word` that reinserts its word
+- `rpps tx --from-tun/--from-tap` to a radio: packets go out as they come, and a bad one no longer ends the run
+
+#### Identify and analysis
+- A frequency picks the signal that holds it, not the nearest
+- Scrambled, differentially encoded idle data was reported as an LDPC code
+- A broken scrambler period was reported as a frame with a unique word
+- Blind block code search named codes from checks that held only on the words they were solved from
+- Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
+
+#### Monitor and `rpps serve`
+- Signals that come and go were never identified
+- Bursts and spectrum rows were stamped a block early
+- A strong burst's side lines showed as separate signals
+- Waterfall boxes for bursty signals ran past the signal
+- Settings changed during a Monitor run did nothing
+- A run started from the Monitor showed the previous run, and a failed one said nothing
+- The Workbench's address carried its default view layout
 
 ## 0.11.0 (2026-12-13)
 

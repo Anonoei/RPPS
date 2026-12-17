@@ -1,0 +1,10 @@
+{
+  "type": "recurrence",
+  "comment": [
+    "GLONASS standard accuracy ranging code, one for all satellites: 511 chips at 511 kchip/s, the m-sequence of x^9 +",
+    "x^5 + 1 read at stage 7 of a register that starts all ones"
+  ],
+  "ref": "GLONASS ICD L1, L2 edition 5.1 (2008) 3.3.2.1",
+  "tags": ["glonass"],
+  "sequences": [{"length": 9, "taps": [0, 4], "init": [1, 1, 1, 1, 1, 1, 1, 0, 0]}]
+}

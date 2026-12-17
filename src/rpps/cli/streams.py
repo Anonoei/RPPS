@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import functools
 import json
+import re
 import os
 import queue
 import shutil
@@ -13,7 +14,7 @@ import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _device, _hz, _baud, _time, _count, _size, _rate,
+from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _front_args, _rate_hint, _sample_sink, _device, _hz, _baud, _time, _count, _size, _rate,
                      _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
 
 def cmd_rx(args):
@@ -47,6 +48,11 @@ def cmd_rx(args):
     if args.messages and args.pcap == "-":
         raise SystemExit("rx: --messages and --pcap - both write to stdout")
     kinds = args.kinds.split(",") if args.kinds else None
+    try:
+        against = _Against(args.against) if args.against else None
+    except (OSError, ValueError) as e:
+        print(f"rx: --against: {e}", file=sys.stderr)
+        return 1
     out_bits = _BitFile(args.out)
     front = args.freq is not None or args.baud is not None
     p = rx = None
@@ -83,8 +89,11 @@ def cmd_rx(args):
     report = sys.stderr if args.pcap == "-" else sys.stdout
     def deliver(out):
         nonlocal n_msgs
-        msgs = rx.take_messages() if args.messages or sinks else []
-        if args.messages or sinks:
+        wanted = args.messages or sinks or against
+        msgs = rx.take_messages() if wanted else []
+        if wanted:
+            if against:
+                against.add(msgs)
             n_msgs += len(msgs)
             if args.messages:
                 if status is not None and msgs:
@@ -119,6 +128,8 @@ def cmd_rx(args):
             deliver(out)
         if front:
             deliver(rx.close())
+        elif what == "samples" and args.device is None and not n_msgs and not out_bits.count and (hint := _rate_hint(rp, args.profile, src.Fs, params)):
+            print(f"rx: {hint}", file=sys.stderr)
     except KeyboardInterrupt: # How a radio is stopped: what was received is kept
         stopped = True
     except BrokenPipeError: # The reader (Wireshark) went away
@@ -137,12 +148,78 @@ def cmd_rx(args):
     else:
         print(f"{what}: {out_bits.count} bits out of {args.profile}" + (f" ({args.branch})" if args.branch else "")
               + (f", {n_msgs} messages" if sinks else ""), file=report)
+    if against:
+        print(against.text(), file=report)
     for s in sinks:
         if isinstance(s, rp.source.Tun) and s.skipped:
             print(f"{s.name}: packets of other link types not written: {s.skipped}", file=report)
     if args.out:
         print(f"wrote {args.out}", file=report)
     return 130 if stopped and not args.device else 0 # (a file's run cut short is not done)
+
+class _Against:
+    """`--against FILE`: what was received beside the frames another decoder got from the same recording. A frame is matched
+    by its bytes (a message's frame, or its payload where the other decoder leaves the check off), each once, in any order"""
+    SHOWN = 5
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.want, self.skipped, self.got = [], 0, []
+        for line in self.path.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if (h := self._hex(line)) is None:
+                self.skipped += 1
+            else:
+                self.want.append(h)
+        if not self.want:
+            raise ValueError(f"{path}: no line holds a frame in hex")
+
+    @staticmethod
+    def _hex(line):
+        if line.startswith("{"): # (a line of rpps rx --messages)
+            try:
+                d = json.loads(line)
+            except ValueError:
+                return None
+            v = d.get("frame") or d.get("payload")
+            return v.lower() if isinstance(v, str) else None
+        whole = re.sub(r"[\s:]", "", line)
+        if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", whole):
+            return whole.lower()
+        runs = re.findall(r"(?<![0-9a-zA-Z])(?:[0-9a-fA-F]{2}){4,}(?![0-9a-zA-Z])", line)
+        return max(runs, key=len).lower() if runs else None
+
+    def add(self, msgs):
+        self.got += [(m.crc_ok, None if m.frame is None else m.frame.hex(), None if m.payload is None else m.payload.hex())
+                     for m in msgs]
+
+    def text(self):
+        left = {}
+        for h in self.want:
+            left[h] = left.get(h, 0) + 1
+        matched, failed, extra = 0, 0, []
+        for ok, frame, payload in sorted(self.got, key=lambda g: g[0] is False): # (a good copy is matched first)
+            hit = next((h for h in (frame, payload) if h is not None and left.get(h)), None)
+            if hit is not None:
+                left[hit] -= 1
+                matched += 1
+                failed += ok is False
+            elif ok is not False and (frame or payload):
+                extra.append(frame or payload)
+        missed = [h for h, n in left.items() for _ in range(n)]
+        out = [f"against {self.path}: {matched} of {len(self.want)} frames received, {len(missed)} missed, {len(extra)} extra"]
+        if failed:
+            out.append(f"  {failed} of those received failed their check here")
+        if self.skipped:
+            out.append(f"  {self.skipped} lines of the file hold no hex and were left out")
+        for what, frames in (("missed", missed), ("extra", extra)):
+            for h in frames[:self.SHOWN]:
+                out.append(f"  {what}: {h[:96]}{'...' if len(h) > 96 else ''}")
+            if len(frames) > self.SHOWN:
+                out.append(f"  {what}: and {len(frames) - self.SHOWN} more")
+        return "\n".join(out)
 
 class _Fronted:
     """A rp.profile.Decoder as `rpps rx` runs a receiver: blocks in, `take_messages` out. Why it received nothing is said
@@ -527,7 +604,7 @@ def cmd_tx(args):
         try:
             if args.device:
                 return rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=Fs, tx_gain=args.gain, bursts=live)
-            return rp.source.Sink(args.fmt, args.out)
+            return _sample_sink(rp, args.out, args.fmt)
         except ValueError as e: # (the radio's fault, not a packet's: it ends the run)
             raise RuntimeError(str(e)) from e
     def report(**said):
@@ -653,7 +730,7 @@ def _tx_continuous(rp, args, p, from_lt, packets):
     def opened(Fs):
         try:
             sink = rp.source.DeviceSink(_radio(args), cf=args.cf, Fs=Fs, tx_gain=args.gain) if args.device else \
-                rp.source.Sink(args.fmt, args.out)
+                _sample_sink(rp, args.out, args.fmt)
         except ValueError as e:
             raise RuntimeError(str(e)) from e
         where = f"{args.device} at {_units().format(args.cf, 'Hz')}" if args.device and args.cf else (args.device or args.out)
@@ -824,10 +901,7 @@ def add_rx(sub):
                       "by the file and what the profile's first step takes)")
     _bits_format_arg(p_rx)
     p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
-    p_rx.add_argument("--freq", type=_hz, help="the signal's centre from the capture's [Hz], as 250k: it is shifted and "
-                      "resampled to the profile's rate (rp.profile.Decoder)")
-    p_rx.add_argument("--baud", type=_baud, help="the symbol rate [Bd], as 42.667k, for a profile that leaves it open: the "
-                      "capture is resampled to it (with --freq alone it is measured)")
+    _front_args(p_rx)
     p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
     _param_arg(p_rx)
     p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")
@@ -836,6 +910,8 @@ def add_rx(sub):
     p_rx.add_argument("--status", action="store_true", help="on stderr as it goes: samples read, messages, failed checks, "
                       "drops")
     p_rx.add_argument("--messages", action="store_true", help="print every frame decoded, one JSON line each (to stdout)")
+    p_rx.add_argument("--against", metavar="FILE", help="compare the frames received with another decoder's: a file with a frame "
+                      "a line in hex (or lines of --messages); says how many match, which were missed and which are extra")
     p_rx.add_argument("--kinds", metavar="KIND,...", help="only these message kinds, and only the steps they need "
                       "(default: all; rp.profile.info(name).kinds lists them)")
     p_rx.add_argument("--pcap", metavar="TARGET", help="every frame as a packet (the profile's capture rules), pcapng to a "
@@ -862,6 +938,8 @@ def _rx_input(p, args):
         return args.input
     if args.format is not None:
         return "bits"
+    if str(args.file).lower().endswith(".wav"):
+        return "samples"
     if args.fs is None and str(args.file).endswith(".npy") and Path(args.file).is_file():
         import numpy as np
         if np.iscomplexobj(np.load(args.file, mmap_mode="r")):
@@ -1197,7 +1275,7 @@ def add_record(sub):
 def add_tx(sub):
     p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
     p_tx.add_argument("profile", help="profile, e.g. ble/adv")
-    p_tx.add_argument("out", nargs="?", help="sample file to write (or --device)")
+    p_tx.add_argument("out", nargs="?", help="sample file to write, raw or .wav (complex samples as I and Q), or --device")
     _radio_args(p_tx, "transmit with a radio instead", gain="transmit gain, a fraction 0-1 of its range, or decibels (30dB)", receive=False)
     p_tx.add_argument("--cf", type=_hz, default=None, help="--device: transmit frequency [Hz]")
     p_tx.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
