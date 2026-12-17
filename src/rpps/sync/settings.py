@@ -74,6 +74,13 @@ class frame: # rpps.sync.frame
     DUST = 1e-6 # FrameSync: a preamble-long stretch with less than this share of the loudest one's energy (60 dB down) holds
                 # no frame: what an FFT filter's rounding leaves in a squelch's zeros matches, scale-free, as well as a signal
 
+class plan: # rpps.sync.plan
+    BANK = 40        # Carriers from which they are read from one filter bank; fewer: each is channelized on its own (which
+                     # spreads over the cores, where the bank runs on one: under this it is slower on busy carriers)
+    CHANNELS = 4096  # The bank's channels, at most
+    OVERSAMPLE = 1.5 # A carrier's samples out of the bank, times its width, at least (its own channelizer follows)
+    MARGIN = 1       # Prototype lengths of cells on each side of a burst it is made with
+
 class preamble: # rpps.sync.time.preamble
     GATE = 0.8 # the correlation coefficient of the word and the samples a find needs
     CAPTURE = 1.4 # within a find's `hold`, another takes the grid only with this many times its correlation (3 dB)

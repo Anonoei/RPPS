@@ -10,7 +10,7 @@ With OFDM in the trunk, a batch's front end runs in a thread of its own while th
 spend their time in array maths, so a second core takes the front end off the receiver's.
 
 A message is the plain receiver's: its kind, fields, payload, check and sample. What differs: messages come a batch at a
-time (`batch` frames of delay, twice that with OFDM in the trunk), nothing is output, and only what is used here is
+time (up to `batch` frames of delay, twice that with OFDM in the trunk; a stream's first batches are smaller, doubling to it), nothing is output, and only what is used here is
 taken:
 
 - a trunk of a tracker with `frames`, an `ofdm` with `frames` and an `estimate` of pilot windows, one frame long,
@@ -65,6 +65,7 @@ class _Branch:
         self.built = [(slot.how, slot.op if isinstance(slot.op, Try) else copy.copy(slot.op), dict(slot.params))
                       for slot in chain.slots]
         self.ids = [slot.step.id for slot in chain.slots]
+        self.fixed = frozenset(i for i, (_, op, _) in zip(self.ids, self.built) if not isinstance(op, Try)) # steps built for their parameters
         self.ops = OrderedDict() # (step, its parameters) -> operator
         self.chains = OrderedDict() # the parameters of all -> [(how, operator)]
         self.inside = {k: e for k, e in chain.entries.items() if k in self.ids and set(e.drive) & set(self.ids)}
@@ -131,6 +132,7 @@ class CompiledRx:
         self.frames = Frames()
         self.held = [] # blocks of tracked frames not yet read: (samples, fields, positions)
         self.count = 0
+        self.size = min(10, self.batch) # frames the next batch takes: few at first, so a stream's first messages are not late
         self.number = 0 # frames read
         self.placed = 0 # frames tracked, those lost included
         self.messages = []
@@ -159,8 +161,9 @@ class CompiledRx:
             self.held.append((samples, {**fields, "_place": place}, at))
             self.count += len(samples)
         self._like = data
-        while self.count >= self.batch or data.flush and self.count:
-            self._batch(*self._take(min(self.batch, self.count)))
+        while self.count >= self.size or data.flush and self.count:
+            self._batch(*self._take(min(self.size, self.count)))
+            self.size = min(2*self.size, self.batch)
         if data.flush:
             self._drain()
 
@@ -283,9 +286,13 @@ class CompiledRx:
 
     def _chain(self, b, params, like):
         """The branch's steps under `params`, with what its own steps say for those after them"""
-        key = (len(like), repr(sorted((k, sorted(v.items(), key=str)) for k, v in params.items() if k in b.ids
-                                      and not isinstance(b.built[b.ids.index(k)][1], Try))))
-        got = b.chains.get(key)
+        mine = [(k, v) for k, v in params.items() if k in b.fixed]
+        key = (len(like), tuple((k, tuple(v.items())) for k, v in mine)) # (asked for every frame)
+        try:
+            got = b.chains.get(key)
+        except TypeError: # (a list among the values)
+            key = (len(like), repr(mine))
+            got = b.chains.get(key)
         if got is None:
             params = dict(params)
             chain, extra, d = [], {}, like

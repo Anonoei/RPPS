@@ -63,7 +63,8 @@ def cmd_rx(args):
             sps = 0.0
         else:
             p = rp.profile.load(args.profile, sync=sync or None, **params)
-            rx = p.rx(kinds=kinds)
+            alone = args.messages and not (args.out or args.branch or args.status or args.input not in (None, "samples"))
+            rx = p.message_rx(kinds) if alone else p.rx(kinds=kinds) # (messages and nothing else: may be read in batches)
             sps = args.sps or p.params.get("sps", 0.0)
         what = "samples" if args.device or front else _rx_input(p, args)
         if args.device:
@@ -104,7 +105,7 @@ def cmd_rx(args):
                 packets = (rx.capture if front else p.capture).packets(msgs)
                 for s in sinks:
                     packets >> s
-        if front: # (its data went to the file as it came)
+        if front or out is None: # (its data went to the file as it came; a receiver read in batches gives messages alone)
             return
         try: # (a profile that branches: one branch's output; bursts or a detect's windows: one each)
             blocks = outputs(out, args.branch)

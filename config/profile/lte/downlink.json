@@ -16,6 +16,7 @@
   "ref": "3GPP TS 36.211 6.6-6.11, 36.212 5.3, 36.213 7.1",
   "tags": ["lte"],
   "receive_only": "its reference and synchronization signals are not built to transmit",
+  "batch": 100,
   "params": {
     "offset": {"default": 0.0, "comment": "where the carrier is from the centre of the samples [Hz]"},
     "span": {"default": 50000.0, "reach": true, "comment": "carrier offsets searched about it [Hz]"},

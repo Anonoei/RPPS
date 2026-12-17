@@ -185,7 +185,8 @@ class Decoder:
         from ..base import Pipeline
         self._front = Pipeline(*stages)
         self._Fs_req = Fs_req
-        self._rx = load(self.name, sync=self.sync, **self.params).rx(kinds=self.kinds)
+        p = load(self.name, sync=self.sync, **self.params)
+        self._rx = p.message_rx(self.kinds) if self.data is None else p.rx(kinds=self.kinds)
         self._stream = None
         self._delay = None
 

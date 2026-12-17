@@ -202,6 +202,10 @@ class PFSynthesis:
         self._bins = (np.arange(span.count) - span.count//2) % N
         self._v, self._n = np.zeros((0, N), np.complex64), None
 
+    def restart(self):
+        """The next frames given start it over, whether they follow the last or not"""
+        self._n = None
+
     def step(self, n, Y):
         N, H, Q = self.span.size, self.span.size//2, 2*self.taps
         rows = len(Y)

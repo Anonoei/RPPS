@@ -170,18 +170,21 @@ class OFDMRx(_Symbols):
         starts = np.cumsum(cps + N) - N # the useful parts
         if samples.shape[1] != starts[-1] + N:
             raise ValueError(f"OFDMRx.frames: {nsym} symbols are {starts[-1] + N} samples, not {samples.shape[1]}")
-        win = samples[:, (starts - b)[:, None] + np.arange(N)]
+        win = np.empty((len(samples), nsym, N), samples.dtype)
+        for l, s in enumerate(starts - b): # (slices: a gather of the same samples by index takes several times as long)
+            win[:, l] = samples[:, s:s + N]
         for l in range(nsym): # (a covered symbol: its signs off)
             cover = self.cover_of(l)
             if cover is not None:
                 win[:, l] = win[:, l]*cover[cps[l] - b:cps[l] + N - b]
-        y = fft(win)*samples.real.dtype.type(1/np.sqrt(N)) # (stays single)
+        y = fft(win)
+        y *= samples.real.dtype.type(1/np.sqrt(N)) # (stays single)
         if self._turn is not None:
             y = y*self._turn
         if self.carrier:
             t = (np.asarray(first)[:, None] + starts) % self.carrier_period
             y = y*np.exp(2j*np.pi*((self.carrier*t/Fs) % 1.0))[..., None]
-        return y.astype(np.complex64)
+        return y.astype(np.complex64, copy=False)
 
     def step(self, samples, st, meta):
         N, b = self.n_fft, self.back

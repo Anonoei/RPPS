@@ -1,4 +1,5 @@
-"""Real-time factor of the LTE downlink profile: one thread against `pipelined` (the trunk and the branches a thread each)
+"""Real-time factor of the LTE downlink profile: one thread, `pipelined` (the trunk and the branches a thread each), and
+`messages` (`Profile.message_rx`: the subframe grid read in batches, what the Decoder runs)
 
     python tools/bench_lte.py                    # 50 RB at 15.36 MS/s, 40 frames (0.4 s of signal)
     python tools/bench_lte.py --n-rb 25 --frames 100
@@ -46,6 +47,16 @@ def run(x, n_rb, block, pipelined):
     sibs = sum(1 for m in rx.take_messages() if m.kind == "pdsch" and m.crc_ok)
     return dt, load, sibs
 
+def messages(x, n_rb, block):
+    """Seconds of one receive by the receiver that only gives messages, and the SIB1 transport blocks decoded"""
+    rx = rp.profile.load("lte/downlink", n_rb=n_rb).message_rx()
+    stream, sibs = rp.Data(x[:0], Fs=FS[n_rb]).stream, 0
+    t = time.perf_counter()
+    for i in range(0, len(x), block):
+        rx(rp.Data(x[i:i + block], Fs=FS[n_rb], stream=stream, flush=i + block >= len(x)))
+        sibs += sum(1 for m in rx.take_messages() if m.kind == "pdsch" and m.crc_ok)
+    return time.perf_counter() - t, sibs
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--n-rb", type=int, default=50, choices=sorted(FS))
@@ -66,6 +77,10 @@ def main(argv=None):
         if not pipe:
             for k, v in sorted(load.items(), key=lambda kv: -kv[1]):
                 print(f"   {v:6.3f}  {k}")
+    messages(x, a.n_rb, a.block)
+    dt, sibs = min(messages(x, a.n_rb, a.block) for _ in range(a.repeat))
+    print(f"{'messages':11s} {dt:6.2f} s  {dt/air:5.2f}x real time  ({sibs} transport blocks)")
+    rec.add("messages real time", dt/air, "x", "lower")
     return _bench.finish(a, rec)
 
 if __name__ == "__main__":

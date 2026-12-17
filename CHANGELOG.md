@@ -166,6 +166,10 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Names the scrambler over idle data in a product code
 - No longer names a profile on check passes that noise would give
 
+#### Speed
+- LTE receivers that only take messages read subframes in batches: about 3x faster
+- `sync.Bursts` reads 40 or more carriers from one filter bank
+
 #### Monitor and `rpps serve`
 - Bursty signals are identified from their bursts alone, much faster
 - A radio's monitor identifies one signal at a time unless `--jobs` says more

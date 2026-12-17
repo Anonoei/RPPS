@@ -138,7 +138,7 @@ class Profile:
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
-    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle") # (the last two: by tx())
+    READ_ELSEWHERE = ("requires", "detect", "loopback", "identify", "receive_only", "idle", "batch") # (receive_only, idle: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
     LATER_BRANCH = ("frame", "take", "select", "tx", "unit", "known", "points", "transmit_only", "counters")
@@ -526,6 +526,15 @@ class Profile:
             return _detect.DetectRunner(self, {"start": start, "applied": applied},
                                         None if kinds is None else frozenset(kinds)).watch(progress)
         return self._receiver(start, applied, parallel, kinds).watch(progress)
+
+    def message_rx(self, kinds=None):
+        """A receiver for a caller that only takes its messages (`rx(data)`, then `take_messages()`; its output is not
+        to be read): for a profile that says `"batch": n` the one that reads n frames at once (`rx(batch=n)`: the same
+        messages, several times less work, n frames later), else `rx(kinds=kinds)`"""
+        n = dict.get(self.obj, "batch")
+        if n and not (self.detect is not None and self.detect.searching(self.given)):
+            return self.rx(batch=int(n), kinds=kinds)
+        return self.rx(kinds=kinds)
 
     def _receiver(self, start=Rep.SAMPLES, applied=(), parallel=None, kinds=None, until=None):
         """`rx` with the params as loaded. until: a step id: only what it needs runs"""

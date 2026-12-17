@@ -65,6 +65,12 @@ def _send(rng, superframes=3, per=5):
     x = np.concatenate([np.asarray(tx(rp.Data(pay, sps=1), fields=f).data) for _, f, pay in items] + [np.asarray(tx.flush().data)])
     return x, items
 
+@pytest.fixture(params=["each", "bank"])
+def carriers_read(request, monkeypatch):
+    """A test run twice: every carrier channelized on its own, and all read from one filter bank (as many carriers are)"""
+    monkeypatch.setattr(rp.sync.settings.plan, "BANK", 1 if request.param == "bank" else 10**9)
+    return request.param
+
 LEAD = 7777 # samples before the plan's first tick: the true origin is -LEAD/8e6*NCR ticks
 
 def _channel(x, rng, cfo=1500.0, ppm=20.0, snr_db=15.0):
@@ -96,7 +102,7 @@ def test_plan_tx_puts_each_burst_on_its_slot(rng):
         assert first - start == pytest.approx(12.5*8e6/w.symbol_rate, abs=1)
 
 @pytest.mark.parametrize("block", [1 << 15, 12345])
-def test_demo_round_trip_with_the_plan(rng, block):
+def test_demo_round_trip_with_the_plan(rng, block, carriers_read):
     """Sent by the profile, a 20 ppm clock, a 1.5 kHz offset, noise: every burst decoded and placed; the origin acquired
     from the bursts and followed from their preambles"""
     x, items = _send(rng)
@@ -106,7 +112,7 @@ def test_demo_round_trip_with_the_plan(rng, block):
                 got[(f["terminal"], f["seq"])].get("tx_type")) == (w.superframe, w.slot, w.tx_type) for w, f, _ in items)
     assert est["locked"] and abs(est["origin"] + LEAD/8e6*NCR) < 2.5*NCR/250e3 # (measured: within 180 ticks, 1.7 symbols)
 
-def test_demo_detection_only(rng):
+def test_demo_detection_only(rng, carriers_read):
     """No plan: the carriers given, each burst's type from its unique word"""
     x, items = _send(rng)
     C = [{"freq": -2e6, "width": 337.5e3, "rate": 250e3}, {"freq": -1.5e6, "width": 337.5e3, "rate": 250e3},
@@ -115,7 +121,7 @@ def test_demo_detection_only(rng):
     assert set(got) == {(f["terminal"], f["seq"]) for _, f, _ in items}
     assert all("superframe" not in b for b in got.values())
 
-def test_bursts_any_cut(rng):
+def test_bursts_any_cut(rng, carriers_read):
     x, _ = _send(rng, 2, 4)
     y = _channel(x, rng)
     def cut(block, **kw):
@@ -129,7 +135,7 @@ def test_bursts_any_cut(rng):
         assert a.keys() == b.keys() and len(a) >= 2
         assert all(np.allclose(a[k], b[k], atol=1e-6) for k in a)
 
-def test_plan_gate_cuts_what_energy_misses(rng):
+def test_plan_gate_cuts_what_energy_misses(rng, carriers_read):
     """The origin given (as a forward link's clock gives it): at -6 dB over the capture the energy gate loses bursts that
     the plan's windows still cut and decode (measured over 10 seeds: energy 0-2 of 15, plan 9-14, at least 7 more)"""
     import json
@@ -167,7 +173,7 @@ def test_hop_moves_each_superframe():
     assert freqs == [-3e6, 3e6, 1e6, -1e6, -3e6, 3e6] # (3k mod 4)
     assert sorted(p.carriers()) == [-3e6, -1e6, 1e6, 3e6]
 
-def test_a_hopping_carrier_round_trip(rng):
+def test_a_hopping_carrier_round_trip(rng, carriers_read):
     plan = _hopping_plan()
     dur, items = plan.sequences[0].duration, []
     tx = rp.profile.load("demo/mftdma").tx()
@@ -227,7 +233,7 @@ def test_a_plan_learned_from_detected_bursts(rng, tmp_path, config_layer):
         names.setdefault((w.frame, w.slot), set()).add((b["frame"], b["slot"]))
     assert all(len(v) == 1 for v in names.values()) and len(set().union(*names.values())) == len(names)
 
-def test_a_capture_at_any_rate(rng):
+def test_a_capture_at_any_rate(rng, carriers_read):
     """7.8125 MS/s (100 MS/s / 12.8) is no whole multiple of 4 x 250 kBd: each carrier is decimated, then resampled"""
     from rpps.signal.sample.fractional import FractionalPolyphase
     x, items = _send(rng)
