@@ -63,6 +63,11 @@ LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each 
 (`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
 the new curves. Run it after touching a decoder or its kernel.
 
+**Receiver regressions:** `python tools/bench_snr.py --core --check` receives ten profiles in noise and off frequency
+(about 4 minutes) and compares the Es/N0 each needs for 90% of its frames and how far off frequency it reads with this
+machine's baseline; its charts are in `.benchmarks/snr/charts/`. Without `--core` it runs every profile that has a
+`"loopback"`. Run it after touching sync, a filter or a shared receive step.
+
 **Crashes:** `python tools/fuzz.py --cases 1000 --jobs 8` gives damaged signals to the blind and receive tools, which
 must answer or raise an error they mean to. A failure prints the seed that repeats it.
 

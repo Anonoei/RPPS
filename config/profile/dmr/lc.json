@@ -24,7 +24,7 @@
     "kind": {"default": 1, "type": "int", "choices": [1, 2], "comment": "1: voice LC header, 2: terminator with LC"}
   },
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 128, "window_s": 0, "clock": false, "gate": 0}},
   "loopback": {
     "branches": {"slot": 0, "lc": 0},
     "frames": 6,
@@ -33,7 +33,7 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.27, "step": 0.894427191},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
     {"wave": "shape", "pulse": "rc/0p20_frequency"},
     {"sync": "timing"},
     {

@@ -154,6 +154,20 @@ def test_dmr_full_link_control(rng, kind, mask):
     got = [{k: m.fields[k] for k in sent[0]} for m in msgs if m.kind == "lc" and m.crc_ok is not False]
     assert len(got) >= 15 and got == sent[-len(got):]
 
+@pytest.mark.parametrize("lead", [3010, 3018, 3028])
+def test_dmr_lc_after_a_quiet_longer_than_a_timing_window(lead):
+    """The receiver timed itself on the noise before the signal, and lost up to a third of its messages by where it started"""
+    from rpps.profile import _check
+    from rpps.profile.catalogue import _definition
+    spec = _definition("dmr/lc")["loopback"]
+    x = np.concatenate([np.asarray(o.data) for o in _check.send("dmr/lc", {}, spec, 4800.0, [])]).astype(np.complex64)
+    noise_rng = np.random.default_rng(3)
+    noise = 1e-3*(noise_rng.standard_normal(len(x) + 20000) + 1j*noise_rng.standard_normal(len(x) + 20000))
+    y = np.concatenate((np.zeros(lead), x, np.zeros(8000))).astype(np.complex64)
+    y += noise[:len(y)].astype(np.complex64)
+    msgs, _ = _receive("dmr/lc", y, 65536, 48000, 10)
+    assert sum(m.crc_ok is not False for m in msgs) == 12
+
 def test_bits_for_a_branch_the_fields_leave_out(rng):
     frames, fields, _, _ = dmr(rng, 1)
     with pytest.raises(ValueError, match="don't select"):

@@ -82,6 +82,9 @@ radio.write(enc.packet(pkt))                             # a frame between flags
 radio.write(enc.flush())                                 # the flags a transmission ends with
 ```
 
+AX.25 at 1200 baud goes out as a radio sends it: the tones as audio on an FM channel, which is what `rpps rx` reads
+(`--param deviation=3000` sets the deviation, `--param center=0` sends the bare tones at baseband instead).
+
 `rp.profile.ContinuousTx` is that against a radio, and `rpps tx` runs it; `profile.continuous()` says whether a profile is one. Packets come from an interface, a
 pcap (`--from-pcap`), or the data of `--in` and `--random` (`--packet N` bytes a frame); `--idle --duration S` sends flags
 alone, and a source that ends ends the run (flags to its end, `--duration` to keep on).

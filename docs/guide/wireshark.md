@@ -8,11 +8,11 @@ too: written to an interface (or a capture), they are sent through the profile's
 ```
 rpps rx ble/adv capture.cf32 --fs 4e6 --pcap - | wireshark -k -i -          # live, from a file
 rpps rx ble/adv --device hackrf --cf 2.402e9 --fs 4e6 --pcap - | wireshark -k -i -    # live, from a radio
-rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --pcap pipe:rpps                 # Windows: wireshark -k -i \\.\pipe\rpps
-rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --tun rpps0:ax25_kiss            # Linux: onto an interface
+rpps rx ax25/afsk1200 packet.cf32 --fs 48e3 --pcap pipe:rpps                # Windows: wireshark -k -i \\.\pipe\rpps
+rpps rx ax25/afsk1200 packet.cf32 --fs 48e3 --tun rpps0:ax25_kiss           # Linux: onto an interface
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcap - | wireshark -k -i -   # every signal it finds, an interface each
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcaps                  # or a packets.pcapng in each signal's folder, as well
-rpps tx ax25/afsk1200 ax25.cf32 --from-tun rpps1:ax25_kiss --rate 48e3   # what the system sends on it
+rpps tx ax25/afsk1200 ax25.cf32 --from-tun rpps1:ax25_kiss --rate 1200   # what the system sends on it
 tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcapng   # one signal out of the stream
 ```
 

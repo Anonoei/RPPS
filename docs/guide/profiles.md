@@ -194,7 +194,8 @@ from scratch in a directory of your own.
 ## What a profile needs
 
 `"requires"` says, as expressions over the params and `baud`, what a profile needs: `baud`, `Fs`, `bw`, `min_samples`,
-`input` (`"audio"` for an FM channel's audio), `from_cf` (params the carrier gives). `rp.profile.info(name, baud=...)`
+`input` (`"audio"` for an FM channel's audio), `fm` (of such a profile, the peak deviation in Hz an `Encoder` sends
+the audio with), `from_cf` (params the carrier gives). `rp.profile.info(name, baud=...)`
 and `rp.profile.catalogue()` evaluate them, for a program building a menu. `rp.profile.Decoder` uses them to bring a
 selected signal to the profile: shift and decimation, an FM demodulator for audio, a resampler to `Fs`, a rate measured
 when the standard leaves it open.
