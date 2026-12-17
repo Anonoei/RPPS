@@ -2,6 +2,7 @@
 a row's leftovers and state there, so a stream of any block sizes gives what one call does. push(bits as Rows_ of a u32 a
 bit, or None, flush) gives Rows_ of the same. The host stages are the reference: rpps.sync.Align and the forney,
 Reed-Solomon and additive scrambler codes"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .. import settings
@@ -13,6 +14,8 @@ _s = _strings.of(__name__)
 
 class _BitRows(RowStage):
     """A row's bits waiting in a buffer of F, a state of 8 words a row, and what comes out [rows, cap]"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, core, rows, incap, F, cap, history=0):
         super().__init__(core, rows)
         self.incap, self.F, self.cap = int(incap), int(F), int(cap)

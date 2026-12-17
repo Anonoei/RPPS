@@ -18,6 +18,7 @@ SNR the floor allows; every dB of excess is signal we are not locked to. `profil
 lock is lost or a burst of interference arrives). The residual is also how a second, weaker signal under the first is
 found: the strong one taken off, survey the rest.
 """
+from typing import Any
 import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
@@ -32,6 +33,8 @@ class Cancelled:
     in-band power the model takes off"""
     __slots__ = ("residual", "model", "excess_db", "snr_cancel_db", "snr_floor_db", "profile", "bandwidth", "cfo",
                  "explained", "taps")
+    residual: Any; model: Any; excess_db: Any; snr_cancel_db: Any; snr_floor_db: Any; profile: Any; bandwidth: Any
+    cfo: Any; explained: Any; taps: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

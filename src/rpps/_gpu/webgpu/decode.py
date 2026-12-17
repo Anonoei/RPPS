@@ -1,4 +1,5 @@
 """The decoders' operations: demap.wgsl, demap_rows.wgsl, ldpc.wgsl, bch.wgsl, osd.wgsl (the callers: rpps.symbol.kernels, rpps.code.kernels)"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .. import settings
@@ -10,6 +11,8 @@ _s = _strings.of(__name__)
 
 
 class Decode:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     @operation
     def demap(self, y, points, labels, maxlog, iters, floor, stride, keep=False):
         """LLRs (rows, L*bps) float32 of rows of symbols: each row's noise by `iters` EM steps over every `stride`-th

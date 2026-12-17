@@ -7,7 +7,6 @@ within the error count mostly has its right bits scattered, so asking for a run 
 more allowed errors at the same false-alarm rate. With errors in bursts a run alone can find words the count gives up on.
 """
 from dataclasses import dataclass
-from math import expm1, log1p
 
 import numpy as np
 

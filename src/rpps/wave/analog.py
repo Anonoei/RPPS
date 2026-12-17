@@ -1,5 +1,6 @@
 """Analog demodulation, carrier modulation to baseband: AM envelope and SSB as stream stages (FM is `FMDemod`), and `demod`,
 one block at a time with its measurements (FM deviation, AM depth, SINAD)"""
+from typing import Any
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -88,6 +89,8 @@ class Measurements:
     """
     __slots__ = ("kind", "power_db", "offset_hz", "deviation_hz", "deviation_rms_hz", "phase_dev_rad", "phase_dev_rms_rad",
                  "depth", "tone_hz", "sinad_db")
+    kind: Any; power_db: Any; offset_hz: Any; deviation_hz: Any; deviation_rms_hz: Any; phase_dev_rad: Any; phase_dev_rms_rad: Any
+    depth: Any; tone_hz: Any; sinad_db: Any
     def __init__(self, kind, **kw):
         self.kind = kind
         for k in self.__slots__[1:]:

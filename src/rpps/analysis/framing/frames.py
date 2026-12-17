@@ -15,6 +15,7 @@ where each position alone needs 3 dB). The carrier phase may differ frame to fra
 Coded data under the unique word is random-looking; data that repeats (idle frames, fill) makes whole frames equal, and
 `repeats` finds the period of that (a superframe, or how often a frame is sent again).
 """
+from typing import Any
 import math
 
 import numpy as np
@@ -32,6 +33,7 @@ class Frame:
     1 = the same symbols every frame), floor (of the other positions), uw (the unique word's symbols, from the first
     frame), frames (how many the estimate is over)"""
     __slots__ = ("period", "uw_start", "uw_length", "coherence", "floor", "uw", "frames")
+    period: Any; uw_start: Any; uw_length: Any; coherence: Any; floor: Any; uw: Any; frames: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

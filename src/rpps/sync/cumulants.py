@@ -14,6 +14,7 @@ C42 -2, QPSK -1, 8PSK -1 with C40 0, 16QAM -0.68, 64QAM -0.62, OFDM and noise 0.
 `theory` computes them for any point set. `classify` fits, for each of `candidates()`, the signal's share of the measured
 power (what the noise does not have) and compares; the share is an Es/N0.
 """
+from typing import Any
 import math
 from functools import lru_cache
 
@@ -99,6 +100,7 @@ class Match:
     name; distance (weighted, of the phase-free cumulants); share (the signal's part of the power that fits best);
     esn0_db (from the share); values (measured, normalized by the signal power); expected (theory)"""
     __slots__ = ("name", "distance", "share", "esn0_db", "values", "expected")
+    name: Any; distance: Any; share: Any; esn0_db: Any; values: Any; expected: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

@@ -4,6 +4,7 @@ stages (`Rows_`)
 A stage declares what a row keeps with `state_of`, and `kept()` and `restart()` follow from it; it names in `COUNTERS` the
 positions all its rows share, and `counters()` and `set_counters()` follow from that. Its `push` takes its input with
 `rows_in` or `samples_in` and builds its dispatches with `step`, whose bind groups live and die with the stage."""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .core import DeviceArray
@@ -44,6 +45,8 @@ class Kept:
 
 class RowStage:
     """An operation over `rows` streams, a block of each at a time (see the module)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     COUNTERS = () # Attributes that say where all rows are together
 
     def __init__(self, core, rows):

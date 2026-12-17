@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING, Any
 import functools
 
 import numpy as np
@@ -44,6 +45,8 @@ class crc(CodeType):
     antenna port mask or RNTI, the Mode S address). syndrome(bits) is the received CRC field XOR the computed one: 0 for
     a good frame, the overlay (or an error pattern) otherwise.
     """
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None, pad=0, reject_zero=False, keep=None):
         super().__init__(log, None, 1, 1)
         if not 1 <= width <= 64:

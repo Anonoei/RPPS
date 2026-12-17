@@ -23,7 +23,6 @@ Branches drive only branches after them, so everything goes one way: the trunk's
 branch's headers make to later steps, the fields a later branch's `select` or `take` reads, and what was decoded. Arrays
 go through shared memory.
 """
-import copy
 import pickle
 import queue
 import time

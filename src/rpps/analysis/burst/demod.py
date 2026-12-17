@@ -1,5 +1,6 @@
 """Each burst acquired on its preamble and demodulated (`acquire`, `retime`, `demodulate`), and the TDMA frame and slots
 the bursts' starts show. See rpps.analysis.burst"""
+from typing import Any
 import numpy as np
 from pysdrlib import units
 
@@ -16,6 +17,8 @@ class BurstResult:
     (which of the preambles it was acquired on), known ((first, length): the known symbols in `symbols`), ok"""
     __slots__ = ("start", "symbols", "bits", "llr", "cfo", "clock", "phase", "gain", "score", "evm", "frame", "slot",
                  "kind", "known", "ok")
+    start: Any; symbols: Any; bits: Any; llr: Any; cfo: Any; clock: Any; phase: Any; gain: Any; score: Any; evm: Any
+    frame: Any; slot: Any; kind: Any; known: Any; ok: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -46,6 +49,8 @@ class Bursts:
     `frame` where terminals get slots in alternate frames of it; None when not found or not fitting the starts)"""
     __slots__ = ("bursts", "mod", "baud", "beta", "preamble", "preambles", "offsets", "frame", "slots", "blind", "period",
                  "plan_frame")
+    bursts: Any; mod: Any; baud: Any; beta: Any; preamble: Any; preambles: Any; offsets: Any; frame: Any; slots: Any
+    blind: Any; period: Any; plan_frame: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

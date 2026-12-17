@@ -10,6 +10,7 @@ spacing) is a dwell. The dwell time is the median of whole dwells (the first and
 set is the frequencies the dwells visit, clustered; the spacing is the greatest common step between them (the median of
 the smallest differences, then refined over all of them).
 """
+from typing import Any
 import numpy as np
 from pysdrlib import units
 
@@ -31,6 +32,7 @@ class Hops:
     one channel visited, dwells shorter than a quarter of the capture, the signal at an instant under half as wide as over
     the capture)"""
     __slots__ = ("dwells", "dwell", "rate", "channels", "spacing", "active", "hopping")
+    dwells: Any; dwell: Any; rate: Any; channels: Any; spacing: Any; active: Any; hopping: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

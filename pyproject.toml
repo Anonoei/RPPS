@@ -115,3 +115,13 @@ markers = [
 ]
 # A definition or step with a key nothing reads is an error in the tests (rpps.errors.ConfigWarning)
 filterwarnings = ["error::rpps.errors.ConfigWarning"]
+
+[tool.pyright]
+include = ["src/rpps"]
+# "This might be None" is off: attributes start as None and are set before they are read, all through the numeric code
+reportOptionalMemberAccess = false
+reportOptionalSubscript = false
+reportOptionalOperand = false
+reportOptionalIterable = false
+reportOptionalCall = false
+reportOptionalContextManager = false

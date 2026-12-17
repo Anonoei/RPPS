@@ -35,6 +35,7 @@ probes serve the data on both sides of a frame boundary; a frame start applied w
 alone=True (instead of repeat): frames follow one another, each equalized from its own probes alone (the bursts of a
 TDMA slot, concatenated: each has its own channel and carrier phase).
 """
+from typing import TYPE_CHECKING, Any
 from types import SimpleNamespace
 
 import numpy as np
@@ -414,6 +415,8 @@ class _Probes:
     """What `ProbeDFE` and `ProbeDemap` share: the frames walked, the probes found and the channel solved on each, and the
     segments between them handed to `_segment` once they can be (the module says when). State in a namespace, whose
     arrays are replaced, never written in place, but for `dec` (copied on each call)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     STREAM_FLAGS = ("_start",)
     SCOPE = FRAME
     PAST = 8 # probes before a segment's whose residuals still count toward the noise

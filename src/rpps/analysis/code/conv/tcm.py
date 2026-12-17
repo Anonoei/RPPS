@@ -17,6 +17,7 @@ The labels depend on what is not known: the carrier phase (M rotations, and conj
 the labeling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pragmatic ones; or the constellation's
 own). Every combination is tried; the label permutation does the rotation, so decisions are made once.
 """
+from typing import Any
 import numpy as np
 
 from ....math.gf2 import fwht, rank_ints
@@ -41,6 +42,7 @@ class Check:
     oversampling or the
     wrong modulation)"""
     __slots__ = ("h", "nu", "labels", "rotation", "conj", "z", "holds", "match", "expected", "code")
+    h: Any; nu: Any; labels: Any; rotation: Any; conj: Any; z: Any; holds: Any; match: Any; expected: Any; code: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

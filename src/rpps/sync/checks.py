@@ -27,6 +27,7 @@ fraction of them that fit. Offsets are in bits, and may reach past the period: `
 
 `build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
 """
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from ..errors import ConfigError
@@ -49,6 +50,8 @@ def _take(b, starts, n):
 
 class _Unit(Check):
     """A check of `bits` bits at each of `at`, scored by the fraction of them that fit"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, bits, at, extra=0):
         self.bits, self.at = int(bits), np.asarray([0] if at is None else at, np.int64)
         if self.bits < 1 or not len(self.at) or self.at.min() < 0:
@@ -163,6 +166,8 @@ class CodeCheck(Check):
         return out/len(self.at)
 
 class _Parts(Check):
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, parts):
         if not parts:
             raise ConfigError(_s.a_check_of_parts_needs_at())

@@ -38,6 +38,7 @@ Measured (error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, rol
                                            / 0.7-1.3    / 0.2-0.6    / 0.1-0.3    / 0.1-0.2
     blind                     None         -0.2 / 0.3   -0.0 / 0.2   +0.0 / 0.1   +0.0 / 0.04  None, or 26-38 dB high
 """
+from typing import Any
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -109,6 +110,7 @@ class SNR:
     periodic). dims: the signal's eigenvalues out of L (blind). beta: the fitted roll-off, sps: the samples a symbol the
     correlation was strongest at (cyclic). n: samples used."""
     __slots__ = ("snr_db", "esn0_db", "noise_var", "gain", "delay", "dims", "beta", "sps", "n")
+    snr_db: Any; esn0_db: Any; noise_var: Any; gain: Any; delay: Any; dims: Any; beta: Any; sps: Any; n: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -319,6 +321,8 @@ class Summary:
     None for a constellation on one line (BPSK, ASK). n: symbols"""
     __slots__ = ("evm_rms_pct", "evm_peak_pct", "evm_peak_at", "mer_db", "mag_err_rms_pct", "phase_err_rms_deg",
                  "iq_offset_db", "gain_imbalance_db", "quad_error_deg", "n")
+    evm_rms_pct: Any; evm_peak_pct: Any; evm_peak_at: Any; mer_db: Any; mag_err_rms_pct: Any; phase_err_rms_deg: Any
+    iq_offset_db: Any; gain_imbalance_db: Any; quad_error_deg: Any; n: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw[k])
@@ -392,11 +396,11 @@ class Monitor(Stage):
     def step(self, y, st, meta):
         pts = self.points
         if pts is None:
+            from .acquire import candidates
             det = meta.det
             if det is None:
                 return y
             if st.mod != det.mod:
-                from .acquire import candidates
                 st.track, st.mod = None, det.mod
                 pts = candidates([det.mod])[det.mod]
             elif st.track is not None:

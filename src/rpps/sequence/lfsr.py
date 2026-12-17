@@ -4,6 +4,7 @@ Every form is linear over GF(2), so one set of tables, found by stepping the reg
 loop over its bits. A register of shape (rows, length) is many registers, one a row, run together: the block forms take
 bits (rows, n), or (n,) for every row. The bit forms take one register.
 """
+from typing import TYPE_CHECKING, Any
 import copy
 
 import numpy as np
@@ -44,6 +45,8 @@ class _Tables:
             self.hold.append((self.hold[-1] @ shift) & 1)
 
 class LFSR:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     __slots__ = ("_seed", "lfsr")
     def __init__(self, seed):
         self._seed = np.array(seed, copy=True)

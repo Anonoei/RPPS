@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
-from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _front_args, _rate_hint, _sample_sink, _device, _hz, _baud, _time, _count, _size, _rate,
+from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _front_args, _rate_hint, _sample_sink, _device, _hz, _time, _count, _size, _rate,
                      _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
 from .. import _strings
 _s = _strings.of(__name__)

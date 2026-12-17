@@ -1,4 +1,5 @@
 """Coding parent classes"""
+from typing import TYPE_CHECKING, Any
 from abc import abstractmethod
 from enum import Enum
 import contextlib
@@ -566,6 +567,8 @@ class _FrameEnd:
 
 class Convolutional(Coding):
     """Parent convolutional coding: separate encoder ("encode") and decoder ("decode") implementations"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     CONTROLS = {"name": "restart"} # The path metrics belong to the old trellis
     folder = "conv"
 

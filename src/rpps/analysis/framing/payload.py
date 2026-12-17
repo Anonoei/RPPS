@@ -24,6 +24,7 @@ bits would give it:
 `verdict` combines them with the plain statistics: bias, byte distribution, autocorrelation, linear complexity over
 windows (an additive LFSR scrambler shows as complexity much below half a window), and how well zlib compresses.
 """
+from typing import Any
 import functools
 import zlib
 
@@ -40,6 +41,7 @@ class Found:
     """A signature found: name, period (bits, or None), offset (first bit), hits, expected (by chance), z, detail; a
     word found (`fixed_word`): word (hex, first bit sent most significant), bits, mismatches (median, 99%) per frame"""
     __slots__ = ("name", "period", "offset", "hits", "expected", "z", "detail", "word", "bits", "mismatches")
+    name: Any; period: Any; offset: Any; hits: Any; expected: Any; z: Any; detail: Any; word: Any; bits: Any; mismatches: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -483,6 +485,7 @@ class Verdict:
     byte_chi (z of the byte distribution, the worst of 8 offsets), lc (linear complexity over windows / their length),
     compress (zlib size / size)"""
     __slots__ = ("kind", "why", "signatures", "bias", "byte_chi", "lc", "compress", "repeats", "randomness")
+    kind: Any; why: Any; signatures: Any; bias: Any; byte_chi: Any; lc: Any; compress: Any; repeats: Any; randomness: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

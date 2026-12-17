@@ -4,6 +4,7 @@ ChangeControl owns the changes waiting (`changes`), the publications already see
 operators as built. It decides how each change is taken (live, rebuilt, refused) and applies it where the runner's
 slots reach its position.
 """
+from typing import TYPE_CHECKING, Any
 import copy
 from collections import OrderedDict
 
@@ -39,6 +40,8 @@ class Change:
 
 class ChangeControl:
     """Runner's changes: see the module"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _start_changes(self):
         self.changes, self._keys, self._logent, self._seq = [], OrderedDict(), OrderedDict(), 0

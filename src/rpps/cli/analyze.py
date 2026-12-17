@@ -1,4 +1,5 @@
 """survey, profile, solve, identify: unknown signals (rpps.cli)"""
+import argparse
 import json
 import os
 import re

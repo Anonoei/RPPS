@@ -19,6 +19,7 @@ the period is known, still a few dB short: a 127-chip code over 600k samples is 
 over part of the window and zero elsewhere: the leading one's support gives the misalignment, and windows from there give
 the code.
 """
+from typing import Any
 import numpy as np
 
 from ...math import spectral
@@ -33,6 +34,7 @@ class Period:
     chip_rate is given), contrast (the peak over the
     fluctuations' median at other lags: noise alone stays near 1 + a few sigma), significant"""
     __slots__ = ("lag", "fine", "seconds", "chips", "contrast", "significant", "fluct", "z")
+    lag: Any; fine: Any; seconds: Any; chips: Any; contrast: Any; significant: Any; fluct: Any; z: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -107,6 +109,7 @@ class Code:
     """Result of `code`: code (+-1 chips, one period), offset (chips: where a symbol starts in the chip stream),
     chips_rx (the chip-rate samples, from `offset`), gain (leading eigenvalue over the next: how clear)"""
     __slots__ = ("code", "offset", "chips_rx", "gain")
+    code: Any; offset: Any; chips_rx: Any; gain: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

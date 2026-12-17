@@ -21,6 +21,7 @@ schedule, else the defaults. Those drive the steps up to the header step; a head
 The runner is in parts: rpps.profile.changes (the changes), rpps.profile.rerun (the re-run span),
 rpps.profile.units (frames cut into messages), rpps.profile.blocks (blocks cut and joined).
 """
+from typing import TYPE_CHECKING, Any
 import copy
 
 import numpy as np
@@ -76,6 +77,8 @@ class Reporting:
     """A receiver that says what it does as `rp.events.StreamEvent`s: its stages' own, and "found" or "failed" for each
     frame, when given a `progress` (Profile.rx(progress=)). A runner defines `_call` (a block through it) and `_new_messages`
     (the frames since the last)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     _listener, _said = None, ()
 
     def watch(self, progress):

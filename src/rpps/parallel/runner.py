@@ -17,6 +17,7 @@ Output positions are the serial runner's: the first block's input position times
 (from its operators when they say, else measured on the first frame that gives items), then counted from the items given.
 A dropped frame gives no items and no gap, as in the serial runner. Latency is a frame, declared in `stream.est["parallel"]`.
 """
+from typing import TYPE_CHECKING, Any
 import contextvars
 import copy
 from collections import deque
@@ -47,6 +48,8 @@ class Parallel:
     block: the samples the front takes at a time from a longer call (None: `settings.runner.BLOCK`, or `GPU_BLOCK`
     with a GPU; 0: all of it); the
     inline executor runs nothing beside the front, so takes all unless a block is given"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     executor: object = "inline"
     max_batch: int = 16
     kw: dict = None

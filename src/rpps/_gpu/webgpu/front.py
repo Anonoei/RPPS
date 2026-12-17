@@ -1,5 +1,6 @@
 """The receive front's operations (front.wgsl; the callers: rpps.sync). `hold` puts a stream's samples on the device once a
 call; what is read from them comes back as numpy. Instants are relative to the first sample held, and step by step"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .core import operation
@@ -18,6 +19,8 @@ class Held:
 
 
 class Front:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def hold(self, x):
         x = np.ascontiguousarray(x, dtype=np.complex64)
         b = self.new_buffer(8*len(x))

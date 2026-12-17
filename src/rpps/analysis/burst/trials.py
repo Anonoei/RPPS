@@ -31,6 +31,7 @@ a CRC over the rest (rpps.analysis.framing.crc.search), else a checksum (framing
 (rp.profile.candidates) is run on the bursts laid end to end at its rate: those whose frames' checks pass, the most
 first, `named` the first when its checks pass more than fail.
 """
+from typing import Any
 import functools
 
 import numpy as np
@@ -60,6 +61,7 @@ class BurstLook:
     """One burst as `trial` saw it: t0, t1 (s), freq (Hz, absolute), kind ("constant", "linear", "ook", "chirp"),
     kurtosis (noise taken out), low (share of its smoothed power at the noise), slope (Hz/s), sweep (Hz), snr (dB)"""
     __slots__ = ("t0", "t1", "freq", "kind", "kurtosis", "low", "slope", "sweep", "snr")
+    t0: Any; t1: Any; freq: Any; kind: Any; kurtosis: Any; low: Any; slope: Any; sweep: Any; snr: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

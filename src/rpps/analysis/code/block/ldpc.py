@@ -28,6 +28,7 @@ roots: a binary cyclic code of length n | 2^m - 1 is its generator's roots: ever
 elsewhere; a word with an error is not zero there either, so the zero fraction is the clean words' share, which stands far
 over 2^-m at a few percent of clean words. Consecutive roots give a BCH code's designed distance.
 """
+from typing import Any
 import numpy as np
 
 from ....math.gf import GF
@@ -321,6 +322,7 @@ class Roots:
     each root), generator (int, bit i the coefficient of x^i), k (n - degree), designed (BCH designed distance: 1 + the
     longest run of consecutive roots), clean (estimated share of words without an error)"""
     __slots__ = ("n", "m", "roots", "zero", "generator", "k", "designed", "clean")
+    n: Any; m: Any; roots: Any; zero: Any; generator: Any; k: Any; designed: Any; clean: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -414,6 +416,7 @@ class QCStaircase:
     """Result of `qc_staircase`: table (per information group, the parity addresses x: DVB-S2's address table), checks
     (positions per check, as rpps.code.types.ira.ira_checks gives), holds (per row class, on held-out frames), Z"""
     __slots__ = ("table", "checks", "holds", "Z", "n", "k")
+    table: Any; checks: Any; holds: Any; Z: Any; n: Any; k: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

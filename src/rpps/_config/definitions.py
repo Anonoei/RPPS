@@ -1,6 +1,7 @@
 """A definition put together: inheritance (`extends`), values written once (`$use`), branches (rpps._config)"""
 import contextlib
 from pathlib import Path
+from typing import Any
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG, _copy
@@ -11,7 +12,7 @@ from .files import _real, locate
 from .. import _strings
 _s = _strings.of(__name__)
 
-def read(path):
+def read(path) -> Any:
     """The definition in a file, its "extends" applied (see `expand`). An abstract definition (a parent only children load) is an error"""
     if path is None: # (what `find` gives for a definition no config path has)
         raise ConfigError(_s.a_definition_that_is_needed_is())
@@ -234,7 +235,7 @@ def _deep(a, b):
             out[k] = v
     return out
 
-def join_comments(v, where="definition"):
+def join_comments(v, where="definition") -> Any:
     """`v` with every "comment" written as a list of lines made one string (the lines joined by spaces), at any depth"""
     if isinstance(v, dict):
         out = {}
@@ -260,7 +261,7 @@ def _stamp(path):
     except OSError:
         return None
 
-def expand(path, _chain=()):
+def expand(path, _chain=()) -> Any:
     """The definition in a file with its "extends" chain applied (abstract or not), comments one string each, and its
     "base" from the folder it is in (`base_of`). Worked out once and kept until a file of its chain or the config
     directories change (a step built per burst or per frame reads its definitions again): each call gets its own copy"""

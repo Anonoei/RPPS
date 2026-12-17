@@ -2,6 +2,7 @@
 
 Rerun owns the checkpoints (`ckpts`) and the span's input kept back (`buf`).
 """
+from typing import TYPE_CHECKING, Any
 import copy
 from enum import Enum
 from types import SimpleNamespace
@@ -47,6 +48,8 @@ class _Ckpt:
 
 class Rerun:
     """Runner's re-run span: see the module"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _start_rerun(self):
         self.ckpts, self.buf = [], []

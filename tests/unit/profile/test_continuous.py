@@ -11,7 +11,6 @@ import pytest
 import rpps as rp
 from rpps._config import format_json
 from rpps.errors import ConfigError
-from rpps.link.capture import by_dlt
 
 QPSK = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"},
         {"symbol": "constellation", "name": "psk/qpsk"}, {"code": "line", "name": "nrzi"}]
@@ -262,7 +261,6 @@ def test_a_live_packet_waits_for_what_the_radio_holds_and_no_more():
 
 def test_tx_continuous_idle_for_a_duration_and_data_into_the_idle(tmp_path, capsys):
     from rpps import cli
-    from rpps.source import Source
     quiet = tmp_path/"idle.cf32"
     assert cli.main(["tx", "ax25/afsk1200", str(quiet), "--rate", "1200", "--continuous", "--idle", "--duration", "0.5",
                      "--param", "center=0", "--param", "sps=5"]) == 0

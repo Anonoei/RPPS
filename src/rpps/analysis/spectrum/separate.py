@@ -30,6 +30,7 @@ separated without a symbol error at 15 dB, 5 Hz is not). Closer carriers need `p
 offset, a longer record); the detector then works on timing and phase differences alone, but a stretch where the two
 coincide in timing and phase as well is genuinely ambiguous. Signal 0 is the lower carrier.
 """
+from typing import Any
 import numpy as np
 from ...math.fft import fft
 from ...math.interp import parabolic_offset
@@ -39,6 +40,7 @@ _s = _strings.of(__name__)
 class Params:
     """One signal's: cfo (Hz), tau (s: a symbol center), gain (complex), line (its x^M line over the spectrum's median)"""
     __slots__ = ("cfo", "tau", "gain", "line")
+    cfo: Any; tau: Any; gain: Any; line: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -51,6 +53,7 @@ class Separation:
     """`separate`: symbols [s0, s1] (decided, on each one's grid), soft [s0, s1] (corrected matched-filter outputs with
     the other signal taken out), params [Params, Params], evm [e0, e1], iterations"""
     __slots__ = ("symbols", "soft", "params", "evm", "iterations")
+    symbols: Any; soft: Any; params: Any; evm: Any; iterations: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

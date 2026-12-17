@@ -32,6 +32,7 @@ Front end (what `demodulate` does before the detector):
 Limits: h = 1/2 binary CPM only; the coarse carrier must leave under about baud/50 for the loop (`loop`) to pull in;
 the bits of a spectrally inverted signal come out inverted.
 """
+from typing import Any
 import numpy as np
 
 from ...math.interp import interpolate, parabolic_offset
@@ -193,6 +194,7 @@ class CPM:
     match (0..1), lines (the weaker x^2 line over the spectrum's median; 0 when rate and carrier came from the
     instantaneous frequency instead)"""
     __slots__ = ("bits", "scheme", "baud", "cfo", "tau", "match", "lines")
+    bits: Any; scheme: Any; baud: Any; cfo: Any; tau: Any; match: Any; lines: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

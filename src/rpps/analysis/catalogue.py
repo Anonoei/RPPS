@@ -28,6 +28,7 @@ bandwidth), or one strong one (baud, chip_rate, scs, code_length, profile, subca
 or a modulation alone, names nothing. Systems the features can't tell apart are reported `tied`, not ordered. A blind tool reads some modulations as
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
+from typing import Any
 
 import functools
 
@@ -137,6 +138,7 @@ class Match:
     """`match`: name, ref, score (-1..1), agree [(feature, reading)], contradict [(feature, reading)], tied (the names
     of other systems the features can't tell this one from: the same score and agreement)"""
     __slots__ = ("name", "ref", "score", "agree", "contradict", "tied")
+    name: Any; ref: Any; score: Any; agree: Any; contradict: Any; tied: Any
     def __init__(self, **kw):
         for k_ in self.__slots__:
             setattr(self, k_, kw.get(k_))

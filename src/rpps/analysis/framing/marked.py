@@ -5,6 +5,7 @@ settings.marked.MAX_ERRORS bits, either polarity; then none or each additive scr
 byte RS code dividing the frame, behind each block interleaver with a `depth`, scored by the words that decode within t
 against a random word's chance (`chance`). Returns `Frames`, whose `steps` are the profile steps that read it (CCSDS
 TM: ASM, randomizer, RS interleaved to depth I)."""
+from typing import Any
 import functools
 import math
 from collections import Counter
@@ -64,6 +65,8 @@ class Frames:
     interleave, block), as identify lays steps out"""
     __slots__ = ("marker", "inverted", "period", "first", "frames", "scrambler", "interleaver", "depth", "code", "ok",
                  "words", "z")
+    marker: Any; inverted: Any; period: Any; first: Any; frames: Any; scrambler: Any; interleaver: Any; depth: Any
+    code: Any; ok: Any; words: Any; z: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

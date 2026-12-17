@@ -1,4 +1,5 @@
 """What identify found: CodeDetection (rpps.analysis.identify)"""
+from typing import Any
 import numpy as np
 from ... import _strings
 _s = _strings.of(__name__)
@@ -33,6 +34,10 @@ class CodeDetection:
     __slots__ = ("found", "complete", "mod", "kind", "name", "stream", "equivalent", "offset", "period", "inner",
                  "steps", "profile_name", "profile_params", "target", "correction", "z", "mismatch", "baseline", "report", "guesses", "n",
                  "slips", "latency", "payload", "repeat", "inverted", "profile_ties", "short_frames", "blind_short")
+    found: Any; complete: Any; mod: Any; kind: Any; name: Any; stream: Any; equivalent: Any; offset: Any; period: Any
+    inner: Any; steps: Any; profile_name: Any; profile_params: Any; target: Any; correction: Any; z: Any; mismatch: Any
+    baseline: Any; report: Any; guesses: Any; n: Any; slips: Any; latency: Any; payload: Any; repeat: Any; inverted: Any
+    profile_ties: Any; short_frames: Any; blind_short: Any
 
     def __init__(self, **kw):
         for k in self.__slots__:

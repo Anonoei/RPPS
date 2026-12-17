@@ -2,6 +2,7 @@
 
 Both are symbols -> symbols, work on whole blocks, and carry the symbols' reliability weights (Data.weights) with them.
 """
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .modulation import Modulation
@@ -16,6 +17,8 @@ _s = _strings.of(__name__)
 class _Cells(Modulation):
     """Symbols in, symbols out, `width` at a time; a frame start (`mark_frame`) drops what the frame before left of a
     block"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     SCOPE = FRAME
     ENCODE_GIVES, DECODE_GIVES = Rep.SYMBOLS, Rep.SYMBOLS
     _restart = False

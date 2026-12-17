@@ -18,6 +18,7 @@ apart from the others. Per subcarrier:
   4. idle (alternating or constant bits), else frames: the period of the bits' autocorrelation, the fixed bits within
      it, and counters (a field that steps by one every frame)
 """
+from typing import Any
 import numpy as np
 from pysdrlib import units
 
@@ -30,6 +31,7 @@ from ...math.spectral import periodogram
 class TelemetryFrame:
     """period (bits), fixed (bits constant over the frames), frames (how many folded), counters [(bit, width, step)]"""
     __slots__ = ("period", "r", "fixed", "frames", "counters")
+    period: Any; r: Any; fixed: Any; frames: Any; counters: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -44,6 +46,8 @@ class Subcarrier:
     soft symbols' size), esn0 (dB), manchester, differential, rate (data bits/s), idle (None, or what pattern),
     bits (data), frame (TelemetryFrame or None), why (when no symbols split)"""
     __slots__ = ("freq", "baud", "quality", "esn0", "manchester", "differential", "rate", "idle", "bits", "frame", "why")
+    freq: Any; baud: Any; quality: Any; esn0: Any; manchester: Any; differential: Any; rate: Any; idle: Any; bits: Any
+    frame: Any; why: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

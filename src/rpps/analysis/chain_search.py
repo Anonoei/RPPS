@@ -1,4 +1,5 @@
 """What `rp.analysis.chain.Chain.search` finds in a layer, and `build`'s search after search: the part of Chain that reads"""
+from typing import TYPE_CHECKING, Any
 import functools
 import json
 import secrets
@@ -36,6 +37,8 @@ def _rate(hz):
 
 class Searching:
     """Chain's searches (it runs them with its own `_run`, `_first`, `scratch`, `input` and `_bands`)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _search(self, layer, mod, steps):
         """What `layer`, the one `steps` give, is"""

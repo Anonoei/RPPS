@@ -1,4 +1,5 @@
 """Parameters and expressions given when a definition is loaded (rpps._config)"""
+from typing import Any
 import ast
 import functools
 import math as _math
@@ -23,7 +24,7 @@ def examples(obj):
     """Example values for a definition's parameters: each one's "example", else its default (tests and docs load with these)"""
     return {k: (v.get("example", v.get("default")) if isinstance(v, dict) else v) for k, v in (obj.get("params") or {}).items()}
 
-def resolve(obj, params=None, name="definition", strict=True):
+def resolve(obj, params=None, name="definition", strict=True) -> Any:
     """The definition with its parameters filled in
 
     A definition declares what it takes under "params" and uses them anywhere in its values:

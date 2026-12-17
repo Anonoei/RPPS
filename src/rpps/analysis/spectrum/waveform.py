@@ -17,6 +17,7 @@ Each test is cheap and says why it holds:
   envelope: E|x|^4/E|x|^2^2: 1 for a constant envelope (FM, FSK, CPM, a carrier), 1.3-1.7 for filtered PSK, 2 for noise
       or OFDM
 """
+from typing import Any
 import functools
 
 import numpy as np
@@ -95,6 +96,7 @@ class OFDM:
     lag found repeats (correlating at 2x and 3x it too), it isn't the symbol but a pilot comb's period inside symbols:
     every comb-th subcarrier used, so the symbol is comb x tu (systems then fit that); None for plain OFDM"""
     __slots__ = ("tu", "tcp", "strength", "ratio", "line", "envelope", "systems", "comb")
+    tu: Any; tcp: Any; strength: Any; ratio: Any; line: Any; envelope: Any; systems: Any; comb: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

@@ -29,6 +29,7 @@ the same bursts. This finder stands beside the others (the survey's boxes and th
 one channel, spectrum.waveform.on_off, spectrum.hopping.track): it is the one that reads a whole capture at once, at
 every frequency.
 """
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from ..._sentinel import SENTINEL
@@ -58,6 +59,8 @@ class Inventory:
     """Bursts found (see the module): one value a burst in t0, t1 (s from the stream's start), freq (Hz from the
     center), width (Hz), snr (dB, the burst's cells over the noise), level (dBFS, the burst's power), cells (frames x
     bins it covers), artifact (0, CENTER, EDGE, SPLATTER). Fs, cf, nfft; seconds: how much of the stream was read"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, Fs, cf=0.0, nfft=0, seconds=0.0, **cols):
         self.Fs, self.cf, self.nfft, self.seconds = float(Fs), float(cf), int(nfft), float(seconds)
         n = len(cols.get("t0", ()))

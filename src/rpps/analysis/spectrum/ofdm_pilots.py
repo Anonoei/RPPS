@@ -35,6 +35,7 @@ the first kept subcarrier (an integer carrier offset shifts it); a common
 phase that wanders over the lag (phase noise, a symbol clock off by ppm over a long lag) weakens the coherence (the
 per-symbol common phase is taken out against the previous period first).
 """
+from typing import Any
 import numpy as np
 
 from ...math.interp import interpolate
@@ -47,6 +48,7 @@ class Grid:
     starts (symbols,) each symbol's start (samples at fs), on (symbols,) bool, N (FFT size), ncp (CP samples at fs),
     fs (the resampled rate), cfo (Hz: the fractional offset taken out), rho (symbols,) each CP correlation"""
     __slots__ = ("Y", "k", "starts", "on", "N", "ncp", "fs", "cfo", "rho")
+    Y: Any; k: Any; starts: Any; on: Any; N: Any; ncp: Any; fs: Any; cfo: Any; rho: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -148,6 +150,8 @@ class Pilots:
     grid (Grid), lattices {row: (spacing, offset, t)}: each row's pilot lattice (spacing 1: the whole symbol known)"""
     __slots__ = ("period", "mask", "empty", "coherence", "scattered", "step", "spacing", "continual", "boost_db",
                  "lags", "grid", "lattices")
+    period: Any; mask: Any; empty: Any; coherence: Any; scattered: Any; step: Any; spacing: Any; continual: Any
+    boost_db: Any; lags: Any; grid: Any; lattices: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

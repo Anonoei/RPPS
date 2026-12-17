@@ -1,5 +1,6 @@
 """Samples sent up in their own bytes and turned into complex floats on the device (wire.wgsl), so the host converts
 nothing and a narrow format uploads less"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .core import DeviceArray, operation
@@ -10,6 +11,8 @@ _KINDS = {"u": 0, "i": 1, "f": 2}
 
 
 class Wire:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     @operation
     def from_wire(self, raw, rows, n, kind, bits, big=False, full_scale=1.0):
         """(rows, n) complex64, a DeviceArray, from the bytes of `rows` rows of `n` samples one after another. kind: "u"

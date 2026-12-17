@@ -18,6 +18,7 @@ baseband signal holding everything else:
                         two lines of phi at f_sc +- rate/2. `subcarrier` takes it to complex baseband for its own rate
   tones                 single lines in phi (ranging, a subcarrier with nothing on it)
 """
+from typing import Any
 import numpy as np
 
 from ...math import spectral
@@ -35,6 +36,8 @@ class PM:
     subcarriers: [(f_sc, half spacing of its line pair)]; phase: phi(t) (rad, a sample each input sample); lines: phi's"""
     __slots__ = ("carrier", "share", "index", "phase_rms", "rate", "biphase", "tau", "tones", "subcarriers", "phase",
                  "lines", "why")
+    carrier: Any; share: Any; index: Any; phase_rms: Any; rate: Any; biphase: Any; tau: Any; tones: Any; subcarriers: Any
+    phase: Any; lines: Any; why: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

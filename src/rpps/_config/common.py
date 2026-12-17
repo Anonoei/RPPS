@@ -1,4 +1,5 @@
 """Constants and the small helpers every other part uses (rpps._config)"""
+from typing import Any
 from pathlib import Path
 import difflib
 import re
@@ -46,7 +47,7 @@ def hint(domain, ref, have):
     more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
     return suggest(ref, have) + more
 
-def _copy(v):
+def _copy(v) -> Any:
     """A definition's own copy: its dicts and lists new, the numbers and strings in them shared (what JSON holds, many
     times faster than copy.deepcopy)"""
     if v.__class__ is dict:

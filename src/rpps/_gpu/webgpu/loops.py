@@ -1,6 +1,7 @@
 """Block timing and carrier loops over rows (timing.wgsl, carrier.wgsl), their state kept on the device between calls, so
 a stream of any block sizes gives what one call does. The host stages are the reference: rpps.sync.time.OerderMeyr and
 rpps.sync.phase.MPower"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from ...math.interp import REACH
@@ -190,6 +191,8 @@ class CarrierRows(RowStage):
 
 
 class Loops:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def timing_rows(self, rows, sps, window, gate=2.0, bw=0.25, clock=True, block=65536):
         """A TimingRows: windows of `window` samples; block: the most a push brings"""
         return TimingRows(self, rows, sps, window, gate, bw, clock, block)

@@ -1,4 +1,5 @@
 """What the monitor holds of each signal of the file, over its comings and goings"""
+from typing import TYPE_CHECKING, Any
 from collections import defaultdict
 from concurrent.futures import Future
 from dataclasses import dataclass, field
@@ -6,6 +7,8 @@ from dataclasses import dataclass, field
 @dataclass
 class Track:
     """One signal. Positions are samples of the stream"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     # Where it is
     since: int = None       # where this appearance began (None: not here)
     seen: int = None        # where it was last there

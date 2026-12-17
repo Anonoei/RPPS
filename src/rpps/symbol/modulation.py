@@ -1,9 +1,9 @@
+from typing import Any
 from ..logger import Logger
 
 from . import base
 from . import _config
 
-from ..base import Analog, Mod, Digital
 from ..base.types import Category
 
 class Modulation(base.rpps.Pipe):
@@ -17,10 +17,10 @@ class Modulation(base.rpps.Pipe):
     def __str__(self):
         return f"{type(self).__name__}"
 
-    def encode(self, data: Digital) -> Mod:
+    def encode(self, data, /) -> Any:
         """Convert bits to IQ samples"""
         raise NotImplementedError()
-    def decode(self, data: Analog) -> Mod:
+    def decode(self, data, /) -> Any:
         """Convert IQ samples to bits"""
         raise NotImplementedError()
 
@@ -30,6 +30,6 @@ class Modulation(base.rpps.Pipe):
         return NotImplemented
 
     @staticmethod
-    def load(name: str, obj: dict):
+    def load(name: str, obj: dict) -> Any:
         """Load modulation from json"""
         raise NotImplementedError()

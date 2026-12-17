@@ -7,7 +7,6 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from rpps.link.capture import exported_pdu, unexported_pdu
 
 def received(p, x, Fs, sps):
     rx = p.rx()

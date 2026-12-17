@@ -28,6 +28,7 @@ column_delays: bits are rows of `cols` bits, `rows` to a frame, and each column 
 (a product code). A column sent d rows late is not; its checks hold again when it is read d rows back. The column code's
 checks are found from all the columns (most are right), then each column's shift is the one they hold best at.
 """
+from typing import Any
 import numpy as np
 
 from .block.linear import find_length, sparse_checks, deficiency
@@ -49,6 +50,7 @@ class Shape:
     order the bits came in was cols x rows), code (the code length seen once read back), deficiency, rule (a matrix rule
     instead of rows x cols: a block interleaver's "perm", None for row-column)"""
     __slots__ = ("size", "offset", "rows", "cols", "code", "deficiency", "rule")
+    size: Any; offset: Any; rows: Any; cols: Any; code: Any; deficiency: Any; rule: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

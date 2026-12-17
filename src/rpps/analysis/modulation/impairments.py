@@ -18,6 +18,7 @@ these say why:
   neighbors  every band over the floor (rpps.analysis.spectrum.cyclic.occupied's runs) besides the strongest, and whether the
               spectrum drops to the floor between them: one that does not overlaps the signal
 """
+from typing import Any
 import numpy as np
 
 from ..spectrum.cyclic import spectrum_floor
@@ -30,6 +31,7 @@ class Amplifier:
     its points, relative to the innermost ring), compression_db (the outermost ring's gain), am_pm (the outermost ring's
     turn, degrees)"""
     __slots__ = ("rings", "gain_db", "phase_deg", "compression_db", "am_pm")
+    rings: Any; gain_db: Any; phase_deg: Any; compression_db: Any; am_pm: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -63,6 +65,7 @@ class IQ:
     """Result of `iq`: ratio (nu/mu: the conjugate's part), irr_db (image rejection, |mu/nu|^2 in dB), gain_db (I arm over Q),
     phase_deg (their angle off 90 degrees), dc (mean / rms), corrected (y with nu s* taken off and the DC)"""
     __slots__ = ("ratio", "irr_db", "gain_db", "phase_deg", "dc", "corrected")
+    ratio: Any; irr_db: Any; gain_db: Any; phase_deg: Any; dc: Any; corrected: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -96,6 +99,7 @@ class PhaseNoise:
     (the rest, rms), slow (the share of the phase error's power below a tenth of the symbol rate: much over 0.1 is phase
     noise slower than the symbols), spectrum (the phase error's, against frequency in symbol rates)"""
     __slots__ = ("rms_deg", "white_deg", "excess_deg", "slow", "spectrum", "freq")
+    rms_deg: Any; white_deg: Any; excess_deg: Any; slow: Any; spectrum: Any; freq: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -128,6 +132,7 @@ class Neighbour:
     """A band over the floor besides the signal's: lo, hi (Hz), power (relative to the signal's), touching (the spectrum
     does not reach the floor between it and the signal)"""
     __slots__ = ("lo", "hi", "power", "touching")
+    lo: Any; hi: Any; power: Any; touching: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

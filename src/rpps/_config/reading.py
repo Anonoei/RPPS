@@ -1,4 +1,5 @@
 """A definition file read, and the variants a parent writes as rows of it (rpps._config)"""
+from typing import Any
 from pathlib import Path
 import json
 import re
@@ -9,7 +10,7 @@ from .disk import _isfile, _snap
 from .. import _strings
 _s = _strings.of(__name__)
 
-def read_raw(path):
+def read_raw(path) -> Any:
     """The definition in a file as written (no "extends" applied): what `fmt` formats and `save` writes. A variant (a row
     of its parent's "variants") as the child file it stands for: {"extends": <the parent>, <its columns>}"""
     v = _variant(path)

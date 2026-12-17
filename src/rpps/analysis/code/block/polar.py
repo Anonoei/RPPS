@@ -31,6 +31,7 @@ the blind set; within a few positions, the construction's set is returned (which
 Measured, rate 1/2 built by polarization weight, 200 frames: (128, 64), (256, 128), (512, 256) found exactly down to
 Es/N0 -2 dB by `recognize`; `search` exact at -3 dB and within a few positions at -4 dB; `frozen` fails at +2 dB.
 """
+from typing import Any
 import numpy as np
 
 from ....code.types.polar import transform, sc, pw_order, bhattacharyya_order
@@ -39,6 +40,7 @@ class Frozen:
     """Result of `frozen`: frozen (positions), k (information bits), score (each position's mean tanh(L/2) of u_i: 1 for
     a frozen position on clean frames, 0 for information), threshold"""
     __slots__ = ("frozen", "k", "score", "threshold")
+    frozen: Any; k: Any; score: Any; threshold: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -80,6 +82,7 @@ class Recognition:
     """Result of `recognize`: frozen (positions), k, evidence (N,): each position's summed evidence (bits; > 0 frozen),
     construction (the reliability order it fits, with `search`), score"""
     __slots__ = ("frozen", "k", "evidence", "construction", "score")
+    frozen: Any; k: Any; evidence: Any; construction: Any; score: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

@@ -21,6 +21,7 @@ leader doesn't beat Gaussian noise of the same power by settings.acquire.NULL_MA
 (`Detection.evidence`: which one). 10 nats never named noise; it named 8PSK as 16PSK and 16QAM as 64QAM now and then at
 8 dB, and at 0-4 dB names 9-22%.
 """
+from typing import Any
 from types import SimpleNamespace
 
 import warnings
@@ -62,6 +63,9 @@ class Detection:
         "scores", "n", "esn0", "ebn0", "line",
         "best", "how", "given", "null", "rolloff", "drift", "pulse", "tried"
     )
+    mod: Any; baud: Any; sps: Any; beta: Any; tau: Any; cfo: Any; phase: Any; M: Any; gain: Any; scores: Any; n: Any
+    esn0: Any; ebn0: Any; line: Any; best: Any; how: Any; given: Any; null: Any; rolloff: Any; drift: Any; pulse: Any
+    tried: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

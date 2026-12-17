@@ -1,4 +1,5 @@
 """Operations on rows of one length, a channel each (rows.wgsl): a FIR filter, and the search for periodic units"""
+from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from .core import DeviceArray, operation
@@ -62,6 +63,8 @@ class LagRows(RowStage):
 
 
 class Rows:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     max_fir_taps = MOST_TAPS
 
     def fir_stream(self, rows, taps):

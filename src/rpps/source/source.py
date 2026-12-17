@@ -11,6 +11,7 @@ kernels), and a radio is drained while the stages work:
 
     src(16384).threaded(drop=True).pipelined(agc + timing + carrier) >> sink
 """
+from typing import TYPE_CHECKING, Any
 import collections
 import contextvars
 import queue
@@ -396,6 +397,8 @@ class File(Source):
 class Memory(Source):
     """Samples held in memory, in blocks (a short last block flushes the stream): what was captured from a device, for
     analysis that runs slower than the device does (`Memory.capture`), or an array made some other way"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, samples, Fs=1.0, cf=0.0, sps=0.0, context=None, correct=True):
         super().__init__(Fs, cf, sps, context=context, correct=correct)
         self.samples = np.asarray(samples)

@@ -1,5 +1,6 @@
 """A network's burst time plan (rpps.plan) from the bursts rp.sync.Bursts detects: the code blocks a burst is made of
 (`units`), the plan learned (`learn_plan`), and whether a plan explains the bursts (`check_plan`). See rpps.analysis.burst"""
+from typing import Any
 import numpy as np
 
 from .. import settings
@@ -11,6 +12,7 @@ class Units:
     only known to one either way), overhead (symbols besides the units: preamble, header, tail), counts ({units a burst:
     bursts}), fit (share of bursts within `tol` of overhead + n*unit)"""
     __slots__ = ("unit", "err", "overhead", "counts", "fit")
+    unit: Any; err: Any; overhead: Any; counts: Any; fit: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -405,6 +407,8 @@ class PlanCheck:
     its `window` (rpps.plan.Window; None where "none") and `error` (s: its start minus its window's burst start, nan
     where "none"); `windows`, every window starting within the bursts' span, and `filled`, how many bursts each holds"""
     __slots__ = ("plan", "origin", "rate", "cf", "tol", "bursts", "status", "window", "error", "windows", "filled")
+    plan: Any; origin: Any; rate: Any; cf: Any; tol: Any; bursts: Any; status: Any; window: Any; error: Any; windows: Any
+    filled: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

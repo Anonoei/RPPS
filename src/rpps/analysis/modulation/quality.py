@@ -1,5 +1,6 @@
 """Whether hard decisions from locked symbols can be trusted for blind tests (`gate`); the Es/N0 it uses is
 rpps.sync.quality.measure"""
+from typing import Any
 import numpy as np
 
 from ...sync.quality import measure, fit_scale
@@ -14,6 +15,8 @@ class Gate:
     imbalance or the wrong constellation: a few hundredths is noise). ok: rotation and drift under `max_turn` of the
     half-angle between points, near under twice expected, displaced under a quarter"""
     __slots__ = ("ok", "why", "rotation", "drift", "near", "near_expected", "ser", "quality", "limit", "displaced")
+    ok: Any; why: Any; rotation: Any; drift: Any; near: Any; near_expected: Any; ser: Any; quality: Any; limit: Any
+    displaced: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

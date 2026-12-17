@@ -16,6 +16,7 @@ A value written as hex digits (NMEA 0183's *47) is tried as well, the digits las
 CRCs are `rpps.analysis.framing.crc`'s. Limits: frames must be error free; an LFSR digest is 8 bits shifting right
 (rtl_433's lfsr_digest8) and needs frames of one length.
 """
+from typing import Any
 import numpy as np
 
 from ...link.checksum import lfsr_keys
@@ -35,6 +36,8 @@ class ChecksumFit:
     ("hex" when the field is sent as ASCII hex digits, `width` the value's bits; else None)"""
     __slots__ = ("algorithm", "width", "start", "tail", "order", "relation", "constant", "poly", "key", "hits",
                  "frames", "log10_chance", "digits")
+    algorithm: Any; width: Any; start: Any; tail: Any; order: Any; relation: Any; constant: Any; poly: Any; key: Any
+    hits: Any; frames: Any; log10_chance: Any; digits: Any
 
     def __init__(self, **kw):
         for k in self.__slots__:

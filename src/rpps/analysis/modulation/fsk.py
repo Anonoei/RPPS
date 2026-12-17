@@ -14,6 +14,7 @@ pulse-amplitude signal whose levels are the tones. So:
   pulse   a frequency pulse longer than a symbol (Gaussian: GMSK, GFSK; raised cosine: partial-response CPM) pulls a
           symbol's frequency toward its neighbors'; rectangular pulses (CPFSK, MSK) do not
 """
+from typing import Any
 import numpy as np
 
 from ...math import spectral
@@ -36,6 +37,8 @@ class FSK:
     tau (first symbol center, samples), envelope (E|x|^4 / (E|x|^2)^2), why (when M is None)"""
     __slots__ = ("M", "baud", "baud_line", "spacing", "h", "deviation", "center", "levels", "separation", "isi",
                  "tau", "envelope", "why")
+    M: Any; baud: Any; baud_line: Any; spacing: Any; h: Any; deviation: Any; center: Any; levels: Any; separation: Any
+    isi: Any; tau: Any; envelope: Any; why: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

@@ -25,6 +25,7 @@ mask), so the noise outside the signal does not dilute the lines.
 
 `scf` is the spectral correlation function (FFT accumulation method) for a picture of all cyclic frequencies at once.
 """
+from typing import Any
 import numpy as np
 
 from ...math import spectral
@@ -50,6 +51,8 @@ class Features:
     occupied band (Hz). lines: every line tested."""
     __slots__ = ("baud", "baud_line", "baud_from", "order", "cfo", "carrier", "confirmed", "envelope", "bandwidth",
                  "lines", "pfa")
+    baud: Any; baud_line: Any; baud_from: Any; order: Any; cfo: Any; carrier: Any; confirmed: Any; envelope: Any
+    bandwidth: Any; lines: Any; pfa: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

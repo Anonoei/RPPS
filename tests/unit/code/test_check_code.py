@@ -1,6 +1,5 @@
 """A check over fixed blocks, as a block code"""
 import numpy as np
-import pytest
 
 from rpps.code import serial
 from rpps.link import serial as link

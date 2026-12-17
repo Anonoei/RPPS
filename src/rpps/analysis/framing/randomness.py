@@ -19,6 +19,7 @@ with high byte entropy that fails some test is "high entropy": compressed, or a 
 cannot tell either well: the tests' input-size recommendations are kept (each test needs at least 100 bits, the block,
 serial and entropy lengths grow with n).
 """
+from typing import Any
 from math import erfc, log, sqrt
 
 import numpy as np
@@ -120,6 +121,7 @@ class Result:
     """`test`: p {test: P-value}, alpha (per test, after the multiple-test correction), passed, failed [test names],
     entropy (bits a byte), n (bits tested), verdict"""
     __slots__ = ("p", "alpha", "passed", "failed", "entropy", "n", "verdict")
+    p: Any; alpha: Any; passed: Any; failed: Any; entropy: Any; n: Any; verdict: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

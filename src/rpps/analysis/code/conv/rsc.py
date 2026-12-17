@@ -24,6 +24,7 @@ The forward search keeps a small beam, so one wrong pick doesn't take every late
 The check's weight w = |g_f| + |g_b| bits sets the noise it takes: its soft value falls as (1 - 2 BER)^w, so the frames
 needed grow as (1 - 2 BER)^(-2w) log K (3GPP's w = 6: about 100 frames of 1000 bits at 4% bit errors).
 """
+from typing import Any
 import functools
 
 import numpy as np
@@ -44,6 +45,7 @@ def octal(p):
 class Constituent:
     """g_f (feedforward), g_b (feedback): ints, bit d the coefficient of D^d; memory; holds; z"""
     __slots__ = ("g_f", "g_b", "memory", "holds", "z")
+    g_f: Any; g_b: Any; memory: Any; holds: Any; z: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

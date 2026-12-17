@@ -61,9 +61,7 @@ def _through(op, packets):
 def search(packets, names=None):
     """[CompressionFit] of the definitions that rebuild IPv4 packets from `packets`, best first; [] when none does.
     names: the definitions tried (default: every one the blind tools may name)"""
-    import numpy as np
     from ... import link
-    from ...base import Data
     packets = [bytes(p) for p in packets]
     out = []
     for name in (names if names is not None else link.ls(blind=True).get("compression", [])):

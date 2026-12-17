@@ -1,4 +1,5 @@
 """Definitions loaded into objects (rpps._config)"""
+from typing import Any
 from pathlib import Path
 import json
 from ..errors import ConfigError
@@ -53,7 +54,7 @@ def tagged(tag=None, all=False):
     return {res: sorted(refs) if len(wanted) > 1 or len(expand_tags(wanted)) > 1 else refs for res, refs in out.items()}
 _RESOLVED_KEPT = 256
 
-def resolve_file(file, params=None, name="definition", strict=True):
+def resolve_file(file, params=None, name="definition", strict=True) -> Any:
     """`resolve(read(file), params, name, strict)`, kept until a file of its "extends" chain or the config directories
     change (a profile loads the same long interleaver for each of its branches): each call gets its own copy.
     Params JSON can't say, and a definition filled from a table, are worked out each time"""

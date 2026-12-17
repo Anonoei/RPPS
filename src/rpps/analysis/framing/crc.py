@@ -29,6 +29,7 @@ Limits: frames must be error free (decoded, or a CRC would not be there to find)
 turn (`trials`), so some bad frames are tolerated. A per-frame value XORed onto the field (LTE's RNTI mask) looks like
 a varying xorout and is not found. Needs four frames of one length and a few more to confirm.
 """
+from typing import Any
 import functools
 
 import numpy as np
@@ -48,6 +49,8 @@ class CRCFit:
     length, or a generator sharing a factor with x^n1 + x^n2, as any with x + 1 does), hits / frames (frames that pass), used (frames that found the generator), log10_chance, guess"""
     __slots__ = ("width", "poly", "init", "xorout", "refin", "refout", "start", "tail", "names", "ambiguous", "hits",
                  "frames", "used", "log10_chance")
+    width: Any; poly: Any; init: Any; xorout: Any; refin: Any; refout: Any; start: Any; tail: Any; names: Any; ambiguous: Any
+    hits: Any; frames: Any; used: Any; log10_chance: Any
 
     def __init__(self, **kw):
         for k in self.__slots__:

@@ -1,4 +1,6 @@
 """RPPS parent classes"""
+from typing import TYPE_CHECKING, Any, Callable
+
 import numpy as np
 
 from .meta import timed
@@ -141,8 +143,11 @@ class Pipe:
         from .rows import looped
         return looped(self, i, rows)
 
-    def control(self, **params):
-        """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
+    if TYPE_CHECKING: # (an operator names the parameters it takes, each its own)
+        control: Callable[..., Any]
+    else:
+        def control(self, **params):
+            """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
 
     @property
     def controllable(self):
@@ -154,7 +159,7 @@ class Pipe:
         if "frame" in self.CONTROLS:
             self.control(frame=True)
 
-    def pos_rate(self, decode):
+    def pos_rate(self, decode) -> Any:
         """Output items per input item, decoding (or processing) or encoding; None: it can't say before it runs"""
         return None
 
@@ -177,16 +182,16 @@ class Pipe:
         for k, v in saved.items():
             setattr(self, k, v)
 
-    def takes(self, encode):
+    def takes(self, encode) -> Any:
         """The representations (rpps.base.types.Rep) this accepts to encode (True) or decode (False); None: not checked"""
         return None
 
     def __str__(self) -> str:
         return "Pipe"
-    def encode(self, data):
+    def encode(self, data, /) -> Any:
         """Encode data"""
         return NotImplemented
-    def decode(self, data):
+    def decode(self, data, /) -> Any:
         """Decode data"""
         return NotImplemented
     def __rmul__(self, data):
@@ -289,11 +294,11 @@ class Stage(Pipe):
     FAILED = False # A stage that holds back or drops bits a decoder gave: `step` finds the input's mask in `meta.failed`
     # (None: nothing failed) and leaves the output's there, one per item (Data.failed)
 
-    def new_state(self, meta):
+    def new_state(self, meta, /) -> Any:
         """Create this stage's carried state"""
         return None
 
-    def step(self, samples, st, meta):
+    def step(self, samples, st, meta, /) -> Any:
         """Process a block, returning the output. Set meta.op (the output rates) and add to meta.delay as needed"""
         raise NotImplementedError()
 
