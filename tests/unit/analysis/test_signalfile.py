@@ -18,7 +18,7 @@ def result(name, mid, width=1e6, profile="dvbs/qpsk", merged=None):
     """What `_take` reads of a SignalID"""
     demod = None if profile is None else {"profile": profile, "params": {}, "offset": mid, "inverted_spectrum": False}
     unsolved = None if profile else SimpleNamespace(kind="fec", what="no code found")
-    return SimpleNamespace(name=name, demod=demod, solved=profile is not None, unsolved=unsolved, summary=None,
+    return SimpleNamespace(name=name, demod=demod, solved=profile is not None, unsolved=unsolved, summary=None, analog=None,
                            signal=SimpleNamespace(mid=mid, width=width, merged=merged))
 
 def test_save_and_load(tmp_path):

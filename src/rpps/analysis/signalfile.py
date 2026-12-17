@@ -43,7 +43,7 @@ SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
 SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received", "capture", "pair")
 RECEIVED = ("messages", "good", "failed", "bits", "dropped") # Counts `received` holds
 RECEIVE = ("profile", "params", "offset", "baud", "bw", "inverted_spectrum") # What a Decoder takes of `demod`
-DEMOD = (*RECEIVE, "solved", "unsolved", "summary")
+DEMOD = (*RECEIVE, "solved", "unsolved", "summary", "analog")
 
 def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -338,12 +338,27 @@ class SignalFile:
                 continue
             of = [was for was in old if _both(box, was) >= s.INSIDE*box["width"]]
             was = min(of, key=lambda s: s["width"]) if of else None
-            if was is not None and not self._stays(box, was["id"], was["id"] in whole):
+            if was is not None and ((was.get("demod") or {}).get("analog") or not self._stays(box, was["id"], was["id"] in whole)):
                 found.setdefault(was["id"], was)
             else:
                 new.append(box)
         self._steady = [p for p in self._steady if p[1][-1] > self._looked - s.LOOKS]
         return found, new
+
+    def fold(self, id):
+        """Make one signal of an analog one (`demod`'s "analog": an FM broadcast station) and of the others in its band:
+        the lowest id of the station keeps it, the rest go but those with a profile or anything said of them
+        -> (the id kept, [the ids gone])"""
+        mine = next(s for s in self.signals if s["id"] == id)
+        S = settings.broadcast
+        stations = [s for s in self.signals if (s.get("demod") or {}).get("analog")
+                    and abs(s["offset"] - mine["offset"]) <= S.SAME]
+        keep = min(stations, key=lambda s: s["id"])
+        gone = [s for s in self.signals if s is not keep and not (s.get("demod") or {}).get("profile")
+                and not any(k in s for k in ("skip", "priority", "received", "pair"))
+                and abs(s["offset"] - keep["offset"]) + s["width"]/2 <= S.REACH + S.SAME]
+        self.signals = [s for s in self.signals if s not in gone]
+        return keep["id"], [s["id"] for s in gone]
 
     def _stays(self, box, of, whole):
         """Whether a piece of signal `of` is a carrier of its own: where it is for most of the last surveys, and there
@@ -442,6 +457,8 @@ class SignalFile:
             d["summary"] = said
         if p.unsolved is not None:
             d["unsolved"] = f"{p.unsolved.kind}: {p.unsolved.what}"
+        if p.analog:
+            d["analog"] = p.analog
         sig = p.signal
         split = "." in p.name.split(":")[0]
         at = next((n for n, s in enumerate(self.signals) if s["id"] == parent), None)
@@ -466,6 +483,8 @@ class SignalFile:
         joined = getattr(sig, "merged", None)
         if split or joined:
             entry["offset"], entry["width"] = float(sig.mid), float(sig.width)
+        if p.analog: # (a box may be a piece of the station: the entry is the station)
+            entry["offset"], entry["width"] = float(p.station), float(settings.broadcast.WIDTH)
         if joined: # Boxes identify found to be one signal
             gone = [s for s in self.signals if s["id"] != parent and not s.get("skip")
                     and any(_same(s, mid, width) for mid, width in joined[0])]

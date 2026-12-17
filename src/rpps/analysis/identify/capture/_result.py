@@ -100,6 +100,11 @@ class SignalID:
         return next((s.detail["analog"] for s in self.steps if "analog" in (s.detail or {})), None)
 
     @property
+    def station(self):
+        """The center [Hz from the capture's] of the analog station it is all or part of, or None"""
+        return next((s.detail["station"] for s in self.steps if "station" in (s.detail or {})), None)
+
+    @property
     def unsolved(self):
         """The first unsolved step, or None"""
         return next((s for s in self.steps if s.status == UNSOLVED), None)

@@ -337,6 +337,8 @@ class broadcast: # rpps.analysis.identify.capture._broadcast
     PILOT_HZ = 50.0 # How far off it may read
     GUARDS = ((16e3, 18.5e3), (19.5e3, 22e3)) # What the multiplex leaves empty beside it [Hz]
     PILOT_DB = 20.0 # The pilot over the guard bands, at least (stations: 25-46 dB; other signals: 6 at most)
+    WIDTH = 200e3 # A station's width, as a signals file has it [Hz]
+    SAME = 25e3 # Centers this near are one station [Hz]
     REACH = 125e3 # A station's half width [Hz]: HD Radio's sidebands start past it
 
 class result: # rpps.analysis.identify.capture._result

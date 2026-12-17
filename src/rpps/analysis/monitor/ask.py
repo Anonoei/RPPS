@@ -497,6 +497,21 @@ class Identifier:
             self._held(mine, e if n == 0 else self.file.signals[-1], of=key)
             self.tracks[mine].made = True
             self.tell("identified", mine, profile=s["demod"].get("profile"), unsolved=s["demod"].get("unsolved"))
+        if (e.get("demod") or {}).get("analog"):
+            self._fold(key)
+
+    def _fold(self, key):
+        """An FM station and what was tracked as signals of their own in its band are one signal"""
+        keep, gone = self.file.fold(key)
+        for k in gone:
+            track = self.tracks.pop(k, None)
+            for job in () if track is None else (track.job, track.trial):
+                if job is not None:
+                    job.cancel()
+            if track is not None and track.since is not None:
+                self.tell("gone", k)
+        if keep != key and key in gone and (kept := self.tracks.get(keep)) is not None:
+            kept.made = True
 
     def close(self, wait):
         """wait: what was asked is finished first; else the processes end at once"""
