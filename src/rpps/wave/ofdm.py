@@ -52,7 +52,8 @@ class _Symbols(Stage):
 
 class OFDMTx(_Symbols):
     """IFFT and cyclic prefix: n_fft carrier values per OFDM symbol in (see `rp.symbol.Carriers`), n_fft + n_cp samples out.
-    A partial OFDM symbol waits in the stage for the rest
+    A partial OFDM symbol waits in the stage for the rest. A block of several channels (n, C) (transmit antennas, one
+    timing) is transformed channel by channel: (m, C) out
 
     cps: prefix lengths of the first symbols (of every frame, with `frame` symbols a frame), where they differ: a longer
     prefix, one longer than the symbol (its cyclic extension: a short training field), none. A resource map's `timing()`
@@ -62,7 +63,18 @@ class OFDMTx(_Symbols):
     field of repeated blocks sent with a sign cover (DECT-2020's STF); `OFDMRx` takes it off before the FFT
 
     gap: samples that are no OFDM symbol before each frame's first (a preamble of another structure): a number of zeros, or
-    the samples themselves; `OFDMRx` passes over them (a map's timing() gives it)"""
+    the samples themselves; `OFDMRx` passes over them (a map's timing() gives it)
+
+    shift: subcarriers the whole signal is up from the map's grid, each symbol's phase zero where its useful part starts
+    (NB-IoT: 0.5). `OFDMRx` takes the same off with its `carrier`"""
+
+    def __init__(self, n_fft=64, n_cp=16, cps=(), frame=None, gap=0, covers=(), shift=0.0):
+        super().__init__(n_fft, n_cp, cps, frame, gap, covers)
+        self.shift = float(shift)
+
+    def _up(self, cp):
+        """The shift's phase over a symbol with a prefix of cp samples"""
+        return np.exp(2j*np.pi*self.shift*(np.arange(self.n_fft + cp) - cp)/self.n_fft).astype(np.complex64)
 
     def new_state(self, meta):
         return SimpleNamespace(held=None, l=0)
@@ -72,26 +84,35 @@ class OFDMTx(_Symbols):
         N = self.n_fft
         n = len(x)//N
         st.held = x[n*N:]
-        time = ifft(x[:n*N].reshape(n, N))*np.sqrt(N)
+        ch = x.shape[1:] # () or (channels,)
+        each = x[:n*N].reshape(n, N) if not ch else np.moveaxis(x[:n*N].reshape(n, N, ch[0]), 2, 1)
+        time = ifft(each)*np.sqrt(N)
+        wide = (lambda v: v) if not ch else (lambda v: np.moveaxis(v, -1, -2)) # (the samples' axis before the channels')
         out, i = [], 0
         while i < n:
             run = self._regular(st.l)
             if run == 0: # A symbol with its own prefix, or behind a gap
                 if self.gap_before(st.l):
-                    out.append(np.zeros(self.gap, np.complex64) if self.fill is None else self.fill)
+                    gap = np.zeros(self.gap, np.complex64) if self.fill is None else self.fill
+                    out.append(gap if not ch else np.repeat(gap[:, None], ch[0], axis=1))
                 cp = self.cp_of(st.l)
-                x1 = time[i][(np.arange(N + cp) - cp) % N]
+                x1 = time[i][..., (np.arange(N + cp) - cp) % N]
+                if self.shift:
+                    x1 = x1*self._up(cp)
                 cover = self.cover_of(st.l)
-                out.append(x1 if cover is None else x1*cover)
+                out.append(wide(x1 if cover is None else x1*cover))
                 k = 1
             else:
                 k = n - i if run is None else min(run, n - i)
                 t = time[i:i + k]
-                out.append(np.concatenate((t[:, N - self.n_cp:], t), axis=1).reshape(-1))
+                t = np.concatenate((t[..., N - self.n_cp:], t), axis=-1)
+                out.append(wide(t*self._up(self.n_cp) if self.shift else t).reshape(-1, *ch))
             i += k
             st.l += k
-        y = np.concatenate(out) if out else np.zeros(0, np.complex64)
+        y = np.concatenate(out) if out else np.zeros((0, *ch), np.complex64)
         ratio = (N + self.n_cp)/N
+        if self.frame and (self.cps or self.gap): # (a frame's mean, its own prefixes and gap counted)
+            ratio = (self.frame*N + sum(self.cp_of(l) for l in range(self.frame)) + self.gap)/(self.frame*N)
         meta.op.Fs = meta.Fs*ratio
         meta.op.sps = ratio # samples per carrier value: more than one, so this is samples
         return y.astype(np.complex64)

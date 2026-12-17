@@ -130,8 +130,20 @@ def test_the_master_information_block(rotated, block):
     good = [m for m in receive(x, block) if m.kind == "mib" and m.crc_ok]
     assert len(good) >= 40
     for m in good:
-        p = m.fields["payload"]
+        p = m.fields
         assert m.fields["pci"] == 131 and m.fields["rotated"] == int(rotated)
         assert (p["hyper_sfn_lsb"], p["sib1_scheduling"], p["value_tag"], p["operation_info"]) == (2, 7, 19, 13)
         assert p["operation_mode.name"] == "guard band" and p["sfn_msb"] in (10, 11)
-    assert {m.fields["payload"]["sfn_msb"] for m in good} == {10, 11}
+    assert {m.fields["sfn_msb"] for m in good} == {10, 11}
+
+@pytest.mark.parametrize("rotated", [True, False])
+def test_the_transmitter_sends_the_standards_samples(rotated):
+    """Every subframe against the transmitter above, across a change of the MIB (frame 704)"""
+    tx = rp.profile.load("nbiot/downlink", pci=131, sfn0=696, rotate=int(rotated), hyper_sfn_lsb=2, sib1_scheduling=7,
+                         value_tag=19, operation_info=13).tx()
+    first = tx(frames=480, rate=1792e3)
+    x = np.concatenate((np.asarray(first.data), np.asarray(tx(flush=True).data)))
+    assert first.meta.Fs == FS
+    want = transmit(131, 696, 48, rotated, 0.0, 0.0, 0)[:48*19200]*np.sqrt(N)
+    assert len(x) == len(want)
+    assert np.abs(x - want).max() < 1e-4*np.abs(want).max()

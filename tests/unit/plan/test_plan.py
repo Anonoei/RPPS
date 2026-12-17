@@ -1,9 +1,16 @@
 """Burst time plans (rpps.plan), bursts on many carriers placed in them (rp.sync.Bursts, PlanTx), and the demo MF-TDMA
 profile (profile/demo/mftdma) sent and received by itself"""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import rpps as rp
+
+@pytest.fixture(autouse=True)
+def _mftdma(config_layer):
+    """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""
+    config_layer(str(Path(__file__).resolve().parents[2]/"support"/"config"))
 
 NCR = 27e6
 BTU = 16200
@@ -380,3 +387,54 @@ def test_ble_whitening_matches_core_part_c(channel, bits):
     """Core Part C 4.1: the first 64 bits of the whitening sequence of a channel"""
     got = rp.sequence.load("ble_whiten", channel=channel).bits(64)
     assert "".join(str(int(b)) for b in got) == bits.replace(" ", "")
+
+
+@pytest.mark.parametrize("block", [1 << 12, 1 << 30])
+def test_by_plan_gives_the_schedule_and_nothing_else(block):
+    """A burst in a slot nobody was assigned is found by its energy, and not by the plan"""
+    Fs, btu = 1e6, int(10e-3*27e6)
+    plan = rp._config.load_obj("plan", "test/schedule", {"base": "plan", "clock": 27e6, "tx_types": {"1": {}},
+        "frame_types": {"1": {"duration": 4*btu, "btu": {"duration": btu, "bw": 100e3, "symbol_rate": 80e3},
+                              "time_units": 4, "grid": [0], "sections": [[1, 3]]}},
+        "sequences": {"0": {"start": 0, "duration": 4*btu, "centre": 0, "count": 0,
+                            "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
+    plan.assign(0, 0, 0, [(7, 1)], offset=1)
+    rng = np.random.default_rng(2)
+    x = 0.02*(rng.standard_normal(40000) + 1j*rng.standard_normal(40000)).astype(np.complex64)
+    for at in (11000, 31000): # slot 1, assigned, and slot 3, not
+        x[at:at + 6000] += np.exp(0.5j*np.pi*rng.integers(0, 4, 500)).repeat(12).astype(np.complex64)
+    def run(gate):
+        op = rp.sync.Bursts(plan=plan, origin=0.0, gate=gate, factor=6, win=64)
+        out = []
+        for blk in rp.source.Memory(x, Fs=Fs)(block):
+            out += [b.ctx["burst"] for b in blk + op]
+        return out
+    assert [b.get("assignment") for b in run("plan")] == [7]
+    if block > len(x):
+        assert len(run("energy")) == 2
+
+
+def test_a_plan_by_its_axes_is_the_controllers():
+    short = rp._config.load_obj("plan", "test/axes", {"base": "plan", "period": 0.01, "slot": 0.001,
+        "types": {"data": {"slots": 3, "offset": 1e-4, "fields": {"word": "a"}}},
+        "grids": [{"f": [-100e3, 100e3], "symbol_rate": 80e3, "bw": 100e3, "layout": ["data*3", "free", "data*2"]}]})
+    long = rp._config.load_obj("plan", "test/model", {"base": "plan", "clock": 27e6,
+        "tx_types": {"1": {"btus": 3, "offset": 2700, "fields": {"word": "a"}}},
+        "frame_types": {"1": {"duration": 270000, "btu": {"duration": 27000, "bw": 100e3, "symbol_rate": 80e3}, "time_units": 10,
+                              "grid": [-100e3, 100e3], "sections": [[1, 2], [0, 0], [1, 1]]}},
+        "sequences": {"0": {"start": 0, "duration": 270000, "centre": 0, "count": 0, "frames": [{"type": 1}]}}})
+    assert short.windows(0, 3*270000) == long.windows(0, 3*270000)
+    assert short.carriers() == long.carriers()
+
+def test_a_plan_in_time_alone_names_no_carrier():
+    p = rp._config.load_obj("plan", "test/tdma", {"base": "plan", "period": 0.004, "slot": 0.001,
+        "types": {"b": {}}, "grids": [{"symbol_rate": 18e3, "layout": ["b*4"]}]})
+    assert [(w.freq, w.start) for w in p.windows(0, 108000)] == [(0.0, 27000*k) for k in range(4)]
+
+@pytest.mark.parametrize("change, says", [({"grids": [{"symbol_rate": 1e3, "layout": ["nope"]}]}, "not one of"),
+                                          ({"grids": [{"layout": ["b"]}]}, "needs a symbol_rate"),
+                                          ({"frame_types": {}}, "not both")])
+def test_a_plan_by_its_axes_says_what_is_wrong(change, says):
+    obj = {"base": "plan", "period": 0.004, "slot": 0.001, "types": {"b": {}}, "grids": [{"symbol_rate": 1e3}], **change}
+    with pytest.raises(Exception, match=says):
+        rp._config.load_obj("plan", "test/bad", obj)

@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support.gsm import FS, SPS, conv, modulate, parity
 
 # TS 45.002 Table 5.2.5-3 (the synchronization burst's extended training sequence) and Table 5.2.3a, TSC 0 and 7
 TRAIN = "1011100101100010000001000000111100101101010001010111011000011011"
 TSC = {0: "00100101110000100010010111", 5: "01001110101100000100111010", 7: "11101111000100101110111100"}
-SPS, FS = 4, 4*1625e3/6
 
 def bits(s):
     return [int(c) for c in s]
@@ -26,23 +26,6 @@ def test_crc_check_values(name, check):
 
 # ---- the transmitter
 
-
-def parity(bits, taps, width):
-    """Remainder of bits(D) D^width mod g(D), g = D^width + sum D^taps, inverted"""
-    r = [0]*width
-    for b in list(bits):
-        fb = r[0] ^ int(b)
-        r = r[1:] + [0]
-        for t in taps:
-            r[width - 1 - t] ^= fb
-    return [v ^ 1 for v in r]
-
-def conv(u):
-    u = [0, 0, 0, 0] + [int(b) for b in u]
-    out = []
-    for k in range(4, len(u)):
-        out += [u[k] ^ u[k-3] ^ u[k-4], u[k] ^ u[k-1] ^ u[k-3] ^ u[k-4]]
-    return out
 
 def sch_bits(ncc, bcc, fn):
     t1 = fn // (26*51); t2 = fn % 26; t3 = fn % 51; t3p = (t3 - 1)//10
@@ -91,39 +74,6 @@ def nb(enc, tsc):
 
 def sb(enc, train):
     return [0, 0, 0] + list(enc[:39]) + list(train) + list(enc[39:]) + [0, 0, 0]
-
-def modulate(frames, sps=4, over=4, slots="equal"):
-    """frames: lists of 8 bursts (148 bits each, or None: the carrier on, a dummy of ones). GMSK BT 0.3 of the differentially
-    encoded bit stream, one continuous phase, guard periods 1s; returns complex samples at sps a symbol"""
-    fs = sps*over
-    nsym = 1250*len(frames)
-    stream = np.ones(nsym*fs)         # alpha(t) as impulses placed at each bit's own instant
-    imp = np.zeros(nsym*fs + 16*fs)
-    start = {"equal": [625*i/4 for i in range(8)], "integer": [0, 157, 313, 469, 625, 782, 938, 1094]}[slots]
-    edges = start + [1250]
-    for f, bursts in enumerate(frames):
-        for tn in range(8):
-            b = bursts[tn]
-            length = edges[tn + 1] - edges[tn]
-            n = int(np.floor(length))
-            bits = list(b) if b is not None else [1]*148
-            bits = bits + [1]*(n - 148)
-            prev = 1
-            for i, d in enumerate(bits):
-                a = 1 - 2*(d ^ prev); prev = d
-                pos = int(round((1250*f + start[tn] + i)*fs))
-                imp[pos + 8*fs] += a
-            # the fraction of a symbol a 156.25-symbol slot leaves is a gap in the impulses
-    delta = np.sqrt(np.log(2))/(2*np.pi*0.3)
-    t = np.arange(-4*fs, 4*fs + 1)/fs
-    h = np.exp(-t**2/(2*delta**2))/(np.sqrt(2*np.pi)*delta)/fs
-    rect = np.ones(fs)/fs
-    g = np.convolve(h, rect)*fs           # frequency pulse g(t), area 1 symbol
-    g /= g.sum()
-    freq = np.convolve(imp, g, mode="same")
-    phase = np.pi/2*np.cumsum(freq)
-    x = np.exp(1j*phase)[8*fs:8*fs + nsym*fs]
-    return x[::over].astype(np.complex64)
 
 def downlink(rng, frames, slots="equal", bcc=5, fn0=26*51*7 + 51*3, traffic=2):
     """`frames` TDMA frames from frame number fn0: timeslot 0's 51-multiframe (FCCH, SCH, control blocks), a TCH/FS on

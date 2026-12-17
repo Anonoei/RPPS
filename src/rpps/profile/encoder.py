@@ -99,6 +99,7 @@ class Encoder:
         if override or spoil:
             return self._forced(dict(override or {}), spoil, lambda: self.bits(bits, fields, last))
         import rpps as rp
+        from .branch_tx import BranchTxRunner
         if isinstance(bits, (bytes, bytearray)):
             bits = np.unpackbits(np.frombuffer(bytes(bits), np.uint8)).astype(bool)
         f = {**self.fields, **(fields or {})} or None
@@ -119,7 +120,13 @@ class Encoder:
             o = self.tx({branch: np.asarray(bits, bool)}, fields=nested, rate=self.rate, flush=last)
             x = np.asarray(o.data, dtype=np.complex64)
         elif self.bursts:
-            o = self.tx(rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1), fields=f, flush=last)
+            run = self.tx.make_post()
+            if isinstance(run, BranchTxRunner): # (a burst that is a frame of branches: the packet is its one branch's)
+                if len(run.chains) != 1:
+                    raise ConfigError(f"{self.profile.name}: its bursts have the branches {sorted(run.chains)}: send with profile.tx()")
+                o = self.tx([{next(iter(run.chains)): np.asarray(bits, bool)}], fields=[f], rate=self.rate, flush=last)
+            else:
+                o = self.tx(rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1), fields=f, flush=last)
             x = np.asarray(o.data, dtype=np.complex64)
         else:
             d = rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1, stream=self.stream, flush=True)
@@ -131,6 +138,11 @@ class Encoder:
         self.Fs = o.Fs
         self.count += 1
         return rp.Data(x, Fs=o.Fs)
+
+    def nested(self):
+        """Whether frames are made of branches, their fields {step: {field: value}} (a profile that ends in them, or whose bursts do)"""
+        from .branch_tx import BranchTxRunner
+        return self.branches or self.bursts and isinstance(self.tx.make_post(), BranchTxRunner)
 
     def _out(self, o):
         """A runner's output as samples (nothing: none)"""
@@ -159,8 +171,6 @@ class Encoder:
         held back for the next one"""
         if self.continuous:
             raise ConfigError(f"{self.profile.name}: continuous transmit is one stream: no single frames")
-        if self.branches:
-            raise ConfigError(f"{self.profile.name} ends in branches: no single frames")
         if self.bursts:
             self.tx.burst_tx.reset()
         else:

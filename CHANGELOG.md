@@ -12,6 +12,16 @@ what to use instead.
 - A signals file with keys this version doesn't know opens: they are warned about and dropped
 - New profiles, including GLONASS, VDL2, HFDL, Inmarsat Aero and many ISM sensors and meters
 - Continuous transmit
+- `nr/downlink` transmits a cell's SS/PBCH blocks and MIB
+- `lte/downlink` transmits with 2 or 4 antenna ports (`tx_ports`), samples `(n, ports)`
+- `OFDMTx` takes several channels `(n, C)`, and a tx branch step's known map takes `"ports"`
+- `nr/downlink` transmits SIB1: its DCI and PDSCH (`sib1_mcs`)
+- A tx branch step sums whole-frame branches with `"combine": "add"`
+- `lte/downlink` transmits system information: the DCI and PDSCH of a SIB1 (`sib1_mcs`)
+- A message a branch decoded says where its frame starts (`Message.start`)
+- `rpps check <profile> --fields frames.json`: a loopback with your own header fields, each compared with what is received
+- `rpps compare tx.cf32 ref.cf32 --profile lte/downlink`: which frames, OFDM symbols and subcarriers of a transmission differ from a reference
+- A transmit plan sets a step's definition arguments for each frame (`"args.ns": {"calc": "2*sf"}`)
 - Better tools for working from a recording
 - Turbo product codes in `identify`
 - Header compression, including ROHC
@@ -28,7 +38,23 @@ what to use instead.
 - `identify` is 30-40% faster on a narrowband carrier it doesn't recognize: ATSC, UMTS and cdma2000 are no longer tried on
   signals far too narrow to be them
 
+### LTE
+- `lte/downlink` transmits a cell: reference and synchronization signals, MIB and CFI
+
+### DVB-RCS
+- New profile `dvbrcs/forward` and plan builder `dvbrcs/forward`: the return link's burst time plan, assignments and clock
+  from the forward link's SCT, FCT, TCT, TBTP and NCR
+- A plan's frame type can place its timeslots itself: `[type, repeat, time, frequency]` sections
+
+### TETRA
+- The uplink plan reads frame 18's access assignments as frame 18's, and follows the synchronization bursts' too
+
+### APRS
+- New profile `aprs/afsk1200`: AX.25 addresses with the digipeater path, packet type and text, both directions
+
 ### Breaking
+- Profile `demo/hdlc_header` is removed; `aprs/afsk1200` is a header inside an HDLC frame
+
 Profile steps were renamed. Old names are not read; the Python operators are unchanged.
 
 | Was | Now |
@@ -82,6 +108,14 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Added
 
 #### Profiles
+- GSM's uplink plan from its downlink (`gsm/uplink`: the SDCCH and SACCH an IMMEDIATE ASSIGNMENT gives), and a plan builder's `count` for a frame number only some messages carry.
+- `gsm/rach`: a mobile's random access burst, received and transmitted.
+- `nbiot/downlink` transmits a cell: NPSS, NSSS, reference signals and the NPBCH with its MIB counting on.
+- `wave ofdm` `shift` (a signal sent off the subcarrier grid), `code insert` `part`/`every` (part of a word a frame), and a branch transmitter's `known` regions from a resource map (`"map"`: synchronization and reference signals).
+- TETRA random access end to end: a mobile as reply rules asks for a slot and uses the one granted (`examples/tetra_session.py`)
+- Reply rules can send on another profile and at a time (`profile`, `at`)
+- TETRA base station carrier (`tetra/downlink`): normal and synchronization bursts, received and transmitted
+- TETRA MAC PDU fields: access requests, slot grants, SYSINFO (`header/link/tetra_mac_dl`, `tetra_mac_ul`, `tetra_mac_ul_subslot`; `tetra_mac` is gone)
 - GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
 - VDL Mode 2 (`vdl2/avlc`)
 - HF Data Link (`hfdl/aircraft`)
@@ -126,6 +160,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - `rpps tx` refuses to send packets on a stream profile that has no `"idle"`
 
 #### Identify and analysis
+- A plan from the slots senders reserve (`"reserve"` in a following plan builder), and AIS's (`ais/sotdma`: SOTDMA, ITDMA) and VDL Mode 4's (`vdl4/periodic`).
+- `learn_plan` learns a network that hops: its dwell, and the channels in the order it visits them.
 - `identify` finds turbo product codes, and `--save` writes a profile for one
 - `identify` names the header compression on bursts that carry a CRC
 - IP fragment search (`analysis.framing.segments.search`)
@@ -138,6 +174,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 #### Profile and step features
 - `profile` step: another profile's steps in place
 - `defaults.map`: a profile's OFDM resource map, said once
+- Burst time plans can be written by their axes: a period, a slot, and grids of carriers
+- Plans that follow another link's messages; `tetra/uplink` reads who may use each uplink slot off the downlink
 - `detect` `accept` takes a list of estimates, any of which counts
 - `framed` step: a sync word every N symbols, said once
 - `"tune"` groups a step's tuning settings
@@ -185,6 +223,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 #### Speed
 - LTE receivers that only take messages read subframes in batches: about 3x faster
 - `sync.Bursts` reads 40 or more carriers from one filter bank
+- `sync.Bursts` with `by: "plan"` stops looking for energy once locked, and gives only the plan's windows
 
 #### Monitor and `rpps serve`
 - Bursty signals are identified from their bursts alone, much faster
@@ -195,9 +234,16 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - The Workbench opens no radio; recording moved to the Monitor
 - `rpps serve --allow-tx` works with any `--host` (the page has no password)
 
+#### Removed
+- `demo/mftdma` (profile, plan and its definitions): `dvbrcs2/return` with a plan does it, as examples/mftdma.py shows
+
 ### Fixed
 
 #### Profiles and definitions
+- `wave ofdm` transmitting reports its sample rate right where a frame's symbols have different prefixes (LTE, NB-IoT).
+- `ert/idm` and `ert/scm_plus` searched for SCM's sync word instead of their own
+- A step key that does nothing (an old name, a misspelling) is warned about by loading, `rpps check` and `rpps trace`, with the file and the key to use
+- A message's position no longer depends on block size while a preamble is still being searched for
 - `wmbus/c1_b`: first CRC and first block length were wrong
 - `dpmr/fdma`: header CRC-8 was not checked or sent
 - `tetra/uplink`, `tetra/uplink_f`: tail bits were not transmitted
@@ -212,8 +258,10 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 #### Commands
 - `rpps trace` crashed on a `find_word` that reinserts its word
 - `rpps tx --from-tun/--from-tap` to a radio: packets go out as they come, and a bad one no longer ends the run
+- `dvbrcs2/return` with a plan: received on the plan's carriers (it took one at 0 Hz), and transmits on it
 
 #### Identify and analysis
+- A profile is named again when its convolutional code is also shipped with the generators in the other order
 - A frequency picks the signal that holds it, not the nearest
 - Scrambled, differentially encoded idle data was reported as an LDPC code
 - A broken scrambler period was reported as a frame with a unique word

@@ -11,7 +11,7 @@
     {"name": "system_code", "bits": 4},
     {"name": "colour_code", "bits": 6},
     {"name": "timeslot", "bits": 2},
-    {"name": "frame", "bits": 5},
+    {"name": "frame_number", "bits": 5},
     {"name": "multiframe", "bits": 6},
     {"name": "sharing_mode", "bits": 2},
     {"name": "ts_reserved_frames", "bits": 3},
@@ -21,5 +21,6 @@
     {"name": "tm_sdu", "bits": 29}
   ],
   "fcs": "crc16_genibus",
-  "payload": 0
+  "payload": 0,
+  "trailer": 4
 }

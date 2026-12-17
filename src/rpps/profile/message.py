@@ -25,6 +25,8 @@ class Message:
     crc_ok: whether the frame's check passed (False: shown so, fields as far as they were decoded), None without a check
     sample: where the frame starts, in samples of the stream the runner was given (a Decoder: of the samples it was fed),
         counted from the start of that stream
+    start: where the frame a branch read it from starts, in the same samples (a TDMA burst's first, of a message from a
+        block in its middle), None without one
     time: seconds: the source's time of that sample when it has one (a radio's timestamp), else sample/Fs
     freq: the signal's centre frequency [Hz] when known (the stream's cf, a Decoder's cf + offset), else None
     quality: the profile's measure of its symbols when it has one (`stream.est["quality"]`: Es/N0, EVM), else None
@@ -33,15 +35,16 @@ class Message:
         None: the payload is the frame. frame_bits: its length in bits
     parts: where each part of `frame` is, {"header" | "payload" | "fcs" | ...: (first bit, bits)}; {} when frame is None
     """
-    __slots__ = ("profile", "kind", "fields", "payload", "bits", "crc_ok", "sample", "time", "freq", "quality", "check",
+    __slots__ = ("profile", "kind", "fields", "payload", "bits", "crc_ok", "sample", "start", "time", "freq", "quality", "check",
                  "frame", "frame_bits", "parts")
 
     def __init__(self, profile, kind, fields=None, payload=None, bits=0, crc_ok=None, sample=0, time=None, freq=None,
-                 quality=None, check=None, frame=None, frame_bits=0, parts=None):
+                 quality=None, check=None, frame=None, frame_bits=0, parts=None, start=None):
         self.profile, self.kind, self.fields = profile, kind, dict(fields or {})
         self.payload, self.bits, self.crc_ok = payload, int(bits), crc_ok
         self.sample, self.time, self.freq, self.quality = int(sample), time, freq, quality
         self.check, self.frame, self.frame_bits, self.parts = check, frame, int(frame_bits), dict(parts or {})
+        self.start = None if start is None else int(start)
 
     def whole(self):
         """(bytes, bits, parts) of the frame: `frame` when the step gave it, else the payload as the one part"""
@@ -65,7 +68,8 @@ class Message:
         q = self.quality
         if q is not None and not isinstance(q, dict):
             q = {k: getattr(q, k) for k in getattr(q, "__slots__", ()) if isinstance(getattr(q, k), (int, float))}
-        return {"profile": self.profile, "kind": self.kind, "fields": {k: _plain(v) for k, v in self.fields.items()},
+        where = {} if self.start is None else {"start": self.start}
+        return {**where, "profile": self.profile, "kind": self.kind, "fields": {k: _plain(v) for k, v in self.fields.items()},
                 "payload": None if self.payload is None else self.payload.hex(), "bits": self.bits,
                 "crc_ok": self.crc_ok, "check": self.check, "sample": self.sample, "time": self.time, "freq": self.freq,
                 "quality": q, "frame": None if self.frame is None else self.frame.hex(), "frame_bits": self.frame_bits,
@@ -77,15 +81,18 @@ class Message:
         raw = lambda v: None if v is None else bytes.fromhex(v)
         return cls(d.get("profile", ""), d.get("kind", ""), d.get("fields"), raw(d.get("payload")), d.get("bits", 0),
                    d.get("crc_ok"), d.get("sample", 0), d.get("time"), d.get("freq"), d.get("quality"), d.get("check"),
-                   raw(d.get("frame")), d.get("frame_bits", 0), {k: tuple(v) for k, v in (d.get("parts") or {}).items()})
+                   raw(d.get("frame")), d.get("frame_bits", 0), {k: tuple(v) for k, v in (d.get("parts") or {}).items()},
+                   d.get("start"))
 
     def copy(self):
         return copy.copy(self)
 
-    def placed(self, sample, Fs, cf=None, t0=None):
-        """A copy placed in an outer stream: at `sample` there, of rate Fs (time from its t0), cf for freq when unknown"""
+    def placed(self, sample, Fs, cf=None, t0=None, start=None):
+        """A copy placed in an outer stream: at `sample` there (its frame from `start`), of rate Fs (time from its t0), cf
+        for freq when unknown"""
         m = copy.copy(self)
         m.sample = int(round(sample))
+        m.start = None if start is None else int(round(start))
         m.time = (t0 or 0.0) + m.sample/Fs
         if m.freq is None and cf:
             m.freq = cf

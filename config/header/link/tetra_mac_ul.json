@@ -1,0 +1,38 @@
+{
+  "type": "link",
+  "comment": [
+    "A TETRA uplink MAC PDU of a slot (SCH/F 268 bits, STCH 124):",
+    "MAC-DATA (pdu_type 0, with the mobile's address) or MAC-END (pdu_type 1, subtype 1);",
+    "MAC-FRAG (subtype 0) and U-BLCK keep everything after their type as the payload.",
+    "With `capacity`, `reservation` asks for more slots. The payload is the TM-SDU with its fill bits"
+  ],
+  "ref": "ETSI EN 300 392-2 V3.8.1 21.4.2.3, 21.4.2.5",
+  "tags": ["tetra"],
+  "params": {"bits": {"default": 268, "comment": "the block's information bits"}},
+  "fields": [
+    {"name": "block", "value": {"expr": "bits"}},
+    {"name": "pdu_type", "bits": 2},
+    {"name": "subtype", "bits": 1, "if": "pdu_type == 1"},
+    {"name": "fill", "bits": 1, "if": "pdu_type < 2"},
+    {"name": "encrypted", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "address_type", "bits": 2, "if": "pdu_type == 0"},
+    {"name": "ssi", "bits": 24, "if": "pdu_type == 0 and address_type != 1"},
+    {"name": "event_label", "bits": 10, "if": "pdu_type == 0 and address_type == 1"},
+    {"name": "capacity", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "fragmented", "bits": 1, "if": "pdu_type == 0 and capacity == 1"},
+    {"name": "reservation", "bits": 4, "if": "pdu_type == 0 and capacity == 1"},
+    {"name": "reserved", "bits": 1, "if": "pdu_type == 0 and capacity == 1"},
+    {
+      "name": "length_indication",
+      "bits": 6,
+      "if": "(pdu_type == 0 and capacity == 0) or (pdu_type == 1 and subtype == 1)"
+    },
+    {
+      "name": "head",
+      "value": "7 + (10 if address_type == 1 else 24) + (6 if capacity == 1 else 6) if pdu_type == 0 else (10 if subtype == 1 else 4) if pdu_type == 1 else 2"
+    }
+  ],
+  "fcs": "crc16_genibus",
+  "payload": "block - head",
+  "trailer": 4
+}

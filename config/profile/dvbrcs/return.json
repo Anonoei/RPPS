@@ -22,7 +22,8 @@
     "topology": "star",
     "adaptation": "per-burst",
     "duplex": "fdd",
-    "hopping": ["none", "per-packet"]
+    "hopping": ["none", "per-packet"],
+    "pairs": ["dvbrcs/forward"]
   },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},

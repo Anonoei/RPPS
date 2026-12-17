@@ -28,7 +28,8 @@
     "topology": "star",
     "adaptation": "fixed",
     "duplex": "fdd",
-    "hopping": "none"
+    "hopping": "none",
+    "pairs": ["gsm/rach"]
   },
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},

@@ -1,0 +1,12 @@
+{
+  "extends": "block/lte_pdcch_regs",
+  "comment": [
+    "The PDCCH's resource element group interleaving (36.211 6.8.5) on the symbols themselves, four a group:",
+    "for a transmitter. The first `used` groups are given (the CCEs sent);",
+    "the others are empty, which no bits could stand for"
+  ],
+  "symbol": 4,
+  "of_symbols": true,
+  "params": {"used": {"default": 36, "comment": "resource element groups sent, from the first: 9 a CCE"}},
+  "used": {"param": "used"}
+}

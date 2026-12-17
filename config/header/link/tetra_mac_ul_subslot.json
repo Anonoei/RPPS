@@ -1,0 +1,35 @@
+{
+  "type": "link",
+  "comment": [
+    "A TETRA uplink MAC PDU of a subslot (SCH/HU, 92 bits): MAC-ACCESS (pdu_type 0:",
+    "a random access request or a reserved subslot's data, with the mobile's address and, with `capacity`, the slots",
+    "it asks for) or MAC-END-HU (pdu_type 1). `reservation` is the reservation requirement (0 a subslot, 1 one slot, 2",
+    "two, 3 three ...); the payload is the TM-SDU with its fill bits.",
+    "Then the block code and the four tail bits the RCPC code ends on"
+  ],
+  "ref": "ETSI EN 300 392-2 V3.8.1 21.4.2.1, 21.4.2.2",
+  "tags": ["tetra"],
+  "params": {"bits": {"default": 92, "comment": "the block's information bits"}},
+  "fields": [
+    {"name": "block", "value": {"expr": "bits"}},
+    {"name": "pdu_type", "bits": 1},
+    {"name": "fill", "bits": 1},
+    {"name": "encrypted", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "address_type", "bits": 2, "if": "pdu_type == 0"},
+    {"name": "ssi", "bits": 24, "if": "pdu_type == 0 and address_type != 1"},
+    {"name": "event_label", "bits": 10, "if": "pdu_type == 0 and address_type == 1"},
+    {"name": "optional", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "capacity", "bits": 1, "if": "pdu_type == 1 or optional == 1"},
+    {"name": "fragmented", "bits": 1, "if": "pdu_type == 0 and optional == 1 and capacity == 1"},
+    {"name": "reservation", "bits": 4, "if": "(pdu_type == 1 or optional == 1) and capacity == 1"},
+    {"name": "length_indication", "bits": 5, "if": "pdu_type == 0 and optional == 1 and capacity == 0"},
+    {"name": "end_length", "bits": 4, "if": "pdu_type == 1 and capacity == 0"},
+    {
+      "name": "head",
+      "value": "7 if pdu_type == 1 else 6 + (10 if address_type == 1 else 24) + (6 if optional == 1 else 0)"
+    }
+  ],
+  "fcs": "crc16_genibus",
+  "payload": "block - head",
+  "trailer": 4
+}

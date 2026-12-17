@@ -3,7 +3,7 @@ EN 300 392-2: Table 9.7's layout, the Reed-Muller (30,14) code of 8.2.3.2 and th
 import numpy as np
 import pytest
 
-from unit.standards.test_tetra_uplink import N1, P1, SPS, block, ecc, receive, scramble, symbols, wave
+from unit.standards.test_tetra_uplink import N1, P1, SPS, block, ecc, payload, receive, scramble, split, symbols, wave
 
 RM = """1001101101100000 0010110111100000 1111110000100000 1110000000111100 1001100000111010 0101010000110110 0010110000101110
 1111111111011111 1000001100111001 0100001010110101 0010000110101101 0001001001110011 0000100101101011 0000010011100111""".split()
@@ -107,14 +107,14 @@ def test_the_transmitters_send_table_9_7(name, train):
             info = list(map(int, r(268)))
             coded = block(info, E, 432, 103)
             b1, b2 = coded[:216], coded[216:]
-            frames.append({"aach": np.zeros(0, bool), "sch_f": np.array(info[2:], bool)})
-            said["mac"] = {"pdu_type": info[0]*2 + info[1]}
+            said["mac"], body = split(info, "tetra_mac_dl")
+            frames.append({"aach": np.zeros(0, bool), "sch_f": body})
         else:
             i1, i2 = list(map(int, r(124))), list(map(int, r(124)))
             b1, b2 = block(i1, E, 216, 101), block(i2, E, 216, 101)
-            frames.append({"aach": np.zeros(0, bool), "sch_hd1": np.array(i1[2:], bool), "sch_hd2": np.array(i2[2:], bool)})
-            said["mac_1"] = {"pdu_type": i1[0]*2 + i1[1]}
-            said["mac_2"] = {"pdu_type": i2[0]*2 + i2[1]}
+            said["mac_1"], body1 = split(i1, "tetra_mac_dl")
+            said["mac_2"], body2 = split(i2, "tetra_mac_dl")
+            frames.append({"aach": np.zeros(0, bool), "sch_hd1": body1, "sch_hd2": body2})
         fields.append(said)
         want.append("".join(map(str, continuous(train, b1, aach(a, E), b2))))
     tx = rp.profile.load(f"tetra/downlink_{name}", **CODE).tx()
@@ -130,7 +130,90 @@ def test_the_uplink_transmitter_sends_table_9_3():
     coded = block(info, E, 168, 13)
     x30 = [int(c) for c in format(0x2743a743, "032b")[2:]]
     want = [1, 1, 0, 0] + list(coded[:84]) + x30 + list(coded[84:]) + [1, 1, 0, 0]
+    said, body = split(info, "tetra_mac_ul_subslot")
     tx = rp.profile.load("tetra/uplink", **CODE).tx()
-    outs = [tx([{"sch_hu": np.array(info[2:], bool)}], fields=[{"mac": {"pdu_type": info[0]*2 + info[1]}}], rate=18000), tx.flush()]
+    outs = [tx([{"sch_hu": body}], fields=[{"mac": said}], rate=18000), tx.flush()]
     x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
     assert any("".join(map(str, want))[2:] in got for got in dibits(x))
+
+# ---- the whole carrier: the three bursts of a continuous transmission
+
+Y = [int(c) for c in "11000001100111001110100111000001100111"] # synchronization training sequence, y1..y38 (9.4.4.3.4)
+FREQ = [1]*8 + [0]*64 + [1]*8 # frequency correction, f1..f80 (9.4.4.3.1)
+
+def synchronization(sb, bb, b2):
+    """Table 9.9's 510 bits, the phase adjustment bits by 9.4.4.3.6 (hc over symbols 8 to 108, hd over 109 to 249)"""
+    bits = Q[10:] + [0, 0] + FREQ + list(sb) + Y + list(bb) + list(b2) + [0, 0] + Q[:10]
+    assert len(bits) == 510
+    def adjust(n1, n2):
+        need = -sum(STEP[bits[2*n - 2], bits[2*n - 1]] for n in range(n1, n2 + 1)) % 8
+        return list(next(d for d, v in STEP.items() if v % 8 == need))
+    bits[12:14] = adjust(8, 108)
+    bits[498:500] = adjust(109, 249)
+    return bits
+
+def carrier(slots=18, seed=21):
+    """(the transmitter's frames and fields, the bits a base station written here sends, what is in them): slots of the
+    three bursts in turn"""
+    r = np.random.default_rng(seed)
+    z = np.zeros(0, bool)
+    frames, fields, want, said = [], [], [], []
+    for k in range(slots):
+        a = [0, 0] + [int(c) for c in format(k, "06b")] + [0, 0, 0, 1, 0, 1]
+        access = {"header": 0, "field1": k, "field2": 5}
+        kind = ("n1", "n2", "sync")[k % 3]
+        if kind == "n1":
+            info = list(map(int, r.integers(0, 2, 268)))
+            info[:2] = [1, 1]
+            head, body = split(info, "tetra_mac_dl")
+            coded = block(info, E, 432, 103)
+            frames.append({"aach": z, "sch_f": body})
+            fields.append({"fs": {"word": kind}, "aach": access, "mac": head})
+            want.append(continuous(N1, coded[:216], aach(a, E), coded[216:]))
+            said.append([("mac", info)])
+        elif kind == "n2":
+            i1, i2 = (list(map(int, r.integers(0, 2, 124))) for _ in range(2))
+            i1[:2] = i2[:2] = [1, 1]
+            (h1, b1), (h2, b2) = split(i1, "tetra_mac_dl"), split(i2, "tetra_mac_dl")
+            frames.append({"aach": z, "sch_hd1": b1, "sch_hd2": b2})
+            fields.append({"fs": {"word": kind}, "aach": access, "mac_1": h1, "mac_2": h2})
+            want.append(continuous(P1, block(i1, E, 216, 101), aach(a, E), block(i2, E, 216, 101)))
+            said.append([("mac_1", i1), ("mac_2", i2)])
+        else:
+            i2 = list(map(int, r.integers(0, 2, 124)))
+            i2[:2] = [1, 1]
+            h2, b2 = split(i2, "tetra_mac_dl")
+            sync = {"system_code": 1, "colour_code": 9, "timeslot": k % 4, "frame_number": 18, "multiframe": k, "tm_sdu": 77}
+            f = lambda v, n: [int(c) for c in format(v, f"0{n}b")]
+            pdu = f(1, 4) + f(9, 6) + f(k % 4, 2) + f(18, 5) + f(k, 6) + f(0, 2) + f(0, 3) + [0, 0, 0] + f(77, 29)
+            frames.append({"aach_sync": z, "bsch": z, "sch_hd_sync": b2})
+            fields.append({"fs": {"word": kind}, "aach_sync": access, "bsch": sync, "mac_sync": h2})
+            want.append(synchronization(block(pdu, ecc(0, 0, 0), 120, 11), aach(a, E), block(i2, E, 216, 101)))
+            said.append([("bsch", k), ("mac_sync", i2)])
+    return frames, fields, want, said
+
+def test_the_carrier_sends_all_three_bursts():
+    import rpps as rp
+    frames, fields, want, _ = carrier()
+    tx = rp.profile.load("tetra/downlink", **CODE).tx()
+    outs = [tx(frames, fields=fields, rate=18000), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    stream = "".join("".join(map(str, b)) for b in want)[2:]
+    assert any(stream in got for got in dibits(x))
+
+def test_the_carrier_is_received_whole():
+    _, _, want, said = carrier()
+    rng = np.random.default_rng(3)
+    msgs = receive(wave(symbols([b for slot in want for b in slot]), rng), "tetra/downlink", **CODE)
+    got = {}
+    for m in msgs:
+        if m.crc_ok:
+            got.setdefault(m.kind, []).append(m)
+    sizes = {"mac": 268, "mac_1": 124, "mac_2": 124, "mac_sync": 124}
+    read = {kind: [payload(m, sizes[kind], "tetra_mac_dl") for m in got[kind]] for kind in sizes}
+    syncs = [m.fields["multiframe"] for m in got["bsch"]]
+    every = [item for slot in said[6:-1] for item in slot] # (the timing may start a few slots in)
+    for kind, value in every:
+        assert value in (syncs if kind == "bsch" else read[kind]), kind
+    access = {m.fields["field1"] for m in msgs if m.kind in ("aach", "aach_sync")}
+    assert set(range(6, len(want) - 1)) <= access

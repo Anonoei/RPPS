@@ -169,12 +169,16 @@ class block_interleaver(CodeType):
         "n": 84}: a word filled up to a size the frame wants), so a block is longer sent than interleaved (`block_padded`;
         not with shift)
     encode() interleaves, decode() undoes it, on bits, symbols or soft values (any dtype), whole blocks at a time.
+    of_symbols: true, the units are of constellation symbols (`symbol` of them), and the step takes symbols too
+    used: units a block is given to interleave, the rest of it empty (zeros, in the last places before the
+        permutation): a transmitter whose block is partly unused. The decoder gives the used ones back (`block_filled`)
     """
     soft = True # LLRs go through as LLRs, for the decoder after it
     remember = False # (nothing to keep a search from doing again)
     @classmethod
     def from_config(cls, log, obj):
         sym = obj.get("symbol", 1)
+        of_symbols = obj.get("of_symbols", False)
         if "perm" not in obj and not ("length" in obj and "cols" in obj):
             raise ConfigError("block interleaver: needs 'perm', or 'length' and 'cols'")
         if "perm" in obj:
@@ -187,7 +191,11 @@ class block_interleaver(CodeType):
             return block_shifted(log, perm, obj["shift"], mapping, sym, obj.get("period"))
         if "pad" in obj:
             return block_padded(log, perm, obj["pad"], mapping, sym)
-        return cls(log, perm, mapping, sym)
+        code = block_filled(log, perm, obj["used"], mapping, sym) if "used" in obj else cls(log, perm, mapping, sym)
+        code.of_symbols = bool(of_symbols)
+        return code
+
+    of_symbols = False
 
     def __init__(self, log, perm, mapping="from", symbol=1):
         perm = permutation(perm)
@@ -213,6 +221,10 @@ class block_interleaver(CodeType):
     def _decode(self, bits):
         return self._apply(bits, self.dst), None
 
+    def deinterleave(self, items):
+        """The items of whole blocks as sent, put back as they were given"""
+        return self._decode(items)[0]
+
 class block_padded(block_interleaver):
     """A block interleaver with fixed bits after each block as sent: `block_bits` go in, `coded_bits` come out, and the
     decoder drops the extra ones (rpps.code.Interleaver)"""
@@ -234,6 +246,32 @@ class block_padded(block_interleaver):
         x = np.asarray(bits)
         x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.coded_bits)[:, :self.block_bits]
         return super()._decode(x.reshape(-1))
+
+class block_filled(block_interleaver):
+    """A block interleaver of which only the first `used` units are given, the others sent empty: `block_bits` go in,
+    `coded_bits` come out, and the decoder drops what the empty units held"""
+    def __init__(self, log, perm, used, mapping="from", symbol=1):
+        super().__init__(log, perm, mapping, symbol)
+        if not 0 < int(used) <= self.n:
+            raise ValueError(f"block interleaver: \"used\" is 1 to {self.n} units, not {used}")
+        self.coded_bits = self.n*symbol
+        self.block_bits = int(used)*symbol
+        self.num, self.den = self.block_bits, self.coded_bits
+
+    def _apply(self, x, index):
+        x = np.asarray(x)
+        x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.n, self.symbol)
+        return x[:, index, :].reshape(-1)
+
+    def encode(self, bits):
+        x = np.asarray(bits)
+        x = x[:len(x)//self.block_bits*self.block_bits].reshape(-1, self.block_bits)
+        empty = np.zeros((len(x), self.coded_bits - self.block_bits), x.dtype)
+        return self._apply(np.concatenate((x, empty), axis=1).reshape(-1), self.src)
+
+    def _decode(self, bits):
+        y = self._apply(bits, self.dst).reshape(-1, self.coded_bits)[:, :self.block_bits]
+        return y.reshape(-1), None
 
 class block_shifted(CodeType):
     """A block interleaver whose permutation moves from block to block: block r uses (perm[i] + shift[r % period]) % n,

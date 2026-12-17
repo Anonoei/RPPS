@@ -24,7 +24,7 @@ def _profile(steps, defaults=None, sync=None):
 SHAPED = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"}]
 
 def test_a_step_key_nothing_reads_warns():
-    with pytest.warns(ConfigWarning, match=r"step 'carrier': 'alpha' not used"): # (a loop's gain: MPower has none)
+    with pytest.warns(ConfigWarning, match=r"step 'carrier' \(sync carrier\): 'alpha' is not a key of this step, so it does nothing"): # (a loop's gain: MPower has none)
         _profile(SHAPED + [{"sync": "carrier", "method": "mpower", "order": 4, "alpha": 0.01}])
 
 def test_a_default_its_method_does_not_take_warns():

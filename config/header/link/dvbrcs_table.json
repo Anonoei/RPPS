@@ -1,0 +1,236 @@
+{
+  "type": "link",
+  "comment": [
+    "DVB-RCS forward link signalling, one private section each:",
+    "the Superframe (0xA0), Frame (0xA1) and Timeslot (0xA2) Composition Tables and the Terminal Burst Time Plan",
+    "(0xA5); table_id_extension is the interactive network id. Frequencies in Hz, times in NCR ticks (27 MHz).",
+    "TBTP channel ids are read in their 4-bit form. Any other section is its header and payload bytes.",
+    "plan/builder/dvbrcs/forward makes a burst time plan of them"
+  ],
+  "ref": "ETSI EN 301 790 V1.5.1 8.5.5.1-8.5.5.4, 8.5.5.7",
+  "tags": ["dvb-rcs"],
+  "order": "msb",
+  "fields": [
+    {"name": "table_id", "bits": 8, "enum": {"160": "SCT", "161": "FCT", "162": "TCT", "165": "TBTP"}},
+    {"name": "ssi", "bits": 1},
+    {"name": "private", "bits": 1, "default": 1},
+    {"name": "reserved", "bits": 2, "default": 3},
+    {"name": "section_length", "bits": 12, "tx": "(bits + 32*(ssi or table_id == 115))//8 + 5*ssi"},
+    {"name": "table_id_extension", "bits": 16, "if": "ssi"},
+    {"name": "reserved_2", "bits": 2, "default": 3, "if": "ssi"},
+    {"name": "version_number", "bits": 5, "if": "ssi"},
+    {"name": "current_next", "bits": 1, "default": 1, "if": "ssi"},
+    {"name": "section_number", "bits": 8, "if": "ssi"},
+    {"name": "last_section_number", "bits": 8, "if": "ssi"}
+  ],
+  "payload_fields": [
+    {
+      "name": "sct",
+      "if": "table_id == 160",
+      "fields": [
+        {"name": "superframe_loop_count", "bits": 8, "tx": "len(superframes) - 1"},
+        {
+          "name": "superframes",
+          "repeat": "superframe_loop_count + 1",
+          "fields": [
+            {"name": "superframe_id", "bits": 8},
+            {"name": "large_timing_uncertainty_flag", "bits": 1},
+            {"name": "reserved_1", "bits": 5, "default": 31},
+            {"name": "uplink_polarization", "bits": 2},
+            {"name": "superframe_start_time_base", "bits": 33},
+            {"name": "reserved_2", "bits": 6, "default": 63},
+            {"name": "superframe_start_time_ext", "bits": 9},
+            {"name": "superframe_duration", "bits": 32},
+            {"name": "superframe_centre_frequency", "bits": 32, "scale": 100, "comment": "Hz (100 Hz units)"},
+            {"name": "superframe_counter", "bits": 16},
+            {"name": "reserved_3", "bits": 3, "default": 7},
+            {"name": "frame_loop_count", "bits": 5, "tx": "len(frames) - 1"},
+            {
+              "name": "frames",
+              "repeat": "frame_loop_count + 1",
+              "fields": [
+                {"name": "frame_id", "bits": 8},
+                {"name": "frame_start_time", "bits": 32},
+                {
+                  "name": "frame_centre_frequency_offset",
+                  "bits": 24,
+                  "signed": true,
+                  "scale": 100,
+                  "comment": "Hz (100 Hz units)"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fct",
+      "if": "table_id == 161",
+      "fields": [
+        {"name": "frame_id_loop_count", "bits": 8, "tx": "len(frame_types) - 1"},
+        {
+          "name": "frame_types",
+          "repeat": "frame_id_loop_count + 1",
+          "fields": [
+            {"name": "frame_id", "bits": 8},
+            {"name": "frame_duration", "bits": 32},
+            {"name": "reserved_1", "bits": 5, "default": 31},
+            {"name": "total_timeslot_count", "bits": 11},
+            {"name": "reserved_2", "bits": 5, "default": 31},
+            {"name": "start_timeslot_number", "bits": 11},
+            {"name": "timeslot_loop_count", "bits": 8, "tx": "len(groups) - 1"},
+            {
+              "name": "groups",
+              "repeat": "timeslot_loop_count + 1",
+              "fields": [
+                {
+                  "name": "timeslot_frequency_offset",
+                  "bits": 24,
+                  "signed": true,
+                  "scale": 100,
+                  "comment": "Hz (100 Hz units)"
+                },
+                {"name": "timeslot_time_offset", "bits": 32},
+                {"name": "timeslot_id", "bits": 8},
+                {"name": "repeat_count", "bits": 8}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tct",
+      "if": "table_id == 162",
+      "fields": [
+        {"name": "timeslot_loop_count", "bits": 8, "tx": "len(timeslots) - 1"},
+        {
+          "name": "timeslots",
+          "repeat": "timeslot_loop_count + 1",
+          "fields": [
+            {"name": "timeslot_id", "bits": 8},
+            {"name": "symbol_rate", "bits": 24, "comment": "Bd"},
+            {"name": "timeslot_duration", "bits": 24},
+            {"name": "burst_start_offset", "bits": 16},
+            {"name": "inner_code_type", "bits": 1, "enum": {"0": "convolutional", "1": "turbo"}, "default": 1},
+            {"name": "inner_code_ordering", "bits": 1, "enum": {"0": "natural", "1": "reverse"}},
+            {
+              "name": "outer_coding",
+              "bits": 2,
+              "enum": {"0": "RS and CRC", "1": "RS", "2": "CRC", "3": "none"},
+              "default": 3
+            },
+            {
+              "name": "inner_code_puncturing",
+              "bits": 4,
+              "enum": {
+                "0": "1/2",
+                "1": "2/3",
+                "2": "3/4",
+                "3": "5/6",
+                "4": "7/8",
+                "5": "1/3",
+                "6": "2/5",
+                "7": "4/5",
+                "8": "6/7",
+                "9": "1/4",
+                "10": "3/5",
+                "11": "8/9",
+                "12": "9/10",
+                "15": "none"
+              }
+            },
+            {
+              "name": "modulation",
+              "bits": 5,
+              "default": 1,
+              "comment": "1 QPSK, 2 8PSK, 3 16APSK, 4 32APSK, 5 pi/2-BPSK, 16-31 with spreading"
+            },
+            {"name": "baseband_shaping", "bits": 3},
+            {
+              "name": "timeslot_payload_type",
+              "bits": 8,
+              "enum": {
+                "1": "TRF 1 ATM cell",
+                "2": "TRF 2 ATM cells",
+                "4": "TRF 4 ATM cells",
+                "5": "TRF MPEG2-TS",
+                "6": "CSC",
+                "7": "ACQ",
+                "8": "SYNC"
+              }
+            },
+            {"name": "route_id_flag", "bits": 1},
+            {"name": "acm_flag", "bits": 1},
+            {"name": "mob_flag", "bits": 1},
+            {"name": "sac_length", "bits": 5},
+            {"name": "request_flag", "bits": 1},
+            {"name": "m_and_c_flag", "bits": 1},
+            {"name": "group_id_flag", "bits": 1},
+            {"name": "logon_id_flag", "bits": 1},
+            {"name": "capacity_requests_number", "bits": 3},
+            {"name": "new_permutation", "bits": 1},
+            {
+              "name": "permutation",
+              "if": "inner_code_type == 1 and new_permutation == 1",
+              "fields": [
+                {"name": "reserved_0", "bits": 3, "default": 7},
+                {"name": "p0", "bits": 5},
+                {"name": "reserved_1", "bits": 6, "default": 63},
+                {"name": "p1", "bits": 10},
+                {"name": "reserved_2", "bits": 6, "default": 63},
+                {"name": "p2", "bits": 10},
+                {"name": "reserved_3", "bits": 6, "default": 63},
+                {"name": "p3", "bits": 10}
+              ]
+            },
+            {"name": "preamble_length", "bits": 8, "comment": "symbols"},
+            {"name": "preamble", "bits": "2*preamble_length"},
+            {"name": "stuffing", "align": 8}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tbtp",
+      "if": "table_id == 165",
+      "fields": [
+        {"name": "group_id", "bits": 8},
+        {"name": "superframe_count", "bits": 16},
+        {"name": "reserved_1", "bits": 3, "default": 7},
+        {"name": "frame_loop_count", "bits": 5, "tx": "len(frames) - 1"},
+        {
+          "name": "frames",
+          "repeat": "frame_loop_count + 1",
+          "fields": [
+            {"name": "reserved_1", "bits": 3, "default": 7},
+            {"name": "frame_number", "bits": 5},
+            {"name": "reserved_2", "bits": 5, "default": 31},
+            {"name": "btp_loop_count", "bits": 11, "tx": "len(entries) - 1"},
+            {
+              "name": "entries",
+              "repeat": "btp_loop_count + 1",
+              "fields": [
+                {"name": "logon_id", "bits": 16},
+                {"name": "multiple_channels_flag", "bits": 1},
+                {"name": "assignment_type", "bits": 2, "enum": {"0": "one time", "1": "repeating", "2": "release"}},
+                {"name": "vbdc_queue_empty_flag", "bits": 1},
+                {"name": "reserved_1", "bits": 1, "default": 1},
+                {"name": "start_slot", "bits": 11},
+                {
+                  "name": "channel",
+                  "if": "multiple_channels_flag == 1",
+                  "fields": [{"name": "reserved_1", "bits": 4, "default": 15}, {"name": "channel_id", "bits": 4}]
+                },
+                {"name": "assignment_count", "bits": 8, "comment": "one less than the slots of the block"}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "payload": "8*section_length - (40 if ssi else 0) - (32 if ssi or table_id == 115 else 0)",
+  "fcs": {"crc": "crc32_mpeg2", "if": "ssi or table_id == 115"}
+}

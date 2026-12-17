@@ -46,6 +46,8 @@ as it is, the receiver's way a method of its step: `{"wave": "cpm", "name": "gms
                     earlier's (each its own cells of OFDM symbols, the pilots in both); where takes overlap, the first
                     branch to place an item keeps it (802.11n's L-SIG, then HT-SIG after it, each read with the training
                     fields before them)
+                    "add": those without `take` summed: branches that each give the frame's samples, their channels in
+                    OFDM symbols of their own making (NR's SS/PBCH block, PDCCH and PDSCH in one slot)
            "receive_only": [branch, ...]}  branches that read again what another sends (DMR's CSBK, among the data
                     bursts' bits): given no bits, writing nothing
            "keyed": {"on": [[a, b], ...], "ramp": items, "if": expression over the fields}
@@ -69,12 +71,13 @@ _log = logging.getLogger("rpps.profile")
 
 _TX_KEYS = {"frame", "combine", "plan", "receive_only", "fields", "values", "keyed", "comment"}
 _KEYED_KEYS = {"on", "ramp", "if", "comment"}
-_KNOWN_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "balance", "args", "if", "comment"}
+_KNOWN_KEYS = {"range", "after", "sequence", "word", "bits", "order", "scramble", "balance", "map", "symbols", "add", "ports", "args",
+               "if", "comment"}
 
 
 class _Fill:
     """One known region of the frame: where (range, or after a branch), when, and items(n, fields) it puts there"""
-    __slots__ = ("range", "after", "when", "items", "balance")
+    __slots__ = ("range", "after", "when", "items", "balance", "add")
 
 
 class _Chain:
@@ -109,8 +112,8 @@ class BranchTxRunner:
             self.frame = None
         elif "frame" not in tx and self.frame is None: # (frames a sync step starts: its period)
             self.length = period
-        if self.combine not in (None, "overlay"):
-            raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\", not {self.combine!r}")
+        if self.combine not in (None, "overlay", "add"):
+            raise ConfigError(f"{name}: \"tx\" \"combine\" is \"overlay\" or \"add\", not {self.combine!r}")
         self.points = None if spec.get("points") is None else np.asarray(spec["points"], np.complex64)
         if self.points is not None and self.points.shape != (2,):
             raise ConfigError(f"{name}: \"points\" is [a 0's item, a 1's], not {spec['points']!r}")
@@ -567,6 +570,7 @@ class BranchTxRunner:
             many = many*len(blocks)
         if len(blocks) != len(many):
             raise ValueError(f"{self.name}: branch {name!r}: {len(blocks)} payloads for {len(many)} headers")
+        empty = first in headers and not any(len(self._bits(b)) for b in blocks) # (no payload: the header makes the items)
         for sid, g in headers.items():
             if sid != first:
                 c.runner.drive(sid, {"frame": k, **g[0]}, c.pos, ("tx", sid, k))
@@ -574,9 +578,12 @@ class BranchTxRunner:
             given = fields.get(st.id)
             if st.id not in headers and isinstance(given, dict) and given and st.tx:
                 ops = [op for _, op in st.tx]
-                if bad := sorted(set(given) - set().union(*(set(op.CONTROLS) for op in ops))):
+                # (and its definition's arguments, "args.<name>": a scrambler seeded by the frame's number)
+                takes = set().union(*(set(op.CONTROLS) for op in ops)) | {k for k in given if k.startswith("args.") and len(k) > 5}
+                if bad := sorted(set(given) - takes):
                     raise ValueError(f"{self.name}: step {st.id!r} takes no {bad} as a frame's field")
-                c.runner.drive(st.id, dict(given), c.pos, ("tx", st.id, k))
+                now = empty or all(k_.startswith("args.") for k_ in given) # (the frame before is out: it is loaded for this one)
+                c.runner.drive(st.id, dict(given), c.pos, ("tx", st.id, k), now=now)
         for i, (values, bits) in enumerate(zip(many, blocks)):
             if first in headers:
                 c.runner.drive(first, {"frame": k, **values}, c.pos, ("tx", first, k, i))
@@ -672,16 +679,23 @@ class BranchTxRunner:
                 a, b = int(idx.max()) + 1, length
             b = min(b, length)
             if a < b:
-                frame[a:b] = self._filled(f.items(b - a, fields), frame.dtype)
+                got = self._filled(f.items(b - a, fields), frame.dtype)
+                where = frame[a:b] if got.ndim == frame.ndim else frame[a:b, 0] # (one channel's: the first port's)
+                where[...] = where + got if f.add else got
+        if self.combine == "add" and (cut := [n for n in active if n in self.take]):
+            raise ConfigError(f"{self.name}: \"tx\" \"combine\" \"add\" sums whole frames: branches {cut} have a take")
         placed = np.zeros(length, bool) # (overlapping takes: the first branch to place an item keeps it)
         for name, idx in parts.items():
             c = self.chains[name]
             n = len(idx)
             got = c.held[:n] if c.held is not None else frame[:0]
             if len(got):
-                if self.combine == "overlay" and name in whole:
-                    used = got != 0
-                    frame[idx[:len(got)][used]] = got[used]
+                if self.combine == "add":
+                    frame[idx[:len(got)]] += got
+                elif self.combine == "overlay" and name in whole:
+                    used = got != 0 # (an item of each channel apart)
+                    at = idx[:len(got)]
+                    frame[at] = np.where(used, got, frame[at])
                 elif self.combine == "overlay":
                     at = idx[:len(got)]
                     new = ~placed[at]
@@ -714,12 +728,15 @@ class BranchTxRunner:
 
     def _fill(self, spec):
         where = f"{self.name}: \"known\""
-        given = [k for k in ("sequence", "word", "scramble", "balance") if isinstance(spec, dict) and k in spec]
+        given = [k for k in ("sequence", "word", "scramble", "balance", "map") if isinstance(spec, dict) and k in spec]
         if not isinstance(spec, dict) or set(spec) - _KNOWN_KEYS or ("range" in spec) == ("after" in spec) or len(given) != 1:
             raise ConfigError(f"{where}: {{\"range\": [a, b] or \"after\": branch, one of \"sequence\", \"word\" "
-                              f"(with \"bits\"), \"scramble\" and \"balance\", \"if\"}}, not {spec!r}")
+                              f"(with \"bits\"), \"scramble\", \"balance\" and \"map\" (with \"symbols\"), \"if\"}}, not {spec!r}")
         out = _Fill()
         out.when, out.after, out.balance = spec.get("if"), spec.get("after"), None
+        out.add = bool(spec.get("add", False))
+        if out.add and "map" not in spec:
+            raise ConfigError(f"{where}: \"add\" lays a \"map\"'s cells over those of the regions before it")
         out.range = None if "range" not in spec else tuple(int(v) for v in spec["range"])
         if "balance" in spec:
             out.balance = self._balance(spec["balance"], out.range, where)
@@ -727,6 +744,17 @@ class BranchTxRunner:
             return out
         if out.after is not None and out.after not in self.chains:
             raise ConfigError(f"{where}: \"after\" names a branch of {list(self.chains)}, not {out.after!r}")
+        if "ports" in spec and "map" not in spec:
+            raise ConfigError(f"{where}: \"ports\" is of a \"map\": its cells on each transmit port")
+        if "map" in spec:
+            ports = int(spec.get("ports", 1))
+            if ports == 1:
+                out.items = self._mapped(spec, out.range, where)
+            else: # A channel a port, each with its own map
+                each = [self._mapped({**spec, "args": {**(spec.get("args") or {}), "ports": ports, "port": p}}, out.range, where)
+                        for p in range(ports)]
+                out.items = lambda n, fields: np.stack([items(n, fields) for items in each], axis=1)
+            return out
         if "scramble" in spec:
             from .. import code
             ref, args = spec["scramble"], spec.get("args") or {}
@@ -765,6 +793,31 @@ class BranchTxRunner:
         held = self._word(spec, where, out.range)
         out.items = lambda n, fields: self._cut(held, n, where)
         return out
+
+    @staticmethod
+    def _mapped(spec, at, where):
+        """items(n, fields): the known cells of a resource map as carrier values, the OFDM symbols of its frame "symbols" (an
+        expression over the frame's fields; default 0), its data cells empty"""
+        from .. import symbol
+        m = symbol.load_map(spec["map"], **(spec.get("args") or {}))
+        if at is None or m.frame is None or at[1] - at[0] != m.frame*m.n_fft:
+            raise ConfigError(f"{where}: map {spec['map']!r} fills a \"range\" of one of its frames, "
+                              f"{'a map with frames' if m.frame is None else f'{m.frame*m.n_fft} carrier values'}")
+        number, grids = str(spec.get("symbols", 0)), {}
+        def items(n, fields):
+            scope = {}
+            for given in fields.values():
+                if isinstance(given, dict):
+                    scope.update(given)
+            f = int(_config.evaluate(number, scope, f"{where} symbols"))
+            if f not in grids:
+                g = np.zeros((m.frame, m.n_fft), np.complex64)
+                for l in range(m.frame):
+                    c = m.symbol(f*m.frame + l)
+                    g[l, m.bins] = (c.values if m.turn is None else c.values*m.turn)*m.scale
+                grids[f] = g.reshape(-1)
+            return grids[f][:n]
+        return items
 
     @staticmethod
     def _balance(spec, at, where):

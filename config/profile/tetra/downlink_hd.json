@@ -93,7 +93,7 @@
               },
               {"code": "interleave", "id": "deinterleave_1", "name": "block/tetra", "args": {"n": 216, "a": 101}},
               {"code": "fec", "id": "conv_1", "name": "tetra_rcpc/2_3"},
-              {"link": "header", "id": "mac_1_pdu", "name": "tetra_mac", "args": {"bits": 124}}
+              {"link": "header", "id": "mac_1_pdu", "name": "tetra_mac_dl", "args": {"bits": 124}}
             ]
           }
         ],
@@ -112,7 +112,7 @@
               },
               {"code": "interleave", "id": "deinterleave_2", "name": "block/tetra", "args": {"n": 216, "a": 101}},
               {"code": "fec", "id": "conv_2", "name": "tetra_rcpc/2_3"},
-              {"link": "header", "id": "mac_2_pdu", "name": "tetra_mac", "args": {"bits": 124}}
+              {"link": "header", "id": "mac_2_pdu", "name": "tetra_mac_dl", "args": {"bits": 124}}
             ]
           }
         ]

@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "LTE's master information block as a transmitter writes it:",
+    "header/link/lte_mib's 24 bits as fields, then the CRC-16 with the mask of the cell's antenna ports"
+  ],
+  "ref": "3GPP TS 36.212 5.3.1.1, 36.331 6.2.2",
+  "tags": ["lte"],
+  "params": {"mask": {"default": 0, "comment": "the CRC's mask: 0x0000 (1 port), 0xFFFF (2), 0x5555 (4)"}},
+  "order": "msb",
+  "fields": [
+    {"name": "dl_bandwidth", "bits": 3},
+    {"name": "phich_duration", "bits": 1},
+    {"name": "phich_resource", "bits": 2, "default": 2},
+    {"name": "sfn_msb", "bits": 8},
+    {"name": "spare", "bits": 10}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc16_xmodem", "mask": {"param": "mask"}}
+}

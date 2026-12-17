@@ -6,7 +6,7 @@
     "Keying, chip rate and Manchester sense as ert/scm"
   ],
   "tags": ["ert"],
-  "steps": {"sync": {"sequence": "ert_scm_plus_start", "length": 224}, "message": {"name": "ert_scm_plus"}},
+  "steps": {"sync": {"word": "ert_scm_plus_start", "length": 224}, "message": {"name": "ert_scm_plus"}},
   "controls": {
     "message": {
       "on": "tx",

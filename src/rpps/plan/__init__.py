@@ -6,7 +6,21 @@
 
 Burst time plans: when, and on which carrier, each burst of a TDMA / MF-TDMA return link is, and what it is
 
-A plan is what a network's controller tells its terminals (DVB-RCS2's SCT, FCT2, BCT and TBTP2, ETSI EN 301 545-2
+A plan is written by its axes, time and frequency, in seconds and Hz: what repeats, how long a slot is, and what is in
+the slots. One carrier or none named is a plan in time alone (TDMA); several, or several grids, time x frequency (MF-TDMA);
+`hop` moves them from period to period.
+
+    {"period": 0.015, "slot": 600e-6,           the plan repeats; its time unit
+     "types": {"128": {"slots": 3, "offset": 50e-6, "fields": {"word": "demo_uw1"}}},   burst formats: how many slots, where
+                                                in them the burst starts, and what a profile needs to receive one
+     "grids": [{"f": [-2e6, -1.5e6], "symbol_rate": 250e3, "bw": 337.5e3,    carriers [Hz; left out: one, at 0]
+                "layout": ["128*3", "129*3", "free*4"]}]}   what the slots hold, in time on the first carrier, then the
+                                                next; "free": one slot, for an assignment to give a type to
+
+`slot` may be a grid's own. `clock` is the ticks a second times are held in (27e6 unless said).
+
+That is read into the model a network's controller uses, which is also a definition as it is (what a builder makes, and
+what `Plan.definition` writes). A plan is what a network's controller tells its terminals (DVB-RCS2's SCT, FCT2, BCT and TBTP2, ETSI EN 301 545-2
 clause 6.2.2; DVB-RCS's SCT/FCT/TCT/TBTP, EN 301 790): RPPS holds it in that model, whatever it came from.
 
     sequences    superframe sequences: superframe `count` starts at `start` (clock ticks) and each lasts `duration`;
@@ -16,7 +30,9 @@ clause 6.2.2; DVB-RCS's SCT/FCT/TCT/TBTP, EN 301 790): RPPS holds it in that mod
     frame_types  a grid of bandwidth-time units (BTUs: `btu` duration in ticks, bandwidth, symbol rate) `time_units` long
                  on each carrier (`grid`: the carriers' offsets from the frame's centre); timeslot sections (tx type,
                  repeat) fill the grid in time on the lowest carrier, then the next (7.5.1.3): a slot is as many BTUs as
-                 its tx type's `btus`, a tx type 0 one BTU (a slot an assignment gives a type to)
+                 its tx type's `btus`, a tx type 0 one BTU (a slot an assignment gives a type to). A section may say its
+                 own place instead, [tx type, repeat, BTUs from the frame's start, Hz from its centre] (DVB-RCS's FCT): its
+                 slots follow each other from there, numbered in the sections' order
     tx_types     burst formats: `btus`, `offset` (ticks from the slot's start to the burst's), and the `fields` a profile
                  needs to receive it (its preamble word, modulation, code, length...): what controls drive per burst
     assignments  per (sequence, superframe count): per frame, from slot `offset` on, (assignment id, tx type or 0) in
@@ -29,7 +45,7 @@ seconds). Where a plan comes from:
     messages and gives a Plan, updated as new versions and each superframe's assignments come, and the network clock
     (rpps.plan.air: a builder is a definition too, mapping the tables onto this model)
   - a definition, `config/plan/<family>/<name>.json`, of the same model (a standard's fixed structure, a test, a plan
-    `rp.analysis.burst` learned from detected bursts): `rp.plan.load("demo/mftdma")`
+    `rp.analysis.burst` learned from detected bursts): `rp.plan.load("mine/network")`
 
 Hopping: a sequence's `hop` ({"channels": [Hz, ...], "carrier": "(k*hop + f) % 37", "params": {"hop": 7}})
 moves each frame's centre to a channel, superframe by superframe (a channel map's remapping is an expression too:
@@ -82,7 +98,7 @@ class FrameType:
     symbol_rate: float
     time_units: int
     grid: list
-    sections: list      # [(tx type, repeat)]: repeat+1 slots of that type
+    sections: list      # [(tx type, repeat) or (tx type, repeat, start, freq)]: repeat+1 slots of that type
     _slots: list = None
 
     def slots(self, tx_types):
@@ -91,11 +107,14 @@ class FrameType:
             return self._slots
         grid = sorted(self.grid)
         out, c, t = [], 0, 0
-        for tx, repeat in self.sections:
+        for tx, repeat, *place in self.sections:
             n = 1 if not tx else tx_types[tx].btus if tx in tx_types else None
             if n is None:
                 raise ConfigError(f"frame type {self.id}: tx type {tx} is not in the plan's tx types")
-            for _ in range(int(repeat) + 1):
+            for i in range(int(repeat) + 1):
+                if place:
+                    out.append(Slot(len(out), grid.index(place[1]), float(place[1]), int(place[0]) + i*n, n, int(tx)))
+                    continue
                 if t + n > self.time_units:
                     c, t = c + 1, 0
                 if c >= len(grid):
@@ -241,16 +260,21 @@ class Plan:
         slots = ft.slots(self.tx_types)
         def window(sl, btus, tx, who):
             txt = self.tx_types.get(tx)
+            own = txt.fields if txt else {} # (a tx type's own symbol rate and bandwidth, where the frame has not one for all)
             start = f0 + sl.start*ft.btu_duration
             return Window(sid, count, fnum, sl.number, centre + f.offset + sl.freq, start, btus*ft.btu_duration,
-                          start + (txt.offset if txt else 0), ft.symbol_rate, ft.btu_bw, tx, who)
+                          start + (txt.offset if txt else 0), own.get("symbol_rate", ft.symbol_rate), own.get("bw", ft.btu_bw), tx, who)
         if given is None:
             return [] if assigned else [window(sl, sl.btus, sl.tx_type, None) for sl in slots]
         offset, items = given
         out, i = [], offset
-        for who, tx in items:
+        for item in items:
             if i >= len(slots):
                 break
+            if item is None: # (a slot nobody has, between ones that are given)
+                i += 1
+                continue
+            who, tx = item
             sl = slots[i]
             tx = tx or sl.tx_type
             n = self.tx_types[tx].btus if (tx and not sl.tx_type) else sl.btus # (a typed single-BTU slot takes its type's BTUs)
@@ -261,8 +285,53 @@ class Plan:
     # ---- as a definition
 
     @staticmethod
+    def _by_axes(name, obj):
+        """A definition by axes (`period`, `grids`: see the module) as one of the controller's model"""
+        def bad(what):
+            raise ConfigError(f"plan {name}: {what}")
+        for k in ("period", "grids"):
+            if k not in obj:
+                bad(f"a plan by its axes needs {k}")
+        if both := [k for k in ("frame_types", "sequences", "tx_types") if k in obj]:
+            bad(f"{', '.join(both)}: a plan is written by its axes (period, grids) or in the controller's model, not both")
+        clock = float(obj.get("clock", 27e6))
+        ticks = lambda s: int(round(float(s)*clock))
+        given = obj.get("types") or {}
+        ids = {k: int(k) for k in given if str(k).isdigit() and int(k)}
+        for k in given:
+            if k not in ids:
+                ids[k] = next(i for i in range(1, len(given) + len(ids) + 2) if i not in ids.values())
+        tx = {str(ids[k]): {"btus": int(v.get("slots", 1)), "offset": ticks(v.get("offset", 0)), "fields": dict(v.get("fields", {}))}
+              for k, v in given.items()}
+        fts, frames = {}, []
+        for n, g in enumerate(obj["grids"], 1):
+            slot = g.get("slot", obj.get("slot"))
+            if slot is None or "symbol_rate" not in g:
+                bad(f"grid {n} needs a symbol_rate, and a slot (its own or the plan's)")
+            units = int(round(float(obj["period"])/float(slot)))
+            sections = []
+            for item in g.get("layout") or ():
+                kind, _, count = str(item).partition("*")
+                count = int(count) if count else 1
+                if kind == "free":
+                    sections.append([0, count - 1])
+                elif kind in ids:
+                    sections.append([ids[kind], count - 1])
+                else:
+                    bad(f"grid {n}: the layout names {kind!r}, not one of {', '.join([*ids, 'free'])}")
+            fts[str(n)] = {"duration": ticks(obj["period"]), "time_units": units, "grid": g.get("f", [0.0]), "sections": sections,
+                           "btu": {"duration": ticks(slot), "symbol_rate": g["symbol_rate"], "bw": g.get("bw", g["symbol_rate"])}}
+            frames.append({"type": n, "start": 0, "offset": 0.0})
+        seq = {"start": ticks(obj.get("start", 0)), "duration": ticks(obj["period"]), "centre": obj.get("centre", 0), "count": 0,
+               "frames": frames, **({"hop": obj["hop"]} if obj.get("hop") else {})}
+        return {"clock": clock, "tx_types": tx, "frame_types": fts, "sequences": {"0": seq},
+                "assignments": obj.get("assignments") or []}
+
+    @staticmethod
     def load(name, obj):
         """From a definition (see the module)"""
+        if "grids" in obj or "period" in obj:
+            obj = Plan._by_axes(name, obj)
         def num(v, what):
             try:
                 return float(v)
@@ -279,11 +348,15 @@ class Plan:
             for need in ("duration", "symbol_rate"):
                 if need not in btu:
                     raise ConfigError(f"plan {name}: frame type {k} needs btu.{need}")
+            sections = [(int(t), int(r), *([int(p[0]), num(p[1], "section frequency")] if p else []))
+                        for t, r, *p in (v.get("sections") or [])]
+            placed = sorted({s[3] for s in sections if len(s) > 2})
+            grid = [num(g, "grid offset") for g in (v.get("grid") or placed or [0.0])]
+            if missing := [f for f in placed if f not in grid]:
+                raise ConfigError(f"plan {name}: frame type {k} places slots at {missing}, not on its grid {grid}")
             fts[int(k)] = FrameType(int(k), int(round(num(v.get("duration", 0), "frame duration"))),
                                     int(round(num(btu["duration"], "btu duration"))), num(btu.get("bw", btu["symbol_rate"]), "btu bw"),
-                                    num(btu["symbol_rate"], "btu symbol_rate"), int(v.get("time_units", 1)),
-                                    [num(g, "grid offset") for g in (v.get("grid") or [0.0])],
-                                    [(int(t), int(r)) for t, r in (v.get("sections") or [])])
+                                    num(btu["symbol_rate"], "btu symbol_rate"), int(v.get("time_units", 1)), grid, sections)
         seqs = {}
         for k, v in (obj.get("sequences") or {}).items():
             frames = [Frame(int(f["type"]), int(round(num(f.get("start", 0), "frame start") + j*num(f.get("every", 0), "frame every"))),
@@ -325,20 +398,27 @@ class Plan:
 
 from .air import Builder # (after Plan: a builder makes one)
 from .periodic import PeriodicPlan
+from .follow import Follower
+
+def _builder(name, obj):
+    return (Follower if "follow" in obj else Builder)(name, obj)
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
 _config.declare_definition("plan", {"clock": "float|int ticks a second", "frame_types": "dict", "sequences": "dict", "tx_types": "dict",
-    "assignments": "list|dict"}, None, "plan")
-_config.declare_definition("plan", {"clock": "float|int", "reference": "dict", "sections": "dict", "tables": "dict"}, None, "builder")
+    "assignments": "list|dict", "period": "float seconds the plan repeats after", "slot": "float seconds, its time unit",
+    "grids": "list carriers and what their slots hold", "types": "dict the burst formats", "hop": "dict", "centre": "float Hz",
+    "start": "float seconds"}, None, "plan")
+_config.declare_definition("plan", {"clock": "float|int", "reference": "dict", "sections": "dict", "tables": "dict",
+    "follow": "dict another link's messages that say who has each slot"}, None, "builder")
 _config.declare_definition("plan", {"rules": "list! what each frame holds", "counters": "dict from the frame number k",
     "values": "dict what the expressions read besides"}, None, "periodic")
 
-DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": Builder.load,
+DOMAIN = _config.register_domain("plan", {"plan": Plan.load, "builder": _builder,
                                           "periodic": PeriodicPlan.load})
 
 def load(name, **params):
-    """A plan definition by name: `rp.plan.load("demo/mftdma")` (config/plan/<family>/<name>.json), a periodic one
+    """A plan definition by name: `rp.plan.load("mine/network")` (config/plan/<family>/<name>.json), a periodic one
     (rpps.plan.periodic) from config/plan/periodic/<family>/<name>.json"""
     if _config.find("plan", name) is None and _config.find("plan", name, "periodic") is not None:
         return _config.load("plan", name, "periodic", params=params)
@@ -363,6 +443,6 @@ def builder(name, **params):
     if _config.find("plan", name, "builder") is None and _config.find("plan", name) is not None:
         raise ConfigError(f"plan {name} is a plan, not a builder: rp.plan.load({name!r})")
     b = _config.load("plan", name, "builder", params=params)
-    if not isinstance(b, Builder):
+    if not isinstance(b, (Builder, Follower)):
         raise ConfigError(f"plan {name} is a plan, not a builder: rp.plan.load({name!r})")
     return b

@@ -7,7 +7,7 @@ from ... import _config
 from ...errors import ConfigError
 from ...base.rpps import PerChannel
 from ...base.types import Category, Rep
-from ._core import STAGE, DECODE, register_step, _need, _given, ARGS, MAP, declare_steps
+from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, ARGS, MAP, declare_steps
 from ._transform import constellation, _pair
 
 def _port_maps(spec, where, count=None):
@@ -34,8 +34,11 @@ class _Ports(PerChannel):
         return self._ops
 
     def encode(self, data):
-        """One port's layer, as rp.symbol.Layers gives one: a block of items, not of (n, 1)"""
-        if np.ndim(data.data) == 1 and len(self.ops) == 1:
+        """One port is a plain stream in and out: its layer as rp.symbol.Layers gives it, or the (n, 1) of a one-port
+        space-time code"""
+        if len(self.ops) == 1 and (np.ndim(data.data) == 1 or np.shape(data.data)[1] == 1):
+            if np.ndim(data.data) == 2:
+                data = data.derive(np.asarray(data.data)[:, 0], data.CAT, data.DT, ctx=dict(data.ctx))
             return data * self.ops[0]
         return super().encode(data)
 
@@ -98,10 +101,11 @@ def _spatial_demap(kind, spec, rep, ctx):
                                                                   "say": "list names of the map's params published with each frame"})
 def _frame_order(kind, spec, rep, ctx):
     """{"symbol": "frame_order", "map": "lte/control", "args": {...}}: a frame's data cells in the map's `frame_rank` order,
-    publishing how many there are (rpps.symbol.FrameOrder); receiving only"""
+    publishing how many there are; transmitting puts them back (rpps.symbol.FrameOrder)"""
     from ... import symbol
     from ...base.types import Rep as _Rep
-    return [(DECODE, symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), say=spec.get("say", ()), **(spec.get("args") or {})))], [], _Rep.SYMBOLS
+    make = lambda: symbol.FrameOrder(_need(spec, "map", "symbol frame_order"), say=spec.get("say", ()), **(spec.get("args") or {}))
+    return [(DECODE, make())], [(ENCODE, make())], _Rep.SYMBOLS
 
 def port_carriers(spec):
     """{"symbol": "carriers", "map", "ports" (or "args": {"ports": 2}), "args"}: OFDM carriers of several antennas. Receiving,

@@ -9,6 +9,7 @@
      "parallel": "<step id>"                              optional: the first step that runs frame by frame (see rpps.profile.parallel)
      "detect": {...}                                      optional: params found at acquisition (see rpps.profile.detect)
 """
+import json
 import threading
 import copy
 
@@ -163,7 +164,8 @@ class Profile:
                 continue # (its method replaced at load: the step's own settings were for the one it names)
             exempt = (cat, "id", "comment") + self.LATER + (self.LATER_BRANCH + ("branches", "order") if cat == "branch" else ())
             known = _steps.step_keys(cat, dict.get(sp, cat)) if cat in _steps.REGISTRY else None
-            _config.warn_unused(sp, f"{where}: step {sid!r}", exempt, stacklevel=4, known=known or ())
+            said = self._warn_undeclared(sp, cat, sid)
+            _config.warn_unused(sp, f"{where}: step {sid!r}", (*exempt, *said), stacklevel=4, known=known or ())
         reads = getattr(self, "_ctx", {}).get("method_reads", {})
         for label, given in (("defaults", dict.get(self.obj, "defaults", None) or {}), ("sync", self._sync)):
             for kind, settings in given.items():
@@ -175,6 +177,57 @@ class Profile:
                     _warn(f"{where}: {label} {kind!r}: no {kind} step takes {left}")
                 elif left:
                     _warn(f"{where}: {label} {kind!r}: {', '.join(repr(k) for k in left)} not used by its method")
+
+    # Step keys that had another name, for what to say to a definition that still has one
+    RENAMED = {"sequence": "word", "sequences": "words", "relock": "misses", "lose": "misses", "win": "window_samples"}
+
+    def _warn_undeclared(self, sp, cat, sid):
+        """A ConfigWarning for each key of a step its declaration lacks, whether or not building the step went over it (a
+        builder that copies its settings reads them all): the key does nothing, and in a profile that extends another the
+        parent's value stays. Gives the keys warned about"""
+        if cat not in _steps.REGISTRY:
+            return ()
+        kind = dict.get(sp, cat)
+        keys = _steps.step_keys(cat, kind) # (of a kind with methods: every method's together)
+        if keys is None:
+            return ()
+        from .steps import _core
+        bad = [k for k in dict.keys(sp)
+               if k not in keys and k not in _core.COMMON and k not in _steps.REGISTRY and k not in ("method", "tune")]
+        for k in bad:
+            new = self.RENAMED.get(k)
+            new = new if new in keys else None
+            text = f"profile {self.name}: step {sid!r} ({cat} {kind}): {k!r} is not a key of this step, so it does nothing"
+            if new is not None:
+                text += f". It is called {new!r} now"
+                if dict.__contains__(sp, new):
+                    text += f"; until it is renamed the step runs with {new!r}: {dict.__getitem__(sp, new)!r}"
+            else:
+                text += _config.suggest(k, keys)
+            file = self._file_saying(k)
+            if file is not None:
+                text += f". Next: {'rename it to ' + repr(new) if new else 'correct or remove it'} in {file}"
+            text += f" (`rpps steps {cat} {kind}` lists the keys)"
+            _warn(text)
+        return tuple(bad)
+
+    def _file_saying(self, key):
+        """The first file of this profile and those it extends that has `key`, None when none is found"""
+        name, seen = self.name, set()
+        while name and name not in seen:
+            seen.add(name)
+            try:
+                file = _config.find("profile", name)
+                raw = _config.read(file)
+            except Exception:
+                return None
+            if f'"{key}"' in json.dumps(raw.get("steps", [])):
+                return file
+            up = raw.get("extends")
+            if not isinstance(up, str):
+                return None
+            name = up if _config.find("profile", up) is not None else f"{name.rsplit('/', 1)[0]}/{up}"
+        return None
 
     @staticmethod
     def flat(steps):

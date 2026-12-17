@@ -49,9 +49,9 @@ def test_what_a_link_says():
 def test_a_profile_learned_brings_its_other_direction():
     ids = SimpleNamespace(known=[])
     ask.Identifier.learn(ids, {"profile": "tetra/uplink", "offset": 12e3})
-    assert [d["profile"] for d in ids.known] == ["tetra/uplink", "tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
+    assert [d["profile"] for d in ids.known] == ["tetra/uplink", "tetra/downlink", "tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
     ask.Identifier.learn(ids, {"profile": "tetra/uplink", "offset": 37e3})
-    assert len(ids.known) == 4
+    assert len(ids.known) == 5
 
 def test_a_hopping_profile_is_learned_without_its_channel():
     ids = SimpleNamespace(known=[])

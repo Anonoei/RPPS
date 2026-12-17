@@ -112,3 +112,11 @@ class pipeline: # rpps.profile.pipeline
 
 class batch: # rpps.profile.batch
     KEPT = 1024 # lookups kept, and lookups of frames joined
+
+class compare: # rpps.profile._compare
+    TOL = 1e-3        # an error over this much of the reference's level is a difference
+    SEARCH = 1 << 20  # samples of each that are correlated to align the two
+    TIE = 0.999       # no shift is kept while it correlates this close to the best (periodic signals match at many)
+    FRAMES = 8        # differing frames described
+    SYMBOLS = 6       # differing OFDM symbols described, of a frame
+    PIECES = 100      # without a frame length, the capture is compared in this many pieces

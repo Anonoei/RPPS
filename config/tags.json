@@ -18,6 +18,7 @@
     },
     "ais": {"comment": "Automatic Identification System (maritime VHF)", "ref": "ITU-R M.1371", "in": ["maritime"]},
     "amateur": {"comment": "Amateur radio modes"},
+    "aprs": {"comment": "Automatic Packet Reporting System", "ref": "APRS Protocol Reference 1.0.1", "in": ["ax.25"]},
     "atsc": {"comment": "ATSC 1.0 8VSB digital television", "ref": "ATSC A/53", "in": ["broadcast"]},
     "atsc3": {"comment": "ATSC 3.0 (NextGen TV)", "ref": "ATSC A/322", "in": ["broadcast"]},
     "aviation": {"comment": "Aircraft and air traffic links: data links, surveillance, navigation aids"},

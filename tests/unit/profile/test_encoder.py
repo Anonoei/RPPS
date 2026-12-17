@@ -31,20 +31,21 @@ def test_ble_packets_round_trip():
     assert [m.fields["type.name"] for m in again] == ["ADV_NONCONN_IND"]*2 and [m.payload for m in again] == adv
 
 def test_a_packets_header_gives_the_frames_fields():
-    p = rp.profile.load("demo/hdlc_header", centre=0, sps=10)
+    p = rp.profile.load("aprs/afsk1200", centre=0, sps=10)
     enc = rp.profile.Encoder(p, rate=1200.0, gap=0.02)
-    assert enc.kind is None and enc.rule()[0].include == ["header", "payload"] and enc.kind == "hdr"
-    pkts = [exported_pdu(bytes([9, 3, 0x40 + i]) + f"packet {i}".encode(), "data") for i in range(3)]
+    assert enc.kind is None and enc.rule()[0].include == ["header", "payload"] and enc.kind == "aprs"
+    call = lambda c: bytes(ord(x) << 1 for x in c.ljust(6))
+    pkts = [call("APRS") + bytes([0xE0]) + call("N0CALL") + bytes([0x61 | i << 1, 3, 0xF0]) + f">packet {i}".encode() for i in range(3)]
     x = np.concatenate([np.zeros(400, np.complex64)] + [np.asarray(enc.packet(k).data) for k in pkts])
-    msgs = [m for m in received(p, x, enc.Fs, 10) if m.kind == "hdr"]
-    assert [m.fields for m in msgs] == [{"address": 9, "control": 3, "protocol": 0x40 + i} for i in range(3)]
-    assert [unexported_pdu(p.capture.packet(m).data)[1] for m in msgs] == [unexported_pdu(k)[1] for k in pkts]
+    msgs = [m for m in received(p, x, enc.Fs, 10) if m.kind == "aprs"]
+    assert [m.fields["addresses"][1]["ssid"] for m in msgs] == [0, 1, 2]
+    assert [p.capture.packet(m).data for m in msgs] == pkts
 
 def test_which_kind():
     with pytest.raises(ConfigError, match="no message kind"):
         rp.profile.Encoder("ax25/afsk1200", rate=1200.0, kind="nope").rule()
     with pytest.raises(ConfigError, match="not captured"):
-        rp.profile.Encoder("demo/hdlc_header", rate=1200.0, kind="frame").rule()
+        rp.profile.Encoder("aprs/afsk1200", rate=1200.0, kind="frame").rule()
     with pytest.raises(ConfigError, match="no burst step"):
         rp.profile.Encoder("ax25/afsk1200", rate=1200.0, hop=[1e3])
 

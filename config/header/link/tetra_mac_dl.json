@@ -1,0 +1,62 @@
+{
+  "type": "link",
+  "comment": [
+    "A TETRA downlink MAC PDU (SCH/F 268 bits, SCH/HD and BNCH 124): MAC-RESOURCE (pdu_type 0:",
+    "the address it is for, whether it acknowledges a random access, a slot grant of `grant_slots` coded capacity and",
+    "`grant_delay`), or SYSINFO (pdu_type 2, broadcast_type 0: the cell's carrier, access parameters and location",
+    "area). A MAC-RESOURCE's payload is what follows its flags:",
+    "a channel allocation element, when flagged, the TM-SDU and the fill bits.",
+    "Other PDUs keep everything after their type"
+  ],
+  "ref": "ETSI EN 300 392-2 V3.8.1 21.4.3.1, 21.4.4.1, 21.5.6",
+  "tags": ["tetra"],
+  "params": {"bits": {"default": 268, "comment": "the block's information bits"}},
+  "fields": [
+    {"name": "block", "value": {"expr": "bits"}},
+    {"name": "pdu_type", "bits": 2},
+    {"name": "fill", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "grant_position", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "encryption", "bits": 2, "if": "pdu_type == 0"},
+    {"name": "access_ack", "bits": 1, "if": "pdu_type == 0"},
+    {"name": "length_indication", "bits": 6, "if": "pdu_type == 0"},
+    {"name": "address_type", "bits": 3, "if": "pdu_type == 0"},
+    {"name": "ssi", "bits": 24, "if": "pdu_type == 0 and address_type != 0 and address_type != 2"},
+    {
+      "name": "event_label",
+      "bits": 10,
+      "if": "pdu_type == 0 and (address_type == 2 or address_type == 5 or address_type == 7)"
+    },
+    {"name": "usage_marker", "bits": 6, "if": "pdu_type == 0 and address_type == 6"},
+    {"name": "power_flag", "bits": 1, "if": "pdu_type == 0 and address_type != 0"},
+    {"name": "power", "bits": 4, "if": "pdu_type == 0 and address_type != 0 and power_flag == 1"},
+    {"name": "grant_flag", "bits": 1, "if": "pdu_type == 0 and address_type != 0"},
+    {"name": "grant_slots", "bits": 4, "if": "pdu_type == 0 and address_type != 0 and grant_flag == 1"},
+    {"name": "grant_delay", "bits": 4, "if": "pdu_type == 0 and address_type != 0 and grant_flag == 1"},
+    {"name": "allocation_flag", "bits": 1, "if": "pdu_type == 0 and address_type != 0"},
+    {"name": "broadcast_type", "bits": 2, "if": "pdu_type == 2"},
+    {"name": "main_carrier", "bits": 12, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "band", "bits": 4, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "offset", "bits": 2, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "duplex_spacing", "bits": 3, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "reverse", "bits": 1, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "secondary_channels", "bits": 2, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "ms_power_max", "bits": 3, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "rxlev_access_min", "bits": 4, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "access_parameter", "bits": 4, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "downlink_timeout", "bits": 4, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "cck_flag", "bits": 1, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "hyperframe", "bits": 16, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "optional_flag", "bits": 2, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "optional", "bits": 20, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "location_area", "bits": 14, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "subscriber_class", "bits": 16, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {"name": "service_details", "bits": 12, "if": "pdu_type == 2 and broadcast_type == 0"},
+    {
+      "name": "head",
+      "value": "16 + (0 if address_type == 0 else (10 if address_type == 2 else 34 if address_type == 5 or address_type == 7 else 30 if address_type == 6 else 24) + 3 + 4*power_flag + 8*grant_flag) if pdu_type == 0 else (124 if broadcast_type == 0 else 4) if pdu_type == 2 else 2"
+    }
+  ],
+  "fcs": "crc16_genibus",
+  "payload": "block - head",
+  "trailer": 4
+}

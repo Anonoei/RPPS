@@ -3,6 +3,8 @@ import json
 import shlex
 import shutil
 import sys
+import warnings
+from contextlib import contextmanager
 from pathlib import Path
 from .common import (CATEGORIES, _show, _params, _param_arg, _size, _capture, _capture_args, _front_args, _rate_hint)
 from .._definitions_doc import rows as _rows
@@ -273,9 +275,14 @@ def cmd_check(args):
         if args.air:
             air = {"snr": args.snr, "offset": args.offset, "block": args.block, "drift": args.drift,
                    "delay": args.delay, "clock": args.clock}
-        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, air=air,
+        fields = None
+        if args.fields is not None:
+            fields = json.loads(Path(args.fields).read_text())
+            if not (isinstance(fields, dict) or isinstance(fields, list) and fields and all(isinstance(f, dict) for f in fields)):
+                raise ValueError(f"{args.fields}: header fields as an object, or a list of them, one a frame")
+        r = rp.profile.check(args.ref, loopback=args.loopback, data_bytes=args.bytes, air=air, fields=fields,
                              **_params(args.param))
-    except (FileNotFoundError, rp.errors.ConfigError) as e:
+    except (OSError, ValueError, rp.errors.ConfigError) as e:
         print(e, file=sys.stderr)
         return 1
     print(r.text())
@@ -321,13 +328,16 @@ def cmd_trace(args):
         for k, v in over.items():
             (steps if "." in k else params)[k] = v
         try:
-            t = rp.profile.trace(args.ref, x, Fs=Fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
-                                 set=steps, show=args.messages, **params)
+            with _config_warnings(rp) as warned:
+                t = rp.profile.trace(args.ref, x, Fs=Fs, sps=args.sps, loopback=args.loopback, until=args.until, expect=args.expect,
+                                     set=steps, show=args.messages, **params)
         except (FileNotFoundError, rp.errors.ConfigError) as e:
             print(e, file=sys.stderr)
             return 1
         if label is None:
             print(t.text())
+            for text in warned:
+                print(f"  warning: {text}")
             found = sum(ok for _, ok in t.messages.values())
             if hint and not found:
                 print(f"  {hint}")
@@ -342,6 +352,20 @@ def cmd_trace(args):
         else:
             print(f"{label:24s} " + (", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in t.messages.items()) or "no messages"))
     return 0
+
+@contextmanager
+def _config_warnings(rp):
+    """The definition warnings given inside, each once, as text to print with the result (others are shown as usual)"""
+    said = []
+    with warnings.catch_warnings(record=True) as got:
+        warnings.simplefilter("always", rp.errors.ConfigWarning)
+        yield said
+    for w in got:
+        if issubclass(w.category, rp.errors.ConfigWarning):
+            if str(w.message) not in said:
+                said.append(str(w.message))
+        else:
+            warnings.showwarning(w.message, w.category, w.filename, w.lineno)
 
 def _trace_next(args, t, found):
     """The command that usually follows this trace, in words, or None"""
@@ -503,6 +527,8 @@ def add_check(sub):
     p_ck.add_argument("--loopback", action="store_true", help="transmit random bytes through the profile and receive them")
     p_ck.add_argument("--bytes", type=_size, help="--loopback: bytes a send (default: what the profile's \"loopback\" says, "
                       "else 4096)")
+    p_ck.add_argument("--fields", metavar="FILE.json", help="a loopback with these header fields, each compared with what is "
+                      "received: an object for every frame, or a list with one a frame")
     p_ck.add_argument("--air", action="store_true", help="the loopback also through a pysdrlib air: after quiet of several "
                       "lengths and ending with the signal, in blocks (a warning where it finds less)")
     p_ck.add_argument("--snr", type=float, help="--air: noise this many dB under the signal, over the sample rate")
@@ -531,6 +557,35 @@ def add_trace(sub):
                      "each gave (values are JSON)")
     p_t.add_argument("--messages", type=int, default=0, metavar="N", help="show the fields of the first N messages of each kind")
     p_t.set_defaults(fn=cmd_trace)
+
+def cmd_compare(args):
+    """Where a transmission differs from a reference of the same signal (rpps.profile.compare)"""
+    import argparse
+    import numpy as np
+    import rpps as rp
+    def read(name):
+        src, _ = _capture(rp, argparse.Namespace(file=name, fs=args.fs or 1.0, fmt=args.fmt, cf=0.0))
+        return np.concatenate([np.asarray(d.data) for d in src(1 << 20)] or [np.zeros(0)])
+    try:
+        r = rp.profile.compare(read(args.file), read(args.reference), profile=args.profile, frame=args.frame,
+                               tol=args.tol, **_params(args.param))
+    except (OSError, ValueError, rp.errors.ConfigError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print(r.text())
+    return 0 if r.ok else 1
+
+def add_compare(sub):
+    p_c = sub.add_parser("compare", help="where a transmission differs from a reference of the same signal: which frames, OFDM symbols and subcarriers")
+    p_c.add_argument("file", help="the transmission: raw samples, .npy, .wav or a SigMF recording")
+    p_c.add_argument("reference", help="what it should be, in any of the same forms")
+    p_c.add_argument("--fmt", help="sample format of raw files (default: what the extension names, else cf32)")
+    p_c.add_argument("--fs", type=float, help="sample rate of the files, where one needs it to be read (nothing is resampled)")
+    p_c.add_argument("--profile", help="the signal's profile: its OFDM frame and symbols name where the two differ")
+    _param_arg(p_c, "a parameter of --profile")
+    p_c.add_argument("--frame", type=int, help="samples a frame (default: the profile's, else a hundredth of the capture)")
+    p_c.add_argument("--tol", type=float, help="an error over this much of the reference's level is a difference (default 0.001)")
+    p_c.set_defaults(fn=cmd_compare)
 
 def add_new(sub):
     p_n = sub.add_parser("new", help="start a definition of your own: crc/mine, profile/mine/mode --from dvbs/qpsk")

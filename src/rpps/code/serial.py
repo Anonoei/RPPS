@@ -179,7 +179,8 @@ _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list of
 FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 
 _config.declare_definition("interleave", {"perm": "list|dict the permutation", "rows": "int", "cols": "int", "row_perm": "list|dict", "col_perm": "list|dict",
-    "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int bits an item", "fill": "str",
+    "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int items a unit (bits)", "fill": "str",
+    "of_symbols": "bool the units are of constellation symbols, and the step takes symbols too", "used": "int units given of a block, the rest sent empty",
     "pad": "int|list", "period": "int", "shift": "dict from block to block"}, "block")
 _config.declare_definition("interleave", {"I": "int branches", "M": "int a branch's delay step", "delays": "list each branch's delay",
     "symbol": "int bits an item", "trim": "bool|int take off the delay",

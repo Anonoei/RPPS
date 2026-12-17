@@ -98,21 +98,21 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
       3. A frame type per carrier: its slots where bursts were seen (as many BTUs as the longest burst of the kind needs),
          single-BTU slots between; a tx type per kind (`kind` in its fields, and `word` when the kind is a word's name), its offset the bursts' median offset from
          the slot's start. The superframe starts at the first burst's frame start.
+      4. Hopping: where that frame is a shorter one (a dwell) repeated, each repeat on one carrier and the same slots on
+         every carrier, the plan is the dwell with a `hop` over the carriers in the order they are visited (the cycle),
+         not a frame as long as the cycle on every carrier, most of whose slots would never be used.
     Only what the bursts show is learned: slots never used are single BTUs, carriers never used are not in it."""
     from ..result import Guess
-    from ...plan import Plan, TxType, FrameType, Sequence, Frame
+    from ...plan import Plan, TxType, FrameType, Sequence, Frame, Hop
     rec = _records(bursts)
     if len(rec) < 4:
         raise ValueError("learn_plan: a few bursts at least")
     starts = np.array([r["start"] for r in rec])
     # Kinds: given, else clusters of length per carrier (a new one where the sorted lengths jump by more than 10%)
     for fr in {r["freq"] for r in rec if r["kind"] is None}:
-        mine = sorted((r for r in rec if r["freq"] == fr and r["kind"] is None), key=lambda r: r["length"])
-        c, last = 0, None
-        for r in mine:
-            if last is not None and r["length"] > 1.1*last:
-                c += 1
-            r["kind"], r["auto"], last = f"{fr:g}/{c}", True, r["length"]
+        mine = [r for r in rec if r["freq"] == fr and r["kind"] is None]
+        for r, c in zip(mine, _lengths(mine)):
+            r["kind"], r["auto"] = f"{fr:g}/{c}", True
     curve = None
     if quantum:
         q = float(quantum)
@@ -160,6 +160,17 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
     cells = {}
     for r, kk in zip(rec, k):
         cells.setdefault((r["freq"], int(kk % M)), []).append(r["kind"])
+    # A hop moves a slot from carrier to carrier: kinds from length are then of the lengths on all of them
+    auto = [r for r in rec if r.get("auto")]
+    over = [dict(r) for r in rec]
+    for r, c in zip([r for r in over if r.get("auto")], _lengths(auto)):
+        r["kind"] = f"length/{c}"
+    every = {}
+    for r in over:
+        every[str(r["kind"])] = max(every.get(str(r["kind"]), 1), int(np.ceil(r["length"]/q - 1e-9)))
+    hopping = _hopping(over, k, M, every, purity)
+    if hopping is not None:
+        rec = over
     kinds = sorted({str(r["kind"]) for r in rec})
     tx_id = {kd: 128 + i for i, kd in enumerate(kinds)}
     longest = {kd: max(r["length"] for r in rec if str(r["kind"]) == kd) for kd in kinds}
@@ -169,11 +180,10 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
     word = {str(r["kind"]): r["kind"] for r in rec if isinstance(r["kind"], str) and not r.get("auto")} # (a word's name)
     txs = {tx_id[kd]: TxType(tx_id[kd], btus[kd], max(T(offs[kd]), 0), {"kind": kd, **({"word": word[kd]} if kd in word else {})})
            for kd in kinds}
-    fts, frames = {}, []
-    for ci, fr in enumerate(sorted({r["freq"] for r in rec})):
-        here = sorted((b_, max(set(v), key=v.count)) for (f_, b_), v in cells.items() if f_ == fr)
+    def frame_type(i, here, M, fr):
+        """Frame type `i`: M BTUs with `here`'s slots ([(BTU, kind)]), at the bandwidth and rate of the carrier `fr`"""
         sections, t = [], 0
-        for b_, kd in here:
+        for b_, kd in sorted(here):
             kd = str(kd)
             if b_ < t:
                 continue # (a slot inside the one before: the purity let it through)
@@ -185,19 +195,81 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
             sections.append([0, M - t - 1])
         c = next((c for c in (carriers or []) if abs(float(c["freq"]) - fr) < 1.0), {})
         rate = c.get("rate") or next((r["rate"] for r in rec if r["freq"] == fr and r["rate"]), None) or 1.0/q
-        fts[ci + 1] = FrameType(ci + 1, T(M*q), T(q), float(c.get("width") or rate), float(rate), M, [0.0],
-                                [tuple(s) for s in sections if s[1] >= 0])
-        frames.append(Frame(ci + 1, 0, fr))
-    seq = Sequence(0, T(t0), T(M*q), 0.0, 0, frames)
+        return FrameType(i, T(M*q), T(q), float(c.get("width") or rate), float(rate), M, [0.0],
+                         [tuple(s) for s in sections if s[1] >= 0])
+    if hopping is not None:
+        D, first, here, visits = hopping
+        t0 += first*q
+        k = k - first
+        off = (starts - t0) - k*q
+        fts = {1: frame_type(1, here, D, visits[0])}
+        seq = Sequence(0, T(t0), T(D*q), 0.0, 0, [Frame(1, 0, 0.0)], Hop(visits, "k"))
+        dwell = D
+    else:
+        fts, frames = {}, []
+        for ci, fr in enumerate(sorted({r["freq"] for r in rec})):
+            here = [(b_, max(set(v), key=v.count)) for (f_, b_), v in cells.items() if f_ == fr]
+            fts[ci + 1] = frame_type(ci + 1, here, M, fr)
+            frames.append(Frame(ci + 1, 0, fr))
+        seq = Sequence(0, T(t0), T(M*q), 0.0, 0, frames)
+        dwell = M
     plan = Plan(clock, txs, fts, {0: seq}, name="learned")
     for ft in fts.values():
         ft.slots(txs) # (checked: the sections fill the frame)
     g = Guess("plan", plan.definition("burst time plan learned from detected bursts (rpps.analysis.burst.learn_plan)"),
-              {"btu": q, "frame": M*q, "bursts": len(rec), "carriers": len(fts), "kinds": len(kinds)})
+              {"btu": q, "frame": dwell*q, "bursts": len(rec), "carriers": len({r["freq"] for r in rec}), "kinds": len(kinds),
+               **({} if hopping is None else {"hops": len(visits)})})
     g.plan = plan
-    g.scores = {"quantum": curve, "btu": q, "tol": tol, "purity": purity,
-                "frames": [(M_*q, pur, why) for M_, pur, why in tried], "frame": M*q}
+    g.scores = {**({} if hopping is None else {"hops": len(visits)}), "quantum": curve, "btu": q, "tol": tol, "purity": purity,
+                "frames": [(M_*q, pur, why) for M_, pur, why in tried], "frame": dwell*q}
     return g
+
+def _lengths(rec):
+    """A length cluster for each record, in `rec`'s order: a new one where the sorted lengths jump by more than 10%"""
+    out, c, last = [0]*len(rec), 0, None
+    for i in sorted(range(len(rec)), key=lambda i: rec[i]["length"]):
+        if last is not None and rec[i]["length"] > 1.1*last:
+            c += 1
+        out[i], last = c, rec[i]["length"]
+    return out
+
+def _hopping(rec, k, M, need, purity):
+    """(BTUs a dwell, the BTU the first dwell starts at, its slots [(BTU, kind)], the carrier of each dwell of the cycle) when
+    the frame of M BTUs found is a cycle of a hopping network's dwells, or None: the shortest divisor of M whose repeats
+    each hold bursts of one carrier, the same slots whichever carrier it is, on two carriers or more"""
+    freqs = np.array([r["freq"] for r in rec])
+    kinds = np.array([str(r["kind"]) for r in rec])
+    if len(np.unique(freqs)) < 2:
+        return None
+    longest = max(need.values())
+    for D in (d for d in range(longest, M//2 + 1) if M % d == 0):
+        cell = k % D
+        places, inv = np.unique(cell, return_inverse=True)
+        here, agree = [], 0
+        for i, place in enumerate(places):
+            names, n = np.unique(kinds[inv == i], return_counts=True)
+            here.append((int(place), str(names[n.argmax()])))
+            agree += int(n.max())
+        if agree < purity*len(rec):
+            continue
+        # The dwell's start: a BTU no slot reaches over
+        taken = {(b + j) % D for b, kd in here for j in range(need[kd])}
+        if sum(need[kd] for _, kd in here) > D:
+            continue
+        for shift in (b for b, _ in here if (b - 1) % D not in taken or len(taken) == D):
+            dwell = (k - shift)//D
+            at = dwell % (M//D)
+            visits, alone = [], 0
+            for v in range(M//D):
+                f, n = np.unique(freqs[at == v], return_counts=True)
+                visits.append(float(f[n.argmax()]) if len(f) else None)
+                alone += int(n.max()) if len(f) else 0
+            if alone < purity*len(rec) or None in visits or len(set(visits)) < 2:
+                continue
+            first = int(shift + D*np.floor((k.min() - shift)/D))
+            turn = ((first - shift)//D) % len(visits)
+            return D, first, sorted(((b - shift) % D, kd) for b, kd in here), visits[turn:] + visits[:turn]
+    return None
 
 def _filled(first, at, tried, carrier, k, max_btus):
     """The frame to take: `first` (the shortest that holds together), or a longer one whose slots are filled when their

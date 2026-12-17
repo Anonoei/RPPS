@@ -24,7 +24,6 @@ def test_the_folder_says_the_base():
         assert _config.file_base(f) in _config.current._DOMAINS[domain].loaders, f
     assert _config.file_base(_config.find("fec", "rs/204_188", "block")) == "block"
     assert _config.file_base(_config.find("plan", "dvbrcs2/forward", "builder")) == "builder"
-    assert _config.file_base(_config.find("plan", "demo/mftdma")) == "plan"
     assert _config.file_base(_config.find("profile", "dvbs2/normal")) == "profile"
     assert _config.base_of("filter", ("iir", "sos", "x")) == "iir"
     with pytest.raises(ConfigError, match="one of the folders"):

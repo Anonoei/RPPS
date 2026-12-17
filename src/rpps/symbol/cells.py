@@ -196,7 +196,8 @@ class FrameOrder(_Cells):
     Frames are what the map's first frame of its cycle holds. Each is published as `{"cells": n}` from its first cell, for
     the steps that need to know how many there are (an interleaver's length). `say` names parameters of the map to publish
     with it (a PDSCH's bits a symbol, which a frame's size in bits follows). A map with no `frame_rank` leaves the cells as
-    they come, and the step still counts them. Receiving only; weights go with their symbols"""
+    they come, and the step still counts them. Encoding puts them back symbol after symbol, for `Carriers`; weights go with
+    their symbols"""
     BATCH = "moves" # (rpps.profile.batch)
     SAYS_BY_LENGTH = True # what it publishes depends on how much it is given, not on what (rpps.profile.compiled)
     name = "FrameOrder"
@@ -220,7 +221,9 @@ class FrameOrder(_Cells):
         return f"FrameOrder:{self.map.name}"
 
     def encode(self, data):
-        raise ConfigError("symbol FrameOrder only receives")
+        if not len(self.order):
+            return data.derive(np.zeros(0, np.complex64), Category.SYMBOL, dtype.SYMBOLS, Mod, dict(data.ctx), rep=Rep.SYMBOLS)
+        return super().encode(data)
 
     def decode(self, data):
         from ..base.control import publish
@@ -234,7 +237,8 @@ class FrameOrder(_Cells):
 
     def _move(self, x, w, ctx, enc):
         n = len(x)//self.width*self.width
-        at = (np.arange(n).reshape(-1, self.width)[:, self.order]).reshape(-1)
+        order = np.argsort(self.order) if enc else self.order
+        at = (np.arange(n).reshape(-1, self.width)[:, order]).reshape(-1)
         return x[at], None if w is None else w[at]
 
 class QDelay(_Cells):

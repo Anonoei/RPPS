@@ -24,5 +24,5 @@ def test_counting_does_not_nest_into_the_outer_count():
 
 def test_a_profile_check_counts_its_builds_and_loads():
     with _work.counting() as c:
-        rp.profile.check("demo/hdlc_header", loopback=True)
+        rp.profile.check("aprs/afsk1200", loopback=True)
     assert c["profile_builds"] >= 1 and c["step_builds"] >= 1 and sum(v for k, v in c.items() if k.startswith("loads.")) >= 1

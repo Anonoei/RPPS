@@ -4,10 +4,10 @@
     "a mobile's 231-symbol burst of a traffic slot, pi/4-DQPSK at 18 ksym/s, root raised cosine 0.35:",
     "tail bits, 216 scrambled bits (block 1), the 22-bit normal training sequence, 216 scrambled bits (block 2), tail",
     "bits. Training sequence 2: each block is a half-slot SCH/HD (or STCH) block of 124 information bits ((216, 101)",
-    "interleaver). The MAC PDU's fields are not read, and a traffic channel (speech or circuit data, the same training",
-    "sequence 1) is not decoded: it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended colour",
-    "code (its synchronization burst gives them). The burst is found by its training sequence's waveform, so the",
-    "capture is one channel at `sps` samples per symbol"
+    "interleaver). A traffic channel (speech or circuit data, the same training sequence 1) is not decoded:",
+    "it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended colour code (its synchronization",
+    "burst gives them). The burst is found by its training sequence's waveform, so the capture is one channel at `sps`",
+    "samples per symbol"
   ],
   "ref": "ETSI EN 300 392-2 8.2, 8.3.1.4.3, 9.4.4.2.1",
   "tags": ["tetra"],
@@ -18,7 +18,7 @@
     "adaptation": "per-burst",
     "duplex": "fdd",
     "hopping": "none",
-    "pairs": ["tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
+    "pairs": ["tetra/downlink", "tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
   },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
@@ -77,7 +77,7 @@
           },
           {"code": "interleave", "id": "deinterleave_1", "name": "block/tetra", "args": {"n": 216, "a": 101}},
           {"code": "fec", "id": "conv_1", "name": "tetra_rcpc/2_3"},
-          {"link": "header", "id": "mac_1", "name": "tetra_mac", "args": {"bits": 124}}
+          {"link": "header", "id": "mac_1", "name": "tetra_mac_ul", "args": {"bits": 124}}
         ],
         "sch_hd2": [
           {
@@ -88,7 +88,7 @@
           },
           {"code": "interleave", "id": "deinterleave_2", "name": "block/tetra", "args": {"n": 216, "a": 101}},
           {"code": "fec", "id": "conv_2", "name": "tetra_rcpc/2_3"},
-          {"link": "header", "id": "mac_2", "name": "tetra_mac", "args": {"bits": 124}}
+          {"link": "header", "id": "mac_2", "name": "tetra_mac_ul", "args": {"bits": 124}}
         ]
       }
     }

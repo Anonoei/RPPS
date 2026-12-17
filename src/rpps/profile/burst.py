@@ -139,7 +139,8 @@ class BurstRunner(Reporting):
         Fs, cf, t0 = self._input
         out = list(self.pre.take_messages()) if self.pre is not None else []
         for m in self._msgs:
-            out.append(m.placed(self.pre.to_input(m.sample) if self.pre is not None else m.sample, Fs, cf, t0))
+            back = self.pre.to_input if self.pre is not None else (lambda k: k)
+            out.append(m.placed(back(m.sample), Fs, cf, t0, start=None if m.start is None else back(m.start)))
         self._msgs = []
         return sorted((m for m in out if self.kinds is None or m.kind in self.kinds), key=lambda m: m.sample)
 
@@ -275,12 +276,25 @@ class BurstTxRunner:
             run = self.make_post()
         if w is not None and self.entry is not None and self.entry.on in ("both", "tx"): # its window's fields drive its steps
             run.inject(self.entry, {**w.fields(self.burst_tx.plan), **(fields or {})}, d.meta.pos, ("burst", self.bursts))
-        out = run(d, fields=fields)
+        own = fields
+        if w is not None: # (the fields that name the window placed the burst: the rest are the steps')
+            own = {k: v for k, v in fields.items() if k not in ("sequence", "superframe", "frame", "slot") or k in self._headers(run)} or None
+        out = run(d, fields=own)
         if w is not None: # The plan's burst start is its first symbol's: the samples before it (a pulse's tail) go earlier
             at -= out.meta.delay or 0.0
         self.burst_tx.add(out, at, freq)
         self.last = run
         self.bursts += 1
+
+    @staticmethod
+    def _headers(run):
+        """The fields a burst's transmit controls take"""
+        taken = set()
+        for e in getattr(run, "controls", None) or ():
+            if getattr(e, "on", None) in ("both", "tx"):
+                for targets in (getattr(e, "drive", None) or {}).values():
+                    taken |= set(targets.values()) if isinstance(targets, dict) else set()
+        return taken
 
     def _send_branches(self, frame, fields, at, freq):
         if self.rate is None:

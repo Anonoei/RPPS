@@ -295,7 +295,8 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 
 `python tools/check.py` picks the tests and benchmarks for the files changed (`--base dev` for the whole branch, `-n` to
-see the choice) and runs the tests and accuracy benchmarks side by side.
+see the choice) and runs the tests and accuracy benchmarks side by side. A changed definition calls for whole folders:
+`--narrow` runs only the test files that name a profile using it, for while you work on it.
 
 `python tools/compare.py REF <bench>` measures speed against another commit, running the two alternately so that the
 rest of the machine's work falls on both alike.

@@ -74,7 +74,9 @@ needs no description of its own: what the branches read, and what they don't:
      ...}
 
 A known region's entry: "range" or "after", one of "sequence" (a name, or {"step": id}), "word" (with "bits"; "order"
-lsb: sent least significant first), "scramble" (its sequence over zeros, from the region's start; "args") or "balance"
+lsb: sent least significant first), "scramble" (its sequence over zeros, from the region's start; "args"), "map" (a
+resource map's known cells as carrier values: the OFDM symbols of its frame "symbols", an expression over the fields; "args":
+synchronization and reference signals; "add": true lays them over the known regions before it) or "balance"
 (bits worked out from the rest of the frame: {"over": [a, b], "values": [0, 1, 3, 2], "total": t} reads the frame's bits a
 to b in words as wide as the range, each word's value from "values", and fills the range with the word whose value makes
 the sum t mod the number of values: TETRA's phase adjustment bits), and "if", an expression over the frame's fields.
@@ -93,6 +95,10 @@ They are the branch step's own fields: a `select` or signalled `take` names the 
 "when": "t3 % 10 >= 2"}), read for a frame once the step has published (before, as for any step: "missing"), and on
 transmit each frame has them, for `select`, `known` regions' "if" and "tx" "fields" (an SCH's fields from `fn`). A
 branch reading them must run after the one whose step gives them.
+
+A "tx" "plan"'s rule gives any step of a branch its fields for the frame: a header's values, a control the operator
+takes, or an argument of the step's definition as "args.<name>", loaded again for the frame and started over (a
+scrambler seeded by the subframe: {"scr": {"args.ns": {"calc": "2*sf"}}}).
 
 **Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
 sub-channel, a physical layer pipe):
@@ -489,6 +495,20 @@ class BranchChain(Runner):
         self.idle = None # ((position, stream), output) of the last run that read nothing and gave nothing
         self.taken = None # Taken: positions of a branch that reads part of the frames; None: the trunk's own
 
+    def trunk_message(self, m, frames):
+        """A copy of a message of this branch at trunk positions: its sample, and where the frame it is from starts (an
+        inner frame's if it has one, else the last of `frames` at or before it)"""
+        import bisect
+        import copy
+        m = copy.copy(m)
+        m.sample = self.trunk_pos(m.sample)
+        if m.start is not None:
+            m.start = self.trunk_pos(m.start)
+        else:
+            i = bisect.bisect_right(frames, m.sample) - 1
+            m.start = frames[i] if i >= 0 else None
+        return m
+
     def trunk_pos(self, pos):
         return pos if self.taken is None else self.taken.to_trunk(pos)
 
@@ -643,6 +663,7 @@ class BranchRunner(Reporting):
         self._next = None # The input position the next block starts at
         self.held = None # Trunk output short of a whole frame
         self._starts = [] # Frame starts a control gave (trunk output positions), not yet used
+        self.frame_at = [] # Where the frames given to the branches start, for their messages
         self._input, self._said = (1.0, 0.0, None), ()
         self._pending = [] # Trunk changes for branches that read part of the frames, until their frame has been looked at
         self.upstream.clear()
@@ -758,6 +779,10 @@ class BranchRunner(Reporting):
         frames = []
         if self.frame is not None or self.framed:
             data, frames = self._frames(data)
+            if frames:
+                self.frame_at += [a for a, _ in frames]
+                if len(self.frame_at) > 2*settings.runner.FRAMES:
+                    del self.frame_at[:-settings.runner.FRAMES]
         self.bus.frames = frames
         parent = data.meta.stream
         subs = parent.states.get(self)
@@ -801,10 +826,14 @@ class BranchRunner(Reporting):
             out = list(self.trunk.take_messages()) if self.trunk is not None else []
             for chain in self.chains.values():
                 for m in chain.take_messages():
-                    at = chain.trunk_pos(m.sample)
-                    pos = self.trunk.to_input(at) if self.trunk is not None else at
-                    out.append(m.placed(pos, Fs, cf, t0))
+                    out.append(self.message_placed(chain, m, Fs, cf, t0))
         return sorted((m for m in out if self.kinds is None or m.kind in self.kinds), key=lambda m: m.sample)
+
+    def message_placed(self, chain, m, Fs, cf, t0):
+        """A branch's message in the stream the runner was given, with where its frame starts there"""
+        m = chain.trunk_message(m, self.frame_at)
+        back = self.trunk.to_input if self.trunk is not None else (lambda k: k)
+        return m.placed(back(m.sample), Fs, cf, t0, start=None if m.start is None else back(m.start))
 
     def _release(self, chain):
         """The trunk's changes for a branch reading part of the frames, those whose frame has been looked at"""

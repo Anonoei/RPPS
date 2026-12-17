@@ -1,0 +1,157 @@
+{
+  "comment": [
+    "GSM's uplink slots from the cell's downlink: an IMMEDIATE ASSIGNMENT gives the mobile whose request it answers an",
+    "SDCCH and its SACCH, whose uplink frames follow from the channel and the frame number (45.002 clause 7, Table 4),",
+    "three timeslots after the downlink's. Feed it profile/gsm/downlink's messages: the SCH says the frame number.",
+    "A slot's owner is the request's `ra`. Planned for 40 multiframes of 51 (9.4 s): a release is not read.",
+    "Traffic channels are not planned"
+  ],
+  "ref": "3GPP TS 45.002 V19.0.0 Table 4, TS 44.018 9.1.18",
+  "tags": ["gsm"],
+  "clock": 27000000.0,
+  "follow": {
+    "kind": "block",
+    "slot": 0.000576923076923077,
+    "slots": 8,
+    "at": -3.1e-05,
+    "symbol_rate": 270833.3333333333,
+    "bw": 200000.0,
+    "count": {
+      "kind": "sch",
+      "value": "51*((10*(2*t3h + t3l) + 1 - t2) % 26) + 10*(2*t3h + t3l) + 1 + 1326*(512*t1h + 2*t1m + t1l)",
+      "every": 0.004615384615384616,
+      "mod": 2715648,
+      "as": "fn"
+    },
+    "reserve": [
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*((15 + 4*(channel_type - 8) + 0 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*((15 + 4*(channel_type - 8) + 1 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*((15 + 4*(channel_type - 8) + 2 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*((15 + 4*(channel_type - 8) + 3 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*(((47 + 4*(channel_type - 8) if (channel_type - 8) < 4 else 98 + 4*((channel_type - 8) - 4)) + 0 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*(((47 + 4*(channel_type - 8) if (channel_type - 8) < 4 else 98 + 4*((channel_type - 8) - 4)) + 1 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*(((47 + 4*(channel_type - 8) if (channel_type - 8) < 4 else 98 + 4*((channel_type - 8) - 4)) + 2 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 8 <= channel_type < 16",
+        "owner": "ra",
+        "after": "8*(((47 + 4*(channel_type - 8) if (channel_type - 8) < 4 else 98 + 4*((channel_type - 8) - 4)) + 3 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C8"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((37 if channel_type == 4 else 41 if channel_type == 5 else 47 if channel_type == 6 else 0) + 0 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((37 if channel_type == 4 else 41 if channel_type == 5 else 47 if channel_type == 6 else 0) + 1 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((37 if channel_type == 4 else 41 if channel_type == 5 else 47 if channel_type == 6 else 0) + 2 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((37 if channel_type == 4 else 41 if channel_type == 5 else 47 if channel_type == 6 else 0) + 3 - fn) % 51) + tn + 3",
+        "times": "40",
+        "every": "408",
+        "fields": {"channel": "SDCCH/4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((57 if channel_type == 4 else 61 if channel_type == 5 else 6 if channel_type == 6 else 10) + 0 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((57 if channel_type == 4 else 61 if channel_type == 5 else 6 if channel_type == 6 else 10) + 1 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((57 if channel_type == 4 else 61 if channel_type == 5 else 6 if channel_type == 6 else 10) + 2 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C4"}
+      },
+      {
+        "if": "pd == 6 and message == 63 and dedicated == 0 and 4 <= channel_type < 8",
+        "owner": "ra",
+        "after": "8*(((57 if channel_type == 4 else 61 if channel_type == 5 else 6 if channel_type == 6 else 10) + 3 - fn) % 102) + tn + 3",
+        "times": "20",
+        "every": "816",
+        "fields": {"channel": "SACCH/C4"}
+      }
+    ]
+  }
+}

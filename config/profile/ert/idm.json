@@ -7,7 +7,7 @@
     "payload. Keying, chip rate and Manchester sense as ert/scm"
   ],
   "tags": ["ert"],
-  "steps": {"sync": {"sequence": "ert_idm_start", "length": 1408}, "message": {"name": "ert_idm"}},
+  "steps": {"sync": {"word": "ert_idm_start", "length": 1408}, "message": {"name": "ert_idm"}},
   "loopback": {"bytes": 57, "frames": 3},
   "controls": {
     "message": {

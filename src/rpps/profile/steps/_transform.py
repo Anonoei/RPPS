@@ -79,7 +79,7 @@ def _wave_ofdm(kind, spec, rep, ctx):
         t = symbol.load_map(spec["map"], **(spec.get("args") or {})).timing()
     else:
         t = {"n_fft": spec.get("n_fft", 64), "n_cp": spec.get("n_cp", 16), **_given(spec, ("cps", "frame", "covers"))}
-    return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back", "carrier", "carrier_period"))))], [(STAGE, wave.OFDMTx(**t))], Rep.SYMBOLS
+    return [(STAGE, wave.OFDMRx(**t, **_given(spec, ("back", "carrier", "carrier_period"))))], [(STAGE, wave.OFDMTx(**t, **_given(spec, ("shift",))))], Rep.SYMBOLS
 
 # ---- symbol, code, link (operators that encode and decode)
 
@@ -344,7 +344,8 @@ def _code_insert(kind, spec, rep, ctx):
         if not spec.get("length"):
             raise ConfigError(f"code insert {spec.get('id', 'insert')!r}: needs a `word`, "
                               "`lead` or `tail`, or the `length` of the word the soft bits are part of")
-        return [(DECODE, code.Place(spec["length"], spec.get("offset", 0)))], [], Rep.CHANNEL
+        place = lambda: code.Place(spec["length"], spec.get("offset", 0), spec.get("part"), spec.get("every"))
+        return [(DECODE, place())], ([(ENCODE, place())] if spec.get("part") else []), Rep.CHANNEL
     from ...sequence.word import word_bits
     def ends(key):
         m = spec.get(key)
@@ -515,7 +516,8 @@ declare_steps("wave",
     "covers": "list [block, signs] a sign each block of a first symbol (null: none)", "frame": "int|list symbols a frame",
     "back": "int samples the window starts into the prefix",
     "carrier": "float [Hz] the carrier phase each symbol is turned by, from the start of each carrier_period (0: none)",
-    "carrier_period": "int samples a carrier phase is counted in (a subframe)"})
+    "carrier_period": "int samples a carrier phase is counted in (a subframe)",
+    "shift": "float transmit: subcarriers the signal is sent up from the grid, each symbol from phase zero (what `carrier` takes off)"})
 
 declare_steps("symbol",
     constellation={"name": "str the definition (or shape)", "shape": "str a generated shape (\"16QAM\")",
@@ -564,6 +566,8 @@ declare_steps("code",
     "order": "str{msb,lsb} bit order", "zc": "dict symbols: a Zadoff-Chu word: length, root, shift",
     "length": "int bits or symbols a frame; alone: the length of the word the soft bits are part of",
     "restore": "any put back the word not sent", "offset": "int where in that word the soft bits start",
+    "part": "int transmit: the bits of each such word that are sent, from `offset`",
+    "every": "int transmit: words after which `offset` moves on by `part`",
     "lead": "dict transmit: a word before the first frame (word, repeat)",
     "tail": "dict transmit: a word after each frame, or with no word of its own after the last"})
 

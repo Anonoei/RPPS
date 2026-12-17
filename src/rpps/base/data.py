@@ -121,7 +121,8 @@ class DataBlock:
             start = stream.out_pos.get(stage)
             out_meta.pos = meta.pos if start is None else start + gap
             out_meta.timed = True
-            stream.out_pos[stage] = out_meta.pos + len(out)
+            if start is not None or len(out) or len(self):
+                stream.out_pos[stage] = out_meta.pos + len(out)
             res = self.derive(out, cat, self.DT, ctx=dict(self.ctx), meta=out_meta, rep=self.REP)
             if masks: # (not derive's: as long as the input is not the same items)
                 res.failed = meta.failed
@@ -138,13 +139,15 @@ class DataBlock:
             rep = Rep.SYMBOLS if one_per_symbol else None
         out_meta = meta.fork()
         start = stream.out_pos.get(stage)
+        placed = start is not None
         if start is None: # First block this stage sees in the stream: its outputs start where its input is, at the new rate
             start = int(round(meta.pos * meta.op.Fs / meta.state.Fs)) if meta.state.Fs else 0
         elif gap: # A gap at the input's rate, at the output's
             start += int(round(gap * meta.op.Fs / meta.state.Fs)) if meta.state.Fs else gap
         out_meta.pos = start # Then it counts its own outputs: independent of how the blocks were cut
         out_meta.timed = True
-        stream.out_pos[stage] = start + len(out)
+        if placed or len(out) or len(self): # (nothing in yet, a step before still searching for where the stream starts:
+            stream.out_pos[stage] = start + len(out) # the first items say where this stage's outputs do)
         if gives in (Rep.CHANNEL, Rep.DATA): # Bits from samples or symbols: LLRs when real, else hard
             dt = dtype.LLR if out.dtype.kind == "f" else dtype.MAPPED_HARD
             return Mod(out, cat, dt, dict(self.ctx), out_meta, gives)

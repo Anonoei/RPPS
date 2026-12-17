@@ -4,12 +4,17 @@ tail bits and extended training sequence, pi/4-DQPSK at 18 ksym/s with a root ra
 
 Not checked against a real TETRA uplink: the text of the standard alone (the order of the colour code's fields, MCC first,
 is read from clause 23)"""
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import rpps as rp
+from rpps.link.fields import Schema
 
 SPS = 8
+CONFIG = Path(__file__).parents[3]/"config"
 DPHI = {(1, 1): -3, (0, 1): 3, (0, 0): 1, (1, 0): -1} # (b1, b2): multiples of pi/4
 
 def crc16(bits):
@@ -134,10 +139,22 @@ def air(bursts, rng, gap=40, noise=0.02):
     x = np.concatenate(parts)
     return (x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
 
-def payload(m):
-    """(the MAC PDU's two type bits then the payload's 8*n - 6 bits) as one list"""
-    bits = np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)).tolist()
-    return [m.fields["pdu_type"] >> 1, m.fields["pdu_type"] & 1] + bits
+def schema(header, bits):
+    fields = [dict(f, value=bits) if f["name"] == "block" else f
+              for f in json.loads((CONFIG/"header"/"link"/f"{header}.json").read_text())["fields"]]
+    return Schema(fields, name=header)
+
+HEADERS = {92: "tetra_mac_ul_subslot", 268: "tetra_mac_ul", 124: "tetra_mac_ul"}
+
+def payload(m, n, header=None):
+    """the block's n information bits again: the MAC header's fields written back, then the payload"""
+    head = list(map(int, schema(header or HEADERS[n], n).build(m.fields)))
+    return head + np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)).tolist()[:n - len(head)]
+
+def split(info, header):
+    """(header fields, payload bits) of a block's information bits"""
+    fields, used = schema(header, len(info)).parse(np.asarray(info, bool))
+    return fields, np.array(info[used:], bool)
 
 def test_the_checks_are_the_specs():
     assert len(X) == 30 and len(N1) == len(P1) == 22
@@ -151,7 +168,7 @@ def test_control_bursts_with_gaps(block):
     infos = [list(rng.integers(0, 2, 92)) for _ in range(4)]
     got = receive(air([control_burst(i, e) for i in infos], rng), block=block, mcc=262, mnc=1234, cc=7)
     assert [m.crc_ok for m in got] == [True]*4
-    assert [payload(m)[:92] for m in got] == infos
+    assert [payload(m, 92) for m in got] == infos
 
 def test_noise_and_a_carrier_offset():
     rng = np.random.default_rng(3)
@@ -160,7 +177,7 @@ def test_noise_and_a_carrier_offset():
     x = air([control_burst(i, e) for i in infos], rng, noise=0.1)
     x = (x*np.exp(2j*np.pi*250*np.arange(len(x))/(18000.0*SPS))).astype(np.complex64)
     got = receive(x, mcc=901, mnc=16383, cc=63)
-    assert [m.crc_ok for m in got] == [True]*3 and [payload(m)[:92] for m in got] == infos
+    assert [m.crc_ok for m in got] == [True]*3 and [payload(m, 92) for m in got] == infos
 
 def test_another_colour_code_does_not_read():
     rng = np.random.default_rng(4)
@@ -178,7 +195,7 @@ def test_a_full_slot_block():
     e = ecc(1, 2, 3)
     infos = [list(rng.integers(0, 2, 268)) for _ in range(3)]
     got = receive(air([full_slot(i, e) for i in infos], rng), "tetra/uplink_f", mcc=1, mnc=2, cc=3)
-    assert [m.crc_ok for m in got] == [True]*3 and [payload(m)[:268] for m in got] == infos
+    assert [m.crc_ok for m in got] == [True]*3 and [payload(m, 268) for m in got] == infos
 
 def test_two_half_slot_blocks():
     rng = np.random.default_rng(6)
@@ -187,7 +204,7 @@ def test_two_half_slot_blocks():
     got = receive(air([two_halves(a, b, e) for a, b in pairs], rng), "tetra/uplink_hd", mcc=262, mnc=1, cc=5)
     assert [m.crc_ok for m in got] == [True]*6
     assert [m.kind for m in got].count("mac_1") == 3
-    assert sorted((payload(m)[:124] for m in got), key=str) == sorted([a for a, b in pairs] + [b for a, b in pairs], key=str)
+    assert sorted((payload(m, 124) for m in got), key=str) == sorted([a for a, b in pairs] + [b for a, b in pairs], key=str)
 
 @pytest.mark.parametrize("name,branches", [("tetra/uplink", {"sch_hu": 90}), ("tetra/uplink_f", {"sch_f": 266})])
 def test_transmit_is_the_mobiles_burst(name, branches):
@@ -198,14 +215,15 @@ def test_transmit_is_the_mobiles_burst(name, branches):
     p = rp.profile.load(name, mcc=262, mnc=1234, cc=7)
     tx = p.tx()
     key = next(iter(branches))
-    y = tx([{key: np.array(info[2:], bool)}], fields={"mac": {"pdu_type": info[0]*2 + info[1]}}, rate=18000)
+    said, body = split(info, HEADERS[n])
+    y = tx([{key: body}], fields={"mac": said}, rate=18000)
     y2 = tx.flush()
     x = np.concatenate([np.asarray(d.data) for d in (y, y2) if d is not None])
     ref = wave((control_burst if n == 92 else full_slot)(info, ecc(262, 1234, 7)), rng, lead=0, noise=0)
     c = np.abs(np.correlate(x, ref, "full")).max()
     assert c/np.sqrt((np.abs(x)**2).sum()*(np.abs(ref)**2).sum()) > 0.99
     got = receive(np.concatenate((np.zeros(300, complex), x, np.zeros(300, complex))).astype(np.complex64), name, mcc=262, mnc=1234, cc=7)
-    assert [m.crc_ok for m in got] == [True] and payload(got[0])[:n] == info
+    assert [m.crc_ok for m in got] == [True] and payload(got[0], n) == info
 
 def test_listed():
     assert {"uplink", "uplink_f", "uplink_hd"} <= set(rp.profile.ls()["tetra"])

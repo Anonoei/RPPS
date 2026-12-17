@@ -123,10 +123,15 @@ class ChangeControl:
         self.changes.append(ch)
         self._note_outside(ch)
 
-    def drive(self, sid, params, pos, key):
+    def drive(self, sid, params, pos, key, now=False):
         """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
-        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them"""
+        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them.
+        now: all of them at once (frames that give the runner no items have no positions to tell them apart)"""
         slots = {i: dict(params) for i in self.step_slots.get(sid, [])}
+        if now:
+            for i, ps in slots.items():
+                self.apply_params(self.slots[i], ps, pos)
+            return
         if 0 in slots:
             self.apply_params(self.slots[0], slots.pop(0), pos)
         if not slots or not self._remember(key):
@@ -230,6 +235,8 @@ class ChangeControl:
             self._report("restart", step=st.id, params=build, at=pos, discarded=[str(o) for o in ops_old])
         elif build and st.controls.get("name") == _ctl.LIVE:
             slot.op.mark_frame() # Nothing changed: a frame starts here all the same
+        if self.direction == "tx" and any(st.is_load_arg(p) for p in params):
+            slot.op.mark_frame() # (arguments given a transmitter's frame: it starts over, the operator a new one or not)
         live = self._mine(slot, live)
         try:
             self._control(slot.op, live)

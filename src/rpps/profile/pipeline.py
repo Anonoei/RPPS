@@ -205,9 +205,7 @@ class _Worker:
             packet["out"][name] = _pack(d)
         for name in self.group:
             for m in rx.chains[name].take_messages():
-                at = rx.chains[name].trunk_pos(m.sample)
-                m = copy.copy(m)
-                m.sample = at
+                m = rx.chains[name].trunk_message(m, rx.frame_at)
                 packet["messages"].setdefault(name, []).append(m)
         return packet
 
@@ -441,7 +439,8 @@ class PipelineRx:
             out = kept + list(trunk.take_messages())
             found, self._messages = self._messages, {}
             for name in self.order:
-                out += [m.placed(trunk.to_input(m.sample), Fs, cf, t0) for m in found.get(name, ())]
+                out += [m.placed(trunk.to_input(m.sample), Fs, cf, t0, start=None if m.start is None else trunk.to_input(m.start))
+                        for m in found.get(name, ())]
         kinds = self.rx.kinds
         return sorted((m for m in out if kinds is None or m.kind in kinds), key=lambda m: m.sample)
 

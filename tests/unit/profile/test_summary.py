@@ -21,7 +21,7 @@ from rpps.profile.describe import code, interleaver, modulation, of_demod, of_si
     ("irig106/soqpsk_tg", "SOQPSK-TG"),
     ("ft8/standard", "8FSK:LDPC_174.91:CRC14-FT8"),
     ("vdes/ter", "RRC_0.30:PI/4-QPSK:SCR_VDES:TURBO"),
-    ("nr/downlink", "OFDM"),                        # (its OFDM is inside its branches)
+    ("nr/downlink", "OFDM:{SCR_NR-PBCH:POLAR:SCR_NR-PBCH-PAYLOAD:INT_BLOCK_32|SCR_NR-PDCCH:POLAR|SCR_NR-PDSCH:SEGMENTED}"), # (its codes are its transmit branches')
 ])
 def test_a_profiles_layers(name, said):
     assert rp.profile.summary(name) == said

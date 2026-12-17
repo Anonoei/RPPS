@@ -874,7 +874,7 @@ declare_merged(
     "publish_words": "bool publish the header's words", "gpu": "bool on the GPU",
     "pilot": "dict transmit: the pilot the frames are found by, beside the channel (sequence, sps, level_db, turn)",
     "threshold": "float the correlation a frame needs", "max_length": "int the longest frame",
-    "before": "int symbols of the frame before the word", "length": "int symbols a frame (bits: bits a frame)",
+    "before": "int|dict symbols of the frame before the word (a dict: of each of `words`)", "length": "int symbols a frame (bits: bits a frame)",
     "segments": "int|str|list parts correlated apart (\"auto\", or where each ends)", "scale": "bool scale the symbols by the word",
     "polarity": "bool match the inverted word too", "cfo": "any take off a frequency offset",
     "classify": "list constellations told apart", "margin": "float how much better the best must be",

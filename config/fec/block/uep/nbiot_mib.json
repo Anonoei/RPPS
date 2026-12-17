@@ -1,0 +1,14 @@
+{
+  "type": "uep",
+  "comment": [
+    "NB-IoT's NPBCH code: the 50 bits of the MIB and its CRC, tail-biting rate 1/3, one code word each.",
+    "For a transmitter whose MIBs differ from frame to frame:",
+    "the stream code k7_133_171_165/1_3 makes one word of a call"
+  ],
+  "ref": "3GPP TS 36.212 6.4.1.2, 5.1.3.1",
+  "tags": ["nb-iot"],
+  "constraint": 7,
+  "generator": [[1, 0, 1, 1, 0, 1, 1], [1, 1, 1, 1, 0, 0, 1], [1, 1, 1, 0, 1, 0, 1]],
+  "termination": "tailbiting",
+  "parts": [{"coded": 150, "puncture": [[1], [1], [1]]}]
+}

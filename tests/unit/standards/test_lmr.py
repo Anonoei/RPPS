@@ -142,7 +142,7 @@ def test_a_followed_param_is_not_written_into_the_demod():
     from types import SimpleNamespace
     from rpps.analysis.identify.capture._result import SignalID
     q = SimpleNamespace(signal=SimpleNamespace(mid=1e3, width=12e3, Fs=1e6), profile_name="p25/channel",
-                        profile_params={"phase": "4800"}, inverted=False, fec=None, det=None)
+                        profile_params={"phase": "4800"}, inverted=False, _inverted=False, fec=None, det=None)
     assert SignalID.demod.fget(q)["params"] == {}
 
 def test_a_short_p25_signal_is_still_a_candidate():

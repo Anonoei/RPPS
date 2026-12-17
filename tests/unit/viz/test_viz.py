@@ -1,4 +1,6 @@
 """Every plot draws (Agg backend, tests/unit/conftest.py), and the ones that animate update the line they returned"""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -6,6 +8,11 @@ pytest.importorskip("matplotlib")
 import matplotlib.pyplot as plt
 
 import rpps as rp
+
+@pytest.fixture(autouse=True)
+def _mftdma(config_layer):
+    """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""
+    config_layer(str(Path(__file__).resolve().parents[2]/"support"/"config"))
 from rpps.viz.plots import freq, time, eye
 
 

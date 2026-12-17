@@ -97,7 +97,7 @@
               },
               {"code": "interleave", "id": "deinterleave", "name": "block/tetra", "args": {"n": 432, "a": 103}},
               {"code": "fec", "id": "conv", "name": "tetra_rcpc/2_3"},
-              {"link": "header", "id": "mac_pdu", "name": "tetra_mac", "args": {"bits": 268}}
+              {"link": "header", "id": "mac_pdu", "name": "tetra_mac_dl", "args": {"bits": 268}}
             ]
           }
         ]

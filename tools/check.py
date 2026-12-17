@@ -5,12 +5,16 @@
     python tools/check.py --base dev       # everything since the branch left dev
     python tools/check.py -n               # say what would run
     python tools/check.py --no-bench src/rpps/sync/costas.py    # these files, tests only
+    python tools/check.py --narrow         # a changed definition: only the tests that name a profile using it
 
 The tests and the accuracy benchmarks (seeded: the same counts whatever else runs) go side by side, sharing the
 workers; the speed benchmarks run after, one at a time, each against the commit the change started from
 (tools/compare.py). An accuracy benchmark with no baseline on this machine is left out and named (take one with
 --update-baseline on a known good commit). Output goes to .benchmarks/check/<name>.log.
-The choice is by folder, so it is quick and not complete: run the whole suite before merging.
+The choice is by folder, so it is quick and not complete: run the whole suite before merging. A changed definition
+calls for four folders; --narrow follows it through the definitions that name it to the profiles that use it, and runs
+the test files that name one of those (the sweeps over every profile are left out; a definition no profile is found to
+use keeps its folders).
 """
 import argparse
 import os
@@ -70,9 +74,55 @@ def tests_for(path):
     return []
 
 
-def plan(paths):
+def named_by(path, texts):
+    """The definitions that name this one: by its path below its resource (config/fec/block/uep/x.json: "uep/x",
+    "block/uep/x"), or, where nothing does, by its bare name ("x": a sequence)"""
+    parts = Path(path).with_suffix("").parts[2:]
+    if not parts: # (the config folder's own files: tags)
+        return []
+    for names in ({"/".join(parts[i:]) for i in range(len(parts) - 1)}, {parts[-1]}):
+        found = [p for p, text in texts.items() if p != path and any(f'"{n}"' in text for n in names)]
+        if found:
+            return found
+    return []
+
+
+def profiles_using(path, texts):
+    """The profiles a definition reaches, itself one or through the definitions that name it. texts: {config path: text}"""
+    found, todo = {path}, [path]
+    while todo:
+        for other in named_by(todo.pop(), texts):
+            if other not in found:
+                found.add(other)
+                todo.append(other)
+    return sorted(Path(p).with_suffix("").relative_to("config/profile").as_posix()
+                  for p in found if p.startswith("config/profile/"))
+
+
+def narrowed(path, texts, tests):
+    """The test files that name a profile a changed definition reaches, or None: nothing to go by. tests: {path: text}"""
+    profiles = profiles_using(path, texts)
+    if not profiles:
+        return None
+    said = [q for name in profiles for q in (f'"{name}"', f"'{name}'")]
+    return [t for t, text in tests.items() if any(q in text for q in said)] or None
+
+
+def texts_of(folder, pattern):
+    return {p.relative_to(ROOT).as_posix(): p.read_text() for p in (ROOT / folder).rglob(pattern)}
+
+
+def plan(paths, narrow=False):
     """(test paths, accuracy benchmarks, speed benchmarks) for the changed files"""
-    tests = {t for p in paths for t in tests_for(p) if (ROOT / t).exists()}
+    tests, rest = set(), list(paths)
+    if narrow and any(p.startswith("config/") for p in paths):
+        defs, known = texts_of("config", "*.json"), texts_of(TESTS, "test_*.py")
+        for p in paths:
+            got = narrowed(p, defs, known) if p.startswith("config/") and p.endswith(".json") else None
+            if got:
+                tests |= {*got, f"{TESTS}/policy"}
+                rest.remove(p)
+    tests |= {t for p in rest for t in tests_for(p) if (ROOT / t).exists()}
     tests = {t for t in tests if not any(t != o and t.startswith(f"{o}/") for o in tests)}
     packages = {Path(p).parts[2] for p in paths if p.startswith("src/rpps/") and len(Path(p).parts) > 3}
     if any(p.startswith("csrc/") for p in paths):
@@ -110,13 +160,14 @@ def main(argv=None):
     ap.add_argument("paths", nargs="*", help="changed files (default: what git says)")
     ap.add_argument("--base", help="compare with where the branch left this one (default: uncommitted changes)")
     ap.add_argument("--workers", type=int, default=max(2, _bench.default_jobs()), help="processes in all")
+    ap.add_argument("--narrow", action="store_true", help="a changed definition: the test files naming a profile that uses it")
     ap.add_argument("--no-bench", action="store_true")
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("-n", "--dry-run", action="store_true")
     a = ap.parse_args(argv)
     since = started(a.base)
     paths = a.paths or changed(since)
-    tests, accuracy, speed = plan(paths)
+    tests, accuracy, speed = plan(paths, a.narrow)
     if a.no_tests:
         tests = []
     if a.no_bench:

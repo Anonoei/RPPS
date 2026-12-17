@@ -339,8 +339,12 @@ A plan (`rpps.plan`) comes from where the network keeps it:
 - **A definition**, `config/plan/<family>/<name>.json`, in the same model: a standard's fixed structure, a test. A
   sequence's `hop` moves its frames from channel to channel (an expression); a
   frame's `repeat` and `every` make a train of bursts.
+- **From what the senders reserve**, where each transmission says which slots its sender will use next (a
+  self-organising TDMA): `b = rp.plan.builder("ais/sotdma")`, `b.feed(message, Fs)` for each message of the channel,
+  and `b.plan` has the reserved slots, each under its station.
 - **Learned from the bursts**, when the forward link is not heard: `rp.analysis.burst.learn_plan(bursts)` finds
-  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`).
+  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`). A network that hops is learned as
+  its dwell and a `hop` over the channels in the order it visits them.
 
 Whether a plan, from anywhere, explains the bursts: `rp.analysis.burst.check_plan(plan, bursts)` fits its origin
 and clock to them and puts each in a slot of its carrier (in a slot of its kind, another kind's, overrunning it, or

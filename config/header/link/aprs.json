@@ -1,0 +1,49 @@
+{
+  "type": "link",
+  "comment": [
+    "An APRS packet's AX.25 header, inside the frame the framing step gives (`length`: the frame's bits):",
+    "the destination, source and digipeater addresses (the last has ext 1), the control field (UI: 3) and the PID.",
+    "The payload is the APRS information field, read as its data type identifier and the text after it"
+  ],
+  "ref": "AX.25 v2.2 3.12, 4.2; APRS Protocol Reference 1.0.1 chapter 5",
+  "tags": ["aprs", "ax.25"],
+  "order": "msb",
+  "fields": [
+    {
+      "name": "addresses",
+      "until": "ext == 1",
+      "fields": [
+        {"name": "call", "type": "text", "bytes": 6, "shift": 1},
+        {"name": "ch", "bits": 1},
+        {"name": "rr", "bits": 2, "default": 3},
+        {"name": "ssid", "bits": 4},
+        {"name": "ext", "bits": 1}
+      ]
+    },
+    {"name": "control", "bits": 8, "default": 3},
+    {"name": "pid", "bits": 8, "default": 240}
+  ],
+  "payload_fields": [
+    {
+      "name": "type",
+      "bits": 8,
+      "enum": {
+        "33": "position",
+        "41": "item",
+        "39": "Mic-E (old)",
+        "47": "position with time",
+        "58": "message",
+        "59": "object",
+        "61": "position, messaging",
+        "62": "status",
+        "63": "query",
+        "64": "position with time, messaging",
+        "84": "telemetry",
+        "95": "weather",
+        "96": "Mic-E"
+      }
+    },
+    {"name": "text", "type": "text", "bytes": "left//8"}
+  ],
+  "framed": true
+}

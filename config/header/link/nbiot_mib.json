@@ -11,9 +11,7 @@
   "tags": ["nb-iot"],
   "params": {"mask": {"default": 0, "comment": "the CRC's mask: 0x0000 (1 port), 0xFFFF (2)"}},
   "order": "msb",
-  "fields": [],
-  "payload": "34",
-  "payload_fields": [
+  "fields": [
     {"name": "sfn_msb", "bits": 4},
     {"name": "hyper_sfn_lsb", "bits": 2},
     {"name": "sib1_scheduling", "bits": 4},
@@ -27,5 +25,6 @@
     {"name": "operation_info", "bits": 5},
     {"name": "spare", "bits": 11}
   ],
+  "payload": "0",
   "fcs": {"crc": "crc16_xmodem", "mask": {"param": "mask"}}
 }

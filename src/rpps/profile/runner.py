@@ -503,12 +503,14 @@ class Runner(ChangeControl, Rerun, Reporting):
                     slot.rate = len(out)/len(piece)
                 rate = slot.rate
             m = out.meta.fork()
-            if slot.out_next is None:
-                slot.out_next = int(round(piece.meta.pos*(rate or 1.0)))
-            m.pos = slot.out_next
-            slot.out_next += len(out)
+            at = slot.out_next
+            if at is None:
+                at = int(round(piece.meta.pos*(rate or 1.0)))
+            m.pos = at
+            if slot.out_next is not None or len(piece) or len(out): # (nothing in yet says nothing about where it starts)
+                slot.out_next = at + len(out)
             out.meta = m
-        if not slot.map or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
+        if (not slot.map and (len(piece) or len(out))) or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
             slot.map.add(piece.meta.pos, out.meta.pos, rate or 1.0)
         ctl = self._stream.control # (its lists are emptied in place: a parallel runner's front reports from two threads)
         if ctl is not None and ctl.messages:

@@ -722,6 +722,25 @@ class Interleaver(Coding):
             out.SCOPE = STREAM
         return out
 
+    def takes(self, encode):
+        """A block interleaver whose definition is "of_symbols" moves symbols too, `symbol` of them a unit (LTE's PDCCH
+        quadruplets, with empty ones among them)"""
+        got = super().takes(encode)
+        if got is None or not getattr(self.encoder, "of_symbols", False):
+            return got
+        from ..base.types import Rep
+        return {*got, Rep.SYMBOLS}
+
+    def _run(self, data, enc):
+        from ..base.types import Rep
+        if self.encoder is None or data.REP != Rep.SYMBOLS:
+            return super()._run(data, enc)
+        ctx = dict(data.ctx)
+        self._frame_start(data, ctx, enc)
+        x = align(ctx, (self, enc), np.asarray(data.data), self._block(enc), pad=enc, log=self.log)
+        y = x if not len(x) else (self.encoder.encode(x) if enc else self.decoder.deinterleave(x))
+        return data.derive(y, self.CATEGORY, data.DT, type(data), ctx, rep=Rep.SYMBOLS)
+
     @property
     def held_bits(self):
         """Bits a transmitter sends after its data for the last of it to come out of the deinterleaver: a Forney

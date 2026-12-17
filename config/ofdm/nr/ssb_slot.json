@@ -1,0 +1,53 @@
+{
+  "extends": "nr/slot",
+  "comment": [
+    "An NR slot a transmitter puts an SS/PBCH block in (38.211 7.4.3.1), from symbol `first`:",
+    "the PSS and SSS, the PBCH's DM-RS and the PBCH's data cells, as config/ofdm/nr/sync and nr/ssb give them to a",
+    "receiver that has found the block. Every other cell is empty"
+  ],
+  "ref": "3GPP TS 38.211 7.4.2, 7.4.3.1, 7.4.1.4",
+  "params": {
+    "pci": {"default": 0, "comment": "physical cell id"},
+    "ibar": {"default": 0, "comment": "i_SSB-bar: the block's index bits the DM-RS carries (0-7)"},
+    "first": {"default": 2, "comment": "the block's first symbol in the slot"}
+  },
+  "cells": [
+    {"role": "reserved"},
+    {
+      "role": "pilot",
+      "symbols": {"param": "first"},
+      "where": "(k >= -64) & (k <= 62)",
+      "sequence": "nr_pss",
+      "args": {"n_id2": {"calc": "pci % 3"}},
+      "index": "k + 64"
+    },
+    {
+      "role": "pilot",
+      "symbols": {"expr": "first + 2"},
+      "where": "(k >= -64) & (k <= 62)",
+      "sequence": "nr_sss",
+      "args": {"n_id1": {"calc": "pci//3"}, "n_id2": {"calc": "pci % 3"}},
+      "index": "k + 64"
+    },
+    {
+      "role": "data",
+      "symbols": {"from": {"expr": "first + 1"}, "to": {"expr": "first + 4"}},
+      "where": "(((k + 120) - pci % 4) % 4 != 0) & (k >= -120) & (k < 120) & ((l != first + 2) | ((k + 120) < 48) | ((k + 120) >= 192))"
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": {"expr": "first + 1"}, "to": {"expr": "first + 4"}},
+      "where": "(((k + 120) - pci % 4) % 4 == 0) & (k >= -120) & (k < 120) & ((l != first + 2) | ((k + 120) < 48) | ((k + 120) >= 192))",
+      "sequence": "lte_gold",
+      "args": {"c_init": {"expr": "2048*(ibar + 1)*(pci//4 + 1) + 64*(ibar + 1) + pci % 4"}},
+      "bits": 2,
+      "index": "choose(l == first + 1, ((k + 120) - pci % 4)//4, choose(l == first + 2, choose((k + 120) < 48, 60 + ((k + 120) - pci % 4)//4, 24 + ((k + 120) - pci % 4)//4), 84 + ((k + 120) - pci % 4)//4))",
+      "map": [
+        [0.7071067811865476, 0.7071067811865476],
+        [0.7071067811865476, -0.7071067811865476],
+        [-0.7071067811865476, 0.7071067811865476],
+        [-0.7071067811865476, -0.7071067811865476]
+      ]
+    }
+  ]
+}

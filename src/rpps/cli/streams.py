@@ -815,14 +815,25 @@ def cmd_reply(args):
     try:
         src = _device(rp, args) if args.device else _capture(rp, args)[0]
         dec = rp.profile.Decoder(args.profile, Fs=src.Fs, cf=src.cf or None, **params)
-        enc = rp.profile.Encoder(args.profile, args.rate, **params)
-        answer = rp.profile.Responder(enc, args.rules, limit=args.count)
-        rate = enc.single(b"\0").meta.Fs # (the replies' sample rate)
+        try:
+            rules = json.loads(Path(args.rules).read_text())
+        except json.JSONDecodeError as e:
+            raise ValueError(f"reply rules {args.rules}: not JSON: {e}") from None
+        sends = [r["send"] for r in (rules.get("rules", []) if isinstance(rules, dict) else rules) if r.get("send")]
+        other = next((s for s in sends if "profile" in s), None) # (replies on another profile: an uplink)
+        enc = None if other is not None and all("profile" in s for s in sends) else rp.profile.Encoder(args.profile, args.rate, **params)
+        answer = rp.profile.Responder(enc, rules, limit=args.count)
+        if enc is not None:
+            rate = enc.single(b"\0").meta.Fs # (the replies' sample rate)
+        else: # (its params may come from what is received: the rate is its definition's)
+            sps = rp.profile.load(other["profile"]).params.get("sps", 1)
+            rate = float(other["rate"])*sps
         if args.out is not None:
             sink = rp.source.Sink(args.out_fmt, args.out)
         else: # (one radio, full duplex, unless --tx-device names another)
+            timed = args.delay is not None or any("at" in s for s in sends)
             sink = rp.source.DeviceSink(args.tx_device or src.sdr, cf=args.tx_cf or args.cf or src.cf, Fs=rate, tx_gain=args.tx_gain,
-                                        bursts=args.delay is not None)
+                                        bursts=timed)
         block = args.block or max(int(src.Fs*1e-3), 1) # (a millisecond: what a reply waits for)
         for b in src(block):
             for m in dec.feed(b.data, start=b.meta.pos, time=b.meta.time_of(0)):
@@ -849,9 +860,10 @@ def _reply(answer, message, sink, args):
         return
     made = round(1e3*(time.perf_counter() - t), 2)
     late = False
-    if args.delay is not None and isinstance(sink, DeviceSink):
+    at = answer.at if answer.at is not None else None if args.delay is None else message.time + args.delay
+    if at is not None and isinstance(sink, DeviceSink):
         try:
-            sink.write(out, at=message.time + args.delay)
+            sink.write(out, at=at)
         except err.Late: # (the time had passed by the time the reply was made: it goes now)
             late = True
             sink.write(out)
@@ -859,7 +871,8 @@ def _reply(answer, message, sink, args):
         sink.write(out)
     name, payload, fields = answer.last
     print(json.dumps({"rule": name, "sample": message.sample, "fields": fields, "payload": payload.hex(),
-                      "made_ms": made, **({"late": True} if late else {})}), flush=True)
+                      "made_ms": made, **({} if answer.at is None else {"at": answer.at}),
+                      **({"late": True} if late else {})}), flush=True)
 
 
 def _wireshark_plugins():

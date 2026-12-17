@@ -3,13 +3,24 @@
   "comment": [
     "VDL Mode 4 burst frames: flags 0x7E, bit stuffing after five ones, the bytes sent least significant bit first,",
     "and a 16-bit FCS. The FCS is ASSUMED the HDLC X.25 one (ISO 13239), as the ETSI text names a CRC without its",
-    "polynomial; the source address (27 bits), burst id, information and slot reservation are not split into fields",
-    "(ICAO Doc 9816 not read), so out come the bytes between the flags without the FCS.",
-    "NOT VALIDATED against a real VDL Mode 4 signal"
+    "polynomial. Each burst's bytes are read as its source address (27 bits, in two fields), reservation id and, last,",
+    "the periodic broadcast reservation's timeout and offset (they mean that where rid is 1);",
+    "the information between them, with the message id, is left whole. NOT VALIDATED against a real VDL Mode 4 signal"
   ],
-  "ref": "ETSI EN 302 842-1 6.2.13; ICAO Doc 9816 (not read)",
+  "ref": "ETSI EN 302 842-1 6.2.13; ETSI EN 302 842-2 5.2.2, 5.2.10",
   "tags": ["vdl4", "hdlc"],
   "training": "010101010101010101010101",
   "idle": 0,
-  "min_bytes": 6
+  "min_bytes": 6,
+  "payload_fields": [
+    {"name": "source_high", "bits": 3},
+    {"name": "version", "bits": 3},
+    {"name": "rid", "bits": 1},
+    {"name": "directed", "bits": 1},
+    {"name": "source_low", "bits": 24},
+    {"name": "information", "type": "bytes", "bytes": "left//8 - 2"},
+    {"name": "reservation", "bits": 6},
+    {"name": "periodic_timeout", "bits": 2},
+    {"name": "periodic_offset", "bits": 8, "signed": true}
+  ]
 }

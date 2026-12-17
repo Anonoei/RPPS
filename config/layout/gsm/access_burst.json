@@ -1,0 +1,10 @@
+{
+  "comment": [
+    "GSM access burst, 88 symbols: the 8 extended tail bits, the 41-bit synchronization sequence, 36 encrypted bits, 3",
+    "tail bits"
+  ],
+  "ref": "3GPP TS 45.002 V19.0.0 5.2.7",
+  "tags": ["gsm"],
+  "data": 36,
+  "runs": [{"at": 0, "sequence": "gsm_rach_tail"}, {"at": 8, "sequence": "gsm_rach"}, {"at": 85, "n": 3, "value": 1}]
+}

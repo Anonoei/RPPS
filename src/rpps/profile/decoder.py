@@ -310,8 +310,8 @@ class Decoder:
 
     def _place(self, m):
         """A message from the profile's stream (its rate, from its start) in the caller's index and time"""
-        k = self._seg + (m.sample/self._Fs_req - (self._delay or 0.0))*self.Fs
-        m = m.placed(k, self.Fs)
+        here = lambda k: self._seg + (k/self._Fs_req - (self._delay or 0.0))*self.Fs
+        m = m.placed(here(m.sample), self.Fs, start=None if m.start is None else here(m.start))
         anchors = [a for a in self._anchors if a[0] <= m.sample] or self._anchors[:1]
         if anchors:
             s0, t0 = anchors[-1]

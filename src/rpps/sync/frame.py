@@ -63,7 +63,8 @@ class FrameSync(Stage):
         words that say what follows: DMR's voice / data, base / mobile; Zadoff-Chu roots and shifts). Each is
         correlated; the best names the frame, published as `word` with its fields, for controls to drive steps by.
     before, length: the frame starts `before` symbols ahead of its preamble (a sync word mid-burst) and is `length`
-        symbols long (a controlled parameter too: a header says it); without a length a frame runs to the next one.
+        symbols long (a controlled parameter too: a header says it); without a length a frame runs to the next one. `before`
+        may be {alternative's name: symbols}, for words that sit at different places of the frame.
     segments: the preamble correlated in that many parts, added without their phases: a carrier offset turns a long
         word (a Zadoff-Chu sequence moves its peak with it) and a coherent sum over the whole word loses it (a burst's
         own offset, 3 kHz at 512 kBd, turns a 64-symbol word by 145 degrees). "auto": one part a 16 symbols, at most 4
@@ -158,8 +159,9 @@ class FrameSync(Stage):
         self.name = name
         self.max_length = None if max_length is None else int(max_length)
         self.use_gpu = bool(gpu) # gpu: the metric on the GPU of rpps._accel.gpu() (the host without one)
-        self.before = int(before)
-        if self.before < 0:
+        self._befores = {k: int(v) for k, v in before.items()} if isinstance(before, dict) else None
+        self.before = int(before) if self._befores is None else max(self._befores.values(), default=0)
+        if self.before < 0 or (self._befores and min(self._befores.values()) < 0):
             raise ValueError("FrameSync: before >= 0 (symbols of the frame ahead of its preamble)")
         self.period = None if period is None else int(period)
         self.slack = int(slack)
@@ -194,6 +196,8 @@ class FrameSync(Stage):
             raise ValueError("FrameSync: frames of a `period` take no `length`")
         if self.overlap and self.length is None:
             raise ValueError("FrameSync: frames overlap only with a fixed `length`")
+        if getattr(self, "_befores", None) and getattr(self, "pres", None) is not None and set(self.names) != set(self._befores):
+            raise ValueError(f"FrameSync: `before` names the alternatives {sorted(map(str, self.names))}, not {sorted(self._befores)}")
         if self.length is not None and self.length <= self.before:
             raise ValueError(f"FrameSync: a frame of {self.length} symbols does not reach its preamble ({self.before} before it)")
 
@@ -448,6 +452,8 @@ class FrameSync(Stage):
         if st.real is None:
             st.real = x.dtype.kind != "c" # Levels (a discriminator's): frames stay real, their phase a polarity
         if st.base is None:
+            if not len(x) and not meta.flush: # (a step before is still searching: where the symbols start is not known yet)
+                return np.zeros(0, np.float32 if st.real else np.complex64)
             st.base = st.searched = st.floor = meta.pos
         st.buf = np.concatenate((st.buf, x.astype(np.complex128)))
         end = st.base + len(st.buf)
@@ -466,15 +472,15 @@ class FrameSync(Stage):
             if st.last is not None and p - st.last < L:
                 continue
             if self.best: # Held until the stream ends: the strongest so far
-                if p - before >= st.floor:
+                if p - self._before(alt) >= st.floor:
                     info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, w)
                     score = m*info["scale"] # (a match in the noise or a pulse's tail beside the burst is weak in both)
-                    st.top = st.top + [(p - before, score, p, info)]
+                    st.top = st.top + [(p - self._before(alt), score, p, info)]
                 continue
             if self.count is not None and st.found >= self.count: # (a burst's one frame: no more searching in it)
                 break
             st.found += 1
-            f = p - before
+            f = p - self._before(alt)
             if f < st.floor: # Its start is gone: before the stream, or inside the last frame of a fixed length (no overlap)
                 continue
             st.last = p
@@ -527,6 +533,10 @@ class FrameSync(Stage):
         if not out:
             return np.zeros(0, np.float32 if st.real else np.complex64)
         return np.concatenate(out).astype(np.float32 if st.real else np.complex64)
+
+    def _before(self, alt):
+        """Symbols of a frame ahead of its preamble, the alternative `alt`'s"""
+        return self.before if self._befores is None else self._befores[self.names[alt]]
 
     def _grid(self, st, end, flush, out, meta, n_out):
         """The frames of `period` that can go out: each ends a period after its start, or where the next match (queued)
@@ -754,6 +764,8 @@ class Delimiter(BitStage):
         x = np.asarray(x)
         n = self.n
         if st.tail is None:
+            if not len(x) and not meta.flush: # (nothing in yet: where the bits start is not known)
+                return x[:0]
             st.tail, st.tail_pos, st.cur, st.seek_from = x[:0], meta.pos, meta.pos, meta.pos
         buf = np.concatenate((st.tail, x))
         base, end = st.tail_pos, st.tail_pos + len(buf)

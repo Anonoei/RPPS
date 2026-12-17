@@ -3,7 +3,7 @@
     for b in src(1 << 16) + rp.sync.Bursts(carriers=[{"freq": -1e6, "width": 600e3}, {"freq": 0, "width": 600e3}]):
         print(b.ctx["burst"])          # {"carrier": 0, "freq": -1e6, "start": 0.0123}
 
-    bursts = rp.sync.Bursts(plan=rp.plan.load("demo/mftdma"))   # the plan's carriers; each burst labelled with its place
+    bursts = rp.sync.Bursts(plan=rp.plan.load("mine/network"))   # the plan's carriers; each burst labelled with its place
 
 Detection comes first: each carrier is cut into the bursts that rise out of its own noise floor (rpps.sync.Burst), at
 absolute positions, so a capture with no plan still gives its bursts, and a plan learned from them (rpps.analysis.burst)
@@ -22,7 +22,8 @@ the bursts in it rather than the number of carriers. Then:
     capture). The precise start of each burst comes back from the preamble its profile found (`feedback`, which a
     profile's burst runner calls): energy edges only seed it, as they smear at low SNR.
   - `gate`: "energy" (default) or "plan": once the origin is locked, cut every window the plan gives (assigned ones, when
-    the plan has assignments) whether its energy stands out or not, `margin` seconds either side.
+    the plan has assignments) whether its energy stands out or not, `margin` seconds either side, and nothing else: no
+    energy is looked for, so the cost follows the schedule.
 
 Each burst is a Data of its own stream (the steps after it start over), at the carrier's rate, its first sample at its
 position in the carrier's stream; `ctx["burst"]` holds its fields: carrier (index), freq (Hz from the capture's centre),
@@ -184,7 +185,10 @@ class Bursts(Pipe):
         """The bursts that end in this block, on every carrier, in order of their starts (a list of Data)"""
         st = data.meta.state_of(self)
         x = np.asarray(data.data)
-        found = self._detect(st, data, x) if st.bank is None else self._detect_bank(st, data, x)
+        scheduled = self.gate == "plan" and self.plan is not None and self._locked(st) # the plan says where: no detecting
+        found = (self._detect if st.bank is None else self._detect_bank)(st, data, x, not scheduled)
+        if self.gate == "plan" and self.plan is not None and self._locked(st): # (locked in this block: as from the next)
+            found = [[] for _ in st.chans]
         out = []
         for i, (ch, spans) in enumerate(zip(st.chans, found)):
             pad = self._pad(ch)
@@ -219,7 +223,7 @@ class Bursts(Pipe):
                                           "unlabelled": st.unlabelled}
         return bursts
 
-    def _detect(self, st, data, x):
+    def _detect(self, st, data, x, cut=True):
         """[[(first sample, samples)]] a carrier: the bursts that ended, each carrier channelized and cut on its own"""
         found = []
         for ch in st.chans:
@@ -228,6 +232,10 @@ class Bursts(Pipe):
             y = inner + ch.chan
             ch.Fs, ch.delay = y.meta.Fs, y.meta.delay
             self._hold(ch, y)
+            if not cut:
+                found.append([])
+                ch.open = None
+                continue
             warm = int(np.ceil(2*ch.delay*ch.Fs)) + 1 - (y.meta.pos - ch.held0) # The filters' start: not cut (the
             if warm > 0: # cutter would take those near-silent samples for its noise floor); it starts after them
                 k = min(warm, len(y))
@@ -248,7 +256,7 @@ class Bursts(Pipe):
             return cs.start
         return None
 
-    def _detect_bank(self, st, data, x):
+    def _detect_bank(self, st, data, x, cut=True):
         """As `_detect`, from the bank: each carrier's power over time is read off its cells, which are kept to make the
         bursts of"""
         bank = st.bank
@@ -266,6 +274,10 @@ class Bursts(Pipe):
                 ch.Y = np.concatenate((ch.Y, Y)) if len(ch.Y) else Y
                 if not ch.n0 and len(ch.Y) == len(Y):
                     ch.n0 = n
+            if not cut:
+                found.append([])
+                ch.open = None
+                continue
             v = Y[first:last][:, ch.inside]
             amp = np.sqrt((v.real**2 + v.imag**2).sum(axis=1)).astype(np.complex64)
             series = Data(amp, Fs=bank.Fs/hop, stream=ch.stream)
