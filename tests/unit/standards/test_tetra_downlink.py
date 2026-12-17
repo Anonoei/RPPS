@@ -217,3 +217,16 @@ def test_the_carrier_is_received_whole():
         assert value in (syncs if kind == "bsch" else read[kind]), kind
     access = {m.fields["field1"] for m in msgs if m.kind in ("aach", "aach_sync")}
     assert set(range(6, len(want) - 1)) <= access
+
+@pytest.mark.parametrize("seed", range(4))
+def test_the_carrier_is_received_from_its_first_slots(seed):
+    """Every slot has the training sequence the receiver starts from: with noise, its best match is any of them"""
+    _, _, want, said = carrier()
+    rng = np.random.default_rng(3)
+    x = wave(symbols([b for slot in want for b in slot]), rng)
+    x = np.concatenate((np.zeros(3000, x.dtype), x))
+    noise = np.random.default_rng(seed)
+    x = x + 0.03*np.abs(x).max()*(noise.standard_normal(len(x)) + 1j*noise.standard_normal(len(x)))
+    msgs = receive(x.astype(np.complex64), "tetra/downlink", **CODE)
+    access = {m.fields["field1"] for m in msgs if m.kind in ("aach", "aach_sync")}
+    assert set(range(2, len(want) - 1)) <= access
