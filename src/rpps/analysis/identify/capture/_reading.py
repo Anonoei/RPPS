@@ -10,7 +10,7 @@ from .... import events
 from ....code import sharing
 from ... import settings
 from ...survey import join_boxes
-from . import _tone
+from . import _broadcast, _tone
 from ._chain import _Chain
 from ._receive import receive_steps
 from ._result import GUESS, UNSOLVED, SignalID, Step
@@ -40,12 +40,36 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
     if prepared: # (made by the process that dealt them out: its names, its boxes)
         for s in picked:
             index.setdefault(id(s), getattr(s, "index_hint", None))
-    else:
+    analog = []
+    if not prepared:
         picked = _prepare(source, picked, sv, index)
-        bank_n = bank_length(source.Fs, picked)
+        bank_n = bank_length(source.Fs, picked) # (of all of them: the others' channels don't depend on what is analog)
+        analog, picked = _analog(source, picked, sv, index)
     reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget,
                        bank_n=bank_n)
-    return reading.solve()
+    return _merged(analog, reading.solve() if picked or not analog else [])
+
+def _merged(analog, rest):
+    """The analog signals' results among the others', by frequency"""
+    if not analog:
+        return rest
+    return sorted(analog + rest, key=lambda p: getattr(p.signal, "mid", 0.0))
+
+def _analog(source, picked, sv, index):
+    """(the results of the picked signals that are on an FM broadcast station, the signals that are not)"""
+    found = _broadcast.stations(source, list({id(s): s for s in [*picked, *sv]}.values()))
+    analog, rest = [], []
+    cf = float(getattr(source, "cf", 0.0) or 0.0)
+    for s in picked:
+        station = _broadcast.on(s, found)
+        if station is None:
+            rest.append(s)
+            continue
+        p = _broadcast.result(s, station, index.get(id(s)), cf)
+        with events.on(**_about((index.get(id(s)), cf + s.mid))):
+            events.emit("done", _headline(p), profile=p)
+        analog.append(p)
+    return analog, rest
 
 def bank_length(Fs, signals):
     """The channel bank's length for these signals together (rp.signal.FFTBank.size; None: none has a band to read)"""
@@ -369,7 +393,7 @@ def _headline(p):
     if p.profile_name:
         return f"profile {p.profile_name}"
     if not p.carries_data:
-        return "no data"
+        return p.analog or "no data"
     if p.solved:
         return "solved"
     return f"unsolved at {p.unsolved.kind}: {p.unsolved.what}" if p.unsolved is not None else "unsolved"

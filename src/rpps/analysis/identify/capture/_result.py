@@ -95,6 +95,11 @@ class SignalID:
         return not any(s.kind == "demodulate" and s.what.startswith("nothing") for s in self.steps)
 
     @property
+    def analog(self):
+        """What analog signal it is ("FM broadcast"), or None"""
+        return next((s.detail["analog"] for s in self.steps if "analog" in (s.detail or {})), None)
+
+    @property
     def unsolved(self):
         """The first unsolved step, or None"""
         return next((s for s in self.steps if s.status == UNSOLVED), None)
@@ -187,7 +192,7 @@ class SignalID:
         if self.profile_name:
             return said.of_profile(self.profile_name, self._inverted, self.profile_params)
         if not self.carries_data:
-            return None
+            return self.analog
         mod, pulse, _, _ = self._reading()
         if self.fec is not None and self.fec.found:
             line = self.fec.summary(pulse)
@@ -245,7 +250,7 @@ class SignalID:
         mark = {FOUND: " ", GUESS: "?", UNSOLVED: "!"}
         from .. import _named
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
-        head = self.name + (f"  -> {'profile ' + prof if prof else 'no data' if not self.carries_data else 'solved' if self.solved else 'UNSOLVED'}")
+        head = self.name + (f"  -> {'profile ' + prof if prof else (self.analog or 'no data') if not self.carries_data else 'solved' if self.solved else 'UNSOLVED'}")
         out = [_wrap(head, 4)]
         if said := self.summary:
             out.append(_wrap(f"    {said}", 6))

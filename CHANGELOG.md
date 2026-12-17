@@ -265,6 +265,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 
 #### Identify and analysis
 - Wide FSK (Z-Wave) was not named when its box was off frequency, one of its tones or only its preamble
+- FM broadcast stations were read as PSK or QAM; they are named by their stereo pilot
 - A profile is named again when its convolutional code is also shipped with the generators in the other order
 - A frequency picks the signal that holds it, not the nearest
 - Scrambled, differentially encoded idle data was reported as an LDPC code

@@ -3,7 +3,7 @@ from .... import _memory, events
 from ....code import sharing
 from ... import settings
 from ._events import SignalEvent
-from ._reading import _prepare, _profile, bank_length
+from ._reading import _analog, _merged, _prepare, _profile, bank_length
 
 
 def processes(wanted, samples):
@@ -32,6 +32,10 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
         events.emit("read", f"{held} processes of {jobs}: the memory free holds no more")
         jobs = held
     own = {**kw, "prepared": True, "bank_n": bank_length(source.Fs, picked)} # (one length for every batch: _Reading)
+    analog, picked = _analog(source, picked, sv, index)
+    if not picked:
+        return analog
+    jobs = min(jobs, len(picked))
     ctx = mp.get_context(method)
     queue = ctx.Queue() if events.watched() else None
     job = (source, start, sv, own) # (forked: inherited; spawned: pickled)
@@ -56,7 +60,7 @@ def _parallel(source, picked, sv, jobs, kw, index, eff):
             out = f.result()
             first.update({id(s): p for s, p in zip(b, out)})
             extra[id(b[0])] = out[len(b):]
-    return [first[id(s)] for s in picked] + [p for s in picked for p in extra.get(id(s), [])]
+    return _merged(analog, [first[id(s)] for s in picked]) + [p for s in picked for p in extra.get(id(s), [])]
 
 def _wait(futures, queue, weight):
     """Until every task is done, its events given here as they come. Each task ends with a None on the queue, so none

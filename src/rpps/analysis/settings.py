@@ -326,6 +326,18 @@ class tone: # rpps.analysis.identify.capture._tone
     PFA = 1e-9 # Chance of noise (or the signal's own spectrum, taken as noise) showing one that strong
     STRENGTH = 20.0 # A line's power over the floor around it, at least
 
+class broadcast: # rpps.analysis.identify.capture._broadcast
+    RATE = 240e3 # Sample rate a box is demodulated at [Hz], or the capture's where that is less
+    MIN_RATE = 100e3 # A capture under this rate is not looked at
+    SECONDS = 0.25 # Capture looked at, from its start
+    WIDEST = 300e3 # Wider boxes are not centers of a station [Hz]
+    NFFT = 8192 # Points of the discriminator's spectrum
+    PILOT = 19e3 # The stereo pilot [Hz]
+    PILOT_HZ = 50.0 # How far off it may read
+    GUARDS = ((16e3, 18.5e3), (19.5e3, 22e3)) # What the multiplex leaves empty beside it [Hz]
+    PILOT_DB = 20.0 # The pilot over the guard bands, at least (stations: 25-46 dB; other signals: 6 at most)
+    REACH = 125e3 # A station's half width [Hz]: HD Radio's sidebands start past it
+
 class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     OFFSET = 1e-4 # `symbol_steps` shifts a signal further off than this, x its symbol rate
