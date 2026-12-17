@@ -162,7 +162,7 @@ def of_run(folder, kind, q):
     _limit(sum(f.stat().st_size for fs in files.values() for f in fs))
     messages = {k: [m for f in fs for m in lines(f)] for k, fs in files.items()}
     if not any(messages.values()):
-        raise ValueError("no messages were received" + ("" if kind.startswith("run") else " of this signal"))
+        raise ValueError(_s.no_messages_were_received() if kind.startswith('run') else _s.no_messages_were_received_of_this_signal())
     if kind in (Download.RUN_MESSAGES, Download.SIGNAL_MESSAGES):
         return f"{name}.jsonl", LINES, "".join(json.dumps({"signal": k, **m}) + "\n" for k, ms in messages.items() for m in ms).encode()
     return f"{name}.pcapng", PCAPNG, pcap((f"signal {k}", packets_of(ms)) for k, ms in messages.items())

@@ -147,3 +147,5 @@ not_used_misspelled_or_not_a = "{where}: {join_repr_k} not used (misspelled, or 
 param_not_a_setting_of_a = (
     "{name}: param {k}: {join_map_repr} not a setting of a param ({join_param_keys}){join_suggest_s}"
 )
+steps_no_step_to_patch = "steps: no step {sid!r} to patch (have {have})"
+steps_more_than_one_step_to_patch = "steps: more than one step {sid!r} to patch (have {have}; give them \"id\"s)"

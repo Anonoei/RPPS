@@ -65,7 +65,7 @@ _UNSET = object()
 
 def _only(obj, keys, need, where):
     if not isinstance(obj, dict) or set(obj) - set(keys) - {"comment"} or set(need) - set(obj):
-        raise ConfigError(f"{where}: takes {sorted(keys)}" + (f" and needs {sorted(need)}" if need else "") + f", not {obj!r}")
+        raise ConfigError(_s.takes_and_needs_not(where=where, keys=sorted(keys), need=sorted(need), obj=obj) if need else _s.takes_not(where=where, keys=sorted(keys), obj=obj))
     return obj
 
 

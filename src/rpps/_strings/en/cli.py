@@ -314,7 +314,7 @@ run_once_for_each_value_of = (
 show_the_fields_of_the_first = "show the fields of the first N messages of each kind"
 where_a_transmission_differs_from_a = (
     "where a transmission differs from a reference of the same signal: which frames, OFDM symbols and subcarriers, and how "
-    "they differ in frequency (bandwidth, spectral shape). What a radio adds is taken off first: offset, LO leakage"
+    "they differ in frequency (bandwidth, spectral shape). What a radio adds is taken off first: carrier and sample clock offsets, LO leakage"
 )
 the_transmission_raw_samples_npy_wav = "the transmission: raw samples, .npy, .wav or a SigMF recording"
 what_it_should_be_in_any = "what it should be, in any of the same forms"
@@ -675,4 +675,9 @@ where_rpps_s_wireshark_dissector_is = (
 copy_it_into_wireshark_s_personal = (
     "copy it into Wireshark's personal Lua plugins folder (or DIR), and without DIR write the profile RPPS "
     "(`wireshark -C RPPS`)"
+)
+file_or_radio = "a capture file or a radio, one of them"
+file_or_radio_both = (
+    "a capture file or a radio, one of them (the dialog has the file {file} and the radio {device}: Wireshark "
+    "keeps what was last set, clear one)"
 )

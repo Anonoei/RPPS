@@ -214,6 +214,8 @@ def _symbols(name, params, like, y):
     d = Data(y, Fs=like.Fs, sps=like.sps, flush=True)
     for how, op in ops[:at]:
         d = d + op if how == "+" else d / op if how == "/" else d * op
+        if isinstance(d, list): # (bursts, a list: there is no one stream to count bits on)
+            return None
     return np.asarray(d.data).reshape(-1), order
 
 def _lag(clean, noisy, take=16384):

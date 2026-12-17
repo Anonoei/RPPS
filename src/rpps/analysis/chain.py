@@ -79,7 +79,7 @@ def _header(fields, length):
         if kind not in LABELS:
             raise ValueError(_s.is_none_of(kind=kind, join_labels=', '.join(LABELS)))
         if bits < 1 or start < at:
-            raise ValueError(f"{name}: bits {start} to {start + bits - 1} overlap the field before it" if bits >= 1 else f"{name} has no bits")
+            raise ValueError(_s.bits_overlap_the_field_before(name=name, start=start, last=start + bits - 1) if bits >= 1 else _s.has_no_bits(name=name))
         if start + bits > length:
             raise ValueError(_s.ends_at_bit_the_frames_are(name=name, start_bits=start + bits, length=length))
         seen.add(name)
@@ -860,7 +860,7 @@ class Chain(Searching):
         """The steps of the i-th thing found"""
         item = self._found(i)
         if not item["steps"]:
-            raise ValueError(item["why"] or "no step comes of it")
+            raise ValueError(item['why'] or _s.no_step_comes_of_it())
         if item["drop"]:
             with self.lock:
                 before = self.steps, self.layers, self.found

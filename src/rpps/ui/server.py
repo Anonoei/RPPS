@@ -162,7 +162,7 @@ class Server:
 
     async def _browser(self, ws):
         who = ws.remote_address[0] if ws.remote_address else "?"
-        log.info("browser connected from %s", who)
+        log.info(_s.browser_connected_from(who=who))
         try:
             await self.app.join(ws, self, self._session(ws))
             async for text in ws:
@@ -177,7 +177,7 @@ class Server:
         except self._closed:
             pass
         finally:
-            log.info("browser from %s left", who)
+            log.info(_s.browser_left(who=who))
             self.app.leave(ws)
 
     async def send(self, ws, obj):

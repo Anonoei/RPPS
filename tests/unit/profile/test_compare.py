@@ -122,3 +122,39 @@ def test_a_wider_signal():
 def test_without_a_sample_rate_frequencies_are_parts_of_it():
     t = rp.profile.compare(band(1, width=0.35), band(2, width=0.25)).text()
     assert "occupies 35" in t and "give --fs" in t
+
+# ---- the two ends' sample clocks
+
+def reclocked(x, extra):
+    """x sampled by a clock that gives `extra` more samples in its length (x is periodic: exact)"""
+    n = len(x)
+    X = np.fft.fftshift(np.fft.fft(x))
+    m = n + extra
+    Y = X[-m//2 + n//2:][:m] if extra < 0 else np.pad(X, (extra//2, extra - extra//2))
+    return np.fft.ifft(np.fft.ifftshift(Y))*m/n
+
+@pytest.mark.parametrize("extra", [4, -4, 20])  # 20, -20 and 100 ppm
+def test_a_sample_clock_offset_is_not_a_difference(extra):
+    ref = band(1)
+    r = rp.profile.compare(reclocked(ref, extra), ref, Fs=1e6)
+    assert r.ok, r.text()
+
+def test_a_fraction_of_a_sample_of_delay_is_not_a_difference():
+    ref = band(1)
+    x = np.fft.ifft(np.fft.fft(ref)*np.exp(-2j*np.pi*np.fft.fftfreq(len(ref))*0.37))
+    r = rp.profile.compare(x, ref, Fs=1e6)
+    assert r.ok, r.text()
+
+def test_everything_a_radio_does_at_once():
+    ref = band(1)
+    x = reclocked(ref, -8)
+    x = 0.4*np.exp(2j)*x*np.exp(2j*np.pi*2.5e-3*np.arange(len(x))) + 0.1*np.std(ref)
+    r = rp.profile.compare(np.concatenate((np.zeros(731), x)), ref, Fs=1e6)
+    assert r.ok, r.text()
+
+def test_a_wrong_stretch_is_still_found_under_a_clock_offset():
+    ref = band(1)
+    bad = ref.copy()
+    bad[101_000:101_400] = band(7)[:400]
+    r = rp.profile.compare(reclocked(bad, 10), ref, Fs=1e6)
+    assert r.differ == [50], r.text() # (frames of 2000 samples)

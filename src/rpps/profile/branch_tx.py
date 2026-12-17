@@ -286,7 +286,7 @@ class BranchTxRunner:
             else:
                 still += 1
         if last > 0:
-            _log.warning("%s: the end left %d items no frame of %d more took", self.name, last, still)
+            _log.warning(_s.the_end_left_items(name=self.name, last=last, still=still))
             del self._open[kept[0]:]
             if out is not None:
                 self.frames -= len(out) - kept[1]
@@ -358,9 +358,7 @@ class BranchTxRunner:
             else:
                 lacking = [n for n in self._open[0][1] if n not in self.fills
                            and self.chains[n].claimed > self.chains[n].given] if self._open else []
-                raise ConfigError(f"{self.name}: {settings.branch_tx.FLUSH_FRAMES} idle frames and none came out whole: "
-                                  + (f"branches {lacking} want items and \"idle\" gives them no filler" if lacking
-                                     else f"are the branches {sorted(self.fills)} in the frames the plan or counters place?"))
+                raise ConfigError(_s.idle_frames_no_filler(name=self.name, frames=settings.branch_tx.FLUSH_FRAMES, lacking=lacking) if lacking else _s.idle_frames_are_the_branches_placed(name=self.name, frames=settings.branch_tx.FLUSH_FRAMES, branches=sorted(self.fills)))
             out += part
         return self._send(out, False)
 

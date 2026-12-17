@@ -89,7 +89,7 @@ def capture_argv(a):
     a.device = (a.device or a.radio or "").strip() # (the name typed wins over the list)
     if bool(a.file) == bool(a.device):
         what = f" (the dialog has the file {a.file} and the radio {a.device}: Wireshark keeps what was last set, clear one)" if a.file and a.device else ""
-        raise ValueError("a capture file or a radio, one of them" + what)
+        raise ValueError(_s.file_or_radio_both(file=a.file, device=a.device) if what else _s.file_or_radio())
     if a.device and _server_address(a.device): # (a pysdrlib server's: it needs the radio on it named)
         raise ValueError(_s.is_a_pysdrlib_server_not_a(a_device=a.device))
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \

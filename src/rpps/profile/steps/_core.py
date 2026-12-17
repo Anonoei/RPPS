@@ -330,8 +330,7 @@ def tuned(spec):
     for k in dict.keys(inside) if keys is not None else ():
         if k not in keys or not keys[k].tune:
             have = sorted(n for n, v in keys.items() if v.tune)
-            raise ConfigError(f'{cat} {kind}: {k!r} is not a tuning setting of it{_config.suggest(k, have)}'
-                              + (f" (those are {', '.join(have)})" if have else " (it has none)"))
+            raise ConfigError(_s.not_a_tuning_setting_those_are(cat=cat, kind=kind, k=k, suggestion=_config.suggest(k, have), have=', '.join(have)) if have else _s.not_a_tuning_setting_it_has_none(cat=cat, kind=kind, k=k, suggestion=_config.suggest(k, have)))
     out = {**dict(dict.items(inside)), **{k: v for k, v in dict.items(spec) if k != "tune"}}
     return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
 

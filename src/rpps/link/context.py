@@ -520,7 +520,7 @@ class HeaderCompression(Compression):
                 self._set(header, name, self._ev(expr, names), env)
             n = self._length(header, env)
             if n is None or not 0 <= cid < self.contexts:
-                raise _Drop("invalid" if n is None else "context id")
+                raise _Drop(_s.invalid() if n is None else _s.context_id())
             if not self._ev(self.valid, {**env, **self._fields(header, env), **scope}):
                 raise _Drop(_s.invalid())
             data = bytes(header[n:])

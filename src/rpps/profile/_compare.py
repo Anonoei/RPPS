@@ -7,7 +7,7 @@ They are also compared in frequency (`r.spectrum`): the occupied bandwidth, and 
 the other not. That needs neither alignment nor the same data.
 
 Only the signal is compared. What a transmit or receive chain does to it is taken off first: delay, gain, phase, a
-carrier offset, LO leakage. I and Q swapped is a difference, and the frames are compared with them the right way round.
+carrier offset, a sample clock offset, LO leakage. I and Q swapped is a difference, and the frames are compared with them the right way round.
 
 The two are aligned by their correlation and scaled by one complex gain, the median of the frames' own, so frames that
 are wrong don't move it (a least-squares fit over everything would leave every frame a little wrong). Frames are then
@@ -15,6 +15,7 @@ compared one by one. With a profile whose receiver has an OFDM step, a frame is 
 differs is taken apart into the OFDM symbols and subcarriers that do."""
 import numpy as np
 from . import settings
+from ._compare_clock import onto
 from ._compare_spectrum import Spectrum
 from ..errors import ConfigError
 from .. import _strings
@@ -205,6 +206,13 @@ def compare(x, ref, *, profile=None, frame=None, tol=None, max_lag=None, Fs=None
     reach = min(frame if max_lag is None else int(max_lag), most)
     if spectrum.conjugate:
         x = np.conj(x)
+    k = max(32768, 4*reach)
+    clocked = onto(x, ref, _lag(np.abs(x[:k]), np.abs(ref[:k]), reach) if spectrum.shift else _lag(x[:k], ref[:k], reach))
+    slack, valid = 0, None
+    if clocked is not None and len(clocked): # (the ends it is interpolated over are not compared)
+        slack = abs(len(clocked) - len(x)) + settings.compare.CLOCK_EDGE
+        x = clocked
+        valid = (settings.compare.CLOCK_EDGE, len(x) - settings.compare.CLOCK_EDGE) # (the ends are interpolated from too little)
     turn = _carrier(x - x.mean(), ref, spectrum.shift, reach) # (LO leakage would be noise on the measurement)
     turn = _turned(x, ref, turn, reach)
     if turn:
@@ -212,7 +220,7 @@ def compare(x, ref, *, profile=None, frame=None, tol=None, max_lag=None, Fs=None
     lag = _lag(x, ref, reach)
     x, ref = x[max(lag, 0):], ref[max(-lag, 0):]
     n = min(len(x), len(ref))
-    rest = (len(x) - n, len(ref) - n)
+    rest = tuple(0 if v <= slack else v for v in (len(x) - n, len(ref) - n))
     x, ref = x[:n], ref[:n]
     gain = _cell_gain(x, ref, frame, op) if op is not None else None
     rot = np.exp(-2j*np.pi*turn*(max(lag, 0) + np.arange(n))) # (a constant on the capture, after the offset was taken off)
@@ -222,6 +230,10 @@ def compare(x, ref, *, profile=None, frame=None, tol=None, max_lag=None, Fs=None
         left = (x - gain*ref)*np.conj(rot)
         leak = _median([left[i:i + frame].mean() for i in range(0, n, frame)])
     x = x - leak*rot
+    if valid is not None:
+        at = max(lag, 0) + np.arange(n)
+        ends = (at < valid[0]) | (at >= valid[1])
+        x[ends] = (gain*ref)[ends]
     return Comparison(x, ref, lag, gain, frame, op, tol, rest, spectrum)
 
 def _median(values):

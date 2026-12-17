@@ -673,3 +673,17 @@ tx_is_the_number_of_a = "{where}: \"tx\" is the number of a hypothesis, 0 to {le
 profile_it_transmits_data_by_branch = (
     "profile {name}: it transmits data by branch or plan: a payload of your own has no one place to go"
 )
+the_end_left_items = "{name}: the end left {last} items no frame of {still} more took"
+a_burst_passed_over = "{name}: a burst passed over: {error}"
+takes_and_needs_not = "{where}: takes {keys} and needs {need}, not {obj!r}"
+takes_not = "{where}: takes {keys}, not {obj!r}"
+not_a_tuning_setting_those_are = "{cat} {kind}: {k!r} is not a tuning setting of it{suggestion} (those are {have})"
+not_a_tuning_setting_it_has_none = "{cat} {kind}: {k!r} is not a tuning setting of it{suggestion} (it has none)"
+idle_frames_no_filler = (
+    "{name}: {frames} idle frames and none came out whole: branches {lacking} want items and \"idle\" gives them "
+    "no filler"
+)
+idle_frames_are_the_branches_placed = (
+    "{name}: {frames} idle frames and none came out whole: are the branches {branches} in the frames the plan or "
+    "counters place?"
+)

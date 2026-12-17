@@ -132,5 +132,9 @@ class compare: # rpps.profile._compare
     LINE_DB = 10      # a narrow difference is a line from this many dB
     LINE_BINS = 4     # and narrow up to this many bins within 6 dB of its peak
     WIDTH = 0.05      # occupied bandwidths this far apart are said
+    CLOCK_WINDOWS = 64 # windows along the recordings their delay is measured in, for the sample clocks
+    CLOCK_REACH = 16  # samples either side of the last window's delay a window is looked for
+    CLOCK_EDGE = 64   # samples at the end of a resampled recording that are left out
+    CLOCK_LEAST = 2e-3 # a drift or a fraction of a sample under this many samples is left alone
     BANDS = 6         # differing bands described
     LINES = 6         # lines described

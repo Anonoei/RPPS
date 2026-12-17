@@ -197,8 +197,7 @@ def patch_steps(steps, patch):
         hits = [i for i, s in enumerate(out) if step_id(s) == sid]
         if len(hits) != 1:
             have = [step_id(s) for s in out]
-            raise ConfigError(f"steps: {'no' if not hits else 'more than one'} step {sid!r} to patch (have {have}"
-                              + ("; give them \"id\"s)" if hits else ")"))
+            raise ConfigError(_s.steps_no_step_to_patch(sid=sid, have=have) if not hits else _s.steps_more_than_one_step_to_patch(sid=sid, have=have))
         return hits[0]
     def new(v, key):
         if not isinstance(v, list) or not all(isinstance(x, dict) for x in v):

@@ -2,6 +2,8 @@
 import traceback
 
 from .. import logger
+from .. import _strings
+_s = _strings.of(__name__)
 
 log = logger.Logger("ui")
 
@@ -14,4 +16,4 @@ def refused(where, e):
     if isinstance(e, (ValueError, OSError, ImportError, RPPSError, formats.pysdrlib().err.Error)):
         log.warn(text)
     else:
-        log.error("%s (a fault, not a refusal)\n%s", text, "".join(traceback.format_exception(e)).rstrip())
+        log.error(_s.a_fault_not_a_refusal(text=text, trace=''.join(traceback.format_exception(e)).rstrip()))

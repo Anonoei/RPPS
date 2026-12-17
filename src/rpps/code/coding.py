@@ -196,7 +196,7 @@ class Coding(base.rpps.Pipe):
         return remembered(coder, x)
 
     def _run(self, data, enc):
-        self.log.debug("%s %s", "Coding" if enc else "Decoding", data) # (the block's text only when something logs it)
+        self.log.debug("%s %s", _s.coding() if enc else _s.decoding(), data) # (the block's text only when something logs it)
         if self.encoder is None: # control(name=None): nothing to do
             return data.derive(data.data, self.CATEGORY, data.DT, type(data), dict(data.ctx), rep=data.REP)
         x = None

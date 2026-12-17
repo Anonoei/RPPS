@@ -203,8 +203,7 @@ class Finder:
             browser = self._browser
         browser.refresh()
         got = self.found()
-        log.info("looked for radios (%s): %d found", ", ".join(targets.short(a) for a in browser.servers()) or "this machine",
-                 len(got["radios"]))
+        log.info(_s.looked_for_radios(where=', '.join(targets.short(a) for a in browser.servers()) or _s.this_machine(), found=len(got['radios'])))
         for problem in got["problems"]:
             log.warn("looking for radios: %s", problem)
         return got
@@ -263,7 +262,7 @@ class Work:
         finally:
             src.close()
         if not got:
-            raise ValueError(f"{radio['device']} gave no samples" + (f": {src.lost}" if src.lost else ""))
+            raise ValueError(_s.gave_no_samples_lost(device=radio['device'], lost=src.lost) if src.lost else _s.gave_no_samples(device=radio['device']))
         lost = src.stream.dropped
         return path, f"recorded {got/src.Fs:.3g} s of {radio['device']}" + (f", {lost:,} samples lost" if lost else "")
 
@@ -353,7 +352,7 @@ class Work:
         self._summaries.pop(name, None)
         if name == self.last:
             self.last = self.code = None
-        log.info("run %s: deleted", name)
+        log.info(_s.run_deleted(name=name))
 
     def start(self, args, name, started=None, file=None):
         """`rpps monitor` of `args` (what to read, and any options) into a new run, keeping each signal's samples.
@@ -369,7 +368,7 @@ class Work:
                                               "--control"], stdin=subprocess.PIPE, stdout=words, stderr=words, start_new_session=True)
         self.running = self.last = out.name
         self.code = self._killing = None
-        log.info("run %s started: rpps monitor %s (its words: %s)", out.name, " ".join(args), out/"monitor.log")
+        log.info(_s.run_started(name=out.name, args=' '.join(args), log=out / 'monitor.log'))
         return out.name
 
     def tell(self, said):
@@ -384,7 +383,7 @@ class Work:
     def stop(self):
         """Ask the run to end (it writes what it has); `poll` kills it when it has not in settings.work.STOP seconds"""
         if self._process is not None and self._killing is None:
-            log.info("run %s: asked to stop (killed after %g s if it has not)", self.running, settings.work.STOP)
+            log.info(_s.run_asked_to_stop(name=self.running, seconds=settings.work.STOP))
             self._process.terminate()
             self._killing = time.monotonic() + settings.work.STOP
 
@@ -401,7 +400,7 @@ class Work:
             self._process.stdin.close()
         self.code, self._process, self.running = self._process.returncode, None, None
         if self.code in (0, 130, -2, -15):
-            log.info("run %s ended (%s)", name, self.code)
+            log.info(_s.run_ended(name=name, code=self.code))
         else:
             log.warn("run %s ended with code %s; its last words:\n%s", name, self.code, "\n".join(self.log()[-settings.work.LOG_LINES:]))
 

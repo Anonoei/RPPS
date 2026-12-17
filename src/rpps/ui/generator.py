@@ -231,8 +231,7 @@ class Generator:
                 cut = True
                 break
         if not n:
-            raise ValueError(f"{name}: its test data made no samples" if not cut else
-                             f"the gap and repeat leave no room in {settings.generator.SAMPLES:,} samples")
+            raise ValueError(_s.its_test_data_made_no_samples(name=name) if not cut else _s.gap_and_repeat_leave_no_room(samples=settings.generator.SAMPLES))
         quiet = np.zeros(quiet, np.complex64)
         said = f", the test data of {name}" + (f" ×{repeat}" if repeat > 1 else "")
         if cut:

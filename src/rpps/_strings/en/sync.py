@@ -366,3 +366,5 @@ wordtiming_at_least_1_2_samples = "WordTiming: at least 1.2 samples a symbol, no
 
 tonelock_unit_is_hz_or_baud = "ToneLock: unit is \"Hz\" or \"baud\" (cycles a symbol), not {unit!r}"
 tonelock_search_is_a_span_above = "ToneLock: search is a span above 0, acquire at least 16 samples"
+modulation_unclear = "modulation unclear: {best} leads by {evidence:.0f} nats (needs {needs:g})"
+nothing_like_a_constellation = "nothing like a constellation: {over:.0f} nats over Gaussian noise"

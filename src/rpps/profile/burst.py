@@ -94,7 +94,7 @@ class BurstRunner(Reporting):
             run = self.make_post(self.entry.load_values(fields) if driven and self.entry.params else None)
         except (ConfigError, ValueError) as e: # (fields the profile cannot be loaded with: the burst passed over)
             if not self.refused:
-                _log.warning("%s: a burst passed over: %s", self.name, e)
+                _log.warning(_s.a_burst_passed_over(name=self.name, error=e))
             self.refused += 1
             return None
         run._delay0 = getattr(self, "_delay0", 0.0) # (a burst carries the delay of the steps before the cut: they are in its messages' positions)

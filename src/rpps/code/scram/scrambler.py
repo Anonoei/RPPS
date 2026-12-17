@@ -39,7 +39,7 @@ class Scram(base.rpps.Pipe):
     def _run(self, data, enc):
         """Scramble or descramble. The generator state lives in the stream (data.ctx): new data starts at the seed.
         LLRs stay LLRs through a scrambler that can (SOFT), so a decoder after it still gets the soft values"""
-        self.log.debug("%s %s", "Scrambling" if enc else "Descrambling", data) # (the block's text only when something logs it)
+        self.log.debug("%s %s", _s.scrambling() if enc else _s.descrambling(), data) # (the block's text only when something logs it)
         ctx = dict(data.ctx)
         soft = self.SOFT and not enc and data.DT == dtype.LLR
         y = self._stream(ctx, (self, enc), np.asarray(data.data, dtype=np.float64) if soft else data.bits(), enc)

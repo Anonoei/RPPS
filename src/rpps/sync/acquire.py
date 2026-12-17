@@ -452,9 +452,7 @@ class Lock:
             det, kept = _detect(x, Fs, names, betas, span, baud=baud, esn0=esn0, min_evidence=min_evidence)
             det.line = line
             if det.mod is None:
-                raise NoLock(f"modulation unclear: {det.best} leads by {det.evidence:.0f} nats (needs {min_evidence:g})"
-                             if det.over_noise >= settings.acquire.NULL_MARGIN else
-                             f"nothing like a constellation: {det.over_noise:.0f} nats over Gaussian noise", line)
+                raise NoLock(_s.modulation_unclear(best=det.best, evidence=det.evidence, needs=min_evidence) if det.over_noise >= settings.acquire.NULL_MARGIN else _s.nothing_like_a_constellation(over=det.over_noise), line)
             lk = cls._make(x, Fs, det, candidates([det.mod])[det.mod], span, det, drop_db, drift, kept=kept)
         return cls._made(lk, x, det, at)
 
