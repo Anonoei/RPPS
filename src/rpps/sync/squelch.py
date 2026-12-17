@@ -101,7 +101,8 @@ class NoiseSquelch(Stage):
     either side), so the signal's first and last symbols pass; and where a symbol's level is under the closing threshold
     on both sides of it, within about the reach (past such a symbol's center by half a symbol), which cuts the noise
     beside the signal to within half a symbol of it (a few noise samples outweigh thousands of the signal's in a timing
-    estimator's square law) and keeps a click within it. The output is the input delayed by twice the reach (added to
+    estimator's square law) and keeps a click within it, but for one where the carrier comes up or drops
+    (`settings.squelch.CLICK`): inside a signal a sample that large is its own, in noise or off frequency. The output is the input delayed by twice the reach (added to
     meta.delay), and at the stream's end the delay comes out too. A timing estimator then sees a signal's windows and
     zeros, not the noise around it (a window half noise moves the timing for its symbols).
 
@@ -171,7 +172,8 @@ class NoiseSquelch(Stage):
         is_open = (is_open > 0.5) & (after > 0.5) & (before > 0.5)
         out = self._delayed(st, "x", x, st.delay)
         meta.delay += st.delay/meta.Fs
-        is_open &= np.abs(out) < settings.squelch.CLICK
+        edge = np.minimum(after, before) < settings.squelch.EDGE*len(st.near) # (noise on one side of the sample)
+        is_open &= (np.abs(out) < settings.squelch.CLICK) | ~edge
         return np.where(is_open, out, np.zeros((), out.dtype))
 
     @staticmethod

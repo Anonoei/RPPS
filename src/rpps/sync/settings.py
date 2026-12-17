@@ -110,7 +110,9 @@ class squelch: # rpps.sync.squelch
     SPAN = 8 # NoiseSquelch: symbols the level is averaged over
     TAPS = 121 # NoiseSquelch: the highpass's length
     CLICK = 3.5 # NoiseSquelch: a sample at or over this many deviations is a click, silenced (a carrier coming up or dropping
-                # gets past the level, and outweighs a window of signal in a timing estimate)
+                # gets past the level, and outweighs a window of signal in a timing estimate),
+    EDGE = 0.65  # where under this share of the symbols to one side of it are a signal's: by the carrier's edges. Silenced
+                # everywhere, it costs a 4FSK receiver up to 4 dB
 
 class om: # rpps.sync.time.om
     HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger;

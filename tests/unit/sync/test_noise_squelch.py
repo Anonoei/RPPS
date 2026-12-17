@@ -57,3 +57,14 @@ def test_it_does_not_depend_on_the_block_cuts():
         cuts = [n]*(len(y)//n) + ([len(y) % n] if len(y) % n else [])
         got, _ = squelched(y, cuts if n > 1 else [1]*2000 + [len(y) - 2000])
         assert np.array_equal(got, ref)
+
+def test_a_click_is_silenced_where_the_carrier_comes_up_and_nowhere_else():
+    """Inside a transmission a sample past the click level is the signal's, in noise or off frequency"""
+    y, spans = discriminator(3)
+    (a, b), _ = spans
+    y = y.copy()
+    edge, middle = a + 2*SPS, (a + b)//2
+    y[edge] = y[middle] = 4.0
+    out, delay = squelched(y, [len(y)])
+    lag = len(out) - len(y)
+    assert out[edge + lag] == 0 and out[middle + lag] == 4.0
