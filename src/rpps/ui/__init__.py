@@ -35,12 +35,12 @@ Workbench: {"type": "upload", "name", "kind", "format", "fmt", "meta"} (what the
 "meta": a SigMF recording's metadata as text) and then the file as one binary message opens it; "source" {"fs", "sps"},
 "search" {"mod"}, "apply" {"layer"}, "add" {"step" | "steps"}, "replace" {"step", "value"}, "remove" {"step"}, "move" {"step",
 "to"}, "rotate" {"layer", "degrees", "invert"} (first {"type": "moved"}: where those symbols now are), "build" {"mod"}
-(search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to every browser; "view" {"pane", "layer", "plot", "start", "count", "mod", "opts"} gives {"type":
+(search and add until there is nothing more: {"type": "progress", "text"} as it goes) each answer with a new state to the page that asked (each page has its own workbench: it connects with /ws?session=<an id of its own>, and a page that returns with the same id has its workbench back for `settings.server.KEEP` seconds); "view" {"pane", "layer", "plot", "start", "count", "mod", "opts"} gives {"type":
 "data"} and then the plot's numbers as a binary message (`workbench.Workbench.view`; "slicer": opts {"mode", "sps",
 "offset", "threshold"}, the trace as float32 then a byte a bit; "table": the bits as "raster" gives them);
 "demodulate" {"layer", "mode"}, "slice" {"layer", "sps", "offset", "threshold"}, "erase" {"layer", "spans", "delete"}
 and "label" {"layer", "fields", "length"} add the steps they say (`Workbench.demodulate`, `slice`, `erase`, `label`); "suggest" {"layer", "length"} gives {"type": "fields", "fields", "check", "length"} (`Workbench.suggest`); "check" {"layer", "start", "bits", "length"} gives {"type": "checked", "found", "text", "covers"} (`Workbench.check`); "messages" {"pane", "layer"};
-"save" {"name"} gives {"type": "saved"}. "open" {"name"} opens a recording of the work folder's. "preview" {"step" | "found"} adds a last layer marked "preview" until
+"save" {"name", "replace"} gives {"type": "saved"}, or {"type": "exists"} when the profile is there and "replace" is not true (the page asks, then sends it again with it). "open" {"name"} opens a recording of the work folder's. "preview" {"step" | "found"} adds a last layer marked "preview" until
 "discard" or a change; "open_found" {"layer"} opens the profile a search named; "survey" {"layer", "start"} gives
 {"type": "boxes", "layer", "items"}: the signals in it (`workbench.Workbench.survey`). "spectrum" and "waterfall" take
 opts {"band": [low, high]}, shares of the band zoomed to (the answer says the band it spans), and a waterfall's "count"

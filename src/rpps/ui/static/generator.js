@@ -10,7 +10,7 @@ const make = (tag, text, cls) => {
     return e;
 };
 let wanted = ""; // what was asked last, for an error said
-let allowed = false, form = null, made = null, asked = null, tapping = false;
+let allowed = false, form = null, made = null, made_with = null, asked = null, tapping = false;
 const unfolded = new Set(); // the steps whose settings are shown
 let steps = [], edited = false, kinds = {}; // the chain as transmitted, whether it is no longer the profile's, step forms
 const radio = shell.stream($("gen-radio"), {view: "generator"});
@@ -49,8 +49,8 @@ let making = false; // a Make is running
 function ready() {
     const none = !profile() && !steps.length;
     $("gen-make").disabled = none || making;
-    $("gen-make").title = none ? "choose a profile above, or add steps to your own chain" : "";
-    const hint = "Choose a profile above (as zwave/r2), or add steps of your own.";
+    $("gen-make").title = none ? "choose a profile in Chain, or add steps to your own" : "";
+    const hint = "Choose a profile in Chain (as zwave/r2), or add steps of your own.";
     if (none && !made) { $("gen-made").textContent = hint; $("gen-made").className = "muted"; }
     else if ($("gen-made").textContent === hint) $("gen-made").textContent = "";
 }
@@ -189,6 +189,8 @@ const HEARD = {
     },
     made: msg => {
         made = msg.name;
+        $("gen-open-with").hidden = !made_with;
+        $("gen-open-with").textContent = `Open with ${made_with}`;
         $("gen-made").textContent = `${msg.name}: ${msg.text}`;
         $("gen-made").className = "received";
         $("gen-after").hidden = false;
@@ -241,6 +243,7 @@ $("gen").addEventListener("submit", e => {
     $("gen-made").className = "muted";
     $("gen-after").hidden = true;
     made = null;
+    made_with = profile() && !edited ? profile() : null; // (a chain of steps changed by hand is not the profile)
     wanted = "gen_make";
     shell.send({type: "gen_make", ...chain(), profile: profile(), rate: $("gen-rate").value.trim(), kind: $("gen-kind").value,
                 data: $("gen-data").value, fields: set_fields(), repeat: $("gen-repeat").value, gap: $("gen-gap").value.trim(), sweeps,
@@ -262,6 +265,11 @@ $("gen-untap").addEventListener("click", () => shell.send({type: "gen_untap"}));
 $("gen-open").addEventListener("click", () => {
     if (!made) return;
     shell.send({type: "open", name: made});
+    document.querySelector('#tabs [data-tab="workbench"]').click();
+});
+$("gen-open-with").addEventListener("click", () => {
+    if (!made || !made_with) return;
+    shell.send({type: "open", name: made, profile: made_with});
     document.querySelector('#tabs [data-tab="workbench"]').click();
 });
 $("gen-ok").addEventListener("change", settled);

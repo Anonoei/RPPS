@@ -463,7 +463,10 @@ class Chain(Searching):
         a, n = m.get("sample"), m.get("frame_bits") or m.get("bits") or 0
         if a is None:
             return {}
-        for k in range(layer + 1):
+        # a frame's length is of the bits its step read: the last bits before the layer that first holds messages (a
+        # code between, as Manchester's, changed the count of those before)
+        made = next((k for k in range(layer + 1) if self.layers[k]["messages"]), layer)
+        for k in [*range(made - 1, -1, -1), *range(made, layer + 1)] if m.get("frame_bits") else range(layer + 1):
             y = self.layers[k]
             if y["rep"] != Kind.BITS or y["error"] or not (len(y["data"]) and n):
                 continue
@@ -891,16 +894,26 @@ class Chain(Searching):
             with self._reporting(progress):
                 found = self._extend(steps, layers, sps, mod, far, settings.chain.DEPTH)
         except BaseException:
-            self._take(steps, sps, *far[0])
+            self._take(steps, sps, *self._used(layers, far[0], sps))
             raise
         finally:
             self.searching = self.building = False
-        added = self._take(steps, sps, *found)
+        added = self._take(steps, sps, *self._used(layers, found, sps))
         end = self.layers[-1]
         gave = (f"{len(end['messages'])} bursts" if end["bursts"] else
                 f"{len(end['messages'])} messages, {_good([end])} with a good check" if end["messages"]
                 else f"{len(end['data']):,} {end['rep']}")
         return f"added {added} step{'s'*(added != 1)}: {gave}" if added else "nothing more was found"
+
+    @staticmethod
+    def _used(was, chain, was_sps=None):
+        """`chain` ((steps, layers, sps) `build` got to) without the steps at its end that give nothing, those it began with
+        kept"""
+        new, made, at = chain
+        keep = len(made)
+        while keep > len(was) and not (len(made[keep - 1]["data"]) or made[keep - 1]["messages"]):
+            keep -= 1
+        return chain if keep == len(made) else (new[:keep - 1], made[:keep], at) if keep > len(was) else (new[:len(was) - 1], was, was_sps if was_sps is not None else at)
 
     def _take(self, was, was_sps, new, made, sps):
         """Put a chain `build` made in place of the one it started from -> the steps more"""
@@ -913,9 +926,9 @@ class Chain(Searching):
                 self.steps, self.layers, self.found = new, made, None
         return len(new) - len(was)
 
-    def save(self, ref, dest, comment="a chain of rpps.analysis.chain"):
+    def save(self, ref, dest, comment="a chain of rpps.analysis.chain", overwrite=False):
         """Write the steps as the profile `ref` ("family/mode") in the config folder `dest`, with the definitions they
-        guessed. -> the files"""
+        guessed. An existing profile is kept unless `overwrite` (FileExistsError). -> the files"""
         if dest is None:
             raise ValueError(_s.nowhere_to_save_no_config_folder())
         if not self.steps:
@@ -935,7 +948,7 @@ class Chain(Searching):
                     del obj["controls"]
             elif self.input.kind == "samples":
                 obj["params"] = {"sps": {"default": self.input.sps, "comment": "samples a symbol of the capture"}}
-            profile = _config.save("profile", "profile", ref, {**obj, "steps": self.steps}, dest)
+            profile = _config.save("profile", "profile", ref, {**obj, "steps": self.steps}, dest, overwrite)
             files = []
             for f in guessed:
                 to = dest/f.relative_to(self.scratch)

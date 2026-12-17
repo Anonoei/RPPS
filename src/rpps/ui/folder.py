@@ -216,8 +216,13 @@ class Folder:
             was = dict(s)
             s["source"] = self._source is not None
             s.update({k: entry.get(k) for k in ("offset", "width", "snr", "baud", "duty")})
-            if kept := entry.get("capture"):
+            kept = entry.get("capture")
+            if kept:
                 self._captures[entry["id"]] = kept.get("file") if isinstance(kept, dict) else None
+                s["capture"] = True
+            elif (found := Path("captures")/f"{entry['id']}.sigmf") and self.path.joinpath(found).with_suffix(".sigmf-meta").is_file():
+                # (a run killed before it wrote signals.json again: the recording it made is there, and is the signal's)
+                self._captures[entry["id"]] = found.as_posix()
                 s["capture"] = True
             if demod := entry.get("demod"):
                 s.update(profile=demod.get("profile"), unsolved=demod.get("unsolved"))

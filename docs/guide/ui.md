@@ -537,6 +537,39 @@ who can reach the port sees what was decoded off the air, can open files and sav
 machine reaches (record from them, run monitors on them; it transmits only with `--allow-tx`), and can have it connect to a host and
 port, or listen on a port, for raw samples. Only on a network you trust. (Other web pages in your own browser are kept out: the server answers its own page, by an address of its own.)
 
+## Behind a proxy
+
+The page uses addresses relative to itself, and the server finds its files, its websocket and its downloads by the end of
+the path, so a reverse proxy can put it under any path (`https://example.com/long/url/rpps/`) or on a sub-domain, whether
+or not it strips the path before passing the request on. Open it with the trailing slash (a path without one is sent to it).
+The proxy must pass the websocket (`ws`, under the page's address) on, with its `Upgrade` headers.
+
+The server answers only to addresses of its own, and to the page it served (the request's `Host` and `Origin`). Tell it the
+one the proxy is reached by, or let it answer to any:
+
+- `--allow-host example.com` (repeatable) names an address the proxy is reached by;
+- `--allow-all` takes any `Host`, which leaves who may reach it to the proxy: it has no password and no encryption of its own.
+  A page's `Origin` must still be its own `Host`, so the proxy must pass `Host` on (`proxy_set_header Host $host`): that keeps
+  other web pages in the browser out, which a proxy's login does not (the browser sends its cookies to it). With `--allow-all`
+  a name pointed at the proxy's machine by someone else is answered: **a web site you visit can reach the server by DNS
+  rebinding**, which `--allow-host` does not allow. So keep it for a network you trust: with `--allow-tx` such a site
+  could transmit.
+
+For nginx:
+
+```
+location /long/url/rpps/ {
+    proxy_pass http://127.0.0.1:8350/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_read_timeout 1h;
+}
+```
+
+with `rpps serve --allow-host example.com`.
+
 ## As a service
 
 To have it running on a machine that holds the radios, install it as a systemd service, as pysdrlib's server is:

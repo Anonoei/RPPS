@@ -27,7 +27,7 @@ def cmd_serve(args):
         serve(args.path, host=args.host, port=args.port, format=args.format,
               dest=args.dest or (own[0] if own else Path("my_config")), # (as `rpps new` does)
               work=args.work, kind=args.input, fmt=args.fmt, fs=args.fs, sps=args.sps, allow_tx=args.allow_tx,
-              files=args.files)
+              files=args.files, allow_host=args.allow_host, allow_all=args.allow_all)
     except KeyboardInterrupt:
         pass
     except (ValueError, OSError, ImportError) as e:
@@ -48,6 +48,8 @@ def add_serve(sub):
     p.add_argument("--host", default="127.0.0.1", help=_s.the_address_to_listen_on_default())
     p.add_argument("--files", action="append", metavar="DIR",
                    help=_s.a_folder_of_this_machine_the())
+    p.add_argument("--allow-host", action="append", metavar="NAME", help=_s.behind_a_proxy_a_name_the_page())
+    p.add_argument("--allow-all", action="store_true", help=_s.behind_a_proxy_answer_to_any_address())
     p.add_argument("--allow-tx", action="store_true", help=_s.let_the_generator_tab_transmit_what())
     p.add_argument("--log", default="INFO", metavar="LEVEL", help=_s.what_is_said_here_as_it())
     p.add_argument("--log-file", metavar="FILE", help=_s.also_write_the_log_to_this())

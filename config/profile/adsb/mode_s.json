@@ -14,7 +14,7 @@
     "does not tell: the frame's bits are then the most likely sequence through that pulse (timing's `pairs`).",
     "The downlink format gives the length and the 24-bit parity accepts the frame.",
     "Out come the bits between DF and parity of every clean reply. Transmitting: `fields={\"df\":",
-    "17}` per frame (default 17), the preamble chips before each"
+    "17}` per frame (default 17), the preamble's chips before each frame."
   ],
   "ref": "ICAO Annex 10 Vol IV 3.1.2.2, 3.1.2.3",
   "tags": ["adsb"],

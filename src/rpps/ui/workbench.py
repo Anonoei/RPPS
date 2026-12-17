@@ -390,10 +390,11 @@ class Workbench(chain.Chain):
         """Make the change `undo` took back again (False: there is none)"""
         return self._back(self._redo, self._undo)
 
-    def save(self, ref, dest=None):
+    def save(self, ref, dest=None, overwrite=False):
         """Write the steps as the profile `ref` ("family/mode") in `dest` (None: the workbench's), with the definitions
-        they guessed. -> the files"""
-        return super().save(ref, self.dest if dest is None else dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})")
+        they guessed; an existing profile only if `overwrite`. -> the files"""
+        return super().save(ref, self.dest if dest is None else dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})",
+                            overwrite)
 
     def use(self, ref):
         """How to run the saved profile `ref`, as text"""

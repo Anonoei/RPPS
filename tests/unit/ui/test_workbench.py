@@ -397,7 +397,7 @@ def test_a_search_a_browser_stops(rs_file, tmp_path, monkeypatch):
         assert "wait for it, or stop it" in server.said[-1]["text"]
         await say(type="stop")
         async with asyncio.timeout(30):
-            await asyncio.gather(*app.bench._busy)
+            await asyncio.gather(*app.bench_of(ws)._busy)
         app.close()
         return server.said
 

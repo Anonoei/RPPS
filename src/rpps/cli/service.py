@@ -57,8 +57,8 @@ def config_args(path, positional=True):
         key = key.replace("_", "-")
         if key in ("config", "install-service", "user", "memory-max"):
             raise ValueError(_s.config_doesn_t_go_in_the(path=path, v_key=key))
-        if key == "files" and isinstance(value, list): # (repeatable, as on the command line)
-            out += [f"--files={v}" for v in value]
+        if key in ("files", "allow-host") and isinstance(value, list): # (repeatable, as on the command line)
+            out += [f"--{key}={v}" for v in value]
         elif isinstance(value, (dict, list)):
             raise ValueError(_s.config_takes_one_value(path=path, v_key=key))
         elif key == "path":

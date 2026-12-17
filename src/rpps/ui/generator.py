@@ -78,6 +78,13 @@ def definition(name, steps):
     obj["steps"] = steps[::-1] # (a definition is in receive order)
     return obj
 
+def _rate(fs):
+    """A sample rate as the page says them: 8 MS/s, 250 kS/s"""
+    for scale, unit in ((1e9, "GS/s"), (1e6, "MS/s"), (1e3, "kS/s")):
+        if fs >= scale:
+            return f"{fs/scale:.6g} {unit}"
+    return f"{fs:g} S/s"
+
 class Generator:
     def __init__(self, work_, allow_tx=False):
         self.work, self.allow_tx = work_, bool(allow_tx)
@@ -166,7 +173,7 @@ class Generator:
         self.made[name] = (x, Fs)
         for old in list(self.made)[:-settings.generator.KEPT]:
             del self.made[old]
-        return name, f"{len(x):,} samples ({len(x)/Fs*1e3:.4g} ms) at {Fs:g} S/s{said}"
+        return name, f"{len(x):,} samples ({len(x)/Fs*1e3:.4g} ms) at {_rate(Fs)}{said}"
 
     def make(self, name, rate, kind, text, fields=None, repeat=1, gap=None, seed=0, steps=None):
         """The message through the profile's transmitter -> (the recording's name, a line about it). kind "test": the

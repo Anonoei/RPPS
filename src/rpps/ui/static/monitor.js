@@ -229,7 +229,7 @@ function named(name) {
 
 // how long a run read and what it found, in words
 function lasted({seconds, signals}) {
-    const long = seconds === undefined ? "" : seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
+    const long = seconds === undefined ? "" : seconds < 1 ? `${Math.round(seconds * 1e3)} ms` : seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
     return [long, signals === undefined ? "" : `${signals} signal${signals === 1 ? "" : "s"}`].filter(Boolean).join(", ");
 }
 
@@ -379,6 +379,10 @@ function health() {
     box.replaceChildren(...chips);
 }
 
+// whether the run going reads a file or a recording: it can't stall as a radio does, and is as slow as the run is
+const fixed_source = () => ["file", "capture"].includes(settings?.from);
+let stopping = false; // Stop was pressed and the run has not ended
+
 // the run's state and what can be done to it
 function status() {
     const waited = Math.round((performance.now() - since) / 1000);
@@ -391,19 +395,25 @@ function status() {
     $("run-about").textContent = going ? named(going).what + (starting ? `, ${waited} s` : "") : "";
     $("source-for").textContent = going ? "for the next run" : "what Start reads";
     $("start-run").hidden = !!going;
+    if (!going) stopping = false;
     $("halt").hidden = !going;
+    $("halt").disabled = stopping;
+    $("halt").textContent = stopping ? "Stopping…" : "■ Stop";
+    $("halt").title = stopping ? "asked to end: it writes what it has first, which can take up to 30 s" : "end the run; it stays under Runs";
     $("pause").hidden = !going || starting;
     $("pause").textContent = run_paused ? "▶ Resume" : "❚❚ Pause";
     const why_not = going ? "" : blocked();
     $("start-run").disabled = !!why_not;
     const text = starting ? `${said_last || "loading"}. A radio can take 20 s to open.`
+        : quiet && stopping ? `Stopping: the run is writing what it has (${waited} s).`
+        : quiet && fixed_source() ? `Nothing new for ${waited} s: the run is reading or identifying the ${settings.from === "file" ? "file" : "recording"}.`
         : quiet ? `Nothing new for ${waited} s: the run is busy, or its source has stalled.`
         : failed ? said_last
         : why_not || (!going && last_code !== null ? "That run is saved, under Runs. Start begins a new one." : "");
     const box = $("run-status");
     box.hidden = !text;
     box.textContent = text;
-    box.className = quiet || failed ? "warning" : "muted";
+    box.className = (quiet && !stopping && !fixed_source()) || failed ? "warning" : "muted";
     const differ = changes();
     $("changed").hidden = !differ.length;
     $("changed").querySelector("span").textContent = `Changed since the start: ${differ.map(k => NAMES[k]).join(", ")}.`;
@@ -479,7 +489,7 @@ const kindOf = s => received(s) ? "received" : s.profile ? "identified" : "";
 const there = s => s.present && !monitor.ended;
 // with no centre frequency said, offsets in kHz
 const unit = () => monitor.cf ? "MHz" : "kHz";
-const at = offset => monitor.cf ? ((monitor.cf + offset) / 1e6).toFixed(4) : (offset / 1e3).toFixed(1);
+const at = offset => monitor.cf ? ((monitor.cf + offset) / 1e6).toFixed(4) : (offset / 1e3).toFixed(1).replace(/^-(0\.0)$/, "$1"); // (no "-0.0")
 const mhz = s => s.offset === null ? "?" : at(s.offset);
 
 // why a signal is not identified (identify's "stage: detail") in words
@@ -490,7 +500,8 @@ const why = (text, s = null) => text.startsWith("fec") && s && s.baud ? `modulat
 
 function what(s) {
     if (s.profile) return s.state && s.state !== "locked" ? `${s.profile} (${s.state})` : s.profile;
-    return s.unsolved ? why(s.unsolved, s) : "";
+    if (s.unsolved) return why(s.unsolved, s);
+    return going && going === monitor.folder && !monitor.ended && there(s) ? "identifying…" : ""; // (a run going has not looked at it yet)
 }
 
 // what run is shown, over its spectrum (the line across the page's top says nothing here)
@@ -501,7 +512,7 @@ function header() {
     $("shown-name").textContent = labels[monitor.folder] ?? what;
     $("shown-name").title = monitor.folder;
     const rate = monitor.Fs ? [`${monitor.cf ? `${(monitor.cf / 1e6).toFixed(3)} MHz, ` : ""}${(monitor.Fs / 1e6).toFixed(3)} MS/s`] : [];
-    const length = monitor.folder ? [`${monitor.time.toFixed(0)} s` + (monitor.ended ? ", ended" : "")] : [];
+    const length = monitor.folder ? [(monitor.time < 1 ? `${(monitor.time * 1e3).toFixed(0)} ms` : `${monitor.time.toFixed(0)} s`) + (monitor.ended ? ", ended" : "")] : [];
     $("shown-about").textContent = [...when ? [when] : [], ...rate, ...length].join(" · ");
     let now = 0, got = 0;
     for (const s of signals.values()) { now += there(s); got += received(s); }
@@ -880,7 +891,7 @@ function detail() {
     actions.prepend(take);
     const help = document.createElement("small");
     help.className = "muted";
-    help.textContent = "Open in Workbench: look at it and read it step by step. ⤓ samples: its recording, to keep.";
+    help.textContent = "Open in Workbench: look at it and read it step by step." + (s.capture ? " ⤓ samples: its recording, to keep." : "");
     box.append(help);
 }
 
@@ -1118,7 +1129,7 @@ $("tune").addEventListener("submit", e => { // (Enter in a field)
     if (!going) start();
 });
 $("pause").addEventListener("click", () => shell.send({type: "pause", on: !run_paused}));
-$("restart").addEventListener("click", () => { restarting = true; shell.send({type: "halt"}); });
+$("restart").addEventListener("click", () => { restarting = true; stopping = true; status(); shell.send({type: "halt"}); });
 // a stream kept as a file, for the workbench or a run
 const length = $("tune").elements.namedItem("seconds");
 try { length.value = JSON.parse(localStorage.getItem("stream-seconds")) ?? ""; } catch { /* nothing kept */ }
@@ -1203,7 +1214,7 @@ if (asked.blind) $("blind").checked = true;
 for (const name of (asked.hold ?? "").split(",")) if (Object.hasOwn(HOLDS, name)) $(HOLDS[name]).checked = true;
 if (asked.boxes === "0") $("boxes").checked = false;
 if ([...$("span").options].some(o => o.value === asked.span)) $("span").value = asked.span;
-$("halt").addEventListener("click", () => { restarting = false; shell.send({type: "halt"}); });
+$("halt").addEventListener("click", () => { restarting = false; stopping = true; status(); shell.send({type: "halt"}); });
 
 shell.view("monitor", {
     near: msg => near_heard(msg),

@@ -55,6 +55,46 @@ def test_only_its_own_address_and_page_are_answered(tmp_path):
                 await asyncio.to_thread(get, page)
     asyncio.run(run())
 
+def test_under_any_path_and_behind_a_proxy_by_a_name_told_of_or_any(tmp_path):
+    """The page is served under whatever path a proxy gives it; its Host and Origin are let in when named (--allow-host)
+    or whatever they are (--allow-all)"""
+    async def run():
+        async with Server(folder(tmp_path), port=0, allow_host=["example.com"]) as s:
+            base = f"http://127.0.0.1:{s.port}"
+            proxied = lambda path, host="example.com": urllib.request.Request(base + path, headers={"Host": host})
+            for path in ("/long/url/rpps/shell.js", "/shell.js"):
+                assert (await asyncio.to_thread(get, proxied(path)))[0] == 200
+            assert b'href="theme.css"' in (await asyncio.to_thread(get, proxied("/long/url/rpps/")))[2]
+            class NoFollow(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *a, **k):
+                    return None
+            with pytest.raises(urllib.error.HTTPError) as moved:
+                await asyncio.to_thread(urllib.request.build_opener(NoFollow).open, proxied("/long/url/rpps?view=workbench"))
+            assert moved.value.code == 302 and moved.value.headers["Location"] == "./rpps/?view=workbench"
+            with pytest.raises(urllib.error.HTTPError) as odd: # (a colon in a name must not read as a scheme: https:3232235777)
+                await asyncio.to_thread(urllib.request.build_opener(NoFollow).open, proxied("/https:3232235777"))
+            assert odd.value.headers["Location"] == "./https:3232235777/"
+            with pytest.raises(urllib.error.HTTPError, match="404"):
+                await asyncio.to_thread(get, proxied("/long/url/rpps/status.jsonl"))
+            with pytest.raises(urllib.error.HTTPError, match="403"):
+                await asyncio.to_thread(get, proxied("/", "evil.example"))
+            url = f"ws://127.0.0.1:{s.port}/long/url/rpps/ws"
+            async with connect(url, origin="https://example.com") as ws:
+                assert (await read(ws))["type"] == "state"
+            with pytest.raises(InvalidStatus):
+                async with connect(url, origin="https://evil.example"):
+                    pass
+        (tmp_path/"all").mkdir()
+        async with Server(folder(tmp_path/"all"), port=0, allow_all=True) as s:
+            assert (await asyncio.to_thread(get, urllib.request.Request(f"http://127.0.0.1:{s.port}/", headers={"Host": "evil.example"})))[0] == 200
+            url = f"ws://127.0.0.1:{s.port}/ws"
+            async with connect(url, origin=f"http://127.0.0.1:{s.port}") as ws:
+                assert (await read(ws))["type"] == "state"
+            with pytest.raises(InvalidStatus): # (another web page in the browser: still refused)
+                async with connect(url, origin="http://127.0.0.1:1"):
+                    pass
+    asyncio.run(run())
+
 def test_state_messages_and_what_follows(tmp_path):
     async def run():
         async with Server(folder(tmp_path), port=0, poll=0.02) as s:

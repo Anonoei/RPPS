@@ -103,7 +103,7 @@ def test_a_box_from_the_page_is_not_the_monitors(capture):
         await app.join(ws, server)
         await app.message(ws, {"type": "cut", "layer": 0, "whole": True, "f_low": 170e3, "f_high": 230e3,
                                "t_low": 0.55, "t_high": 0.65}, server)
-        await asyncio.gather(*app.bench._busy)
+        await asyncio.gather(*app.bench_of(ws)._busy)
         app.close()
         return [m for m in server.said if m["type"] not in ("busy", "progress", "idle")]
 

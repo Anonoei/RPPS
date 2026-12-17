@@ -357,6 +357,11 @@ const HEARD = {
         how.append(el("summary", "how to run it"), el("pre", msg.use));
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
+    exists: msg => { // (one click replaces it: nothing is asked again after, and a changed name asks anew)
+        const yes = button(`Replace ${msg.name}`, () => { $("saved").replaceChildren(); shell.send({type: "save", name: msg.name, replace: true}); });
+        yes.className = "danger";
+        $("saved").replaceChildren(el("div", `${msg.name} is saved already.`, "received"), yes);
+    },
     error: msg => {
         cut_search = 0;
         searched = false;
@@ -481,7 +486,8 @@ function source_card() {
 // is where the symbols begin)
 const STAGES = [["samples", "Samples", "filter, shift, demodulate"], ["symbols", "Symbols", "timing, carrier, demap"],
                 ["bits", "Bits", "decode, descramble, deframe"], ["messages", "Messages", "fields, checks, packets"]];
-const stage_of = l => l.messages ? "messages" : l.rep;
+// (a chain of bursts has its bursts, as messages, at every layer: they are bits there, and are messages where a step reads them)
+const stage_of = l => l.messages && !l.bursts || l.rep === "messages" ? "messages" : l.rep;
 // the source and the step cards in a band for each stage reached, then the stages still to come
 function bands(source, cards) {
     const l = state.layers[0];
@@ -641,7 +647,7 @@ function drag(row, step) {
 function stages() {
     const end = last(), at = STAGES.findIndex(([k]) => k === stage_of(end)), count = {}, out = {};
     for (const l of chained(state.layers).slice(1)) count[stage_of(l)] = (count[stage_of(l)] ?? 0) + 1;
-    for (const l of chained(state.layers)) out[stage_of(l)] = l.error ? "failed here" : l.note ?? gave(l); // (what the stage's last step gave)
+    for (const l of chained(state.layers)) out[stage_of(l)] = l.error ? "failed here" : l.note && !l.count ? l.note : gave(l); // (what the stage's last step gave)
     $("stages").replaceChildren(...STAGES.flatMap(([stage, name, hint], i) => {
         const pill = button("", () => $("chain").querySelector(`.band[data-stage="${stage}"]`)?.scrollIntoView({block: "nearest"}));
         pill.append(el("b", name), el("small", out[stage] ?? (i > at ? "not yet" : "—")));
@@ -1378,7 +1384,8 @@ function draw(p, turn = 0) {
     const where = p.box.querySelector(".where"), body = p.box.children[1];
     if (figures.has(p.type)) {
         where.textContent = l.error ?? "";
-        figures.draw(p, body, p.shown.buffer);
+        const span = selected(p);
+        figures.draw(p, body, p.shown.buffer, span && {span, fs: l.Fs});
         return;
     }
     if (p.type === "hex" || p.type === "raster") {
@@ -2330,6 +2337,15 @@ function messages_bar(p, head) {
     head.append(words, label);
 }
 
+// a message in a line: whether its check passed, when, what it is, a field or two (else its data)
+function row_of(m, i) {
+    const mark = m.crc_ok === true ? "✓" : m.crc_ok === false ? "✗" : "·";
+    const when = typeof m.time === "number" ? `${m.time.toFixed(4)} s` : typeof m.sample === "number" ? `sample ${m.sample.toLocaleString()}` : "";
+    const fields = Object.entries(m.fields ?? {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v) && String(v).length <= 16)
+        .slice(0, 3).map(([k, v]) => `${k} ${v}`).join(", ");
+    return [`${i + 1}`.padStart(3), mark, m.kind, when, fields || (m.payload ? readable(m.payload) : "")].filter(Boolean).join("  ");
+}
+
 function listed_in(p) {
     const msg = p.msgs, body = p.box.children[1], all = state.layers[msg.layer]?.messages ?? 0;
     const words = loose(p.words ?? "").split(" ").filter(Boolean);
@@ -2350,7 +2366,8 @@ function listed_in(p) {
         const covered = span && typeof m.sample === "number" && m.sample < span[1] &&
             (m.sample >= span[0] || !starts.some(s => s > m.sample && s <= span[0]));
         if (chosen || covered) { entry.classList.add("sel"); marked ??= entry; }
-        const head = el("summary", text);
+        const head = el("summary", row_of(m, i));
+        head.title = text;
         head.addEventListener("click", e => {
             e.preventDefault(); // (opened here: choosing it lists them again, before the browser would have)
             entry.open = !entry.open;
@@ -2438,6 +2455,7 @@ $("stop").addEventListener("click", () => {
     shell.send({type: "stop"});
 });
 $("search").addEventListener("click", () => { $("note").textContent = ""; shell.send({type: "search", mod: $("mod").value}); });
+$("name").addEventListener("input", () => $("saved").replaceChildren());
 $("save").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";

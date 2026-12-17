@@ -286,6 +286,25 @@ const figures = (() => {
         context(e, items);
     }
 
+    // the span selected in the Workbench ({span: [first, stop) of the layer's items, fs: its rate}), over a panel whose x axis is
+    // time or the layer's own items
+    const ITEMS = new Set(["sample", "symbol", "place"]);
+    function selected_in(g, selection, p, box) {
+        if (!selection) return;
+        const [first, stop] = selection.span, time = p.x.unit === "s" && p.x.label === "time";
+        if (!time && !(ITEMS.has(p.x.label) && !p.x.unit)) return;
+        if (time && !selection.fs) return;
+        const lo = time ? first / selection.fs : first, hi = time ? stop / selection.fs : stop;
+        const X = v => box.x + (v - p.x.lo) / (p.x.hi - p.x.lo) * box.w;
+        const a = Math.max(box.x, Math.min(X(lo), X(hi))), b = Math.min(box.x + box.w, Math.max(X(lo), X(hi)));
+        if (b < box.x || a > box.x + box.w) return;
+        g.save();
+        g.globalAlpha = 0.25;
+        g.fillStyle = theme("success");
+        g.fillRect(a, box.y, Math.max(2, b - a), box.h);
+        g.restore();
+    }
+
     function sized(canvas, r) {
         const dpr = window.devicePixelRatio || 1;
         canvas.width = Math.round(r.width * dpr);
@@ -308,6 +327,7 @@ const figures = (() => {
                 const v = state.views[i], p = v ? {...full, x: {...full.x, ...v.x}, y: {...full.y, ...v.y}} : full;
                 state.boxes.push({p, full, box, i, keys: panel(g, p, full, box, state.hidden)});
                 marks_of(g, state, state.boxes.at(-1));
+                selected_in(g, state.selection, p, box);
             });
         }
         point(state);
@@ -550,9 +570,10 @@ const figures = (() => {
         });
         states.set(p, state);
     }
-    function draw(p, body, buffer) {
+    function draw(p, body, buffer, selection = null) {
         const state = states.get(p);
         if (!state || !body.contains(state.canvas)) return;
+        state.selection = selection;
         if (state.buffer !== buffer) {
             state.buffer = buffer;
             state.figure = JSON.parse(new TextDecoder().decode(buffer));

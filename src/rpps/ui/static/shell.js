@@ -99,6 +99,8 @@ const shell = (() => {
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
         mount(name);
+        for (const id of ["folder", "source", "clock", "counts", "note"]) $(id).textContent = ""; // (what the last view said there is not this one's)
+        $("counts").title = "";
         views.get(name).shown();
         for (const [part, of] of Object.entries(PARTS)) if (of === name) views.get(part)?.shown();
     }
@@ -114,11 +116,41 @@ const shell = (() => {
         $("link").textContent = is ? "connected" : "not connected";
     }
 
+    // this tab's id: the server keeps a workbench for it, so a second tab has its own and a reconnection finds its own again.
+    // (crypto.randomUUID is for secure contexts alone: a page on http://192.168.x.x has getRandomValues)
+    const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    let tab_id = (() => {
+        try {
+            let id = sessionStorage.getItem("tab");
+            if (!id) sessionStorage.setItem("tab", id = fresh());
+            return id;
+        } catch { return fresh(); }
+    })();
+    // A duplicated tab is given a copy of sessionStorage: another tab that already has the id says so, and this one takes a new
+    // one. (Tabs are told by BroadcastChannel; without one, the id is kept.)
+    let claimed = false;
+    const claim = () => new Promise(done => {
+        let channel = null;
+        try { channel = new BroadcastChannel("rpps-tab"); } catch { claimed = true; done(); return; }
+        channel.onmessage = e => {
+            if (e.data?.ask === tab_id && claimed) channel.postMessage({taken: tab_id});
+            else if (e.data?.taken === tab_id && !claimed) {
+                tab_id = fresh();
+                try { sessionStorage.setItem("tab", tab_id); } catch { /* the id is for this load alone */ }
+            }
+        };
+        channel.postMessage({ask: tab_id});
+        setTimeout(() => { claimed = true; done(); }, 200);
+    });
+
     let retry = null, wait = 0; // the next try, and the milliseconds before it: soon first, then less often
 
     function connect() {
         clearTimeout(retry);
-        ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+        // (relative to the page, so that it works under a path a proxy gives it: website/long/url/rpps/)
+        const at = new URL(`ws?session=${tab_id}`, location.href);
+        at.protocol = at.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(at);
         ws.binaryType = "arraybuffer";
         ws.onopen = () => {
             linked(true);
@@ -156,7 +188,7 @@ const shell = (() => {
     async function download(kind, params = {}) {
         $("note").textContent = "";
         try {
-            const r = await fetch(`download/${kind}?${new URLSearchParams(params)}`);
+            const r = await fetch(`download/${kind}?${new URLSearchParams({...params, session: tab_id})}`);
             if (!r.ok) throw new Error((await r.text()).trim());
             const a = document.createElement("a");
             a.href = URL.createObjectURL(await r.blob());
@@ -271,7 +303,7 @@ const shell = (() => {
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && ws && ws.readyState === WebSocket.CLOSED) connect();
     });
-    window.addEventListener("DOMContentLoaded", connect); // (after the views' scripts)
+    window.addEventListener("DOMContentLoaded", () => claim().then(connect)); // (after the views' scripts)
 
     // ---- a stream's settings: a radio or published stream (found here and on servers), or raw I/Q from the network
 

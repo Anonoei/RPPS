@@ -324,7 +324,7 @@ def test_a_runs_file_is_opened_again(tmp_path):
                 await until(ws, "work", check=lambda m: m["started"][name]["file"] == "took.cf32")
                 await say(ws, type="reopen", name=name)
                 await until(ws, "state", "workbench", lambda m: m["file"] == "took.cf32")
-                assert s.app.bench.bench.input.Fs == 2e6
+                assert next(iter(s.app.sessions.values())).bench.bench.input.Fs == 2e6
                 (folder/"run.json").write_text(json.dumps({"file": {"path": str(path) + ".gone", "fs": None, "fmt": None}}))
                 s.app.monitor.work._about.clear()
                 await say(ws, type="reopen", name=name)

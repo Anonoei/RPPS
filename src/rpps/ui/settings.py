@@ -27,6 +27,7 @@ class server: # rpps.ui.server
     UPLOAD = 1 << 25 # Bytes of a file a browser may send
     LISTED = 500     # Folders, and files, of one of the server's folders shown
     PROGRESS = 0.1 # Seconds between the progress of a change that is sent
+    KEEP = 600.0 # Seconds a page's workbench is kept after the page goes, for its return
     DOWNLOAD = 1 << 29 # Bytes of a file the page is given, at most
 
 class plots: # rpps.ui.plots

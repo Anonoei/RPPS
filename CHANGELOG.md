@@ -179,6 +179,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Monitor: pause, resume and change radio controls during a run; source health; a file source; saved runs
 - Monitor: try a signal again, see its spectrum, persistence, burst time plan and burst statistics
 - Generator: edit or build the transmit chain, make test data, transmit from a TAP interface
+- Each browser tab has its own Workbench, kept for a while after the tab goes (two people on `--host 0.0.0.0` do not overwrite each other); **Save** asks before it replaces a profile
+- Behind a reverse proxy, on a sub-domain or under any path (`example.com/long/url/rpps/`): `--allow-host NAME` names the address it is reached by, `--allow-all` takes any Host (a page's Origin must still be its own Host)
 
 #### Library and tools
 - Error messages, warnings and CLI help are in one place, `rpps/_strings`, with templates and locales (`RPPS_LANG`)

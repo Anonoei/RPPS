@@ -2,6 +2,7 @@
 import asyncio
 import ipaddress
 import json
+import re
 import socket
 from http import HTTPStatus
 from pathlib import Path
@@ -20,6 +21,7 @@ FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javas
          "/plots.js": ("plots.js", "text/javascript"), "/stepform.js": ("stepform.js", "text/javascript"), "/style.css": ("style.css", "text/css"), "/theme.css": ("theme.css", "text/css"),
          "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 # What is shown came off the air: the page runs nothing but its own script, and is not put in another's frame
+BY_NAME = {Path(url).name: (name, kind) for url, (name, kind) in FILES.items() if Path(url).name}
 HEADERS = {"Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
            "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache"}
 
@@ -43,10 +45,13 @@ class Server:
     server gave (the request's Origin), and the server answers only to addresses that are its own (the Host: an IP
     address, "localhost" or this machine's name, so a name pointed here by someone else is refused)
     """
-    def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, work="rpps_work", **source):
+    def __init__(self, path=None, host="127.0.0.1", port=None, poll=None, format=None, dest=None, work="rpps_work",
+                 allow_host=(), allow_all=False, **source):
         self.app = App(path, format, dest, work, **source) # (source: what the file holds, as rpps.ui.source.read takes)
         self.path, self.allow_tx = path, bool(source.get("allow_tx"))
         self.host = host
+        # (behind a proxy: the names it is reached by, or no check of them at all)
+        self.allow_host, self.allow_all = {str(h).lower() for h in allow_host or ()}, bool(allow_all)
         self.port = settings.server.PORT if port is None else port
         self.poll = settings.server.POLL if poll is None else poll
         self._sending = set() # (tasks of `push`)
@@ -58,7 +63,7 @@ class Server:
 
     async def __aenter__(self):
         server, self._headers, self._closed, self._response = _websockets()
-        self._names = {"localhost", socket.gethostname().lower(), socket.getfqdn().lower(), self.host.lower()}
+        self._names = {"localhost", socket.gethostname().lower(), socket.getfqdn().lower(), self.host.lower(), *self.allow_host}
         await self.app.start()
         # (no compression: it took most of a plot's time, up to 40 ms, to save a tenth of its samples)
         self._server = await server.serve(self._browser, self.host, self.port, process_request=self._page,
@@ -90,19 +95,25 @@ class Server:
         await self._follower
 
     def _ours(self, headers):
-        """Whether a request is for this server by an address of its own, and (a socket's) from its own page"""
+        """Whether a request is for this server by an address of its own, and (a socket's) from its own page. `allow_all`
+        (--allow-all) takes any Host; the Origin of a page is still its own Host: another web page in the browser is kept
+        out, which no proxy's login does (the browser sends its cookies to it)"""
         host = headers.get("Host", "")
-        try:
-            name = (urlsplit(f"//{host}").hostname or "").lower()
-        except ValueError:
-            return False
-        if name not in self._names:
+        if not self.allow_all:
             try:
-                ipaddress.ip_address(name)
+                name = (urlsplit(f"//{host}").hostname or "").lower()
             except ValueError:
                 return False
+            if name not in self._names:
+                try:
+                    ipaddress.ip_address(name)
+                except ValueError:
+                    return False
         origin = headers.get("Origin")
-        return origin is None or urlsplit(origin).netloc.lower() == host.lower() # (a program that is no browser sends none)
+        if origin is None: # (a program that is no browser sends none)
+            return True
+        # (a proxy may send its own Host on: the page's origin is then one of the names it was told of)
+        return urlsplit(origin).netloc.lower() == host.lower() or (urlsplit(origin).hostname or "") in self.allow_host
 
     def _answer(self, status, kind, body):
         headers = self._headers({**HEADERS, "Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(body)),
@@ -124,23 +135,36 @@ class Server:
         if not self._ours(request.headers):
             log.warn("refused a request for %s: Host %r, Origin %r is not this server's own address or page", request.path,
                      request.headers.get("Host"), request.headers.get("Origin"))
-            return self._answer(HTTPStatus.FORBIDDEN, "text/plain", b"not this server's own address or page\n")
+            return self._answer(HTTPStatus.FORBIDDEN, "text/plain", b"not this server's own address or page (behind a proxy: rpps serve --allow-host NAME, or --allow-all)\n")
         path, _, query = request.path.partition("?")
-        if path == "/ws":
+        # (by the end of the path, so that it works under whatever path a proxy gives the page, stripped or not)
+        if path.endswith("/ws"):
             return None
-        if path.startswith("/download/"):
-            return await self._download(path.removeprefix("/download/"), query)
-        if path in FILES:
-            name, kind = FILES[path]
+        if "/download/" in path:
+            return await self._download(path.rpartition("/download/")[2], query)
+        last = path.rpartition("/")[2]
+        if last in BY_NAME:
+            name, kind = BY_NAME[last]
             return self._answer(HTTPStatus.OK, kind, (STATIC/name).read_bytes())
+        if not last: # (the page)
+            return self._answer(HTTPStatus.OK, *FILES["/"][1:], (STATIC/FILES["/"][0]).read_bytes())
+        if "." not in last: # (the page, without its slash: its files are relative to it, so it is sent to where they are)
+            headers = self._headers({**HEADERS, "Location": f"./{last}/" + (f"?{query}" if query else ""), "Content-Length": "0"})
+            return self._response(302, "Found", headers, b"") # (./ keeps a name with a colon from reading as a scheme)
         log.warn("not found: %s", path)
         return self._answer(HTTPStatus.NOT_FOUND, "text/plain", b"not found\n")
+
+    @staticmethod
+    def _session(ws):
+        """The id a page gave for its tab (/ws?session=), if it is one we could have made"""
+        got = parse_qs(urlsplit(ws.request.path).query).get("session", [""])[-1] if ws.request is not None else ""
+        return got if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", got) else None
 
     async def _browser(self, ws):
         who = ws.remote_address[0] if ws.remote_address else "?"
         log.info("browser connected from %s", who)
         try:
-            await self.app.join(ws, self)
+            await self.app.join(ws, self, self._session(ws))
             async for text in ws:
                 try:
                     if isinstance(text, bytes):
@@ -175,10 +199,11 @@ class Server:
             await asyncio.sleep(self.poll)
             await self.app.follow(self)
 
-def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="rpps_work", **source):
+def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="rpps_work", allow_host=(), allow_all=False, **source):
     """Serve until interrupted, printing the address to open"""
     async def run():
-        async with Server(path, host, port, format=format, dest=dest, work=work, **source) as s:
+        async with Server(path, host, port, format=format, dest=dest, work=work, allow_host=allow_host, allow_all=allow_all,
+                          **source) as s:
             print(_s.rpps_serve(s_url=s.url), flush=True)
             for line in s.describe():
                 print(f"  {line}", flush=True)

@@ -151,3 +151,16 @@ def test_a_radios_run_has_no_file_to_cut_from(tmp_path):
     assert not f.signals[1]["source"]
     with pytest.raises(ValueError, match="--keep"):
         f.source_cut(1)
+
+def test_a_recording_a_killed_run_made_is_the_signals_though_signals_json_never_said(tmp_path):
+    """A run killed before it wrote signals.json again leaves captures/<id>.sigmf on disk with no `capture` key"""
+    signals(tmp_path, {"id": 1, "offset": 1e5, "width": 2e4}, {"id": 2, "offset": 2e5, "width": 2e4})
+    (tmp_path/"captures").mkdir()
+    (tmp_path/"captures"/"2.sigmf-meta").write_text("{}")
+    (tmp_path/"captures"/"2.sigmf-data").write_bytes(b"")
+    f = Folder(tmp_path)
+    f.poll()
+    assert [f.signals[k]["capture"] for k in (1, 2)] == [False, True]
+    assert f.capture(2) == tmp_path/"captures"/"2.sigmf"
+    with pytest.raises(ValueError, match="no samples"):
+        f.capture(1)

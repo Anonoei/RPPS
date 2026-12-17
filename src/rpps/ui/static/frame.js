@@ -37,7 +37,10 @@ const frames = (() => {
     const title = m => `${m.profile ? `${m.profile} · ` : ""}${m.kind || "frame"}`;
 
     const said = v => v === null || v === undefined ? "" : typeof v === "number" && !Number.isInteger(v) ? String(Number(v.toPrecision(8))) : String(v);
-    const hex = bits => (bits.match(/.{1,4}/g) ?? []).map(n => parseInt(n.padEnd(4, "0"), 2).toString(16)).join("");
+    // a number of a few bits (the 5 of a header) is its value, 10001 = 11; a longer run that stops short of a nibble (a payload of 83 bits) is
+    // read from its start, its last nibble filled with zeros
+    const hex = bits => bits.length % 4 !== 0 && bits.length <= 32 ? parseInt(bits, 2).toString(16).padStart(Math.ceil(bits.length / 4), "0")
+        : (bits.match(/.{1,4}/g) ?? []).map(n => parseInt(n.padEnd(4, "0"), 2).toString(16)).join("");
 
     function draw(layout) {
         const owner = new Array(layout.bits.length).fill(-1);

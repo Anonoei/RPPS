@@ -440,6 +440,15 @@ where_the_page_keeps_the_recordings = (
 the_address_to_listen_on_default = (
     "the address to listen on (default: this machine only; 0.0.0.0: all, to anyone on the network)"
 )
+behind_a_proxy_a_name_the_page = (
+    "behind a proxy: a name the page is reached by (its Host, as www.example.com), which is not this machine's own "
+    "(repeatable). The page's Origin may be one of these too"
+)
+behind_a_proxy_answer_to_any_address = (
+    "behind a proxy: answer to any Host. A page's Origin must still be its own Host (the proxy passes Host on), but a "
+    "web site you visit can still reach the server by DNS rebinding, which --allow-host NAME does not allow (with "
+    "--allow-tx, such a site could transmit)"
+)
 a_folder_of_this_machine_the = "a folder of this machine the page may open files from, its folders too (repeatable)"
 let_the_generator_tab_transmit_what = (
     "let the Generator tab transmit what it makes, out of a radio you name (off: it only makes recordings); with "
