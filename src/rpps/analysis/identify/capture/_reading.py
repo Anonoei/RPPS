@@ -11,7 +11,7 @@ from ._receive import receive_steps
 from ._chain import _Chain
 from ._result import GUESS, SignalID, Step, UNSOLVED
 from ...survey import join_boxes
-from ._verify import _Shipped, _named
+from ._verify import _Shipped, _named, keyed_lines
 from ._systems import name_systems
 from . import _tone
 
@@ -58,7 +58,11 @@ def _choose(source, signals, freq, survey):
         picked = list(signals)
         sv = sv if sv is not None else picked
     else:
-        sv = sv if sv is not None else list(_survey(source))
+        if sv is None:
+            found = _survey(source)
+            sv = list(found)
+            if not sv and freq is None and signals is None:
+                sv = keyed_lines(source, getattr(found, "lines", ()))
         if freq is not None:
             picked = [sv[nearest(sv, freq)]] if len(sv) else []
         elif signals is None:

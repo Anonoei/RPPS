@@ -275,6 +275,14 @@ class run: # rpps.analysis.identify.capture._run
     SAMPLE_BYTES = 100    # ... a sample it reads
 
 class framed: # rpps.analysis.identify.capture._framed
+    KEYED_BIN = 1e3    # `_verify.keyed_band`: the spectra's bins [Hz], about,
+    KEYED_FRAMES = 8   # ... the fewest frames wholly on, and wholly off,
+    KEYED_FLOOR = 10   # ... the percentile of the bins taken for the floor where too few are wholly off,
+    KEYED_MOST = 2048  # ... the most read of either,
+    KEYED_SMOOTH = 4e3 # ... smoothed over this [Hz],
+    KEYED_DB = 2.0     # ... a bin switches with the box when it rises this much [dB] while it is on,
+    KEYED_GAP = 1.0    # ... a run this near (x the wider) is the signal's other tone,
+    KEYED_WIDER = 1.5  # ... and the box is asked about again when what switches is this many times its width
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
     NEAR_TRIES = 8 # Profiles holding more than the code found that are run to be proved (identify.near), those adding least first

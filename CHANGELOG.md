@@ -221,6 +221,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 ### Fixed
 
 #### Profiles and definitions
+- Identify names keyed FSK bursts (Z-Wave) where the survey's box was one tone of the signal, a sliver of it, or only
+  its preamble's tone.
 - DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.
   `dmr/burst` uses the squelch now.
 - `dmr/lc` lost messages depending on how much quiet came before the signal

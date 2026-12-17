@@ -159,6 +159,10 @@ def place(x, Fs, sps, esn0, wide, at, seed, variant="plain", other=None):
     z += np.sqrt(var/2)*(rng.standard_normal(m) + 1j*rng.standard_normal(m))
     return z.astype(np.complex64), Fc, off
 
+# [dB] a signal is run above --esn0: AX.25 is AFSK on an FM channel, which is under its threshold at 15 dB a bit (its own
+# receive reads no frame there)
+EXTRA_DB = {"ax25/afsk1200": 6.0}
+
 def on_air(name, p, x, Fs, sps):
     """(what the profile's own receive takes, what is on the air). They differ for AX.25, which takes an FM channel's
     audio: tx puts its tones about 0, so they are moved to the receiver's 1700 Hz, and FM modulated (3 kHz deviation)"""
@@ -202,7 +206,7 @@ def case(name, esn0, variant, seconds, wide, at, seed):
     if other is not None:
         other = on_air(name, p, other, Fs, sps)[1]
     ref = reference(name, clean, Fs, sps, p)
-    z, Fc, off = place(x, Fs, sps, esn0, wide, at, seed, variant, other)
+    z, Fc, off = place(x, Fs, sps, esn0 + EXTRA_DB.get(name, 0.0), wide, at, seed, variant, other)
     t = time.perf_counter()
     sv = list(rp.analysis.survey(rp.source.Memory(z, Fs=Fc)))
     out = {"signals": len(sv), "box": 0, "rate": None, "code": 0, "named": 0, "family": 0, "esn0_err": None,
@@ -215,6 +219,12 @@ def case(name, esn0, variant, seconds, wide, at, seed):
     if near:
         q = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=sv,
                                 signals=[min(near, key=lambda s: abs(s.mid - off))], blind=True)[0]
+    elif not sv: # (identify has boxes of its own for a capture the survey finds none in: a keyed line's)
+        own = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), blind=True)
+        q = min(own, key=lambda p: abs(p.signal.mid - off)) if len(own) else None
+    else:
+        q = None
+    if q is not None:
         if covers(q.signal):
             out["box"], out["stop_kind"] = 1, ""
         out["profile"] = {k: v for k, v in q.to_dict().items() if k != "seconds"} # (--dump: all but what varies)
