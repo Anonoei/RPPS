@@ -209,6 +209,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - A signal held in `monitor` is kept for a time that suits how it is on (always, bursts, push-to-talk)
 
 #### Speed
+- Identifying a capture of many signals is faster, with the same results: what each profile needs is worked out once a search.
 - LTE receivers that only take messages read subframes in batches: about 3x faster
 - Blind CRC search is about 4x faster on long frames
 - Identify skips the blind burst search when a shipped profile verifies, and is 30-40% faster on a narrowband carrier it

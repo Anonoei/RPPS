@@ -197,11 +197,22 @@ def info(name, baud=None, **params):
                        _config.check_link(obj.get("link"), f"profile/{name}"), ps,
                        requirements(req, values, baud, f"profile/{name}"), params)
 
+def _requires(name, baud=None, **params):
+    """`info(...).requires`, kept while a search runs: it holds every profile against every signal. Not to be changed"""
+    from ..code.coding import search_memo
+    memo = search_memo()
+    if memo is None:
+        return info(name, baud, **params).requires
+    key = ("profile requires", name, baud, repr(sorted(params.items())), _config.state())
+    if key not in memo:
+        memo[key] = info(name, baud, **params).requires
+    return memo[key]
+
 def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, cf=None, **params):
     """Why a signal measured so can't be profile `name` (with these params): a str, or None when it may be (see module)"""
     if tol is SENTINEL:
         tol = settings.catalogue.TOL
-    r = info(name, **params).requires
+    r = _requires(name, **params)
     if input is not None and input != r["input"]:
         return f"it takes {r['input']}, not {input}"
     if cf and r["band"] is not None and settings.catalogue.BANDS and not any(a <= float(cf) <= b for a, b in r["band"]):
@@ -211,7 +222,7 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTIN
             if not math.isclose(r["baud"], float(baud), rel_tol=tol):
                 return f"its rate is {r['baud']:g}, not {float(baud):g}"
         else: # An open rate: what it needs at this one
-            r = info(name, baud=baud, **params).requires
+            r = _requires(name, baud=baud, **params)
     if bw is not None and r["bw"] is not None and float(bw) > r["bw"]*(1 + tol):
         return f"its channel is {r['bw']:g} Hz wide, not {float(bw):g}"
     if bw is not None and r["min_bw"] is not None and float(bw) < r["min_bw"]:
