@@ -1,6 +1,10 @@
 """trimmed: a channel without its quiet, the bursts kept whole"""
-import numpy as np
+from types import SimpleNamespace
 
+import numpy as np
+import pytest
+
+from rpps.analysis.monitor.ask import _steady
 from rpps.analysis.monitor.channels import trimmed
 
 Fs = 1e6
@@ -31,3 +35,11 @@ def test_a_signal_on_most_of_the_time_is_whole():
 def test_noise_alone_is_whole():
     y = noise(1 << 18, np.random.default_rng(2))
     assert len(trimmed(y, Fs)) == len(y)
+
+
+@pytest.mark.parametrize("duty,found,steady", [(1.0, [1]*10, True), (0.97, [1]*20, True), (0.6, [1]*10, False),
+                                               (1.0, [1]*6 + [0]*4, False), (None, [1]*10, False), (1.0, [], False)])
+def test_which_signals_are_taken_whole(duty, found, steady):
+    """A click in a signal that is always on is the only window over its median: cut to it, identify gets the click"""
+    track = SimpleNamespace(looks=[(n, bool(f)) for n, f in enumerate(found)])
+    assert _steady(track, {"duty": duty}) is steady

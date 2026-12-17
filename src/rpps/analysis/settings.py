@@ -232,6 +232,7 @@ class monitor: # rpps.analysis.monitor
     BEHIND = 5         # Checks in a row with a receiver losing LOSS of the stream before a signal is pruned
     LOSS = 0.1         # ... that much of it: less, and receiving one signal fewer would lose more than it saves
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
+    STEADY = 0.95      # A signal on this share of the time, and found in this share of the looks, is not cut short of its quiet
     TRIM_WINDOW = 2e-4 # A signal's channel is cut short of its quiet: power over windows this long [s],
     TRIM_RISE = 2.0    # ... on where this many times the median window's (the noise: a signal is on less than half),
     TRIM_LEAST = 16    # ... or this many samples if that is more,

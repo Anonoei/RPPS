@@ -279,6 +279,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Ctrl-C on `rpps serve` waited for running work, and a second one printed a traceback
 - A weak signal in `rpps monitor` appeared and disappeared every few seconds
 - An FM station in `rpps monitor` could get a second id while its audio was quiet
+- A click in a continuous signal had `rpps monitor` identify it from the few ms around the click
 - Signals that come and go were never identified
 - Bursts and spectrum rows were stamped a block early
 - A strong burst's side lines showed as separate signals

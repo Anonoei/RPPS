@@ -86,6 +86,12 @@ def _try(offset, samples, Fs, cf, known, shift=0.0):
             return {**d, "offset": d["offset"] + shift}
     return None
 
+def _steady(track, entry):
+    """Whether a signal is on all the time, by its survey's duty and by the looks that found it: its channel then has no
+    quiet to cut, and what stands over it is a click"""
+    s, looks = settings.monitor, track.looks
+    return (entry.get("duty") or 0.0) >= s.STEADY and bool(looks) and sum(found for _, found in looks) >= s.STEADY*len(looks)
+
 def _pass(job, future):
     """The result of `job` is `future`'s too"""
     if job.cancelled():
@@ -393,7 +399,9 @@ class Identifier:
             cut = self._cut(items, blocks, later, stamp)
             for key, todo, e, future in items:
                 Fs, y = cut[key]
-                cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(trimmed(y, Fs))
+                track = self.tracks.get(key)
+                whole = track is not None and _steady(track, e)
+                cf, shift, samples = self.cf + e["offset"], e["offset"], InPieces(y if whole else trimmed(y, Fs))
                 if key not in self._channel_jobs:
                     self._keep(key, y, Fs, cf, shift)
                 elif self.keep is not None: # (a fixed channel's: no signal yet)
