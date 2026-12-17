@@ -32,7 +32,7 @@ def _paint(n, starts, stops, values=None):
     return m, v
 
 def _run_min(v, w):
-    """Minimum over each window of 2w+1 centred on each point (the ends held at their value): van Herk / Gil-Werman, the
+    """Minimum over each window of 2w+1 centered on each point (the ends held at their value): van Herk / Gil-Werman, the
     minima of blocks of the window's length from each side, O(n) whatever the window"""
     n, W = len(v), 2*w + 1
     pad = np.concatenate((np.full(w, v[0]), v, np.full(w + (-(n + 2*w)) % W, v[-1])))

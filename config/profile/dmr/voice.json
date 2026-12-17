@@ -4,7 +4,7 @@
     "superframes. Each superframe is found by the voice sync of its burst A (base station, mobile, direct mode slot 1",
     "or 2; matched in phase) and read as the six bursts A to F of that slot, 288 symbols apart;",
     "the other slot's syncs start superframes of their own (the frames overlap).",
-    "Every burst's vocoder bits come out (`voice`, A to F), the embedded signalling of bursts B to F is QR (16,7)",
+    "Every burst's vocoder bits come out (`voice`, A to F), the embedded signaling of bursts B to F is QR (16,7)",
     "decoded (`emb`), and the link control embedded in B to E is deinterleaved, BPTC decoded (Hamming (16,11) rows, a",
     "parity row) and checked by its 5-bit checksum (`lc`). A superframe cut short by the end of the capture is not",
     "read. Reverse channel and the CACH are not read. The capture is the channel at `sps` samples a symbol, its",
@@ -13,7 +13,7 @@
     "A mobile's word (`ms_voice`, `ts1_voice`, `ts2_voice`) keys each burst on alone, ramping in its guard time",
     "(10.2.3.1); a base station (`bs_voice`) sends in slot `slot` and fills the gaps:",
     "each CACH's TACT (the inbound slot of the channel after it busy, that channel, LCSS) and short LCs (`slc`:",
-    "three a superframe, null unless given), and the other slot's idle bursts (table D.2's message, the colour code's",
+    "three a superframe, null unless given), and the other slot's idle bursts (table D.2's message, the color code's",
     "slot type)"
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 5.1.2, 6.1, 7.1, 9.1, B.2.1, B.3",

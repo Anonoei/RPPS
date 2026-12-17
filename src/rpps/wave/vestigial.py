@@ -11,10 +11,10 @@ shifted root raised cosine
 
     s(t) = sum (a[n] + pilot) (-j)^n g(t - n T),    g: root raised cosine for a symbol period of 2 T
 
-with its centre at 0 Hz and the carrier at -R/4. A constant added to the symbols (the pilot) is a line at the carrier.
+with its center at 0 Hz and the carrier at -R/4. A constant added to the symbols (the pilot) is a line at the carrier.
 Mixed so the carrier is at 0 Hz, x = s exp(j pi t / (2 T)), and filtered with g(t) exp(j pi t / (2 T)), the pair is a
 raised cosine turned a quarter turn a symbol: its real part at the symbol instants is a[n] + pilot, free of
-intersymbol interference, and its imaginary part is the neighbours' (the quadrature a vestigial sideband carries). So a
+intersymbol interference, and its imaginary part is the neighbors' (the quadrature a vestigial sideband carries). So a
 receiver reads the **real part** at one sample a symbol; an equalizer takes the complex samples and gives the real value
 (`rp.sync.equalize.FrameLS`), which removes what a channel mixes in from the quadrature.
 
@@ -37,7 +37,7 @@ def _pulse(sps, rolloff, span):
     return rrc_pulse(t/2, rolloff), t
 
 class VSB(Stage):
-    """Real symbols to a vestigial sideband signal, `sps` complex samples a symbol, its channel's centre at 0 Hz and the
+    """Real symbols to a vestigial sideband signal, `sps` complex samples a symbol, its channel's center at 0 Hz and the
     carrier at -R/4 (the module). pilot: added to every symbol (1.25 for 8VSB's levels of +-1 .. +-7); rolloff: the
     edges'; span: the pulse's length in symbols to either side. The output trails the input by `span` symbols; a flush
     gives the tail. Complex input: its real part"""

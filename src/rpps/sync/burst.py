@@ -212,7 +212,7 @@ class BurstTx(Pipe):
 
         btx = rp.sync.BurstTx(gap_s=1e-3)
         btx.add(burst)                       # a Data of samples, one whole burst (its own stream, flushed)
-        btx.add(burst, at=0.004, freq=-3e6)  # at 4 ms from the stream's start, 3 MHz below its centre
+        btx.add(burst, at=0.004, freq=-3e6)  # at 4 ms from the stream's start, 3 MHz below its center
         out = btx.take()                     # the samples no later burst can reach any more; take(flush=True): the rest
 
     One BurstTx makes one output stream (it holds it: a profile's transmit runner builds its own). Bursts come in the
@@ -221,7 +221,7 @@ class BurstTx(Pipe):
 
     Per burst: its first and last `ramp_s` raised by a raised cosine (the power ramps of a burst transmitter; 0: switched),
     resampled to the stream's rate `Fs` (None: the first burst's rate) by a rational polyphase filter, and moved `freq` Hz
-    from the stream's centre (None: the next of `hop`, cycled, or 0) by an oscillator running from the stream's first
+    from the stream's center (None: the next of `hop`, cycled, or 0) by an oscillator running from the stream's first
     sample (every burst on one carrier has the phase of one continuous carrier). Bursts may overlap: they add (carriers
     of an MF-TDMA network share a slot; a burst may also start inside the one before).
 

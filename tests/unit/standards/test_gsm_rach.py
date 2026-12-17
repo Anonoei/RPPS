@@ -1,5 +1,5 @@
 """GSM's random access burst (gsm/rach) against a mobile written here from 3GPP TS 45.002 5.2.7 and 45.003 4.6.1: parity and
-colour bits, convolutional code, burst layout, and the downlink test's GMSK; no capture has been decoded"""
+color bits, convolutional code, burst layout, and the downlink test's GMSK; no capture has been decoded"""
 import numpy as np
 import pytest
 

@@ -218,7 +218,7 @@ class _Reading:
 
     def untoned(self, k, p):
         """Signal k read again without the strongest line in its band, where no modulation was read in it (_tone): the
-        reading that gives one, whose chain then stands for the signal, else p. Bursts are not read again: cancelling a
+        reading that gives one, whose chain then stands for the signal, else p. Bursts are not read again: canceling a
         tone leaves them bursts, and their code search is the long part"""
         ch = self.chains[k]
         linear = lambda q: q.ofdm is None and q.symbol_steps()[0] is not None # (the retry is for a modulation of one carrier)
@@ -347,13 +347,13 @@ def _will_try():
     return f"definitions: {count(profile.ls(blind=True))} profiles, {count(_config.ls('fec', blind=True))} codes"
 
 def _about(tag):
-    """A chain's (survey index, centre frequency) as its events' fields"""
+    """A chain's (survey index, center frequency) as its events' fields"""
     return {"signal": tag[0], "freq": tag[1]}
 
 def nearest(sv, freq):
-    """The index of the signal of a survey (not empty) that `freq` (Hz from the capture's centre) means: of those whose band
-    holds it, one with no signals of its own on it before a floor or band that has some (their centres can be the same),
-    then the nearest centre"""
+    """The index of the signal of a survey (not empty) that `freq` (Hz from the capture's center) means: of those whose band
+    holds it, one with no signals of its own on it before a floor or band that has some (their centers can be the same),
+    then the nearest center"""
     def rank(i):
         s = sv[i]
         away = abs(s.mid - freq)
@@ -375,7 +375,7 @@ _JOB = None # What a forked worker of `_parallel` profiles (inherited, not pickl
 
 def _prepare(source, picked, sv, index):
     """The signals as `profile` runs them: one spread signal the survey cut into boxes (a spreading code's spectrum has
-    notches: 802.11b's Barker code is 21 dB down at its centre) merged; `index` gets the survey place of the merged ones
+    notches: 802.11b's Barker code is 21 dB down at its center) merged; `index` gets the survey place of the merged ones
     (their names). The survey's boxes are otherwise what it reads"""
     merged = join_boxes(source, picked, sv)
     for m in merged:

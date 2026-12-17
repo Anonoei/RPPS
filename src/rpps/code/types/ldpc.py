@@ -65,7 +65,7 @@ def qc_checks(base, z):
     return nb*z, checks
 
 _DEVICE_GRAPHS = {} # key -> a code as the GPU's decoder takes it, kept so that its tables there are made once
-_LAYERS = {} # (N, M, edges) -> the code's check layers: one colouring per code per process
+_LAYERS = {} # (N, M, edges) -> the code's check layers: one coloring per code per process
 
 _PHI_SMALL, _PHI_TOP, _PHI_RES = 0.25, 16.0, 64.0
 _PHI_GRID = np.arange(int(_PHI_TOP*_PHI_RES) + 1)/_PHI_RES
@@ -81,7 +81,7 @@ def _phi(x):
 
 @register("ldpc")
 class ldpc(CodeType):
-    """Linear code defined by sparse parity checks, decoded by belief propagation (normalised min-sum or sum-product)
+    """Linear code defined by sparse parity checks, decoded by belief propagation (normalized min-sum or sum-product)
 
     n: codeword length
     checks: for each parity check, the codeword positions it covers
@@ -90,7 +90,7 @@ class ldpc(CodeType):
         With them, a large code is encoded from its sparse checks (rpps.code.types.sparse): no generator matrix is built
     A code that does not send all its bits (punctured, shortened) says so with the "puncture" / "shorten" keys any block
     code takes (rpps.code.types.layout)
-    iters/alpha: maximum iterations / min-sum normalisation
+    iters/alpha: maximum iterations / min-sum normalization
     schedule: "layered" (the default: a layer of checks at a time, each codeword stopping once every check holds) or
         "flooding" (every check from the same totals, `iters` iterations: what `flood` gives the blind tools)
     check: the layered schedule's check update, "minsum" (the default: alpha times the smallest other |q|) or
@@ -288,7 +288,7 @@ class ldpc(CodeType):
         return self.propagate(llr)
 
     def layers(self):
-        """The checks in layers that share no variable (greedy colouring, rows in order), computed once per code: the layered
+        """The checks in layers that share no variable (greedy coloring, rows in order), computed once per code: the layered
         schedule updates a layer at a time, each layer seeing what the ones before it found"""
         key = (self.N, self.M, hash(self.var.tobytes()), hash(self.deg.tobytes()))
         if key not in _LAYERS:

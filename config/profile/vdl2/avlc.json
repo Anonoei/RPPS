@@ -1,7 +1,7 @@
 {
   "comment": [
     "VHF Digital Link Mode 2 (ACARS over AVLC, ATN, CPDLC): D8PSK at 10 500 symbols/s (31.5 kbit/s) on 25 kHz channels",
-    "in 117.975-137 MHz, 136.975 MHz the common signalling channel. A burst is the ramp-up, the 16-symbol unique word,",
+    "in 117.975-137 MHz, 136.975 MHz the common signaling channel. A burst is the ramp-up, the 16-symbol unique word,",
     "then scrambled: the transmission length under the (25,20) header code, and the AVLC frames (HDLC flags, stuffing,",
     "FCS-16) over interleaved Reed-Solomon (255,249) codewords (config/frame/avlc). Sent as a raised cosine of alpha",
     "0.6, received without a matched filter (a root raised cosine leaves intersymbol interference enough to break a",

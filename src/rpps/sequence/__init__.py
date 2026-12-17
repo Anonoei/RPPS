@@ -20,7 +20,7 @@ A config/sequence/<group>/<name>.json is one of:
     {"type": "pattern", "segments": [...]}                    known waveforms on a time-frequency grid that a search
                                                                    looks for (rpps.sequence.pattern): a Pattern
     {"type": "repeated", "n_fft": 1024, "copies": [...]}        a preamble of frequency-shifted repetitions that carries
-                                                                   signalling (rpps.sequence.repeated): a Repeated
+                                                                   signaling (rpps.sequence.repeated): a Repeated
 Complex sequences are computed: `rp.sequence.zadoff_chu(u, N, shift)` (rpps.sequence.zc), the CAZAC roots of LTE and NR
 (PSS, PRACH, SRS, uplink DM-RS); a "zc" definition names one, as a preamble a profile's `sync find_word` step finds.
 Any value can be a load-time parameter ("params", then {"param": ...} / {"expr": ...}). Chip rates are in "rate" (chips/s).

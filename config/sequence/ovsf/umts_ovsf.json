@@ -1,7 +1,7 @@
 {
   "type": "ovsf",
   "comment": [
-    "UMTS channelisation code C(sf, k) (3GPP TS 25.213 4.3.1.1): the OVSF tree, C(2n, 2k) = (C(n, k), C(n, k)) and",
+    "UMTS channelization code C(sf, k) (3GPP TS 25.213 4.3.1.1): the OVSF tree, C(2n, 2k) = (C(n, k), C(n, k)) and",
     "C(2n, 2k + 1) = (C(n, k), -C(n, k)). The CPICH takes C(256, 0), the primary CCPCH C(256, 1)"
   ],
   "ref": "3GPP TS 25.213 4.3.1.1",

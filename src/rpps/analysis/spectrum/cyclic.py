@@ -298,7 +298,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
                 out["lines"].append(l)
                 if l.significant:
                     found[M] = l
-    # A line of x^M at f is a carrier at (f + k Fs)/M for some k: the one in the band, nearest its centre. A line whose
+    # A line of x^M at f is a carrier at (f + k Fs)/M for some k: the one in the band, nearest its center. A line whose
     # carrier would be outside the band is a spur or another signal's, not this one's
     centre, half = (edges[0] + edges[1])/2, (edges[1] - edges[0])/2 + 0.1*bw
     cfo = {}

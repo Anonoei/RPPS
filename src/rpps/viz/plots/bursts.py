@@ -24,7 +24,7 @@ def bursts(ax, check, fold=False, x=None, Fs=None, nfft=256, span=None):
     in its superframe's row. A right plan keeps every bar inside a column all the way down; a wrong frame period slants
     them across the rows, a wrong BTU or slot layout puts them across the columns' edges. Over each column, the share
     of the superframes a burst used it in. (A hopping sequence's slots are drawn where its first superframe has them.)"""
-    with styled(): # (the legend and colour bar made now: in rpps' style, as the axes were)
+    with styled(): # (the legend and color bar made now: in rpps' style, as the axes were)
         if fold:
             return _raster(ax, check)
         return _draw(ax, check, x, Fs, nfft, span)
@@ -206,14 +206,14 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
 # ---- the bursts' timing, layout, transmitters, and the plan's evidence
 
 def _groups(keys, top=len(TX) - 1):
-    """Categorical colours for keys in order of first appearance; past `top` of them, one gray "other" """
+    """Categorical colors for keys in order of first appearance; past `top` of them, one gray "other" """
     seen = list(dict.fromkeys(keys))
     col = {k: TX[i] for i, k in enumerate(seen[:top])}
     return lambda k: col.get(k, TX[-1]), seen[:top], len(seen) > top
 
 def burst_timing(ax, check, by="carrier"):
     """Each burst's start error (PlanCheck.error: its start minus its slot's, at the fitted origin and clock) against
-    capture time, coloured by its carrier, slot or tx type (`by`), the tolerance shaded. A line leaning is a clock the fit
+    capture time, colored by its carrier, slot or tx type (`by`), the tolerance shaded. A line leaning is a clock the fit
     did not follow, a step the plan's time jumping, a slot or carrier off the rest a transmitter late (its ranging),
     a wide scatter a start detector smeared by noise. Bursts in no slot have no error: counted in the title"""
     with styled():
@@ -300,7 +300,7 @@ TERMINAL = {"cfo": (lambda b: b.cfo/1e3, "carrier offset [kHz]"), "gain": (lambd
 
 def burst_terminals(ax, result, x="cfo", y="gain", by="slot"):
     """Each demodulated burst (rp.analysis.burst.demodulate's) as a point of two of its measures (`x`, `y`:
-    cfo, gain, clock, evm), coloured by its slot, its kind or nothing (`by`: "slot", "kind", None). A transmitter keeps
+    cfo, gain, clock, evm), colored by its slot, its kind or nothing (`by`: "slot", "kind", None). A transmitter keeps
     its oscillator's offset and its link's power from burst to burst, so each one is a cluster: how many there are, and
     which slots each has, without decoding them"""
     with styled():

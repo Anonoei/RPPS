@@ -143,7 +143,7 @@ class Folder:
 
     def source_cut(self, key):
         """Where signal `key` is in the file the run read, for a run with no samples kept: -> (the file, low, high [Hz
-        from the centre], from, to [s of the file]). ValueError: a radio's run, or a signal never seen"""
+        from the center], from, to [s of the file]). ValueError: a radio's run, or a signal never seen"""
         s = self.signals.get(key)
         if self._source is None or s is None or s["offset"] is None or s["width"] is None:
             raise ValueError(_s.signal_has_no_samples_kept_rpps(v_key=key))

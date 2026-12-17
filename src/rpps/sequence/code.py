@@ -52,7 +52,7 @@ class Code(Waveforms):
         return (symbols[:, None] * self.chips[idx]).reshape(-1)
 
     def despread(self, chips, index=0):
-        """Correlate each length-N block with the sequence, normalised by N: (n*length,) -> (n,)"""
+        """Correlate each length-N block with the sequence, normalized by N: (n*length,) -> (n,)"""
         x = np.asarray(chips).reshape(-1, self.length)
         return x @ self.chips[index] / self.length
 

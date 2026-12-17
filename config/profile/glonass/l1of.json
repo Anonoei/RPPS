@@ -1,7 +1,7 @@
 {
   "comment": [
     "GLONASS L1OF navigation strings of one satellite from complex samples, received and transmitted.",
-    "A satellite is a frequency channel (FDMA): give its signal at the centre and its number, as   rpps rx",
+    "A satellite is a frequency channel (FDMA): give its signal at the center and its number, as   rpps rx",
     "glonass/l1of capture --fs 6.625M --freq -1687.5k --param channel=-3 --messages The ranging code is followed (the",
     "same code on every satellite), then the 100 symbol/s prompts are glonass/gnav's chain:",
     "time mark, meander, relative code, Hamming check. A string's number and idle bit are header fields and the rest",

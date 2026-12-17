@@ -14,7 +14,7 @@ metric is the distance) and a CPM demodulator differ only in the trellis and the
 symbols, the state metrics at both ends (in and out, to chain windows) and circular (tail-biting) blocks are what an
 iterative receiver needs of it.
 
-Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimises the symbol error rate rather
+Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimizes the symbol error rate rather
 than the sequence error rate. LLRs are log(P(0)/P(1)), positive means 0, as everywhere else. In the log domain
 (`maxlog=False`) the metrics have to be true log-likelihoods: scale them wrong and the output is over or under
 confident. `maxlog=True` is the cheap approximation (Viterbi-like) and does not care about scale.
@@ -48,7 +48,7 @@ class Trellis:
     next: (S, M), or (P, S, M): the state each state's branch of input symbol u reaches; step t uses section t % P
     label: the same shape: the label (0 .. C-1) each branch carries. Default: every branch of a section its own,
         s*M + u (what a channel with memory sends)
-    bits: optionally (C, L): the L bits of each label (`from_words`), for labelled-bit posteriors and LLR metrics
+    bits: optionally (C, L): the L bits of each label (`from_words`), for labeled-bit posteriors and LLR metrics
     """
     def __init__(self, next_state, label=None, bits=None):
         nxt = np.asarray(next_state, dtype=np.int64)
@@ -246,7 +246,7 @@ def siso(trellis, x, table=None, *, metric="dot", scale=1.0, prior=None, start=N
         log-metrics (S,) or (W, S), as another call's `alpha` / `beta`
     circular: the block is tail-biting (it ends in the state it started in): the metrics at each end are first warmed up
         on the other end of the block, over all of it (True) or that many steps. T must be a multiple of the period
-    labels: also give each label's posterior (`bit_llrs` of it with `trellis.bits`: the labelled bits')
+    labels: also give each label's posterior (`bit_llrs` of it with `trellis.bits`: the labeled bits')
     maxlog: max-log-MAP (no log-sum-exp; the metrics' scale does not matter)
     A NaN in x is an erasure (0). Memory: S floats per step for each word being decoded. Returns a `Posterior`"""
     tr = trellis

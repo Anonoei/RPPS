@@ -152,7 +152,7 @@ def test_front_continuity():
 def test_front_moves_a_tone_to_the_symbol_rate_baseband():
     fs = 20e6; n = 2_000_000
     x = np.exp(2j*np.pi*(604.3e6 - 604e6)*np.arange(n)/fs).astype(np.complex64) # a tone 0.3 MHz above the center
-    z = atsc_rx.Front(604e6, 604.3e6, fs/atsc_rx.SR).process(x) # centred on it: DC
+    z = atsc_rx.Front(604e6, 604.3e6, fs/atsc_rx.SR).process(x) # centered on it: DC
     assert abs(np.mean(z[1000:])) > 0.95 and np.std(z[1000:]) < 0.02
 
 

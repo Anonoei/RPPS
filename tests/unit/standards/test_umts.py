@@ -68,7 +68,7 @@ def frame_chips(bits, primary, rng):
     pairs = bits.reshape(-1, 2)
     qpsk = ((1 - 2.0*pairs[:, 0]) + 1j*(1 - 2.0*pairs[:, 1]))/np.sqrt(2)
     pccpch = np.zeros(150, complex)
-    for s in range(15): # the first of a slot's ten symbols is where the synchronisation channel is
+    for s in range(15): # the first of a slot's ten symbols is where the synchronization channel is
         pccpch[s*10 + 1:s*10 + 10] = qpsk[s*9:s*9 + 9]
     chips = np.repeat(np.full(150, (1 + 1j)/np.sqrt(2)), 256)*np.tile(ovsf(256, 0), 150) + np.repeat(pccpch, 256)*np.tile(ovsf(256, 1), 150)
     for k in range(3): # other channels

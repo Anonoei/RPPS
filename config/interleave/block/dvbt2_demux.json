@@ -2,8 +2,8 @@
   "type": "block",
   "comment": [
     "DVB-T2 bit to cell word demultiplexer (6.2.1): of each group of N substreams bits, input bit di goes to place e",
-    "of the cell words (tables 13(a) for code rates 1/2, 3/4, 4/5, 5/6 and the L1-post signalling, 13(b) for 3/5,",
-    "13(c) for 2/3). QPSK needs none. normal: 64800 bit FEC frames (256QAM: 16 substreams, else 8)"
+    "of the cell words (tables 13(a) for code rates 1/2, 3/4, 4/5, 5/6 and the L1-post signaling, 13(b) for 3/5, 13(c)",
+    "for 2/3). QPSK needs none. normal: 64800 bit FEC frames (256QAM: 16 substreams, else 8)"
   ],
   "ref": "ETSI EN 302 755 V1.4.1 6.2.1, tables 12, 13",
   "tags": ["dvb-t2"],

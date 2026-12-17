@@ -18,11 +18,11 @@ Run from the repo root. Needs a supported SDR, numpy. `wifi_scan.py` uses the sh
     python projects/wifi/wifi_scan.py                                  # 2.4 GHz channels 1-13, 2 s each
     python projects/wifi/wifi_scan.py --channels 1 6 11 --seconds 5 --keep captures/
     python projects/wifi/wifi_scan.py --band5 --channels 36 40 44 48 149 153 157 161
-    python projects/wifi/wifi_scan.py --files "captures/wifi_ch{}.cf32"   # analyse saved captures (no radio)
+    python projects/wifi/wifi_scan.py --files "captures/wifi_ch{}.cf32"   # analyze saved captures (no radio)
     python projects/wifi/wifi_dsss.py capture.cf32 --fs 20M             # one receiver on one file
     python projects/wifi/wifi_ofdm.py capture.cf32 --fs 20M
 
-Captures are complex64 at 20 MS/s centred on the channel (2407 + 5 x ch MHz; 5000 + 5 x ch MHz on 5 GHz).
+Captures are complex64 at 20 MS/s centered on the channel (2407 + 5 x ch MHz; 5000 + 5 x ch MHz on 5 GHz).
 
 ### Gain
 `gain_search.py` scores SNR against an empty band, which means nothing for bursty traffic. The scanner instead takes the
@@ -74,7 +74,7 @@ IEEE 802.11 is paywalled in its current form, but the original supplements are w
 - A radio's reference can be ~15 ppm off, which is 36 kHz at 2.4 GHz: both receivers estimate and remove it (the STF alone is good to +-625 kHz, so it is found; the DSSS differential receiver only needs the rotation per symbol).
 - 802.11 sends bytes **LSB first**, and the SFD is written MSB-first in the standard with the *rightmost* bit sent first.
 - SIGNAL's parity and tail pass by chance 1 time in 128, so a few hundred non-OFDM bursts always produce false positives: check the burst length against the announced frame length.
-- The radio's DC spike sits at the capture centre, which for Wi-Fi is the channel centre; subcarrier 0 is unused in OFDM and the OFDM equalizer weights weak subcarriers down; the SNR cost is not measured.
+- The radio's DC spike sits at the capture center, which for Wi-Fi is the channel center; subcarrier 0 is unused in OFDM and the OFDM equalizer weights weak subcarriers down; the SNR cost is not measured.
 - The 2 s default is chosen for beacons (every ~100 ms): 20 per AP. For weak APs or rare frames capture longer.
 
 ## Status and ideas

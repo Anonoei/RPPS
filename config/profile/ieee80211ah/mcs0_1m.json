@@ -1,7 +1,7 @@
 {
   "comment": [
     "IEEE 802.11ah (Wi-Fi HaLow), 1 MHz PPDUs at 1 MS/s with their data field, at MCS 0:",
-    "BPSK 1/2, one stream, the convolutional code, the long guard interval, travelling pilots.",
+    "BPSK 1/2, one stream, the convolutional code, the long guard interval, traveling pilots.",
     "The SIG is read as by ieee80211ah/sig_1m and says the data field's length and whether it is an A-MPDU;",
     "MPDUs come out CRC-32 checked. Other rates, LDPC, the short guard interval and PPDUs with fixed pilots give their",
     "SIG alone Transmitting, a burst is {\"data\": an MPDU's bits less its FCS} at rate=1e6:",

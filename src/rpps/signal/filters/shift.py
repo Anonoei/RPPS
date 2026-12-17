@@ -37,7 +37,7 @@ class ShiftFreq(Filter):
         return out.astype(_cdtype(samples), copy=False)
 
 class ShiftFreqIdx(ShiftFreq):
-    """Shift by `fo` cycles per sample (fo is normalised to the sample rate)"""
+    """Shift by `fo` cycles per sample (fo is normalized to the sample rate)"""
     def step(self, samples, st, meta):
         inc = 2*np.pi*self.fo
         out = samples * np.exp(1j*(st.phase + inc*np.arange(len(samples))))

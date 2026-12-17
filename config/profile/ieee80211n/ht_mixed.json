@@ -1,9 +1,9 @@
 {
   "comment": [
     "IEEE 802.11n HT mixed format, 20 MHz at 20 MS/s (`width` 40:",
-    "40 MHz at 40 MS/s, centred between its two 20 MHz halves, on 108 data carriers;",
+    "40 MHz at 40 MS/s, centered between its two 20 MHz halves, on 108 data carriers;",
     "L-SIG and HT-SIG read from the lower half), and 802.11a/g bursts at 20 MHz. Each burst:",
-    "found and synchronised by the legacy training fields, then L-SIG and HT-SIG (two BPSK symbols turned 90 degrees,",
+    "found and synchronized by the legacy training fields, then L-SIG and HT-SIG (two BPSK symbols turned 90 degrees,",
     "BPSK 1/2 code, CRC-8) read. A 20 MHz burst whose HT-SIG fails is read as 802.11a/g (`legacy_psdu`).",
     "One whose HT-SIG reads gives its data from the HT training fields: MCS 0-31 (one stream;",
     "two to four with that many receive antennas, input (n, antennas), and `antennas` set), convolutional code",
@@ -12,7 +12,7 @@
     "Streams are separated by zero forcing; the carrier offset and timing are common to the antennas.",
     "Not read, their HT-SIG decoded but no data: the other width, MCS 32 and unequal modulation, STBC with more",
     "streams, extension training fields, at 40 MHz the convolutional code's MCS above 300 Mb/s (21-23, 28-31:",
-    "two encoders) and 20 MHz PPDUs of one half. Greenfield PPDUs are not recognised.",
+    "two encoders) and 20 MHz PPDUs of one half. Greenfield PPDUs are not recognized.",
     "an MPDU's bits less its FCS} at rate=20e6, fields {\"htsig\": {\"mcs\":",
     "0-7, \"short_gi\", \"aggregation\"}, \"ht_scr\": {\"seed\": s}}: one stream, the convolutional code;",
     "L-SIG's and HT-SIG's LENGTH, the service, tail and pad bits made"

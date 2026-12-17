@@ -10,9 +10,9 @@ own carrier offset, timing and phase:
   carriers  x^M of an M-PSK signal has a line at M f_i, each signal its own (the cross terms of the two fall elsewhere):
             the two strongest lines near the middle of the x^M spectrum are M f_1 and M f_2
   timing    the M-th power of a shaped PSK signal also pulses once a symbol: lines at M f_i +- baud, whose phase over the
-            centre line's is -2 pi baud tau_i (each signal's own, read at its own lines); the half-symbol ambiguity of a
+            center line's is -2 pi baud tau_i (each signal's own, read at its own lines); the half-symbol ambiguity of a
             symmetric pulse is settled by which of tau and tau + T/2 gives the more PSK-like matched-filter output
-  gains     each signal's phase (mod 2 pi / M) from its centre line (a^M times a positive sum), its amplitude half the
+  gains     each signal's phase (mod 2 pi / M) from its center line (a^M times a positive sum), its amplitude half the
             matched filter's power, then both refitted from decisions, slowly
             varying (a running mean over `smooth` symbols, which takes up a carrier estimate a little off)
 
@@ -20,8 +20,8 @@ Then both streams are matched-filtered on their own grids, z_i[k], and what each
 c_ij(k, m) = A_j RC((m T + tau_j) - (k T + tau_i)) exp(j 2 pi (f_j - f_i) t_km) (the raised-cosine overlap of the
 pulses, turned by the carrier difference). Detection is a sequence estimate over both streams at once (the
 "paired carrier" receiver): the symbols of both, merged in time order, each output z[n] mostly the sum of its own
-symbol and its two neighbours of the other signal, so a Viterbi search over states (u[n-1], u[n]) (M^2 of them) scores
-every output exactly; the further neighbours (RC tails) are taken out with the previous pass's decisions, and the
+symbol and its two neighbors of the other signal, so a Viterbi search over states (u[n-1], u[n]) (M^2 of them) scores
+every output exactly; the further neighbors (RC tails) are taken out with the previous pass's decisions, and the
 gains refitted, `iterations` times.
 
 Limits: equal or comparable rates, both of the same PSK. `estimate` needs the two carriers resolved in the x^M
@@ -37,7 +37,7 @@ from ... import _strings
 _s = _strings.of(__name__)
 
 class Params:
-    """One signal's: cfo (Hz), tau (s: a symbol centre), gain (complex), line (its x^M line over the spectrum's median)"""
+    """One signal's: cfo (Hz), tau (s: a symbol center), gain (complex), line (its x^M line over the spectrum's median)"""
     __slots__ = ("cfo", "tau", "gain", "line")
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -74,7 +74,7 @@ def _rc(t, beta):
     return out
 
 def _mf(x, Fs, baud, beta, cfo, tau, n0, n):
-    """Matched-filter outputs of x at symbol centres tau + k T (k from n0, n of them), x turned down by cfo"""
+    """Matched-filter outputs of x at symbol centers tau + k T (k from n0, n of them), x turned down by cfo"""
     from ...sync.time.mat import matrix_mf
     sps = Fs/baud
     c = tau*Fs + (n0 + np.arange(n))*sps
@@ -82,7 +82,7 @@ def _mf(x, Fs, baud, beta, cfo, tau, n0, n):
     return matrix_mf(y, c, sps, beta, 8)
 
 def _grid(x, Fs, baud, tau):
-    """First and count of symbol centres tau + k T whose pulse fits in x"""
+    """First and count of symbol centers tau + k T whose pulse fits in x"""
     sps = Fs/baud
     n0 = int(np.ceil((8*sps + 2 - tau*Fs)/sps))
     last = (len(x) - 8*sps - 6 - tau*Fs)/sps
@@ -142,7 +142,7 @@ def estimate(x, Fs, baud, mod="qpsk", beta=0.35, search=None):
 
 def _viterbi(z, g, wl, wr, resid, pts):
     """MLSE over a merged sequence u: z[n] = g[n] u[n] + wl[n] u[n-1] + wr[n] u[n+1] + resid[n] + noise (wl, wr: what
-    the neighbours add, gains included). State (u[n-1], u[n]); returns the indices of u"""
+    the neighbors add, gains included). State (u[n-1], u[n]); returns the indices of u"""
     M = len(pts)
     L = len(z)
     S = M*M

@@ -1,5 +1,5 @@
 """DVB-T found by itself (`dvbt/auto`): mode and guard at acquisition, constellation and rate by the transmission
-parameter signalling (ETSI EN 300 744 4.6), written here from the text and put on the TPS carriers of the native
+parameter signaling (ETSI EN 300 744 4.6), written here from the text and put on the TPS carriers of the native
 profile's transmission; a reconfiguration at a super-frame boundary"""
 import runpy
 

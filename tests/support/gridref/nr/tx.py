@@ -45,7 +45,7 @@ def downlink(pci=17, nfft=512, frames=4, sib=None, ssb=(0,), coreset0=0, ss0=0, 
     """Samples of a downlink, scs x nfft a second
 
     From slot 0 of frame sfn0, `frames` radio frames. sib: the transport block (its length: the TBS the allocation carries,
-    `sib_size`). fc: the SS/PBCH block centre's absolute frequency, for the phase NR's upconversion gives each symbol (38.211
+    `sib_size`). fc: the SS/PBCH block center's absolute frequency, for the phase NR's upconversion gives each symbol (38.211
     5.4; 0: none). scs, scs_common (default: scs): the block's subcarrier spacing and the other channels'; pattern: "A", "B"
     or "C" (default A at 15 kHz, C at 30); lmax: candidate blocks in a half frame, 4 or 8 (default 4 at 15 kHz, 8 at 30);
     hrf: the half frame the blocks are in; vrb: interleaved virtual blocks

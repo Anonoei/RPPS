@@ -20,7 +20,7 @@ from .spectrum import SpectrumLog
 from .tracks import Tracks
 
 def _skirt(box, other):
-    """Whether `box`, which holds others, is only the skirt of `other`: on its centre, and not much wider"""
+    """Whether `box`, which holds others, is only the skirt of `other`: on its center, and not much wider"""
     s = settings.monitor
     return box is not other and other.width < box.width <= s.SKIRT*other.width \
         and abs(box.mid - other.mid) <= s.CENTRED*other.width
@@ -102,9 +102,9 @@ class Monitor:
     given); gpu: receive signals of one profile together on a GPU where they can be (rp.profile.Receiver); keep: also write each
     signal's channel samples into out/captures/<id>.sigmf as it is taken to be identified, for looking into it afterwards
     (its entry's `capture` says which; settings.monitor.KEEP_SAMPLES of it, KEEP_SIGNALS signals); spectrum: also write the
-    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum); band: (low, high) [Hz from the centre; None:
-    open at that side], the survey's signals kept to those centred in it (what the survey finds beside it still counts as
-    a neighbour; a Region's time is not used: the finder's seconds are of the frames it made, which a gap in the stream
+    stream's spectrum into out/spectrum.jsonl, for a display (monitor.spectrum); band: (low, high) [Hz from the center; None:
+    open at that side], the survey's signals kept to those centered in it (what the survey finds beside it still counts as
+    a neighbor; a Region's time is not used: the finder's seconds are of the frames it made, which a gap in the stream
     leaves behind the stream's)"""
     def __init__(self, Fs, out, cf=0.0, live=False, jobs=None, max_signals=None, hold=None, capture=None, stale=None,
                  backlog=None, packets=False, report=None, identify=None, gpu=False, keep=False, spectrum=False, band=None):
@@ -263,7 +263,7 @@ class Monitor:
 
     @property
     def present(self):
-        """The signals there now, [{"id", "offset" (from the centre) [Hz], "width" [Hz], "profile" (None until identified),
+        """The signals there now, [{"id", "offset" (from the center) [Hz], "width" [Hz], "profile" (None until identified),
         "receiving"}]: what a display of the spectrum marks"""
         here = {k for k, _ in self.tracks.here()}
         return [{"id": e["id"], "offset": e["offset"], "width": e["width"], "profile": (e.get("demod") or {}).get("profile"),
@@ -320,7 +320,7 @@ class Monitor:
             if track is None or track.seen is None or now - track.seen > self._holds(e)*self.Fs:
                 continue
             here.add(e["id"])
-            # (weak, or merged into a neighbour's box: not boxed, and still on)
+            # (weak, or merged into a neighbor's box: not boxed, and still on)
             level = self.finder.level(e["offset"], e["width"])
             if level is not None and level >= s.KEEP_DB:
                 track.seen = now

@@ -17,8 +17,8 @@ class FM(Stage):
 
         levels + Zeros(sps) + pulse + FM(h)          # a held level a is a tone of a*h/step cycles per symbol
 
-    h: modulation index, the frequency spacing of neighbouring levels in cycles per symbol (0.5: MSK; BLE 0.5; 4FSK C4FM 1/3...).
-    step: the distance between neighbouring levels of the signal (2 for levels -1 +1 or -3 -1 +1 +3). The signal must be at
+    h: modulation index, the frequency spacing of neighboring levels in cycles per symbol (0.5: MSK; BLE 0.5; 4FSK C4FM 1/3...).
+    step: the distance between neighboring levels of the signal (2 for levels -1 +1 or -3 -1 +1 +3). The signal must be at
     meta.sps >= 1 samples per symbol, and real; its pulse should leave a held level at unit gain (rp.signal.filters shaping `rect`,
     `gaussian`).
     deviation: analog FM instead (broadcast, voice): a level of 1.0 is this many Hz off the carrier, whatever the symbol rate

@@ -39,7 +39,7 @@ def test_lock_finds_then_follows_disconnected_blocks():
     assert nxt is not lk and nxt.found is lk.det and nxt.stale is None
     assert abs(nxt.det.baud/(Fs/sps) - 1) < 1e-3 and nxt.quality.esn0_db > 15
     assert nxt.det.mod == lk.det.mod and nxt.det.beta == lk.det.beta
-    # The lattice: centres land on the symbols (a matched filter there gives the constellation)
+    # The lattice: centers land on the symbols (a matched filter there gives the constellation)
     assert np.std(np.abs(nxt.symbols)) < 0.2
 
 def test_lock_goes_stale_when_the_signal_goes():
@@ -134,7 +134,7 @@ def test_candidates_are_read_once():
     assert all(not v.flags.writeable for v in a.values())
     assert all(abs(np.mean(np.abs(v)**2) - 1) < 1e-12 for v in a.values())
 
-# ---- what an analyser shows of a lock
+# ---- what an analyzer shows of a lock
 
 def test_lock_matched_errors_summary_reference():
     x = psk(40000, 5.3, M=4, tau=1.3, cfo=4e-4, esn0_db=25, seed=4)

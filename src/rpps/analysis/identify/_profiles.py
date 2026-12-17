@@ -217,7 +217,7 @@ def _finish(out, c, profiles, baud=None, measured=None):
 
 
 def _inverted(out, c):
-    """Whether the symbols are spectrally inverted, by a standard's labelling: a shipped profile's map, which the code
+    """Whether the symbols are spectrally inverted, by a standard's labeling: a shipped profile's map, which the code
     decodes on only conjugated (True) or only as received (False). None when the streams that decode (the one found and
     its equivalents: a code that can't tell inverted bits apart) need both senses"""
     flips = set()

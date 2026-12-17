@@ -1,4 +1,4 @@
-"""Frames found by a preamble of frequency-shifted repetitions that carries signalling (rpps.sequence.repeated)"""
+"""Frames found by a preamble of frequency-shifted repetitions that carries signaling (rpps.sequence.repeated)"""
 from types import SimpleNamespace
 
 import numpy as np
@@ -18,7 +18,7 @@ class RepeatedPreambleSync(Stage):
 
     Searching, a frame's length of samples is looked through: at every start each copy of the preamble is correlated
     against its source (turned back by its shift), and the metric is the geometric mean of the copies' normalized
-    correlations (1 clean). Each start of `gate` or more, the earliest peak first, is checked by its signalling: the
+    correlations (1 clean). Each start of `gate` or more, the earliest peak first, is checked by its signaling: the
     copies' phases give the offset's fraction of a carrier of the preamble's symbol, its carriers every whole carrier of
     -`shifts` .. `shifts` and the fields' words; accepted when the words agree from `match` (1 clean) and the fields hold
     `select` ({field: value}). The cyclic prefixes of the frame's symbols (`prefix`) then refine the offset to a finer
@@ -109,7 +109,7 @@ class RepeatedPreambleSync(Stage):
 
     def _find(self, seg, base, first, last):
         """(start in seg, fields, cycles a sample, metric, match) of the first preamble starting in first..last - 1 whose
-        signalling reads, or None"""
+        signaling reads, or None"""
         metric, sums = self._correlate(seg, base)
         m = metric[:last].copy()
         m[:first] = 0

@@ -11,7 +11,7 @@ FS = 2e6
 MODES = {"dme/x": 12, "dme/y_reply": 30, "dme/y_interrogation": 36}
 
 def pair(spacing_us):
-    """One pair at 2 MS/s: pulse centres `spacing_us` apart, each Gaussian with a 3.5 us full width at half maximum"""
+    """One pair at 2 MS/s: pulse centers `spacing_us` apart, each Gaussian with a 3.5 us full width at half maximum"""
     sigma = 3.5/(2*np.sqrt(2*np.log(2)))
     g = np.exp(-0.5*(np.arange(-14, 15)/2/sigma)**2)
     n = int(spacing_us*2)

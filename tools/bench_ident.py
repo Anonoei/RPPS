@@ -2,13 +2,13 @@
 
     python tools/bench_ident.py                                    # every profile, Es/N0 15 and 8 dB, 3 seeds
     python tools/bench_ident.py --only dvbs/qpsk_3_4 ccsds/tm_rs --esn0 15 10 6 --seeds 1
-    python tools/bench_ident.py --variants plain inverted pad neighbour drift
+    python tools/bench_ident.py --variants plain inverted pad neighbor drift
     python tools/bench_ident.py --jobs 6 --update-baseline          # keep it in .benchmarks/ (--check compares)
     python tools/bench_ident.py --dump a; ...; python tools/bench_ident.py --against a   # every profile unchanged?
 
 Each profile transmits its own signal, as tools/bench_profile.py makes it (`p.tx()`; LTE and NR from the reference transmitter, tests/support/gridref;
 P25 and DMR from tests/support/lmr.py, as their tests build them), with a carrier offset, a phase and a timing offset.
-The signal is then placed in a capture `--wide` times its sample rate, `--place` of that capture off its centre, with
+The signal is then placed in a capture `--wide` times its sample rate, `--place` of that capture off its center, with
 white noise over the whole capture at `--esn0` dB a symbol (the SNR a sample at the signal's own rate for the profiles
 with no symbol rate: LTE, NR). That is what a recording looks like: noise on either side of the signal, which the
 survey needs to find its edges. `analysis.identify.signals(blind=True)` then identifies the signal nearest where it was placed,
@@ -19,7 +19,7 @@ Variants (`--variants`, each a case set of its own):
   inverted   the spectrum turned over (the samples conjugated)
   pad        4000 samples (at the signal's rate) of noise alone before and after: a signal that starts after the
              recording does
-  neighbour  a second signal of the same kind (other data), 3 dB stronger, its centre 1.3 occupied widths away
+  neighbor  a second signal of the same kind (other data), 3 dB stronger, its center 1.3 occupied widths away
   drift      a clock 20 ppm off and the carrier ramping 2e-3 of the sample rate over the capture (a Doppler rate)
 
 Each case records the stages it got through, each 1 or 0:
@@ -122,8 +122,8 @@ LINEAR = ("dvbs/qpsk", "dvbs/qpsk_3_4", "dvbs2/normal", "dvbs2/ts", "dvbs2/mis",
 
 def place(x, Fs, sps, esn0, wide, at, seed, variant="plain", other=None):
     """(capture, capture Fs, offset Hz): x with a carrier offset, phase and timing offset, and the variant's impairment,
-    interpolated to `wide` x Fs, moved `at` x the capture's rate off centre, with white noise over the capture at
-    `esn0` dB a symbol (a sample at Fs when sps is None). other: the neighbour's samples (variant neighbour)"""
+    interpolated to `wide` x Fs, moved `at` x the capture's rate off center, with white noise over the capture at
+    `esn0` dB a symbol (a sample at Fs when sps is None). other: the neighbor's samples (variant neighbor)"""
     on = np.abs(x) > 0
     P = float(np.mean(np.abs(x[on])**2)) if on.any() else 1.0
     pad = np.zeros(PAD if variant == "pad" else 0, np.complex64)

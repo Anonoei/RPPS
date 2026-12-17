@@ -27,7 +27,7 @@ the same as its first argument.
 python -m rpps record hackrf --freq 915M --rate 8M -t 2 --gain auto -o capture.sigmf
 ```
 
-A SigMF recording carries its sample rate and centre frequency, so the commands below need no `--fs` or `--cf` for it.
+A SigMF recording carries its sample rate and center frequency, so the commands below need no `--fs` or `--cf` for it.
 
 ## Receive
 

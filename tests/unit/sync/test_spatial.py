@@ -112,7 +112,7 @@ def test_scattered_pilots_by_windows(rng):
     assert np.allclose(csi, grid.csi, atol=1e-5)
 
 def test_a_window_of_pilots_can_hold_for_its_own_symbols(rng):
-    """`interpolate=False`: each window's channel is for its own symbols, not blended with its neighbours' (a frame that
+    """`interpolate=False`: each window's channel is for its own symbols, not blended with its neighbors' (a frame that
     follows one with no pilots in it: TDD's downlink after its uplink)"""
     d = {"n_fft": N, "cp": CP, "carriers": {"from": -26, "to": 26}, "null": [0], "period": 4,
          "params": {"port": {"default": 0, "type": "int"}},

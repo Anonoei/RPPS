@@ -1,10 +1,10 @@
-"""Blind identification against a closed catalogue: which of a user's own profiles a signal is, with the shipped definitions off
+"""Blind identification against a closed catalog: which of a user's own profiles a signal is, with the shipped definitions off
 
     python tools/bench_catalogue.py                                 # every signal, Es/N0 15, 10 and 8 dB
     python tools/bench_catalogue.py --esn0 15 6 --closed --jobs 4   # only verify the profiles (blind off), harder noise
     python tools/bench_catalogue.py --update-baseline               # keep it in .benchmarks/ (--check compares)
 
-The catalogue is a user's: four profiles in a directory of their own with `RPPS_CONFIG_SHIPPED=0`, and only the shipped
+The catalog is a user's: four profiles in a directory of their own with `RPPS_CONFIG_SHIPPED=0`, and only the shipped
 definitions they use copied in (their parents too), so a blind search tries those and nothing else:
 
   blk_rs        Reed-Solomon (255,223) behind the CCSDS attached sync marker: a block code with a sync word
@@ -18,7 +18,7 @@ window AcquireFEC starts with; a signal shorter than that is not what this measu
 24 in all, sent through the profile's own transmitter, given a carrier offset, a phase and a timing offset, placed in a capture
 twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.identify.signals` with no hint
 (the survey's box nearest where it was placed). A case scores `named` when it names the profile that sent it, and records
-the seconds the profile call took. The builds of the catalogue and the signals use the shipped config of this checkout
+the seconds the profile call took. The builds of the catalog and the signals use the shipped config of this checkout
 (a source checkout: `config/` next to `src/`).
 
 Results (`--save` etc., see tools/_bench.py): per Es/N0 the share named right, the median and the slowest seconds, and the
@@ -43,7 +43,7 @@ MODS = ("qpsk", "bpsk", "8psk", "16qam")
 ROLL = ("0p35", "0p20", "0p50")
 FAMILIES = ("blk_rs", "blk_dvbs2", "cv_hdlc_x25", "cv_hdlc_ccitt")
 
-# ---- the catalogue (built in a process of its own: it uses the shipped config, the benchmark runs without it)
+# ---- the catalog (built in a process of its own: it uses the shipped config, the benchmark runs without it)
 
 def build(dst, only=None):
     """Write the user's profiles (the four, or those of `only`) and the definitions they use below `dst`"""
@@ -182,7 +182,7 @@ def main(argv=None):
     ap.add_argument("-v", "--verbose", action="store_true", help="every case and what it was named as")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
-    if a.build:  # (the catalogue, in a process of its own)
+    if a.build:  # (the catalog, in a process of its own)
         print(build(a.build, a.only))
         return 0
     cfg = tempfile.mkdtemp(prefix="rpps_catalogue_")

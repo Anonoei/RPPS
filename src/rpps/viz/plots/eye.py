@@ -40,17 +40,17 @@ def sync_phase(st, n_in, pos=None, sps=None):
     return st.t_next - (len(buf) - n_in) # Mat: its buffer ends at the block's end
 
 def get_eye_at(syms, sps, phase, width=1.0, derotate=None):
-    """Eye traces `width` symbols wide centred on the sampling instants phase + k*sps (fractional sps and phase ok)
+    """Eye traces `width` symbols wide centered on the sampling instants phase + k*sps (fractional sps and phase ok)
 
     The sampling instant is the middle column of every trace.
-    derotate: modulation order (2: BPSK, 4: QPSK...). Each trace is rotated by the carrier phase its own centre sample
+    derotate: modulation order (2: BPSK, 4: QPSK...). Each trace is rotated by the carrier phase its own center sample
         shows (angle(c**order)/order), so a carrier offset can't move the signal between I and Q.
     """
     isps = max(2, int(round(sps*width)))
     points = 2*(isps//2) + 1 # Odd, so there is a middle column
     t = (np.arange(points)/(points-1) - 0.5) * sps * width
     half = sps*width/2
-    first = int(np.ceil((half - phase)/sps)) # First centre whose whole trace is inside
+    first = int(np.ceil((half - phase)/sps)) # First center whose whole trace is inside
     last = int(np.floor((len(syms) - 1 - half - phase)/sps))
     centres = phase + sps*np.arange(first, last + 1)
     if len(centres) == 0:
@@ -64,8 +64,8 @@ def get_eye_at(syms, sps, phase, width=1.0, derotate=None):
     return mesh/np.max([mesh.real, mesh.imag])
 
 def lock_phase(mesh, order):
-    """Rotate the traces by the carrier frequency and phase found from the order'th power of their centre samples.
-    Unlike derotate (each trace by its own centre, which pinches every trace to the axis at the centre) this keeps the
+    """Rotate the traces by the carrier frequency and phase found from the order'th power of their center samples.
+    Unlike derotate (each trace by its own center, which pinches every trace to the axis at the center) this keeps the
     spread of the symbols, but needs the carrier to turn only slowly (a residual frequency offset, not noise-like)"""
     c = mesh[:, mesh.shape[1]//2]
     k = np.arange(len(c))
@@ -127,7 +127,7 @@ def Q(ax, syms, sps):
     return _trace(ax, syms, sps, "imag", "b")
 
 def IQ(ax, syms, sps, phase=None, width=1.0, derotate=None, beta=None, lock=None):
-    """phase: sampling instant [samples] in syms (see sync_phase), centres the eye on it. None: fixed grid
+    """phase: sampling instant [samples] in syms (see sync_phase), centers the eye on it. None: fixed grid
     width: how many symbols (sps) wide the eye is, derotate: modulation order, see get_eye_at (both need phase)
     lock: modulation order, see lock_phase (with beta only)
     beta: RRC rolloff, draws the eye through the matched filter (see get_eye_mf) instead of the raw samples"""

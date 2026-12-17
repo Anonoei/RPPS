@@ -17,7 +17,7 @@ class _Chain:
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
         Acquire tries (None: all it does), betas: the roll-offs, when known; named: gives the shipped profiles of a fixed rate that verify on this signal
-        (_framed.shipped), which `look` asks. cf: the capture's centre frequency [Hz], when known"""
+        (_framed.shipped), which `look` asks. cf: the capture's center frequency [Hz], when known"""
         from .... import profile, sync
         from ....base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
@@ -32,7 +32,7 @@ class _Chain:
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
-        self.tag = (None, None) # (its survey index and centre frequency, for events: profile sets them)
+        self.tag = (None, None) # (its survey index and center frequency, for events: profile sets them)
         self.seconds = 0.0 # Time spent on this signal
         self._acquired, self._told = None, None # (what has been said of it)
         self.clean = None # (told the signal when this chain holds it cleanly: _run._Shipped.clean)
@@ -56,7 +56,7 @@ class _Chain:
         configured code has its inner layers searched at once; else the window waits for `look`, when every symbol has
         been tried by what can prove itself"""
         if found.found:
-            if getattr(found, "profile_name", None) and self.raw: # A profile of the catalogue whose own checks pass names it: the blind tools have nothing to add
+            if getattr(found, "profile_name", None) and self.raw: # A profile of the catalog whose own checks pass names it: the blind tools have nothing to add
                 self._deep = self._verify_deeper(found)
                 if self._deep is not None:
                     return False

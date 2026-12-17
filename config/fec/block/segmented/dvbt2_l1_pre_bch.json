@@ -1,7 +1,7 @@
 {
   "type": "segmented",
   "comment": [
-    "DVB-T2 L1-pre signalling, the BCH code: its 200 bits in one shortened 16K codeword (rate 1/4). Received:",
+    "DVB-T2 L1-pre signaling, the BCH code: its 200 bits in one shortened 16K codeword (rate 1/4). Received:",
     "dvbt2_l1_pre_ldpc, then dvbt2_l1_pre_bch"
   ],
   "ref": "ETSI EN 302 755 V1.4.1 7.3, tables 39-43",

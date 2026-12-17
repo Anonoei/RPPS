@@ -14,7 +14,7 @@ one of the 2^(W m) vectors at once, how many windows it holds on minus how many 
 convolutional code recovery). A check stands out against the sqrt(N) of chance.
 
 The labels depend on what is not known: the carrier phase (M rotations, and conjugation for an inverted spectrum) and
-the labelling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pragmatic ones; or the constellation's
+the labeling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pragmatic ones; or the constellation's
 own). Every combination is tried; the label permutation does the rotation, so decisions are made once.
 """
 import numpy as np
@@ -140,7 +140,7 @@ def _expected(h, p):
     return (1 + b)/2
 
 def _label_tanh(y, M, lab, r, c):
-    """tanh(LLR/2) of each label bit (N, m) for one variant (labelling, rotation r, conjugated c), max-log over the points
+    """tanh(LLR/2) of each label bit (N, m) for one variant (labeling, rotation r, conjugated c), max-log over the points
     at the measured noise: +1 sure 0, -1 sure 1"""
     from ....sync import quality
     m = int(round(np.log2(M)))
@@ -233,7 +233,7 @@ def search(y, M, max_nu=5, own=None, conj=True, labelling=None, pfa=1e-6, top=4,
             break
     # Equivalent forms of one code turn up under several rotations / labellings with about the same z: put the one a
     # table names first, then the unconjugated, then the smallest rotation
-    # (soft: a labelling's own LLRs score its equivalent forms a little differently: wider buckets)
+    # (soft: a labeling's own LLRs score its equivalent forms a little differently: wider buckets)
     zb = lambda c: round(np.log(c.z)/(0.15 if soft else 0.05)) # 5% buckets
     out.sort(key=lambda c: (not c.code, -zb(c), c.match is None, c.conj, c.rotation))
     if not correlations:

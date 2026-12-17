@@ -1,4 +1,4 @@
-# Profiles: framing and signalling
+# Profiles: framing and signaling
 
 The parts a profile is built from beyond a plain receive chain: sync words and preambles, OFDM maps, headers that
 drive other steps, branches, burst plans and messages in pieces. Read [Profiles](profiles.md) first;
@@ -23,7 +23,7 @@ There are two places to find it, both after demodulation and before the FEC:
   inversion (BPSK).
 - **Among symbols:** `{"sync": "find_word", "word": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
   maps the word to symbols through its own steps, and the match measures the word's phase, so a QPSK or 8PSK carrier
-  left a quarter turn off is put right by the word. Its tolerance is the normalised correlation `threshold`: random
+  left a quarter turn off is put right by the word. Its tolerance is the normalized correlation `threshold`: random
   data correlates about 1/sqrt(symbols), 0.05 for a 400-symbol word.
 
 How many errors to allow: as many as the word's own bit errors need, but no more than random bits could match.
@@ -151,7 +151,7 @@ maps, `{"symbol": "carriers"}` takes the data cells, and `{"sync": "spatial"}`, 
 (`ieee80211n/ht_mixed` with `antennas` set reads up to four streams).
 
 The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1` (DAB+, [its sub-channel found by the
-FIC](#signalling-that-places-what-follows)), transmitted and received:
+FIC](#signaling-that-places-what-follows)), transmitted and received:
 
 ```python
 --8<-- "examples/ofdm_links.py"
@@ -203,7 +203,7 @@ A header that is all its branch takes of a frame still drives the later branches
 An FFT size, a guard interval or a resource map shapes the whole chain, so no header can change it mid-stream.
 `"detect"` finds such params once: every combination of their choices is tried on the first window of samples, the one
 whose messages check out is taken, and its receiver starts at that window's first sample ([the
-rules](../api/profile.md)). `"learn"` also takes params from the signalling the probe read. A param given to `load` is
+rules](../api/profile.md)). `"learn"` also takes params from the signaling the probe read. A param given to `load` is
 not searched. `dvbt/auto`, `dvbt2/auto`, `isdbt/auto`, `dab/auto` and `drm/am` find themselves this way:
 
 ```python
@@ -218,11 +218,11 @@ assert not isinstance(known, rp.profile.DetectRunner)
 A call of such a receiver gives a list (the outputs of the chosen chain, empty while it searches); `found` holds the
 params in use.
 
-## Signalling that places what follows
+## Signaling that places what follows
 
 Where a header says which items are whose (a multiplex's sub-channel, a physical layer pipe), a branch's `take` names
 the step that read it and works its ranges out frame by frame, `{"calc"}` expressions over that step's fields (and a
-table's row, and constants under `"values"`); `"delay": 1` is signalling that describes the next frame:
+table's row, and constants under `"values"`); `"delay": 1` is signaling that describes the next frame:
 
 ```json
 {"branch": "channels", "frame": {"param": "mode.items"},
@@ -261,18 +261,18 @@ A profile with a branch step can transmit (`rpps trace` says whether one does): 
 send each packet as a frame of its kind's branch (`--field fs.word=bs_data`).
 
 A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else
-signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
+signaling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
 
 | Need | Write |
 |---|---|
-| signalling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
+| signaling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
 | each frame's length in the branch's own steps | a controls entry keyed by the branch step's id: `"items"`, `"frame"` |
 | "else": the frames whose header did not read | `"publish": ["failed"]` on the header, `select` `"not ok"`, `"fresh"` |
 | fields carried in the payload, once its check has passed | `"publish": ["payload"]` on the header |
 | records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
 | a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
 | a superframe found by its header's check word | `{"sync": "find_period", "check": {"crc", "over", "field"}, "stride"}` |
-| addresses that skip the signalling cells | `"within"` in the `take`: the address space the ranges count in |
+| addresses that skip the signaling cells | `"within"` in the `take`: the address space the ranges count in |
 | a size from one header, a place from another | `"step"`: a list |
 | the whole frame read with what its first symbols said | `"at": "frame"` in the controls entry |
 
@@ -486,12 +486,12 @@ A choice with none of those fields is compared by its name (`"9600"`, `"0p20"`).
 **A param with `"reach": true`** is a range of carrier offsets the profile searches by its own sync signals (a cell
 search). A blind search that found no sync in a candidate's channel runs it again with the param as wide as the channel
 leaves room about the box, at most `settings.framed.REACH`: where a signal's sync is sparse in time (an NR cell's SS/PBCH
-block), the survey's box is a fragment of it and its centre is off by more than the default.
+block), the survey's box is a fragment of it and its center is off by more than the default.
 
 **A branch with `"from"`** is a param of the branch's name whose choices are its branches: `load(name, coding="2000000")`
 sets it, and a search tries it like any other. The chosen branch's steps stand where the branch step is, so steps may
 follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"identify"`, `"comment"`
-and `"when"`. A [branch step without `"from"`](#signalling-that-places-what-follows) is another thing: it runs every branch and ends the chain.
+and `"when"`. A [branch step without `"from"`](#signaling-that-places-what-follows) is another thing: it runs every branch and ends the chain.
 
 **Who picks.** A blind search tries the one choice picked; where nothing matches, or that was not measured, it tries
 them all. `rp.profile.Decoder` takes `bw`, `cf` and `baud` as it is given them, and measures the modulation, the roll-off

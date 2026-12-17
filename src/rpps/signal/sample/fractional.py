@@ -15,7 +15,7 @@ def design_bank(taps, phases, cutoff, beta=7.0):
     """(phases + 1, taps) table of the interpolation filter: row p is the kernel for a read position p/phases of the way past a sample
 
     taps: even length (the kernel spans taps/2 samples either side of the read position). cutoff: [cycles per input sample] 0..0.5.
-    Kaiser window, every row normalised to unit gain at DC so a constant keeps its level wherever it is read"""
+    Kaiser window, every row normalized to unit gain at DC so a constant keeps its level wherever it is read"""
     if taps < 2 or taps % 2:
         raise ValueError(_s.taps_must_be_even_and_at())
     if not 0 < cutoff <= 0.5:
@@ -54,7 +54,7 @@ class FractionalPolyphase(Sample):
         does not alias. taps: filter length (even): it sets the transition width. phases: kernels tabulated over one input sample: the read
         position is rounded to the nearest, so the interpolation error of the position is about 1/(2*phases) of a sample (the
         image it makes is -20*log10(pi*bandwidth/phases) dB below the signal). beta: Kaiser window, sets the stop band depth (7: about 70 dB).
-    shift: [Hz] translation applied before the filter, equal to `ShiftFreq(shift)` followed by this stage; the centre frequency moves with it.
+    shift: [Hz] translation applied before the filter, equal to `ShiftFreq(shift)` followed by this stage; the center frequency moves with it.
     """
     __slots__ = ("ratio", "cutoff", "taps", "phases", "beta", "shift")
     def __init__(self, ratio, cutoff=None, taps=32, phases=512, beta=7.0, shift=0.0):

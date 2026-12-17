@@ -171,7 +171,7 @@ def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=10
     c = (2.0/r)*np.cos(np.outer(np.arange(r), wj)) @ P
     c[0] /= 2
     h = _taps(c, taps, sym, even)
-    return h if sym else -h # antisymmetric: A > 0 is a positive impulse response after the centre (Hilbert), as scipy
+    return h if sym else -h # antisymmetric: A > 0 is a positive impulse response after the center (Hilbert), as scipy
 
 def _taps(c, n, sym, even):
     """Impulse response of A = Q P with P = sum c[k] cos(k w)"""

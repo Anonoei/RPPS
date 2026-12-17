@@ -338,7 +338,7 @@ def baud_of(name, params=None):
 
 def placed(line, offset=None, cf=0.0, baud=None):
     """`line` behind where the signal is and its symbol rate, as far as they are known: "1251.2500MHz:1.3333MBd:RRC...".
-    offset: from the centre [Hz], written signed, in kHz, where no centre frequency is known. None without a line"""
+    offset: from the center [Hz], written signed, in kHz, where no center frequency is known. None without a line"""
     if not line:
         return None
     words = []

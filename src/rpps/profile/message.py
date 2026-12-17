@@ -28,7 +28,7 @@ class Message:
     start: where the frame a branch read it from starts, in the same samples (a TDMA burst's first, of a message from a
         block in its middle), None without one
     time: seconds: the source's time of that sample when it has one (a radio's timestamp), else sample/Fs
-    freq: the signal's centre frequency [Hz] when known (the stream's cf, a Decoder's cf + offset), else None
+    freq: the signal's center frequency [Hz] when known (the stream's cf, a Decoder's cf + offset), else None
     quality: the profile's measure of its symbols when it has one (`stream.est["quality"]`: Es/N0, EVM), else None
     check: the definition behind crc_ok ("crc16_x25", a header's "crc24_ble"), None when unknown or without a check
     frame: the whole frame as received, as bytes (header, payload, FCS), when the step has more of it than the payload;

@@ -41,7 +41,7 @@ class FIR(Filter):
         reach, taps = _live(taps, len(buf))
         buf = buf[reach]
         if _direct(buf, taps):
-            # The C++ dot products (vectorised, on several threads) beat FFT blocks up to a few hundred taps, and
+            # The C++ dot products (vectorized, on several threads) beat FFT blocks up to a few hundred taps, and
             # np.convolve (neither) wherever that would run
             out = _accel.native.fir_decimate(buf, np.ascontiguousarray(taps, dtype=np.float64), len(taps) - 1, 1, len(samples))
         elif dtype is not None and not fft_pays(len(buf), len(taps)):
@@ -94,7 +94,7 @@ def _live(taps, n):
     return slice(len(taps) - 1 - last, n - first), taps[first:last + 1]
 
 def _direct(buf, taps):
-    """Whether the C++ dot products (vectorised, on several threads) filter `buf`: they beat FFT blocks up to a few hundred
+    """Whether the C++ dot products (vectorized, on several threads) filter `buf`: they beat FFT blocks up to a few hundred
     taps, and np.convolve (neither) wherever that would run"""
     return (_accel.native is not None and buf.dtype == np.complex64 and taps.dtype.kind == "f"
             and (len(taps) <= settings.filter.NATIVE_TAPS or not fft_pays(buf.shape[-1], len(taps))))

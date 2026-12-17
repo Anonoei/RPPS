@@ -59,7 +59,7 @@ def gate(y, points, blocks=16, margin=0.1, max_turn=0.15, seed=0):
     za, zb = _second(dz)
     near_exp = float(np.mean((np.sqrt(zb) - np.sqrt(za))/dmin < margin))
     ser = float(np.mean(pts[np.argmin(dz, axis=1)] != s))
-    # The angle between neighbouring points seen from the origin, for the outermost ring: what a turn may not approach
+    # The angle between neighboring points seen from the origin, for the outermost ring: what a turn may not approach
     r = np.abs(pts)
     outer = pts[r > 0.999*r.max()]
     half = 180.0/len(outer) if len(outer) > 1 else 90.0

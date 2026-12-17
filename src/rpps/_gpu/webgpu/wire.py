@@ -13,7 +13,7 @@ class Wire:
     @operation
     def from_wire(self, raw, rows, n, kind, bits, big=False, full_scale=1.0):
         """(rows, n) complex64, a DeviceArray, from the bytes of `rows` rows of `n` samples one after another. kind: "u"
-        unsigned (centred on full_scale), "i" two's complement, "f" float; bits: of I alone (4, 8, 16, 32; floats 16, 32,
+        unsigned (centered on full_scale), "i" two's complement, "f" float; bits: of I alone (4, 8, 16, 32; floats 16, 32,
         64, those rounded to 32); big: big-endian values; integers are divided by full_scale. As pysdrlib reads and scales
         its complex formats"""
         raw = np.ascontiguousarray(raw).reshape(-1).view(np.uint8)

@@ -24,13 +24,13 @@
       "default": 0,
       "choices": [0, 1, 2, 3, 4, 5, 6, 7],
       "identify": false,
-      "comment": "the cell's network colour code"
+      "comment": "the cell's network color code"
     },
     "bcc": {
       "default": 0,
       "choices": [0, 1, 2, 3, 4, 5, 6, 7],
       "identify": false,
-      "comment": "the cell's base station colour code"
+      "comment": "the cell's base station color code"
     }
   },
   "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.01"},

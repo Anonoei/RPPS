@@ -50,7 +50,7 @@ were named just below the threshold):
 - * the family only. Blind 4ASK hovers about 0.9 at every SNR above 8 dB (read as BPSK now and then): 22 is where
   this draw stopped failing, not a threshold.
 - detect, each candidate fitting its own noise, leaned to the densest when the signal is weak (noise alone was
-  32APSK, QPSK at 4 dB 64QAM): the generalised likelihood's bias. Each at its own moment Es/N0 it no longer does: BPSK
+  32APSK, QPSK at 4 dB 64QAM): the generalized likelihood's bias. Each at its own moment Es/N0 it no longer does: BPSK
   7 dB lower, QPSK 3 with the rate given, 32QAM and the APSKs 1.75; 64QAM's honest threshold is 10, 16QAM level. In
   noise a front-end filter shaped (--frontend 0.8), Pc with the rate given 0.38 -> 0.55 at 4 dB, 0.75 -> 0.86 at 8
   dB. Tried and measured worse (scratch, 9 modulations x 20): one shared Es/N0 from rp.sync.quality.cyclic (as good

@@ -54,7 +54,7 @@ def operations():
 
     def preamble_case(n):
         y = _noise(rng, n)
-        def host(): # (as FrameSync: by FFT, then normalised by the energy of each window)
+        def host(): # (as FrameSync: by FFT, then normalized by the energy of each window)
             c = correlate(y, pre)
             cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
             return np.abs(c)/np.sqrt(np.maximum(cs[len(pre):] - cs[:len(c)], 1e-30)*energy)

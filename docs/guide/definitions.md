@@ -208,7 +208,7 @@ rp.tagged("ccsds")                    # {resource: [refs]}
 
 A definition made up to show a feature (a demo profile, a docs example, a test word) carries `"tags": ["example"]`,
 as its children then do. It loads by name and `ls` lists it, but the blind tools never try it: `identify`, the survey's
-framed profiles, `identify.bits`, the catalogue and the CRC, scrambler, convolutional code and PSK searches all list with
+framed profiles, `identify.bits`, the catalog and the CRC, scrambler, convolutional code and PSK searches all list with
 `blind=True` (`rp.profile.ls(blind=True)`, `rp.code.names("conv", blind=True)`...). Keep the shipped
 `profile/demo/`, `plan/demo/`, `table/demo/` and `demo_*` definitions that way, so they cost a blind search nothing.
 

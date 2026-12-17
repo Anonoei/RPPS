@@ -62,7 +62,7 @@ def test_a_region_cut_from_an_array(rng):
         assert len(c.input.data) == 100_000
 
 def test_a_search_keeps_to_the_band_cut_out(rng):
-    """A neighbour left in the samples by the cut, a louder one, is not what a search reads"""
+    """A neighbor left in the samples by the cut, a louder one, is not what a search reads"""
     Fs, sps, n = 1e6, 20, 8000
     def fsk(offset):
         bits = rng.integers(0, 2, n)

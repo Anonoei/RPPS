@@ -14,7 +14,7 @@ def fft_pays(nx, nh):
 def convolve(x, h, mode="full"):
     """Convolution of the signal `x` with the filter `h` by overlap-add FFT blocks when that is cheaper than `np.convolve`
 
-    mode: "full" (len(x) + len(h) - 1 samples), "same" (len(x), centred on the full output) or "valid" (len(x) - len(h) + 1, no edges)
+    mode: "full" (len(x) + len(h) - 1 samples), "same" (len(x), centered on the full output) or "valid" (len(x) - len(h) + 1, no edges)
     Real and complex inputs; the result is float32 / complex64 when both inputs are single precision, else double.
     """
     if mode not in ("full", "same", "valid"):

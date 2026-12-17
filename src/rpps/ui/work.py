@@ -65,7 +65,7 @@ def _said(v, what, read):
         raise ValueError(f"{what}: {e}") from None
 
 def frequency(v):
-    """A browser's centre frequency [Hz]: "433.92M", "1.09 GHz", 1e8; None: none said"""
+    """A browser's center frequency [Hz]: "433.92M", "1.09 GHz", 1e8; None: none said"""
     units = _units()
     hz = _said(v, "frequency", units.parse_hz)
     if hz is None:

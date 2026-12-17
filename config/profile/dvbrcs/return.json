@@ -6,7 +6,7 @@
     "from 100101010000000, started at the first bit after the preamble) and turbo coded:",
     "the duo-binary circular code of clause 6.4.4 at `rate`, `bytes` bytes (53-byte ATM cells, or MPEG2-TS packets of",
     "188; N = 4 bytes couples; no check of the burst's own) in the natural or reverse `order`, the first bit of a",
-    "couple on the I channel, a 0 positive (Figure 22). The common signalling channel burst is dvbrcs/csc.",
+    "couple on the I channel, a 0 positive (Figure 22). The common signaling channel burst is dvbrcs/csc.",
     "Received burst by burst: the burst is cut, the preamble found by its waveform (the carrier phase and offset and",
     "the symbol places), the symbols turned into bits, decoded and derandomized. Out come the payload bytes.",
     "NOT VALIDATED against a real DVB-RCS return link: written from the standard alone. Not made:",

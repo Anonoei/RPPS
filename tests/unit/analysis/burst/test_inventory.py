@@ -82,7 +82,7 @@ def test_a_long_burst_stays_one_burst():
     assert len(inv) == 1 and abs(inv.t1[0] - inv.t0[0] - len(y)/Fs) < 3e-3, inv.rows()
 
 def test_the_radios_own_bursts_are_marked():
-    """A tone at the centre is the LO (CENTRE), a burst at the band edge the anti-alias filter's (EDGE)"""
+    """A tone at the center is the LO (CENTER), a burst at the band edge the anti-alias filter's (EDGE)"""
     rng = np.random.default_rng(4)
     Fs, n = 2e6, 400_000
     x = noise(rng, n)

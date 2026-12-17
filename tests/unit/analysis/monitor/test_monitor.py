@@ -82,7 +82,7 @@ def test_signals_that_come_go_and_return(tmp_path):
 def test_a_band_keeps_the_signals_centred_in_it(tmp_path):
     y = capture(2.0, [(burst("ccsds/tm_rs", 2.0, 0), A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
     both, _ = follow(y, tmp_path/"both", answers=NOT_FOUND)
-    only, events = follow(y, tmp_path/"only", answers=NOT_FOUND, band=(0.0, 3e6)) # (from the centre: B's, not A's)
+    only, events = follow(y, tmp_path/"only", answers=NOT_FOUND, band=(0.0, 3e6)) # (from the center: B's, not A's)
     assert {round(s["offset"], -5) for s in both.file.signals} >= {A, B}
     assert [round(s["offset"], -5) for s in only.file.signals] == [B] and {k for e, k, _ in events if e == "appeared"} == {only.file.signals[0]["id"]}
     with pytest.raises(ValueError):
@@ -168,7 +168,7 @@ def test_a_skirt_is_not_a_signal_of_its_own():
     from types import SimpleNamespace as Box
     carrier = Box(mid=1e5, width=10e3)
     assert _skirt(Box(mid=1e5 + 600, width=25e3), carrier)
-    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its centre)
+    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its center)
     assert not _skirt(Box(mid=1e5, width=60e3), carrier)       # (much wider: a signal under it)
     assert not _skirt(carrier, carrier)
 
@@ -450,7 +450,7 @@ def test_a_box_named_for_the_signal_beside_it_is_not_that_signal(tmp_path):
     with rp.analysis.Monitor(8e6, tmp_path, cf=2402e6, live=True, report=lambda e, k, i: said.append((e, k))) as mon:
         demod = {"profile": "ble/adv", "offset": 0.0, "solved": True}
         mon.file.add(0.0, 2e6, demod=dict(demod))
-        mon.file.add(-1.7e6, 3.2e6, demod=dict(demod)) # (identify read its neighbour in the cut)
+        mon.file.add(-1.7e6, 3.2e6, demod=dict(demod)) # (identify read its neighbor in the cut)
         entries = {e["id"]: e for e in mon.file.signals}
         for k in (1, 2):
             mon.tracks[k].since, mon.tracks[k].made = 0, True

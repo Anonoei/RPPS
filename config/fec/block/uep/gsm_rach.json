@@ -1,6 +1,6 @@
 {
   "type": "uep",
-  "comment": "GSM RACH: 8 information and 6 colour bits, 4 tail bits, rate 1/2, K = 5 (G0 = 1+D3+D4, G1 = 1+D+D3+D4)",
+  "comment": "GSM RACH: 8 information and 6 color bits, 4 tail bits, rate 1/2, K = 5 (G0 = 1+D3+D4, G1 = 1+D+D3+D4)",
   "ref": "3GPP TS 45.003 V19.0.0 4.6.1",
   "tags": ["gsm"],
   "constraint": 5,

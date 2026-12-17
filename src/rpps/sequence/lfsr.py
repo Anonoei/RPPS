@@ -187,7 +187,7 @@ class galois_left(Galois):
     name = "Galois Left"
     def get_bit(self):
         lsb = self.lfsr[0]
-        self.lfsr[:-1] = self.lfsr[1:]  # clock LFSR towards the output end
+        self.lfsr[:-1] = self.lfsr[1:]  # clock LFSR toward the output end
         self.lfsr[-1] = 0
 
         if lsb:
@@ -208,7 +208,7 @@ class galois_right(Galois):
     name = "Galois Right"
     def get_bit(self):
         msb = self.lfsr[-1]
-        self.lfsr[1:] = self.lfsr[:-1]  # clock LFSR towards the output end
+        self.lfsr[1:] = self.lfsr[:-1]  # clock LFSR toward the output end
         self.lfsr[0] = 0
 
         if msb:

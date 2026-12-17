@@ -1,7 +1,7 @@
 {
   "comment": [
     "NR's synchronization signals (38.211 7.4.2): the first and third symbols of an SS/PBCH block, on its 127 central",
-    "subcarriers (subcarriers 56 to 182 of the block's 240, subcarrier 120 at the centre bin), the primary (PSS)",
+    "subcarriers (subcarriers 56 to 182 of the block's 240, subcarrier 120 at the center bin), the primary (PSS)",
     "before the secondary (SSS). The block's other symbols are the PBCH's (config/ofdm/nr/ssb).",
     "The prefixes are the normal ones: no longer prefix falls among a block's four symbols, wherever it starts.",
     "`part` leaves one of the two out"

@@ -2,7 +2,7 @@
 
     python projects/ble/ble_scan.py                    # capture channels 37, 38, 39 (6 s each) and report
     python projects/ble/ble_scan.py --seconds 20 --keep captures/
-    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s, centred on the channel)
+    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s, centered on the channel)
     python projects/ble/ble_scan.py --hide-names --hide-addresses       # hide local names / full addresses
 
 A HackRF cannot follow connections (they hop over 37 data channels) but advertising is on three fixed channels: 2402, 2426 and 2480 MHz. Each channel is captured at

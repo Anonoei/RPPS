@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-RCS common signalling channel (CSC) burst, the 112 bits of Table 1 and their CRC-16 (x^16 + x^15 + x^2 + 1, a",
+    "DVB-RCS common signaling channel (CSC) burst, the 112 bits of Table 1 and their CRC-16 (x^16 + x^15 + x^2 + 1, a",
     "zero start, sent most significant bit first): the RCST capability fields A, B and C, the MAC address, the route",
     "ID, the protocol version and the burst type identifier (1).",
     "The capability fields are numbered from the least significant bit (Tables 2, 3 and 5), not split here"

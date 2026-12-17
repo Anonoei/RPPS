@@ -2,7 +2,7 @@
 the block code, the rate 2/3 RCPC code, the (168, 13) interleaver, the extended-colour-code scrambler of 8.2.5, the burst's
 tail bits and extended training sequence, pi/4-DQPSK at 18 ksym/s with a root raised cosine of 0.35.
 
-Not checked against a real TETRA uplink: the text of the standard alone (the order of the colour code's fields, MCC first,
+Not checked against a real TETRA uplink: the text of the standard alone (the order of the color code's fields, MCC first,
 is read from clause 23)"""
 import json
 from pathlib import Path

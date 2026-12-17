@@ -1,5 +1,5 @@
 """Channels in shared memory (rpps.source.shm): ShmSink publishes blocks at their positions as pysdrlib `shm` streams, and
-another thread (or process) receives one with rp.source.Device("shm@rpps.<name>"): rate, centre, positions and gaps"""
+another thread (or process) receives one with rp.source.Device("shm@rpps.<name>"): rate, center, positions and gaps"""
 import threading
 import time
 
@@ -81,7 +81,7 @@ def test_a_retune_starts_the_stream_over():
         a >> sink
         th, out = receive("r")
         rp.Data(tone(3000), Fs=1e5, cf=1e6, stream=a.stream) >> sink
-        rp.Data(tone(2000), Fs=1e5, cf=2e6, stream=a.stream) >> sink # a new centre: a new generation
+        rp.Data(tone(2000), Fs=1e5, cf=2e6, stream=a.stream) >> sink # a new center: a new generation
         time.sleep(0.3)
     th.join(5)
     by_cf = {}
@@ -92,7 +92,7 @@ def test_a_retune_starts_the_stream_over():
     assert after[0].meta.pos == 0 # (the stream started over at the change)
 
 def test_channelized_columns_each_a_channel():
-    """A channelizer's output, one stream per column, each at its own centre; a tone in channel 1 comes out of stream 1"""
+    """A channelizer's output, one stream per column, each at its own center; a tone in channel 1 comes out of stream 1"""
     import pysdrlib
     M, Fs, cf = 4, 4e5, 1e6
     x = tone(40000, f=1/M + 0.002)

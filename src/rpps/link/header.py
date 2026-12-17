@@ -91,7 +91,7 @@ A profile step may ask for more of what a receiving header knows ("publish", a l
                say "else": {"step": "sig", "when": "not ok", "fresh": true} reads the frames whose header failed
     "payload"  at the frame's end, once the check has ruled, a second publication: what `payload_fields` read of the
                payload, and "ok" (the verdict, as the message's crc_ok, true without a check). A failed frame publishes
-               {"ok": false} alone. The fields apply from the first bit after the frame; for a `select` or a signalled
+               {"ok": false} alone. The fields apply from the first bit after the frame; for a `select` or a signaled
                `take` (rpps.profile.branch) they belong to the frame the header started in. A header field of the same
                name is replaced
 

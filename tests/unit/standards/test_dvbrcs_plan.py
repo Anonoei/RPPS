@@ -89,7 +89,7 @@ def pcr_message(b, pid, sample, value):
 def test_the_ncr_is_the_pcr_of_its_pid(builder):
     for k in range(5):
         builder.feed(pcr_message(builder, 33, 1000*k, 7e9 + 27*1000*k))
-        builder.feed(pcr_message(builder, 34, 1000*k + 500, 123*k)) # (a programme's own clock)
+        builder.feed(pcr_message(builder, 34, 1000*k + 500, 123*k)) # (a program's own clock)
     a, r = builder.fit()
     assert r == pytest.approx(27) and builder.clock(0) == pytest.approx(7e9)
 

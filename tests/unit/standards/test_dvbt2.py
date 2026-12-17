@@ -94,7 +94,7 @@ def test_the_frequency_interleaver_of_a_frame(fft, n_p2, c_p2, symbols, c_data, 
     np.testing.assert_array_equal(y, want)
     np.testing.assert_array_equal((rp.Data(y, sps=1) / op).data, x)
 
-# ---- L1 signalling rate matching (7.3), against the clause's steps worked directly
+# ---- L1 signaling rate matching (7.3), against the clause's steps worked directly
 
 def soft(llr):
     return rp.base.Mod(llr.astype(np.float32), dt=rp.dtype.LLR, rep=rp.Rep.CHANNEL)

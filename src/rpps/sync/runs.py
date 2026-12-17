@@ -34,7 +34,7 @@ class RunTiming(Stage):
 
     So the output is behind by a window and a group of runs; a flush gives the rest. Block independent: windows are at
     absolute positions and groups counted in runs. `stream.est[name]`: "unit" (seconds), "runs", "glitches" (runs
-    shorter than 0.4 of the shortest unit, merged into their neighbours). Units come out at a nominal rate (the
+    shorter than 0.4 of the shortest unit, merged into their neighbors). Units come out at a nominal rate (the
     geometric mean of `unit`); positions follow each run's start.
     """
     def __init__(self, unit=(0.02, 0.3), on=(1, 3), off=(1, 3, 7), smooth=0.5, window=2.0, gate=4.5, group=12,

@@ -1,6 +1,6 @@
 {
   "comment": [
-    "Centre and rate in Hz as the last two fields, before a sample format's extension (x_12330117000_100000000.cs16);",
+    "Center and rate in Hz as the last two fields, before a sample format's extension (x_12330117000_100000000.cs16);",
     "not a date and a time. Tried after the others"
   ],
   "priority": -10,

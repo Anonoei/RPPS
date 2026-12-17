@@ -16,13 +16,13 @@ $$T_k(d, f) = \frac{|\sum_n x[d + a_k + n]\, w_k^*[n]\, e^{-j 2\pi f n}|^2}{N_k(
 M = \frac{\sum_k v_k T_k}{\sum_k v_k}$$
 
 Segments add without their phases. $N_k(f)$ is the median over the window's delays (over ln 2: its mean in noise),
-the lower quartile of it taken over neighbouring frequencies (so it follows coloured noise), at most 4 times that of all
+the lower quartile of it taken over neighboring frequencies (so it follows colored noise), at most 4 times that of all
 frequencies (so a strong signal's own energy cannot hide it). In noise alone T_k is exponential and M is Gamma distributed, so the threshold follows from `pfa`, the chance a
 window of noise gives a detection at all: Q(shape, shape M) = pfa / cells, cells every delay, frequency, drift and
 pattern tried, shape (sum v)^2 / sum v^2 (the segments, when their weights are equal). Peaks that pass are ranked,
 and sidelobes told, by the same sum over one noise level for all frequencies: the correlation's power.
 
-Two guards against what is not noise: in a pattern of 3 or more segments, each counts towards a detection at most so
+Two guards against what is not noise: in a pattern of 3 or more segments, each counts toward a detection at most so
 much that a quarter of them (2 at least) must carry it (a burst of power, or a strong signal matching a few segments
 elsewhere, is not the pattern), and each frequency is judged against its own level over the window's
 delays (a steady tone raises M at every delay, and its spread with it: what is left above the level, over
@@ -356,7 +356,7 @@ class _Searcher:
 
     def _peaks(self, r, m, j, v, metric, best, j0, overall):
         """The strongest of the cells that passed (frequency m, delay j, power v; in the grid's order), each taking its
-        neighbours with it"""
+        neighbors with it"""
         out = []
         S = self.stride
         fs = self.bins/self.N

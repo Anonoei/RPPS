@@ -104,7 +104,7 @@ def explain(demods, Fs, cf=None):
     return out
 
 class Group:
-    """A group of `settings.group.ROWS` rows of one Plan of samples at Fs (see the module). cf: the samples' centre
+    """A group of `settings.group.ROWS` rows of one Plan of samples at Fs (see the module). cf: the samples' center
     [Hz], for the messages' `freq`"""
     def __init__(self, plan, Fs, cf=None, rows=None):
         from ..parallel import Channels
@@ -137,7 +137,7 @@ class Group:
         return next((r for r, o in enumerate(self._offset) if o is None), None)
 
     def add(self, row, offset, backlog=None, start=None):
-        """Row `row` receives the signal `offset` Hz from the samples' centre, from the next pass on.
+        """Row `row` receives the signal `offset` Hz from the samples' center, from the next pass on.
 
         backlog: samples from before the next block (a signal found late), `start` the index of the first; the row
         starts there, as far back as the group's passes are known (settings.group.PASSES), and catches up before this

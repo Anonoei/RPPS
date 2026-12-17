@@ -31,7 +31,7 @@ page is the run you are looking at, named at its top:
   highest and lowest each frequency has been, **box hold** keeps the boxes of signals now gone (dashed), and
   ticking max or min hold begins it again, and **Clear holds** begins both and drops the held boxes;
 - a **map** of the signals, frequency across and time down, the newest at the top: green received, blue identified,
-  grey not (yet). With a spectrum it is a waterfall, its times marked down the left, each signal outlined: it grows to the **Waterfall**
+  gray not (yet). With a spectrum it is a waterfall, its times marked down the left, each signal outlined: it grows to the **Waterfall**
   span chosen (30 s unless you say, up to a minute) and then rolls;
 - a **table**, those received first, with what each is (or why it is unknown) and its message counts;
 - for the signal chosen, its **messages** as they come, a click showing all of one (red: its check failed). Filter them
@@ -167,7 +167,7 @@ time, SNR and symbol rate. A new survey takes the place of the last one's boxes 
 right-click on a box's label) removes one, **Clear** all of them.
 
 **Cutting one out.** Click a box's label, or **Cut out** in the list. Its time becomes the part of the file that is read,
-and its band a shift to the centre and a resampling to eight times the box's width (`analysis.Region`), as steps after
+and its band a shift to the center and a resampling to eight times the box's width (`analysis.Region`), as steps after
 the layer it is on (those that came after it are replaced). A box a survey found is cut with a tenth more on each side;
 one you drew, as drawn, so draw round all of the signal. One wider than an eighth of the sample rate leaves the band
 alone, and a search lists each signal in it. The other boxes stay in the list: cut the next one when you are done with
@@ -177,7 +177,7 @@ Behind a low-pass or channelize step, **Survey** and **Search** look only inside
 before it got here there is no step to tell by: cut the band out first, or in a script pass
 `rp.analysis.survey(x, Fs, band=(-100e3, 100e3))`.
 
-The left pane is the profile being made, in a band for each stage it goes through, each its own colour: **Samples**
+The left pane is the profile being made, in a band for each stage it goes through, each its own color: **Samples**
 (filter, shift, demodulate), **Symbols** (timing, carrier, demap), **Bits** (decode, descramble, deframe) and **Messages**
 (fields, checks, packets), with the stages still to come dimmed under the last. The strip over the next-step panel shows the
 same stages with how many steps each has; a click goes to its band. The profile being made: the source, then a card a step, each saying what it gave: samples, symbols,
@@ -220,10 +220,10 @@ the chain whose checks pass, else the one that got furthest. It takes up to a mi
 be wrong.
 
 While a search or any other slow change runs, the page says what it is trying and for how long, with **Cancel**. A
-cancelled **Search and add** keeps what it had found (**Undo** takes it back); any other cancelled change is not made. The
+canceled **Search and add** keeps what it had found (**Undo** takes it back); any other canceled change is not made. The
 footer says which RPPS is serving and whether the page is connected; when it is not, a banner says so and the page
 tries again by itself. Meanwhile what is on it can still be looked through (signals and their messages, layers and views
-you had opened); what needs the server is greyed.
+you had opened); what needs the server is grayed.
 
 **Rotating symbols.** On the constellation of a layer of symbols, drag the plot (it settles on a multiple of 45° close
 by), or use ↶ 90°, ↷ 90° and the angle. The rotation is a step in the chain, and the layers after it follow: with a view
@@ -505,7 +505,7 @@ systems they make above the steps. It is for what comes and goes: TDMA, hoppers,
    (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
    double-click cuts it out, as a box does.
 2. The bursts are sorted into **systems**: those of one width, on one grid of channels. Choosing one lists its channels
-   (its frequency plan) and how many bursts each holds. Grey bursts are the radio's own (its leakage at the centre, the
+   (its frequency plan) and how many bursts each holds. Gray bursts are the radio's own (its leakage at the center, the
    band edges, a strong burst's keying) and are in no system.
 3. **Time plan** learns when its bursts come: the unit (slot) they are timed in, the frame that repeats, and its slots.
    Under **Folded on the frame**, the bursts are folded on it, a row a channel, with the slots boxed; the line under it gives the channels

@@ -368,3 +368,7 @@ tonelock_unit_is_hz_or_baud = "ToneLock: unit is \"Hz\" or \"baud\" (cycles a sy
 tonelock_search_is_a_span_above = "ToneLock: search is a span above 0, acquire at least 16 samples"
 modulation_unclear = "modulation unclear: {best} leads by {evidence:.0f} nats (needs {needs:g})"
 nothing_like_a_constellation = "nothing like a constellation: {over:.0f} nats over Gaussian noise"
+centres_in_is_centers_in = (
+    "rp.sync.centres_in is now rp.sync.centers_in; the old name goes in the release after this one"
+)
+lock_centres_is_centers = "Lock.centres is now Lock.centers; the old name goes in the release after this one"

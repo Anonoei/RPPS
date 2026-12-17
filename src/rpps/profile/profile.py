@@ -138,7 +138,7 @@ class Profile:
             raise ConfigError(_s.profile_capture_rules_for_kinds_it(name=self.name, sorted_unknown=sorted(unknown), sorted_kinds=sorted(self.kinds())))
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
-    # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
+    # A profile's keys others read: what it needs to run (rpps.profile.info, the catalog)
     READ_ELSEWHERE = ("requires", "link", "detect", "loopback", "identify", "receive_only", "idle", "batch") # (receive_only, idle: by tx())
     # A step's keys the runner reads when it runs (its message; a branch step's framing), not when it is built
     LATER = ("message",)
@@ -178,7 +178,16 @@ class Profile:
                     _warn(f"{where}: {label} {kind!r}: {', '.join(repr(k) for k in left)} not used by its method")
 
     # Step keys that had another name, for what to say to a definition that still has one
-    RENAMED = {"sequence": "word", "sequences": "words", "relock": "misses", "lose": "misses", "win": "window_samples"}
+    # (a step that has one of the new names and not the old one is an error: run as written, it would not do what it says)
+    RENAMED = {"sequence": ("word",), "sequences": ("words",), "relock": ("misses",), "lose": ("misses",),
+               "win": ("window_samples",), "gate": ("by",), "bw": ("loop_bw", "bw_hz"), "track": ("track_samples",),
+               "resolution": ("resolution_hz",),
+               "window": ("window_s", "window_symbols", "window_samples", "window_periods", "window_bits", "window_words"),
+               "acquire": ("acquire_s", "acquire_symbols", "acquire_periods", "acquire_samples", "acquire_words"),
+               "hold": ("hold_symbols", "hold_samples", "hold_windows"),
+               "history": ("history_samples", "history_symbols", "history_runs"),
+               "offset": ("offset_hz", "offset_samples", "offset_symbols"),
+               "span": ("span_hz", "span_samples", "span_symbols")}
 
     def _warn_undeclared(self, sp, cat, sid):
         """A ConfigWarning for each key of a step its declaration lacks, whether or not building the step went over it (a
@@ -194,18 +203,16 @@ class Profile:
         bad = [k for k in dict.keys(sp)
                if k not in keys and k not in _core.COMMON and k not in _steps.REGISTRY and k not in ("method", "tune")]
         for k in bad:
-            new = self.RENAMED.get(k)
-            new = new if new in keys else None
+            now = [n for n in self.RENAMED.get(k, ()) if n in keys]
+            if now:
+                file = self._file_saying(k)
+                raise ConfigError(_s.step_key_was_renamed(name=self.name, sid=sid, cat=cat, kind=kind, k=k, now=now,
+                                                          where=str(file) if file is not None else self.name))
             text = f"profile {self.name}: step {sid!r} ({cat} {kind}): {k!r} is not a key of this step, so it does nothing"
-            if new is not None:
-                text += f". It is called {new!r} now"
-                if dict.__contains__(sp, new):
-                    text += f"; until it is renamed the step runs with {new!r}: {dict.__getitem__(sp, new)!r}"
-            else:
-                text += _config.suggest(k, keys)
+            text += _config.suggest(k, keys)
             file = self._file_saying(k)
             if file is not None:
-                text += f". Next: {'rename it to ' + repr(new) if new else 'correct or remove it'} in {file}"
+                text += f". Next: correct or remove it in {file}"
             text += f" (`rpps steps {cat} {kind}` lists the keys)"
             _warn(text)
         return tuple(bad)
@@ -490,7 +497,7 @@ class Profile:
 
     def _feeding(self, need):
         """The step ids `need`, and every step whose fields they need (and so on): the headers whose controls drive a step
-        built for them, and those a branch's `select` or signalled `take` reads"""
+        built for them, and those a branch's `select` or signaled `take` reads"""
         from .branch import select_rules
         need = set(need)
         br = self.steps[-1] if self.steps[-1].category == "branch" else None
@@ -868,7 +875,7 @@ def load(name, sync=None, **params):
     file = _config.find("profile", name)
     if file is None:
         raise FileNotFoundError(_s.profile_not_found(name=name, config_hint_profile=_config.hint('profile', name, _config.ls('profile'))))
-    from .catalogue import check_from # (catalogue imports this module)
+    from .catalogue import check_from # (catalog imports this module)
     resolved = _config.resolve_file(file, params, f"profile/{name}")
     check_from(resolved, f"profile/{name}")
     out = Profile(name, resolved, sync=sync, params=_config.declared(resolved))

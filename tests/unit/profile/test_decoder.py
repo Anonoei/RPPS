@@ -1,4 +1,4 @@
-"""What a profile needs before it runs (rp.profile.info, catalogue), and rp.profile.Decoder: a selected signal's samples
+"""What a profile needs before it runs (rp.profile.info, catalog), and rp.profile.Decoder: a selected signal's samples
 to a profile's messages"""
 import json
 
@@ -93,7 +93,7 @@ def adsb_capture(rng, frames=3):
     return x, payloads, np.array(starts)
 
 def foreign(x, Fs, ratio, shift):
-    """A capture at another rate (Fs*ratio), the signal `shift` Hz off centre, a little noise"""
+    """A capture at another rate (Fs*ratio), the signal `shift` Hz off center, a little noise"""
     y = fractional_resample(x, ratio, Fs)
     y = y*np.exp(2j*np.pi*shift/(Fs*ratio)*np.arange(len(y)))
     rng = np.random.default_rng(9)

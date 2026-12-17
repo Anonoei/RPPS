@@ -495,20 +495,20 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output). An FM profile that doesn't verify
     is run again with the spectrum turned over: its sync word is then found only that way up, and "inverted" says so; at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
-    (`centre_band`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    (`centre_band`). cf: the capture's center frequency [Hz], when known: with the box's it picks params that say
     "from": "cf" (rp.profile.matched), as the width does those of "bw". widest: try no profile taking a channel wider
     than this [Hz] (a box known to be its signal's own). [(name, params, evidence as in framed, with "at"
     and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
-    takes a pulse train's centre line for it).
+    takes a pulse train's center line for it).
 
     synced: a list that takes the same tuples for profiles none of whose checks passed or failed to the point of refuting
     them, but whose sync word was found settings.framed.SYNCS times or more, the most found first (evidence "syncs":
     (step id, frames))
 
     done: a dict each profile's run is kept in from one call to the next (the same x): a profile run on a band it already
-    ran on (the same centre and width found there, the same samples: another box of the same signal) gives what it gave
+    ran on (the same center and width found there, the same samples: another box of the same signal) gives what it gave
     then, and is not run again"""
     from fractions import Fraction
     from .... import profile, signal
@@ -531,7 +531,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             continue
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
         tried.append((name, params, r, (r["bw"], need)))
-    where = {} # channel -> (its centre [Hz], the width of the band found there or None)
+    where = {} # channel -> (its center [Hz], the width of the band found there or None)
     for _, _, _, key in tried:
         if key not in where:
             c, w = centre_band(x[:key[1]], Fs, mid, key[0], spectra=spectra)
@@ -614,7 +614,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             silent = silent and (not quiet.get("found", True) or quiet.get("bursts") == 0)
             ver, ref = evidence(got[1], _weak(prof), _searches(prof))
             if not ver and not syncs and (wide := _reached(name, params, r["bw"], w or width)):
-                # (a box's centre is where the survey put it: a signal of sync signals here and there, its fragment's.
+                # (a box's center is where the survey put it: a signal of sync signals here and there, its fragment's.
                 # The profile's own search of carrier offsets goes as far as the channel leaves room for)
                 try:
                     prof_w = _load(name, **{**params, **wide})

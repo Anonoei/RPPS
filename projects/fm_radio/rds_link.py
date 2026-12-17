@@ -127,7 +127,7 @@ class RDS:
         self.tp = (b >> 10) & 1
         self.pty = (b >> 5) & 31
         gtype, ver = b >> 12, (b >> 11) & 1
-        if gtype == 0: # Programme service name, two characters at a time
+        if gtype == 0: # Program service name, two characters at a time
             i = b & 3
             self.ps[2*i], self.ps[2*i + 1] = chr(d >> 8), chr(d & 255)
             self._ps_mask |= 1 << i

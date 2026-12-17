@@ -91,7 +91,7 @@ def waterfall(x, Fs, band=None, count=0):
     return {**head, "band": [a/nfft, b/nfft], "span": int(len(x))}, data
 
 def _cells(P, nfft):
-    """The rows' powers as bytes over the range a waterfall's colours span"""
+    """The rows' powers as bytes over the range a waterfall's colors span"""
     db = 10*np.log10(P + 1e-20)
     hi = float(db.max())
     lo = max(float(np.median(db)) - 3.0, hi - settings.plots.RANGE)

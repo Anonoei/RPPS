@@ -1,5 +1,5 @@
 r"""Analysis: blind estimation and measurement at any representation, outside the data path. The tree follows what is
-analysed, the way config/ and the implementation packages do:
+analyzed, the way config/ and the implementation packages do:
 
  - spectrum: what is in a capture and at what rate. find (the signals' boxes at a false-alarm rate, the streaming
    Finder; the boxes are in `survey`), psd, cyclic (symbol rate and carrier lines with a calibrated
@@ -9,7 +9,7 @@ analysed, the way config/ and the implementation packages do:
  - survey: the signals of a capture as boxes: find, Finder, survey, Survey (the files and their order: its docstring)
  - modulation: what carries the symbols (rate, timing, modulation, offset and phase are rp.sync.detect). slicer (a demodulated signal read as bits by hand), fsk (FSK / MSK / GMSK), cpm (GMSK and SOQPSK offline, by a per-survivor detector; the stream receiver is rpps.wave.CPMDemod), pm (residual-carrier
    PM and its subcarriers), quality (a gate on hard decisions; Es/N0 is rp.sync.quality), impairments (compression, IQ imbalance,
-   phase noise, neighbours), cancel (regenerate and subtract: what hides under a signal)
+   phase noise, neighbors), cancel (regenerate and subtract: what hides under a signal)
  - sequence: what was XOR'd in or spread with. recurrence (every recurrence to degree 24, LFSRs, keystreams), scrambler
    (self-synchronising and additive scramblers), spread (DSSS chip rate and code)
  - code: which code. conv (puncture: patterns on a known mother code; rsc: turbo constituents and interleaver; tcm:
@@ -60,7 +60,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | DSSS | `sequence.spread.period`, `chip_rate`, `code`, `despread` | windowed autocorrelation variance; code from eigenvectors |
 | frequency hopping | `spectrum.hopping.track`, `dehop` | short-time spectrum clustered into channels and dwells |
 | kind of waveform | `spectrum.waveform.classify` | tones, OFDM numerology against known systems, bursts, envelope kurtosis |
-| tones in a short record, neighbours | `spectrum.pencil.lines`, `modulation.impairments.neighbours` | matrix pencil; bands split at valleys and level steps |
+| tones in a short record, neighbors | `spectrum.pencil.lines`, `modulation.impairments.neighbours` | matrix pencil; bands split at valleys and level steps |
 
 **Is the lock good, and what is left**
 
@@ -68,7 +68,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 |---|---|---|
 | can hard decisions be trusted | `modulation.quality.gate` | rotation, drift, near-boundary decisions against the measured Es/N0 |
 | how much is locked; what is underneath | `modulation.cancel.cancel`, `align` | regenerate, subtract, residual against the floor |
-| amplifier, IQ, phase noise | `modulation.impairments.amplifier`, `iq`, `phase_noise` | ring gains and turns; image ratio; phase error from neighbours |
+| amplifier, IQ, phase noise | `modulation.impairments.amplifier`, `iq`, `phase_noise` | ring gains and turns; image ratio; phase error from neighbors |
 | separate an interferer | `spectrum.scf.fresh` | least-squares FRESH filter trained on a reference (not blind) |
 
 **Which code, scrambler, interleaver**
@@ -84,7 +84,7 @@ bits; strong codes at low SNR are beyond them on channel bits.
 | additive scrambler from known bits | `sequence.scrambler.known_search` | bits known in every frame of 2^k bits: decimated, they keep the scrambler's recurrence |
 | where overhead bits sit | `framing.bits.patterned` | positions of a frame that follow a given pattern from frame to frame |
 | scrambler taps | `sequence.recurrence.search`, `lfsr`, `keystream` | every recurrence to degree 24 at once; any degree by Berlekamp-Massey |
-| trellis code on PSK labels | `code.conv.tcm.search` | Walsh-Hadamard over label windows, every rotation and labelling |
+| trellis code on PSK labels | `code.conv.tcm.search` | Walsh-Hadamard over label windows, every rotation and labeling |
 | turbo constituent and interleaver | `code.conv.rsc.constituent`, `turbo_interleaver`, `turbo_interleaver_soft` | 2-bit-label check; permutation from clean or noisy frames |
 | LDPC (IRA, QC, large) | `code.block.ldpc.staircase`, `qc_staircase`, `qc_dual`, `qc_size`, `progressive` | one GF(2) solve per structure (a DVB-S2 table from k/360 + 12 clean frames) |
 | cyclic / BCH roots | `code.block.ldpc.roots` | zero counts at every beta^j against chance |

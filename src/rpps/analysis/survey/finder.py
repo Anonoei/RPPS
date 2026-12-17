@@ -1,4 +1,4 @@
-"""Signals in a capture: centre, width, SNR and when they are on, with a false-alarm rate you set
+"""Signals in a capture: center, width, SNR and when they are on, with a false-alarm rate you set
 
     from rpps.analysis.survey import find, Finder
     sv = find(x, Fs, cf=cf)                          # a Survey of Signal (the same types as rp.analysis.survey)
@@ -9,7 +9,7 @@ How it works, each step a known detector:
 1. One spectrogram: Hann frames, |FFT|^2 (P[t, f]; every later step reads only this).
 2. The noise floor as a function of frequency (the receiver's passband: tilt, ripple, roll-off), so the spectrum can be
    whitened: Z = P / floor. The band is cut into blocks, each the mean of its noise bins (FCME: bins clearly in signals
-   are cut out and the floor fitted again), a block with too little noise left interpolated from its neighbours. The
+   are cut out and the floor fitted again), a block with too little noise left interpolated from its neighbors. The
    floor shows between carriers side by side in their notches: a block whose notches (its least 4-bin means) sit well
    under its fit is held to them. The first guess is a line through the blocks' low percentiles, fitted again without
    the blocks over it (a plateau even half the band wide stays out); the receiver's roll-off at the edges is left out.
@@ -25,7 +25,7 @@ How it works, each step a known detector:
    bins of the span wide); a bursty span is measured on the frames it is on.
 5. The signals, read by level (read.py): in each region the detector marked, a line is lowered from the top a step
    of a few noise deviations at a time. A peak that holds its sides as the line comes down is a signal; where it meets
-   a neighbour or widens onto something under it, it is done, and what it stands on goes on (`over`; the wider `holds`
+   a neighbor or widens onto something under it, it is done, and what it stands on goes on (`over`; the wider `holds`
    it: a pedestal, or a carrier under a narrower signal); a hump's sides never hold, and a peak standing well over
    where it meets another is a thing, held or not. Carriers side by side are only themselves, not a row. Pieces side
    by side that mirror each other (a spread signal split at its spectrum's nulls: 802.11b, 802.15.4) are one signal.
@@ -119,7 +119,7 @@ def _find_frames(P, hop, x, Fs, cf, fit, pfa, edge, drop_db, min_bins, min_acros
     for g in groups:
         # A capture and a stream differ here on purpose: a capture's groups are tested together (each width over every
         # group, then excised from all), a stream's one at a time as each completes. The same form for both changes a
-        # capture's boxes and costs time, for no gain on the labelled captures or tools/bench_finder.py
+        # capture's boxes and costs time, for no gain on the labeled captures or tools/bench_finder.py
         if held is None:
             o, sg, _ = det.detect(Pw[:M//g*g].reshape(M//g, g, nfft).mean(axis=1), g)
         else:
@@ -302,7 +302,7 @@ class Finder:
         return (self.frames - 1)*self.hop + self.nfft
 
     def level(self, offset, width):
-        """The band's mean over the floor [dB] in the frames now held, offset +- width/2 [Hz from the centre]; None
+        """The band's mean over the floor [dB] in the frames now held, offset +- width/2 [Hz from the center]; None
         before the floor is fitted"""
         if self._fit is None or not len(self._P):
             return None

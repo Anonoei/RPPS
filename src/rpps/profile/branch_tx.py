@@ -8,14 +8,14 @@
 A frame is {branch: bits}: what each branch's first transmit step takes (a link header's payload), through the branch's
 steps inverted. `fields` is {step id: {field: value}}: a header's fields as sent, and what the receiver's sync steps
 would say of the frame ({"fs": {"word": "bs_data"}}). The branch step's `select` rules, read over them, say which
-branches a frame has (a branch given bits that isn't one is refused); its `take` ranges, fixed or signalled, where each
+branches a frame has (a branch given bits that isn't one is refused); its `take` ranges, fixed or signaled, where each
 branch's items go. The controls drive the steps as their headers' fields do on receive, each frame's from its start, in
 the trunk and in the branches; a sync step's entry, which has no transmit side, drives its steps with {"frame": k}.
 
 A frame's bits are encoded as they are given, and a branch's items fill its frames in order: a frame goes out once
 every branch of it has enough, so a code that spans frames, or payloads that don't come to whole frames, leave the last
 ones waiting for more (or for the end). A selected branch given no bits sends what its headers make of none (a
-signalling field). Frames of a plan or counters go on at the end until what the branches made is out (a block of four
+signaling field). Frames of a plan or counters go on at the end until what the branches made is out (a block of four
 bursts the last frame asked for began), a branch short of items padded with the 0 point (`points`).
 
 The frame is the branch step's: its `take` and `select`, its `known` regions (sync words, guards, padding: items no
@@ -444,7 +444,7 @@ class BranchTxRunner:
         return out
 
     def _rule_fields(self, rule, steps, k):
-        """The fields a `select` or signalled `take` rule reads for frame k ("delay": those of a frame before)"""
+        """The fields a `select` or signaled `take` rule reads for frame k ("delay": those of a frame before)"""
         delay = rule.get("delay", 0)
         if k - delay < 0:
             return {}
@@ -924,7 +924,7 @@ class BranchTxRunner:
         first = self._out_at
         Fs, sps, delay = out.meta.Fs, out.meta.sps or 1, out.meta.delay or 0.0
         per = self._items_a_symbol()
-        # Item time of each sample: symbol k (items per*k on) centred at per*k, so its items span per*k -+ per/2
+        # Item time of each sample: symbol k (items per*k on) centered at per*k, so its items span per*k -+ per/2
         when = lambda i: ((first + i)/Fs - delay)*(Fs/sps)*per + per/2
         u = when(np.arange(len(held)))
         _, ramp, _ = self.keyed

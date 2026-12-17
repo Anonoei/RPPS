@@ -44,7 +44,7 @@ def test_find_signals_splits_close_neighbours(rng):
     assert found[0].mid == pytest.approx(-120e3, abs=15e3) and found[1].mid == pytest.approx(20e3, abs=15e3)
 
 def shaped(rng, N, Fs, bands, noise=0.05):
-    """Noise plus flat bands [(centre, width, amplitude), ...] built in the frequency domain"""
+    """Noise plus flat bands [(center, width, amplitude), ...] built in the frequency domain"""
     f = np.fft.fftfreq(N, 1/Fs)
     x = (rng.normal(size=N) + 1j*rng.normal(size=N))*noise
     for fc, bw, a in bands:
@@ -185,7 +185,7 @@ def test_a_strong_carrier_in_many_groups_of_frames_grows_only_over_itself(rng):
 
 def test_carriers_narrower_than_the_edge_window_are_not_boxed_with_their_gaps(rng):
     # 383 kHz carriers 750 kHz apart at 100 MS/s, strong and weak by turns: narrower than the edge step's +-w (0.5% of
-    # the band), so a strong one's steps are found out in its weak neighbours' skirts and box it with its gaps (1.3 MHz)
+    # the band), so a strong one's steps are found out in its weak neighbors' skirts and box it with its gaps (1.3 MHz)
     Fs = 100e6
     mids = 6.385e6 + 750e3*np.arange(5)
     lvs = np.array([12.0, 20.0, 12.0, 20.0, 12.0])

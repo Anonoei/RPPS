@@ -164,7 +164,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
             elif subs[k][1] == 0.0:
                 subs[k] = (subs[k][0], half)
             used.update((i, j))
-    # Tones: phi's other lines (not a subcarrier's sideband or centre)
+    # Tones: phi's other lines (not a subcarrier's sideband or center)
     tones = []
     for i, l in enumerate(pool):
         if i in used or any(abs(l.freq - fsc) < max(half, 0.0) + tol(fsc) for fsc, half in subs):

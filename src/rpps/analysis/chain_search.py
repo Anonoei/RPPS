@@ -61,14 +61,14 @@ class Searching:
     def _item(what, steps=(), button=Button.ADD, strength="", z=None, name=None, why=None, detail=None, sps=None, drop=0,
               report=None, profile=None, offset=0.0, turns=()):
         """One thing found. drop: steps at the chain's end that `steps` stand in for; report: text to read; profile: a
-        shipped (or your own) profile that reads it (`open_found`), offset: its centre in the samples searched [Hz],
+        shipped (or your own) profile that reads it (`open_found`), offset: its center in the samples searched [Hz],
         turns: the steps its symbols need ahead of the profile's"""
         return {"what": what, "steps": list(steps), "button": button, "strength": strength,
                 "z": None if z is None else round(float(z), 1), "name": name, "why": why, "detail": detail, "sps": sps,
                 "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns)}
 
     def _band_of(self, steps):
-        """Half the width of the band cut out that the layer after `steps` still holds at its centre, or None: that of
+        """Half the width of the band cut out that the layer after `steps` still holds at its center, or None: that of
         the last cut among them, unless a step after it moves the frequencies"""
         for k in range(len(steps), 0, -1):
             if (half := self._bands.get(json.dumps(steps[:k]))) is not None:
@@ -77,7 +77,7 @@ class Searching:
                 break
 
     def _search_samples(self, layer, mod, half=None, band=None):
-        """half: of a layer a band was cut to, half the band's width [Hz]: signals centred further off are left. band:
+        """half: of a layer a band was cut to, half the band's width [Hz]: signals centered further off are left. band:
         what a filter left of it (`passband`): looked at alone"""
         from .. import source as sources
         from . import identify

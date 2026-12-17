@@ -1,5 +1,6 @@
-"""A step key that does nothing is said, with what to do: an old name left in a profile that extends another keeps the
-parent's value, and the profile still loops back"""
+"""A step written with a name from an older release is told the new one, and does not run as something else: an old key
+left in a profile that extends another would keep the parent's value, and the profile would still loop back. A key that
+never was one is warned about"""
 import json
 import warnings
 
@@ -7,35 +8,61 @@ import pytest
 
 import rpps as rp
 from rpps.cli import main
+from rpps.errors import ConfigError
 
 
 @pytest.fixture
-def stale(tmp_path, config_layer):
-    f = tmp_path/"profile"/"ert"/"stale.json"
-    f.parent.mkdir(parents=True)
-    f.write_text(json.dumps({"extends": "scm_plus", "steps": {"sync": {"sequence": "ert_idm_start"}}}))
-    rp.add_config_path(tmp_path, "stale")
-    return f
+def written(tmp_path, config_layer):
+    def write(obj):
+        f = tmp_path/"profile"/"ert"/"stale.json"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps(obj))
+        rp.add_config_path(tmp_path, "stale")
+        return f
+    return write
 
 
-def test_loading_names_the_key_the_file_and_what_it_runs_with(stale):
-    with pytest.warns(rp.errors.ConfigWarning) as got:
-        rp.profile.load("ert/stale")
-    text = "\n".join(str(w.message) for w in got)
-    assert "'sequence' is not a key of this step, so it does nothing" in text
-    assert "It is called 'word' now" in text and "runs with 'word': 'ert_scm_plus_start'" in text
-    assert f"rename it to 'word' in {stale}" in text
+@pytest.fixture
+def stale(written):
+    return written({"extends": "scm_plus", "steps": {"sync": {"sequence": "ert_idm_start"}}})
 
 
-def test_check_warns(stale, capsys):
+def test_loading_names_the_key_the_new_name_and_the_file(stale):
+    with pytest.raises(ConfigError) as got:
+        rp.profile.load("ert/stale").rx()
+    assert """'sequence' was renamed: it is "word" now""" in str(got.value) and f"rename it in {stale}" in str(got.value)
+
+
+def test_check_says_so(stale, capsys):
     main(["check", str(stale)])
-    assert "rename it to 'word'" in capsys.readouterr().out
+    out = capsys.readouterr()
+    assert "'sequence' was renamed" in out.out + out.err
 
 
-def test_trace_warns_with_its_result(stale, capsys):
-    main(["trace", "ert/stale", "--loopback"])
-    out = capsys.readouterr().out
-    assert "  warning: profile ert/stale: step 'sync'" in out
+def test_a_key_that_never_was_one_is_a_warning(written):
+    written({"extends": "scm_plus", "steps": {"sync": {"sequenze": "ert_idm_start"}}})
+    with pytest.warns(rp.errors.ConfigWarning, match="'sequenze' is not a key of this step, so it does nothing"):
+        rp.profile.load("ert/stale")
+
+
+@pytest.mark.parametrize("window", [{}, {"window_s": 1e-3}], ids=["alone", "beside the new key"])
+def test_a_renamed_key_with_several_new_names(written, window):
+    written({"steps": [{"sync": "timing", "window": 128, **window}]})
+    with pytest.raises(ConfigError, match="'window' was renamed: it is .*window_s"):
+        rp.profile.load("ert/stale").rx()
+
+
+@pytest.mark.parametrize("step,now", [
+    ({"sync": "frame", "word": "0x1cd0", "length": 100}, "sync find_word"),
+    ({"sync": "align", "period": 100}, "sync find_period"),
+    ({"code": "marker", "word": "0x1cd0", "length": 100}, "code insert"),
+    ({"symbol": "take", "first": 3}, "code take"),
+    ({"link": "frame", "name": "hdlc"}, "link framing"),
+])
+def test_a_renamed_kind(written, step, now):
+    written({"steps": [step]})
+    with pytest.raises(ConfigError, match=f"renamed: it is `{now}` now"):
+        rp.profile.load("ert/stale").rx()
 
 
 @pytest.mark.parametrize("name", ["ert/scm", "ert/idm", "ert/scm_plus"])

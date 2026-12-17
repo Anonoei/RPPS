@@ -295,7 +295,7 @@ class SignalFile:
         return self
 
     def _match(self, old, survey):
-        """-> ({id: entry} of those found again, [measurements] of the new): by centre and width"""
+        """-> ({id: entry} of those found again, [measurements] of the new): by center and width"""
         found, new = {}, []
         for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
             same = [s for s in old if s["id"] not in found and _same(s, sig.mid, sig.width)]
@@ -482,5 +482,5 @@ def _both(a, b):
         - max(a["offset"] - a["width"]/2, b["offset"] - b["width"]/2)
 
 def _same(entry, mid, width):
-    """Whether a box is the file's signal: centre within half its width, widths within 3 to 4"""
+    """Whether a box is the file's signal: center within half its width, widths within 3 to 4"""
     return abs(entry["offset"] - mid) <= 0.5*width and 0.75 <= width/entry["width"] <= 4/3

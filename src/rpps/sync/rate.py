@@ -90,7 +90,7 @@ def standard_rolloff(beta):
 def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     """The roll-off of an RRC-shaped signal from its spectrum: (beta, residual)
 
-    A Welch spectrum of x (the signal at `cfo` Hz from x's centre, `baud` symbols a second, some floor beside it) fitted
+    A Welch spectrum of x (the signal at `cfo` Hz from x's center, `baud` symbols a second, some floor beside it) fitted
     by a raised cosine of each beta in `grid` plus a flat floor, each by least squares in its level and floor; the beta
     whose fit leaves the least (residual: its rms over the signal's level). It measures the composite edge: a transponder
     or receiver filter that steepens the edges reads as a smaller beta than the pulse's. Matched-filter likelihoods can't

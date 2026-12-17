@@ -1,11 +1,11 @@
 """The keyed signals of a block of samples, two-tone FSK and on-off keying, each with the steps that receive it
 
     for k in rp.analysis.burst.keyed(x, Fs):
-        k.freq, k.trial, k.steps, k.sps      # its centre [Hz], what it is (a Trial), profile steps to its bits
+        k.freq, k.trial, k.steps, k.sps      # its center [Hz], what it is (a Trial), profile steps to its bits
 
 The bursts the finder sees are grouped and tried. A signal that never stops sets its own bins' noise level and is often
 no burst to the finder (inventory): where nothing comes of the bursts, the survey's boxes are tried as signals that are
-on all the time, the widest first. A `region` (rp.analysis.Region) keeps to the bursts and boxes whose centre is in its
+on all the time, the widest first. A `region` (rp.analysis.Region) keeps to the bursts and boxes whose center is in its
 band, before any is tried."""
 from dataclasses import dataclass
 
@@ -18,7 +18,7 @@ from .trials import trial
 
 @dataclass
 class Keyed:
-    """freq: its centre from the capture's [Hz]; group, trial: the bursts and what they are; steps, sps: from the
+    """freq: its center from the capture's [Hz]; group, trial: the bursts and what they are; steps, sps: from the
     capture's samples to bits, and the samples a symbol of the capture they take (Trial.symbol_steps)"""
     freq: float
     group: object

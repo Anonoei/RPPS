@@ -36,7 +36,7 @@ def _changes(x, sps):
     return z
 
 def bias(x, sps):
-    """The turn [rad] a bit that `differential` sees on every change: the carrier's offset from the centre over a bit,
+    """The turn [rad] a bit that `differential` sees on every change: the carrier's offset from the center over a bit,
     from the changes squared (which a flip of the phase, 0 or pi, does not change)"""
     z = _changes(np.asarray(x, np.complex128), float(sps))
     return float(np.angle(np.sum(z**2))/2) if np.any(z) else 0.0
@@ -131,7 +131,7 @@ def _at(x, t):
 
 def edges(x, sps, level):
     """The instant [samples, below sps] half a bit after where the signal crosses `level` most often, over all of x: the
-    centre of a bit read from its edges, which a signal with square bits (no eye to open) gives too. -> (instant,
+    center of a bit read from its edges, which a signal with square bits (no eye to open) gives too. -> (instant,
     share of the crossings that agree: 1 all on one phase, 0 spread), or None under settings.slicer.CROSSINGS"""
     x = np.asarray(x, np.float64)
     above = x > level

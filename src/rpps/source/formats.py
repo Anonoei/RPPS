@@ -24,7 +24,7 @@ class Naming:
         {"match": "^site-(?P<cf>\\d+)-(?P<Fs>\\d+)\\.dat$", "scale": {"cf": 1e6, "Fs": 1e3}, "fmt": "ci16"}
 
     match: a regular expression searched for in the file's name (not its folders). Its named groups `Fs` (sample rate, Hz),
-        `cf` (centre frequency, Hz) and `fmt` (sample format) are what the name says; any may be left out. A number may end
+        `cf` (center frequency, Hz) and `fmt` (sample format) are what the name says; any may be left out. A number may end
         in k, M or G
     scale: what a group's number is multiplied by, where the name is not in Hz: {"cf": 1e6} for MHz
     fmt: the sample format of every file that matches, where the name has no group for it

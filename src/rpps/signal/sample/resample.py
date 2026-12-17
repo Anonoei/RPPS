@@ -10,7 +10,7 @@ from ... import _strings
 _s = _strings.of(__name__)
 
 def design(up, down, window=("kaiser", 5.0)):
-    """The filter `resample_poly` uses: (taps at the up-sampled rate, gain `up` included, centre index)"""
+    """The filter `resample_poly` uses: (taps at the up-sampled rate, gain `up` included, center index)"""
     n = max(up, down)
     c = 10*n
     if isinstance(window, tuple) and window and window[0] == "kaiser":

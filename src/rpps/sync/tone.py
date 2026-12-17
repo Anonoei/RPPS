@@ -23,7 +23,7 @@ class ToneLock(Stage):
         real input:    2 x cos(h phase), a product detector at the harmonic (FM stereo: h = 2, the L-R subcarrier at 38 kHz)
 
     unit "baud": f0 (and `search`) are in cycles per symbol, scaled by the stream's symbol rate (Fs / sps): a pilot at
-    -1/4 is a vestigial sideband carrier below the channel's centre (rpps.wave.VSB).
+    -1/4 is a vestigial sideband carrier below the channel's center (rpps.wave.VSB).
     search: how far either side of f0 the tone may be at the start (None: the loop pulls in by itself, within about
     Fs / (2 win)). Stretches of `acquire` samples (from the stream's start) are held and searched: the strongest line
     within the span (a zero-padded FFT), `found` times the median power there or more, sets the oscillator's frequency

@@ -149,7 +149,7 @@ def mlse(r, name, ns, parity=0, S=None, loop=(0.08, 0.002)):
     return bits, float(match)
 
 def _peak(P, f, i):
-    """f at bin i refined by a parabola through its neighbours"""
+    """f at bin i refined by a parabola through its neighbors"""
     n = len(P)
     a, b, c = P[(i - 1) % n], P[i], P[(i + 1) % n]
     return f[i] + parabolic_offset(a, b, c, peak_only=True)*(f[1] - f[0])

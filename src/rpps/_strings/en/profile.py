@@ -687,3 +687,10 @@ idle_frames_are_the_branches_placed = (
     "{name}: {frames} idle frames and none came out whole: are the branches {branches} in the frames the plan or "
     "counters place?"
 )
+step_kind_was_renamed = (
+    "{cat} {kind} was renamed: it is `{new}` now (the CHANGELOG's Breaking section has every renamed step)"
+)
+step_key_was_renamed = (
+    "profile {name}: step {sid!r} ({cat} {kind}): {k!r} was renamed: it is {now:choices} now. Next: rename it in "
+    "{where}"
+)

@@ -3,7 +3,7 @@
     "Generic Stream Encapsulation (ETSI TS 102 606-1): PDUs in the data fields of DVB-S2 BBFRAMEs.",
     "S E LT GSE_Length(12) [Frag_ID(8)] [Total_Length(16)] [Protocol_Type(16) Label(6, 3 or 0 bytes)] data [CRC_32].",
     "Protocol types below 0x0600 are taken as the PDU's own type, not an extension header (DVB-RCS2's NCR 0x0081 and",
-    "lower layer signalling 0x0082 are used so); extension headers are not read"
+    "lower layer signaling 0x0082 are used so); extension headers are not read"
   ],
   "ref": "ETSI TS 102 606-1",
   "tags": ["dvb-s2"],

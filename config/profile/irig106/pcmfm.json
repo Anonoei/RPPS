@@ -1,7 +1,7 @@
 {
   "comment": [
     "IRIG 106 PCM/FM (binary, h 0.7), received coherently: the optimum detector of 2.3.3.2.",
-    "Made for the unfiltered NRZ frequency pulse (the premodulation filter of a legacy transmitter is not modelled);",
+    "Made for the unfiltered NRZ frequency pulse (the premodulation filter of a legacy transmitter is not modeled);",
     "baud is the bit rate. The carrier offset must be within 0.002 symbol rates (no estimate ahead of the trellis at h",
     "0.7). The IRIG randomizer, when the link uses it, is not undone"
   ],

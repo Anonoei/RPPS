@@ -21,7 +21,7 @@ bits with what follows it cut to the frame ("<id>.delimit"), and the word taken 
 
 | Key | Says |
 |---|---|
-| `constellation`, `mapping` | the points (and labelling) the whole frame is read with |
+| `constellation`, `mapping` | the points (and labeling) the whole frame is read with |
 | `word`, `bits` | the word as bits: an integer, first bit sent the most significant, and how many |
 | `symbols` | or the word as the labels of the symbols it is sent as: a list of integers, a label each |
 | `length` | symbols a frame, the word's included |

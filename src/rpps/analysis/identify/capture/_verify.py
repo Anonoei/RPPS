@@ -100,7 +100,7 @@ class _Shipped:
         return [] if self(sig) else self._synced.get((sig.mid, sig.width), [])
 
 def keyed_band(x, Fs, sig):
-    """(centre, width) [Hz] of what switches on with bursty box `sig`, from the spectrum of samples x while it is on over
+    """(center, width) [Hz] of what switches on with bursty box `sig`, from the spectrum of samples x while it is on over
     that while it is off (over the band's floor where it is hardly ever off): an FSK burst's box may be one of its tones, or a line in it. None where `sig` is on all the
     time, or what switches with it is not settings.framed.KEYED_WIDER times the box's width"""
     s = settings.framed

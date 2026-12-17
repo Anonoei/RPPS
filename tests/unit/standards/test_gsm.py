@@ -21,7 +21,7 @@ def test_training_sequences():
 
 @pytest.mark.parametrize("name, check", [("crc40_gsm", 0xd4164fc646), ("crc10_gsm", 0x12a), ("crc3_gsm", 0x4)])
 def test_crc_check_values(name, check):
-    """The CRC catalogue's check values of CRC-40/GSM, CRC-10/GSM and CRC-3/GSM"""
+    """The CRC catalog's check values of CRC-40/GSM, CRC-10/GSM and CRC-3/GSM"""
     assert rp.link.load(f"crc/{name}").encoder.compute(b"123456789") == check
 
 # ---- the transmitter
@@ -364,7 +364,7 @@ def mcs5_block(header, data):
     return bursts
 
 def c0(sps):
-    """The linearised GMSK pulse of TS 45.004 3.5, sampled sps a symbol over 0..5T, from its formulas"""
+    """The linearized GMSK pulse of TS 45.004 3.5, sampled sps a symbol over 0..5T, from its formulas"""
     from math import erfc, sqrt, pi, log
     fine = 64
     t = np.arange(0, 4*sps*fine + 1)/(sps*fine)
@@ -380,7 +380,7 @@ def c0(sps):
 
 def modulate_8psk(frames, tn, bursts_by_frame, sps=4):
     """The 8PSK bursts of timeslot tn alone, {frame: encrypted bits and training}: y(t') = sum s_i c0(t' - iT + 2T), in
-    this transmitter's time (symbol i's period centred where `modulate` centres bit i)"""
+    this transmitter's time (symbol i's period centered where `modulate` centers bit i)"""
     h = c0(sps)
     x = np.zeros(1250*len(frames)*sps + 8*sps, complex)
     for F, bits in bursts_by_frame.items():

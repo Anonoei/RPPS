@@ -1,5 +1,5 @@
 """Pieces of EN 302 755 the DVB-T2 tests work by themselves: the frequency interleaver's address sequence and the L1
-signalling's rate matching"""
+signaling's rate matching"""
 import numpy as np
 
 import rpps as rp

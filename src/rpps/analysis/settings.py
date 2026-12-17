@@ -164,14 +164,14 @@ class fsk: # rpps.analysis.modulation.fsk
     ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
     REPEAT = 0.2 # A tone the same as the one before this much more often than 1/M: sampled at twice the rate
     SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
-    ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
+    ISI_GAUSSIAN = 0.06 # Neighbors pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
 class signalfile: # rpps.analysis.signalfile (a stream followed)
     OVERLAP = 0.3  # A box is a signal's when the share of their two bands together that both cover is this much
     INSIDE = 0.8   # ... a piece of it when this much of the box is in its band
     STEADY = 0.8   # A piece found in this share of the last LOOKS surveys is a carrier of its own
     LOOKS = 30     # (3 s of them: settings.monitor.PERIOD)
-    EXTENT = 0.05  # How far a signal's offset and width move towards each box of it
+    EXTENT = 0.05  # How far a signal's offset and width move toward each box of it
 
 class monitor: # rpps.analysis.monitor
     SPECTRUM_EVERY = 0.1  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
@@ -231,15 +231,15 @@ class monitor: # rpps.analysis.monitor
     TRIM_RISE = 2.0    # ... on where this many times the median window's (the noise: a signal is on less than half),
     TRIM_LEAST = 16    # ... or this many samples if that is more,
     TRIM_MARGIN = 2e-3 # ... with this much [s] of quiet kept each side of a burst, and no more between bursts than two of them
-    SIDE_DB = 15.0     # A box this far under a neighbour [dB of SNR] and on just when it is, is a line of its spectrum
-    SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
+    SIDE_DB = 15.0     # A box this far under a neighbor [dB of SNR] and on just when it is, is a line of its spectrum
+    SKIRT = 3.0        # A box holding one on its center and at most this many times as wide is that one's skirt
     CLICK_SPAN = 0.9   # Bursty boxes spanning this much of the sample rate, end to end,
     CLICK_FILL = 0.5   # ... this much of it theirs,
     CLICK_DB = 10.0    # ... each under this [dB, in its band]
     CLICK_ALIKE = 4.0  # ... and as strong as each other to this [dB], on at the same times: a click, not signals
     CLICK_RISE = 0.2   # or: where the whole band stands this much over its floor while a bursty box is on (power, as a share),
     CLICK_OVER = 4.0   # ... a box no more than this [dB] over that rise is part of it
-    CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
+    CENTRED = 0.1      # Of the narrower's width: how far apart two centers are for that
     KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
     KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
     TRIAL_GOOD = 3     # Messages not failed, more than those failed, for a profile already received to take a new signal
@@ -305,7 +305,7 @@ class measures: # rpps.analysis.identify.capture._measures
                    # that decode cleanly come in 0.5-1 dB under; this leaves the band estimate a little room). Further under it,
                    # the symbols don't sit on this constellation: not linear, a wrong rate, or carriers on top of each other
     NEAR = 2**20 # Channel samples kept for rpps.analysis.spectrum.waveform
-    PM_OFFSET = 0.25 # A residual carrier this far (of the signal's width) from its centre isn't one: PM is symmetric about it
+    PM_OFFSET = 0.25 # A residual carrier this far (of the signal's width) from its center isn't one: PM is symmetric about it
     CARRIER_SHARE = 0.01 # Power share of the strongest spectral bin (of 8192) worth a residual-carrier analysis
     SYMS = 2**18 # Tracked symbols kept for rpps.analysis.framing.frames
 
@@ -327,7 +327,7 @@ class result: # rpps.analysis.identify.capture._result
     SPS = 4 # and decimates down to this many samples a symbol, or the least above it
     OFDM_ROOM = 1.1 # OFDM's FFT is a power of two holding this much more than the occupied width
     OFDM_SIZE = 16 # and this many carriers at least
-    OFDM_OFFSET = 0.05 # A centre offset under this share of the carrier spacing is left
+    OFDM_OFFSET = 0.05 # A center offset under this share of the carrier spacing is left
     RATIO = 1000 # Largest denominator of a resampling
     PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
@@ -418,7 +418,7 @@ class read: # rpps.analysis.survey.read
                        # of the smoothed spectrum deep or more (carriers side by side with a notch between; lower cuts
                        # more true carriers apart, and adds false boxes)
     CUT_NEAR_HZ = (3e3, 6e3, 12e3, 24e3) # the scales a thing's line is read at: its core is the mean of the spectrum eroded over
-                       # this half-width and over CUT_FAR times it (a notch between neighbours shows as a valley), the
+                       # this half-width and over CUT_FAR times it (a notch between neighbors shows as a valley), the
                        # spectrum smoothed over this and a bin (8 bins and 4 times it: a carrier of 150 kHz; 49 kHz
                        # carriers of a comb need the finer ones)
     CUT_HELD = (5, 0.1) # a thing others stand on is cut (where none stands) when it holds this many or fewer, covering this share

@@ -77,7 +77,7 @@ def test_acquire_decides_at_the_stream_end():
 
 @pytest.mark.slow
 def test_acquire_keeps_its_decision_on_a_channelised_capture():
-    """DVB-S QPSK 3/4 at 1 MBd, 1.7 MHz off in 8 MS/s, brought down by an FFT channeliser: decided per arriving block
+    """DVB-S QPSK 3/4 at 1 MBd, 1.7 MHz off in 8 MS/s, brought down by an FFT channelizer: decided per arriving block
     (the first decision, on a few thousand samples, kept), blocks of 3072 or 16384 were reported to name it BPSK at
     1-2.5 dB. Small blocks and large give the same decision: QPSK at 14 dB"""
     rng = np.random.default_rng(0)

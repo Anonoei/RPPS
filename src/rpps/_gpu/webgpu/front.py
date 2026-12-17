@@ -40,7 +40,7 @@ class Front:
 
     @operation
     def preamble_metric(self, y, preamble, energy):
-        """(c, m) at every position of `y` a whole preamble fits: its correlation with `preamble`, and that normalised by
+        """(c, m) at every position of `y` a whole preamble fits: its correlation with `preamble`, and that normalized by
         the window's and the preamble's energies (as rpps._native.preamble_metric, in float32)"""
         y = np.ascontiguousarray(y, dtype=np.complex64)
         L = len(preamble)

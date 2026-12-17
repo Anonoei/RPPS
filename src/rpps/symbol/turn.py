@@ -13,7 +13,7 @@ class Turn(Modulation):
         bits = syms / Turn([45, 0]) / constellation
 
     A constellation that alternates between two sets of points (pi/4-QPSK sent as the points on the axes and, the next symbol,
-    those at 45 degrees) is the plain constellation and this: the standard's absolute labelling is kept, with no phase
+    those at 45 degrees) is the plain constellation and this: the standard's absolute labeling is kept, with no phase
     change coded (`Differential` is the one that codes it). Receiving turns each symbol back by the same angle, so the
     symbols the constellation then reads are on its own points; the weights and magnitudes pass through.
 

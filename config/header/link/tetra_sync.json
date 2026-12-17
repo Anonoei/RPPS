@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "TETRA BSCH SYNC PDU (60 bits): system code, colour code, time slot, frame and multiframe number, sharing mode,",
+    "TETRA BSCH SYNC PDU (60 bits): system code, color code, time slot, frame and multiframe number, sharing mode,",
     "reserved frames, discontinuous transmission flags and the 29-bit TM-SDU;",
     "then the block code's 16 bits (CRC-16/GENIBUS, the CCITT polynomial from all ones, sent inverted)"
   ],

@@ -133,7 +133,7 @@ def acquire(x, Fs, pre, baud, beta=0.35, search=None, steps=16):
     return t0, score, w, phase, gain
 
 def retime(x, c, sps, beta, anchor=0, window=256, skip=None, offset=False):
-    """Symbol centres c (samples of x, one a symbol) with the symbol clock's offset taken out, and that offset
+    """Symbol centers c (samples of x, one a symbol) with the symbol clock's offset taken out, and that offset
 
     The offset is the symbol rate's, a fraction: positive when the symbols come faster than sps. It is the matched
     filter's energy peak (best_tau) in each window of `window` symbols but those over the known symbols `skip` ((first, stop): a repeating

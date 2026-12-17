@@ -78,7 +78,7 @@ def fft_correlate(x, template):
     return rp.signal.filters.convolve(x, np.conj(np.asarray(template)[::-1]), "valid")
 
 def pss_search(x, fs, offsets, seconds=0.1):
-    """For each frequency offset (Hz, where the carrier appears relative to the capture's centre) and each root: the fold of |PSS correlation|^2 on
+    """For each frequency offset (Hz, where the carrier appears relative to the capture's center) and each root: the fold of |PSS correlation|^2 on
     5 ms. Returns a list of (peak/median, offset, root index, fold) best first."""
     n = min(int(fs*seconds), len(x)) # A shorter capture: all of it
     t = np.arange(n)/fs

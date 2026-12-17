@@ -6,7 +6,7 @@ the receiver tries the candidates on the first samples, takes the one that check
     "detect": {
       "params": ["mode", "guard"],        the params searched, each with "choices": every combination is a candidate
       "try": {"differential": [0, 12]},   optional: further params searched, with the values given here (one whose
-                                          value the signalling then says, and whose "choices", if any, are more)
+                                          value the signaling then says, and whose "choices", if any, are more)
       "window": 1500000,                  samples judged at once: a number, or {"calc": expression of the params} (the
                                           largest over the candidates, so all are judged on the same samples)
       "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}, "keep": 2, "symbols": 32},
@@ -15,7 +15,7 @@ the receiver tries the candidates on the first samples, takes the one that check
                                           window's first "symbols" of each: enough to pass a silent start
       "accept": {"message": "fac", "count": 2},     a candidate is taken when its probe gives so many messages of that kind
                                           that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4} (a list: any of them). "unchecked":
-                                          true counts messages with no check too (a signalling block with a code but no
+                                          true counts messages with no check too (a signaling block with a code but no
                                           CRC: one whose code failed still does not count)
       "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
       "learn": {"message": "tps", "params": {"rate": {"calc": "['1/2', '2/3'][code_rate]"}}},
@@ -283,7 +283,7 @@ class DetectRunner(Reporting):
                     v = m.fields[src] if isinstance(src, str) else _config.evaluate(src["calc"], m.fields, "detect learn")
                     if out.get(k, _UNSET) != v:
                         out[k], stale = v, True
-            self._load(out) # (params the signalling gives that the profile refuses: no candidate)
+            self._load(out) # (params the signaling gives that the profile refuses: no candidate)
         except (*_BAD, FileNotFoundError) as e:
             of(self._meta.stream).reports.append({"what": "detect", "params": out, "at": pos, "error": str(e)})
             return None

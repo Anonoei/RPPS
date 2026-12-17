@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-SH's Transmission Parameter Signalling, bits s1 to s67 of an OFDM frame:",
+    "DVB-SH's Transmission Parameter Signaling, bits s1 to s67 of an OFDM frame:",
     "DVB-T's format with the code rates, time interleaver configuration and super frame number of DVB-SH in s30 to s35",
     "and s48 to s52, multiplexed over the four frames of a super frame; then the BCH parity"
   ],

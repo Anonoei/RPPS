@@ -10,7 +10,7 @@
   "tags": ["dvb-t"],
   "params": {
     "signalling": {"default": 0, "comment": "the TPS as a word cell group sends it: {header, fields over the frame m}"},
-    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signalling repeats"},
+    "frames": {"default": 1, "type": "int", "min": 1, "comment": "frames after which the signaling repeats"},
     "cp": {"default": 256, "type": "int", "min": 0, "max": 2048},
     "tps": {
       "default": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],

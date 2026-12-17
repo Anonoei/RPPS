@@ -39,7 +39,7 @@ A group says which cells, their role, and what the known ones hold:
                                                                    value from "map" (2**bits of them: a QPSK pair)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
      "boost": "4/3",                                               amplitude factor (a number or an expression)
-     "word": {"header": name, "fields": {field: expression},       a signalling word sent differentially along the
+     "word": {"header": name, "fields": {field: expression},       a signaling word sent differentially along the
               "values": {name: number}},                           symbols of a frame: the header definition's bits for
                                                                    these fields (numbers, or expressions over m, the
                                                                    params and "values"; its CRC made), one a symbol from
@@ -60,7 +60,7 @@ A group says which cells, their role, and what the known ones hold:
 
 Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
 whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
-are sent with their values (or nothing) and used by neither (signalling carriers, a preamble nothing estimates from);
+are sent with their values (or nothing) and used by neither (signaling carriers, a preamble nothing estimates from);
 **null** cells are empty.
 
 A definition's "params" work anywhere ({"param": ...}, {"expr": ...}; a group's "when" is the definition format's: the group

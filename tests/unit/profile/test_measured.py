@@ -205,7 +205,7 @@ def link(layer, name="rx", baud=None, default="0p35"):
     return f"test/{name}"
 
 def capture(name, rng, esn0=20.0, frames=40, **params):
-    """(samples, their rate, symbol rate): `name`'s own transmission at 8 samples a symbol, OFFSET off centre. A frame is
+    """(samples, their rate, symbol rate): `name`'s own transmission at 8 samples a symbol, OFFSET off center. A frame is
     2072 bits: 40 hold the 65536 BPSK symbols a roll-off is measured on"""
     p = rp.profile.load(name, sps=8, **params)
     bits = rng.integers(0, 2, 8*223*frames).astype(bool)

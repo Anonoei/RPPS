@@ -39,7 +39,7 @@ class plots: # rpps.ui.plots
     ZOOM_BINS = 1 << 13 # and of a zoomed waterfall's
     ZOOM = 1/64 # The narrowest share of the band zoomed to
     LOOKS = 4 # Transforms a row of a whole file's waterfall is read from
-    RANGE = 70.0 # dB a waterfall's colours span, at most
+    RANGE = 70.0 # dB a waterfall's colors span, at most
     LABELS = 256 # A constellation of more points than this is drawn without its bits
     POINTS = 1 << 16 # Samples or symbols sent to be drawn as they are, at most
     BOXES = 100 # Signals of a survey drawn, the strongest

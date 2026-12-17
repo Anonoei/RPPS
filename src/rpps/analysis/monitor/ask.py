@@ -44,7 +44,7 @@ def _ready():
     from .. import identify # noqa: F401
 
 def _shifted(entry, shift):
-    """The entry with its frequencies [Hz from the centre] `shift` more: it was read in a channel of the stream"""
+    """The entry with its frequencies [Hz from the center] `shift` more: it was read in a channel of the stream"""
     if not shift:
         return entry
     out = {**entry, "offset": entry["offset"] + shift}
@@ -117,7 +117,7 @@ class Identifier:
         self.jobs, self.live = _processes(int(jobs), Fs, capture, live), live
         self.known = [] # demods (but their offset) whose receivers have given something good
         self.keep = keep
-        self.kept = {}  # id: what its entry says of the samples written ({"file", "offset": the channel's centre})
+        self.kept = {}  # id: what its entry says of the samples written ({"file", "offset": the channel's center})
         self._cutting = set() # ids whose samples are being cut only to be kept (`_keep_unasked`)
         if keep is not None:
             keep.mkdir(parents=True, exist_ok=True)

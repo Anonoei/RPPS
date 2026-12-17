@@ -69,7 +69,7 @@ def test_alpha_profile_peaks_at_the_rate():
 def test_carrier_is_inside_the_band():
     """A tone outside the signal's band (a spur) is not its carrier; an x^M line's alias is resolved into the band"""
     rng = np.random.default_rng(6)
-    x, _ = shaped(rng, rp.symbol.PSK(4).points, 20000, 8.0, beta=0.35, esn0_db=15, cfo=-0.1) # centred at -100 kHz
+    x, _ = shaped(rng, rp.symbol.PSK(4).points, 20000, 8.0, beta=0.35, esn0_db=15, cfo=-0.1) # centered at -100 kHz
     n = np.arange(len(x))
     spur = 0.5*np.exp(2j*np.pi*0.35*n) # at +350 kHz, outside the band
     f = cyclic.features(x + spur, FS)

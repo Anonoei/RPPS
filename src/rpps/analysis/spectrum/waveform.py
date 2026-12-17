@@ -49,7 +49,7 @@ def autocorr(x):
     return np.abs(r)/np.real(r[0])
 
 class Tones:
-    """`tones`: lines [(Hz from the centre, share of the power)], strongest first; share: of all of it, in them"""
+    """`tones`: lines [(Hz from the center, share of the power)], strongest first; share: of all of it, in them"""
     __slots__ = ("lines", "share", "resolution")
     def __init__(self, lines, share, resolution):
         self.lines, self.share, self.resolution = lines, share, resolution

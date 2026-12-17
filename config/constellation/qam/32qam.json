@@ -1,7 +1,7 @@
 {
   "comment": [
     "32QAM, cross: a 6 x 6 square grid without its four corners, listed I outer then Q.",
-    "No labelling of a cross is Gray everywhere; this one (rp.symbol.generate(\"32QAM\")'s) differs in one bit between",
+    "No labeling of a cross is Gray everywhere; this one (rp.symbol.generate(\"32QAM\")'s) differs in one bit between",
     "41 of the 52 nearest-neighbour pairs and in two between the other 11"
   ],
   "points": [

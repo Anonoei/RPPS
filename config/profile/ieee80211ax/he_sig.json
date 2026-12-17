@@ -2,9 +2,9 @@
   "comment": [
     "IEEE 802.11ax HE PPDU headers, 20 MHz at 20 MS/s (any bandwidth's:",
     "the legacy fields, RL-SIG and HE-SIG-A are sent in each 20 MHz of it):",
-    "each burst found and synchronised by the legacy training fields, then L-SIG (RL-SIG, its repetition, is set",
+    "each burst found and synchronized by the legacy training fields, then L-SIG (RL-SIG, its repetition, is set",
     "apart) and HE-SIG-A (two symbols of 52 carriers, BPSK 1/2 code, CRC-4) read.",
-    "A burst whose HE-SIG-A reads is an HE PPDU: its bandwidth, MCS, guard interval, coding and BSS colour are the",
+    "A burst whose HE-SIG-A reads is an HE PPDU: its bandwidth, MCS, guard interval, coding and BSS color are the",
     "message's fields. The data is not read. Receive only"
   ],
   "ref": "IEEE 802.11ax-2021 27.3.11",

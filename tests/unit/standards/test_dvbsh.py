@@ -211,7 +211,7 @@ def gold(n, code=0):
 SOF = bytes.fromhex("F3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F")
 
 def tdm(rng, frames, frame_cus=24, pattern=10, cm=1):
-    """(QPSK symbols of `frames` SH frames, the transport packets in order, the signalling field's bits)"""
+    """(QPSK symbols of `frames` SH frames, the transport packets in order, the signaling field's bits)"""
     codeword = {10: 9, 4: 18}[pattern]
     words = (frame_cus - 3)//codeword
     data_cus = words*codeword
@@ -261,7 +261,7 @@ def packets_in(bits, packets):
 @pytest.mark.kernels
 @pytest.mark.parametrize("pattern, cm", [(10, 1), (4, 1)])
 def test_tdm_profile(rng, pattern, cm):
-    """The pattern and the time interleaver come from the signalling field: the profile is given neither"""
+    """The pattern and the time interleaver come from the signaling field: the profile is given neither"""
     frames, sps = 13, 2
     symbols, packets, signalling = tdm(rng, frames, pattern=pattern, cm=cm)
     per_frame = (24 - 3)//{10: 9, 4: 18}[pattern]*8 # transport packets
@@ -277,7 +277,7 @@ def test_tdm_profile(rng, pattern, cm):
     # The interleaver's delay is 47*48 units: 7.8 frames of 288
     first, count = packets_in(whole["data"], packets)
     assert first <= per_frame and first + count >= (frames - 9)*per_frame and count >= 3*per_frame
-    # Every frame's signalling field reads, and what follows its checked bits comes out
+    # Every frame's signaling field reads, and what follows its checked bits comes out
     assert np.array_equal(whole["signalling"], np.tile(signalling[112:], len(whole["signalling"])//1034))
     assert len(whole["signalling"]) >= (frames - 1)*1034
     sizes = [0, 5000, 1, 70001, 0] + [111111]*(len(x)//111111)
@@ -288,7 +288,7 @@ def test_tdm_profile(rng, pattern, cm):
 
 @pytest.mark.kernels
 def test_tdm_found(rng):
-    """The modulation found at acquisition, the frame's length learned from the signalling field"""
+    """The modulation found at acquisition, the frame's length learned from the signaling field"""
     sps = 2
     symbols, packets, _ = tdm(rng, 14, pattern=10, cm=1)
     x = (rp.Data(symbols.astype(np.complex64), sps=1, flush=True) + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35")))
@@ -302,7 +302,7 @@ def test_tdm_found(rng):
 
 @pytest.mark.kernels
 def test_tdm_found_8psk(rng):
-    """8PSK, sent by the profile: found from its signalling field"""
+    """8PSK, sent by the profile: found from its signaling field"""
     tx, packets = rp.profile.load("dvbsh/tdm", modulation="8psk", frame_cus=24, sps=2).tx(), 16*14
     fields = {"signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}}
     payload = rng.integers(0, 2, packets*1496).astype(bool)

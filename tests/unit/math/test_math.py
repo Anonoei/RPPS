@@ -131,7 +131,7 @@ def test_rs_decoding_is_fast(rng):
     bad = inject(cw, 8, rng)
     t0 = time.time()
     rs.decode(bad.reshape(-1), symbols=True)
-    assert time.time() - t0 < 5 # The vectorised Chien search: about 0.3 s here, the scalar loop took 7 s
+    assert time.time() - t0 < 5 # The vectorized Chien search: about 0.3 s here, the scalar loop took 7 s
 
 def test_bits_base2_base10_round_trip():
     rows = rp.math.bits.to_base2(4)

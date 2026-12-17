@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "One programme service of a DAB FIG 0/2 (service organization), 16-bit SId:",
+    "One program service of a DAB FIG 0/2 (service organization), 16-bit SId:",
     "its SId, conditional access identifier and number of service components;",
     "the payload is the components, 16 bits each (header/dab_fig02_component)"
   ],

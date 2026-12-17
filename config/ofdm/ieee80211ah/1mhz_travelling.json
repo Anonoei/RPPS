@@ -1,6 +1,6 @@
 {
   "comment": [
-    "IEEE 802.11ah S1G_1M with travelling pilots (SIG bit `travelling_pilots`):",
+    "IEEE 802.11ah S1G_1M with traveling pilots (SIG bit `travelling_pilots`):",
     "as ieee80211ah/1mhz for the training fields and the SIG, then in data symbol n the two pilots on carriers a and a",
     "+ 14, a = -13 + (11 + 5 n) mod 13, half again as strong.",
     "Positions, values and strength measured off transmissions (IQEngine, 1 MHz at MCS 0:",

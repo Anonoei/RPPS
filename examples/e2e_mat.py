@@ -39,7 +39,7 @@ def main():
         out = mid + post
         det = out.det
 
-        # Eye of what the symbol sync sees, centred on where it samples
+        # Eye of what the symbol sync sees, centered on where it samples
         ax_e.clear()
         ax_e.set_title("Eye (sync input)")
         if det is None:

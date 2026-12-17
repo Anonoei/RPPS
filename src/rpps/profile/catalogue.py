@@ -10,7 +10,7 @@ Each profile's "requires" (config/profile, rpps.profile) says, as expressions ov
     sps           samples a symbol of its input, where the profile has no `sps` param (its choices differ)
     min_samples   enough samples for one message
     input         "baseband" (complex samples of the channel, default) or "audio" (an FM channel's audio: AX.25)
-    from_cf       params that follow from the signal's centre frequency `cf` (BLE's advertising channel, NR's fc)
+    from_cf       params that follow from the signal's center frequency `cf` (BLE's advertising channel, NR's fc)
     band          the radio bands it is used in, [[low, high], ...] [Hz] (optional: where what the signal is fixes them, as
                   DME's or GPS's; not where anyone may use a waveform anywhere)
 
@@ -39,7 +39,7 @@ They narrow a search, too: what a signal was measured to be rules out the profil
               whose frames vary (DVB-S2's short frames) can decode from less, so a search that may see those leaves it out
     input     "baseband" or "audio"
     cf        the signal's carrier [Hz]: in one of the profile's bands (`rp.profile.settings.catalogue.BANDS` False: not
-              held against them, for a recording whose centre is a converter's output). 0 is a recording that doesn't say
+              held against them, for a recording whose center is a converter's output). 0 is a recording that doesn't say
 A measure not given rules nothing out; neither does one a profile can't say (a width before its open rate is known).
 
 What was measured also picks choices: a param that says "from" has the one choice `matched` gives for it:
@@ -57,7 +57,7 @@ waiting for a survey to box and identify a signal there.
 
 A param that says `"reach": true` is a range of carrier offsets the profile searches (its sync signals are found by it):
 a search that found no sync in the channel runs the profile again with it as wide as the channel leaves room about the
-box (`settings.framed.REACH` at most), where the box's centre is a fragment's.
+box (`settings.framed.REACH` at most), where the box's center is a fragment's.
 
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
 candidate, not one a value), and a profile marked "identify": false, whose signals another finds itself (dvbt/native beside

@@ -201,7 +201,7 @@ Each is tested on synthetic signals only unless it says otherwise.
 
 | System | Missing |
 |---|---|
-| DVB-T2 (`dvbt2/base`, `dvbt2/auto`) | Bandwidth, PLP_ID and BBFRAME mode found from the signal, MISO, T2-Lite, TFS, FEF, common PLP, in-band signalling, GSE |
+| DVB-T2 (`dvbt2/base`, `dvbt2/auto`) | Bandwidth, PLP_ID and BBFRAME mode found from the signal, MISO, T2-Lite, TFS, FEF, common PLP, in-band signaling, GSE |
 | DRM (`drm/am`, `drm/plus`) | Splitting a multiplex into streams, audio, packet mode, reconfiguration, mode E's AFS references |
 | ISDB-T (`isdbt/native`, `isdbt/auto`) | Remultiplexing, switching at the announced frame, AC and emergency information, transmit |
 | IEEE 802.11n | MCS 32 and 33-76, greenfield, STBC with 2+ streams, better than zero-forcing MIMO, LDPC / STBC / multi-stream transmit, A-MPDUs of several MPDUs |

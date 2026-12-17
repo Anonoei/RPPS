@@ -16,10 +16,10 @@ def parabolic_offset(a, b, c, peak_only=False, clip=None):
     return offset if clip is None else min(max(offset, -clip), clip)
 
 def peak(spec, circular=False, log=True):
-    """Index of the largest value of a spectrum, and the sub-bin offset from a parabola through its neighbours
+    """Index of the largest value of a spectrum, and the sub-bin offset from a parabola through its neighbors
 
     log: fit the parabola to log(spec), the right model for a spectral line
-    circular: the spectrum wraps around (an FFT), so the neighbours of the end bins are the other end
+    circular: the spectrum wraps around (an FFT), so the neighbors of the end bins are the other end
     Returns (k, offset), the peak is at k + offset. A peak on the end bin of a non-circular spectrum gets offset 0.
     """
     spec = np.asarray(spec)

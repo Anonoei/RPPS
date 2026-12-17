@@ -2,10 +2,10 @@
   "comment": [
     "IEEE 802.11be EHT PPDU headers, 20 MHz at 20 MS/s (any bandwidth's:",
     "the legacy fields, RL-SIG and U-SIG are sent in each 20 MHz of it):",
-    "each burst found and synchronised by the legacy training fields, then L-SIG (RL-SIG, its repetition, is set",
+    "each burst found and synchronized by the legacy training fields, then L-SIG (RL-SIG, its repetition, is set",
     "apart) and U-SIG (two symbols of 52 carriers, BPSK 1/2 code, CRC-4: HE-SIG-A's format) read.",
     "A burst whose U-SIG reads is an EHT (or later) PPDU:",
-    "its version, bandwidth, BSS colour and the EHT-SIG's size are the message's fields. The data is not read.",
+    "its version, bandwidth, BSS color and the EHT-SIG's size are the message's fields. The data is not read.",
     "Receive only"
   ],
   "ref": "IEEE 802.11be-2024 36.3.12",

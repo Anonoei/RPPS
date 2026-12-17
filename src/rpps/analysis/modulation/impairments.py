@@ -1,4 +1,4 @@
-"""What else than noise is in locked symbols: amplifier compression (AM/AM, AM/PM), IQ imbalance, phase noise, neighbours
+"""What else than noise is in locked symbols: amplifier compression (AM/AM, AM/PM), IQ imbalance, phase noise, neighbors
 
     a = rp.analysis.modulation.impairments.amplifier(y, points)   # per ring: gain (dB) and phase (deg) against the inner ring
     q = rp.analysis.modulation.impairments.iq(y)                  # image rejection (dB), the imbalance, and y corrected
@@ -13,9 +13,9 @@ these say why:
               constellation symmetric under 90 degree turns (QPSK, QAM, APSK, 8PSK) E[s^2] = 0, so E[y^2] / E[|y|^2] =
               2 mu nu / (|mu|^2 + |nu|^2): blind, no decisions needed; the image rejection is |mu/nu|^2
   phase noise the phase of each symbol against its decision: white noise turns each symbol on its own (its part is half
-              the variance of neighbours' differences), slow phase noise turns neighbours alike; the excess and its
+              the variance of neighbors' differences), slow phase noise turns neighbors alike; the excess and its
               spectrum say whether it is slow (a loop too narrow, an oscillator's close-in noise) or fast
-  neighbours  every band over the floor (rpps.analysis.spectrum.cyclic.occupied's runs) besides the strongest, and whether the
+  neighbors  every band over the floor (rpps.analysis.spectrum.cyclic.occupied's runs) besides the strongest, and whether the
               spectrum drops to the floor between them: one that does not overlaps the signal
 """
 import numpy as np
@@ -111,8 +111,8 @@ def phase_noise(y, points, nfft=1024):
     y, pts = fit_scale(np.asarray(y, dtype=np.complex128), points)
     d = decide(y, pts)
     th = np.angle(y*np.conj(d))
-    # White noise turns each symbol independently; slow phase noise turns neighbours alike, so a difference of
-    # neighbours has twice the white variance and little of the rest
+    # White noise turns each symbol independently; slow phase noise turns neighbors alike, so a difference of
+    # neighbors has twice the white variance and little of the rest
     white = np.sqrt(np.var(np.diff(th))/2)
     rms = float(np.sqrt(np.mean(th**2)))
     nfft = bins_for(len(th), nfft)

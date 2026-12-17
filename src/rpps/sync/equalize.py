@@ -106,7 +106,7 @@ class BlockLS(Stage):
         symbols = timed + rp.sync.equalize.BlockLS(c, taps=9, feedback=4, layout="my/probes", repeat=True)
 
     First class (rpps.sync): block estimation, where `loops.LMS` and `loops.CMA` adapt per symbol. Windows sit at
-    absolute stream positions, `window` seconds (at least `min_symbols`). On each, the taps w (symbol spaced, centred:
+    absolute stream positions, `window` seconds (at least `min_symbols`). On each, the taps w (symbol spaced, centered:
     output n uses inputs n - taps//2 .. n + taps//2) solve min |X w - d|^2, d the constellation points nearest to X w,
     `iters` times; the window's solution is blended with the last (`blend` of the old: the tracking across windows), and
     that is the filter for the window. It starts as a pass-through and normalizes the power to the constellation's.
@@ -528,7 +528,7 @@ class _Probes:
                                power=float(np.mean(np.abs(q)**2)), fit=None)
 
     def _fit(self, st, j):
-        """Probe j's channel, smoothed over its neighbours once and kept"""
+        """Probe j's channel, smoothed over its neighbors once and kept"""
         probes = st.probes
         p = probes[j - st.first]
         if p.fit is None:
@@ -678,7 +678,7 @@ class ProbeDFE(_Probes, Stage):
     noise: E|n|^2, instead of the probes' estimate. ridge: least squares' regularization on each probe.
 
     Each data symbol gets the MMSE forward filter for the channel there, with the decisions before it and the known
-    symbols after it cancelled. Out: as many symbols as in, in place: the data symbols equalized (unbiased soft values,
+    symbols after it canceled. Out: as many symbols as in, in place: the data symbols equalized (unbiased soft values,
     still turned by `scramble`), the known ones their known values (`rp.symbol.Pilots` takes them out). A frame cut short
     with no probe passes as it came. est[name]: `noise` (E|n|^2 of the input), `variance` (the mean error variance of the
     last segment's outputs), `channel` (the last probe's taps), `probes`, `variances` (that segment's, per data symbol),
@@ -905,11 +905,11 @@ class FrameLS(Stage):
         data = levels / rp.symbol.Pilots("my/field", repeat=True)       # the known symbols out
 
     For one-dimensional symbols read from a complex signal: a vestigial sideband (rpps.wave.VSB), whose real part carries
-    the symbols and whose imaginary part their neighbours. The equalizer is **widely linear**: output n is
+    the symbols and whose imaginary part their neighbors. The equalizer is **widely linear**: output n is
     Re(sum_m g[m] z[n + m - pre]) + b, so it takes both parts of the input, and the bias takes a pilot's constant off.
 
     **Frames** (rpps.symbol.layout; the frames of its cycle in turn) are found by their first stretch of known symbols
-    (a field sync): its normalised correlation, largest over a whole frame's offsets and above `threshold`. Frames come
+    (a field sync): its normalized correlation, largest over a whole frame's offsets and above `threshold`. Frames come
     out whole, the layout's first first, one after another (so `rp.symbol.Pilots(layout, repeat=True)` after it stays in
     step). Each frame's start is checked two symbols either way; after `misses` frames in a row whose start is not there,
     they are searched for again (what lies between is dropped).
@@ -976,7 +976,7 @@ class FrameLS(Stage):
                                metric=0.0, snr=None)
 
     def _metric(self, z, word):
-        """|correlation| of z with the word, normalised, at every offset it fits"""
+        """|correlation| of z with the word, normalized, at every offset it fits"""
         c = np.abs(correlate(z, word))
         e = np.concatenate(([0.0], np.cumsum(np.abs(z).astype(np.float64)**2)))
         energy = e[len(word):] - e[:-len(word)]

@@ -5,7 +5,7 @@
     "its middle; its two 216-bit blocks are one SCH/F block (268 information bits, CRC checked) and the 30 bits either",
     "side of the training sequence are the access assignment channel (AACH, Reed-Muller (30,14)).",
     "A traffic channel (the same training sequence) is not decoded: it fails the block code.",
-    "`mcc`, `mnc` and `cc` are the extended colour code (tetra/downlink_sync reads them).",
+    "`mcc`, `mnc` and `cc` are the extended color code (tetra/downlink_sync reads them).",
     "Read off a live base station (sigidwiki's recording: CRC-good SCH/F blocks with the key its BSCH gives).",
     "The recording's spectrum is inverted"
   ],
@@ -33,7 +33,7 @@
     },
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*60e-3"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},

@@ -14,7 +14,7 @@ PDSCH) and publishes what it decoded from the first item of its slot (rpps.base.
 
 The phase NR's upconversion gives each symbol (38.211 5.4: e^(j 2 pi f0 (t - t_start,l - N_CP,l Tc)), the carrier's phase
 restarted every symbol) reaches a receiver that mixes down continuously as e^(-j 2 pi fc t_l) on symbol l: t_l its useful
-part's start in the subframe, fc the absolute frequency at 0 Hz, here the SS/PBCH block's centre on the synchronization
+part's start in the subframe, fc the absolute frequency at 0 Hz, here the SS/PBCH block's center on the synchronization
 raster. The PBCH and PDCCH, a DM-RS in every symbol, do not notice; the PDSCH, its DM-RS in some, does. Not every cell
 shows it (on air, one cell of two did: one sharing its carrier with LTE did not), so the PDSCH, given `fc`, tries the block
 with the phase taken off and without, the one that worked last first: the CRC says which.

@@ -88,7 +88,7 @@ def binned(path, bw=50e3):
     return ctr, p - floor, ok
 
 def confirmed(prefix, threshold=8.0):
-    """Emitters present in both passes: list of (centre MHz, width MHz, excess dB)"""
+    """Emitters present in both passes: list of (center MHz, width MHz, excess dB)"""
     c, e1, o1 = binned(f"{prefix}_1.npz"); _, e2, o2 = binned(f"{prefix}_2.npz")
     ex = np.minimum(e1, e2); ex[~(o1 & o2)] = 0
     f = c/1e6; r = f % 20

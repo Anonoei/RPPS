@@ -42,7 +42,7 @@ def line_parts(phi0, rate, length):
     return np.exp(-1j*(phi0 + rate*block*np.arange(nb))), np.exp(-1j*rate*np.arange(block))
 
 def update(tr, measured, t, period=None, bw=0.25, rate=None):
-    """A window's measurement (modulo `period` when given) at position t, its centre. rate: a measured rate to start from"""
+    """A window's measurement (modulo `period` when given) at position t, its center. rate: a measured rate to start from"""
     if not tr.started:
         tr.started, tr.value, tr.at = True, float(measured), float(t)
         tr.rate = 0.0 if rate is None else float(rate)

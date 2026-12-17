@@ -34,7 +34,7 @@ from . import phy
 
 def pss_time(n_id2, nfft):
     X = np.zeros(nfft, complex)
-    X[(np.arange(127) - 64) % nfft] = phy.pss(n_id2) # SS/PBCH subcarriers 56-182 about its centre (120)
+    X[(np.arange(127) - 64) % nfft] = phy.pss(n_id2) # SS/PBCH subcarriers 56-182 about its center (120)
     return np.fft.ifft(X)
 
 
@@ -43,7 +43,7 @@ class NrCell(Stage):
 
     offset, span, resolution: carrier offsets searched [Hz] (resolution 0: 4 kHz at 15 kHz spacing, 8 at 30); period:
     SS/PBCH block period [s]; acquire: seconds looked at; lose: periods without the block before acquiring again; gate:
-    the PSS's normalized correlation for a block; fc: the block centre's absolute frequency (on the raster), when known:
+    the PSS's normalized correlation for a block; fc: the block center's absolute frequency (on the raster), when known:
     the PSS-to-SSS bias is then one of two, none or what the upconversion phase gives at fc (est "phase"), whichever the
     cyclic prefixes' average is nearer; scs: the block's subcarrier spacing; pattern: "A", "B", "C" or "auto" (A at 15
     kHz, C at 30)"""

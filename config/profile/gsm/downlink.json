@@ -37,13 +37,13 @@
       "default": 0,
       "choices": [0, 1, 2, 3, 4, 5, 6, 7],
       "identify": false,
-      "comment": "transmit: the base station colour code (the SCH's, and the training sequence of the blocks)"
+      "comment": "transmit: the base station color code (the SCH's, and the training sequence of the blocks)"
     },
     "ncc": {
       "default": 0,
       "choices": [0, 1, 2, 3, 4, 5, 6, 7],
       "identify": false,
-      "comment": "transmit: the network colour code"
+      "comment": "transmit: the network color code"
     },
     "fn0": {"default": 0, "identify": false, "comment": "transmit: the TDMA frame number of the first frame"}
   },

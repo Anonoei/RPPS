@@ -41,7 +41,7 @@ What your definitions use from the shipped ones is still found. `python -m rpps 
 the directory, and `python -m rpps fmt my_config` rewrites old keys.
 
 ## Only your definitions, or only some standards
-The shipped definitions are many, and the blind tools (survey, identify, the catalogue) try every one that fits.
+The shipped definitions are many, and the blind tools (survey, identify, the catalog) try every one that fits.
 Where most of those signals never appear, that time buys nothing. Besides [selected paths](#named-config-paths), two
 switches narrow it:
 

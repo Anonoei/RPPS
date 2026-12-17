@@ -130,7 +130,7 @@ def test_lock_phase_takes_out_a_carrier():
 
 @pytest.mark.parametrize("sync", ["oerder_meyr", "mat"])
 def test_the_eye_follows_a_timing_sync(sync):
-    """sync_phase says where the sync samples in the block it just took: the eye drawn there is open at its centre"""
+    """sync_phase says where the sync samples in the block it just took: the eye drawn there is open at its center"""
     rng = np.random.default_rng(0)
     syms = np.exp(1j*np.pi/4*(2*rng.integers(0, 4, 4000) + 1)).astype(np.complex64)
     x = (rp.Data(syms, Fs=1e3, sps=1) + rp.wave.Shape(8, rp.signal.filters.load("pulse/rrc/0p35"))).data

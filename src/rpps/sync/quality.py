@@ -1,5 +1,5 @@
 """Signal quality of recovered symbols: Es/N0, Eb/N0, EVM, measured once (`measure`), over a running window (`Track`)
-or on the stream (`Monitor`, a stage that publishes it); each symbol's error (`errors`) and an analyser's error summary
+or on the stream (`Monitor`, a stage that publishes it); each symbol's error (`errors`) and an analyzer's error summary
 (`summary`: EVM, MER, magnitude and phase error, IQ offset, gain imbalance, quadrature error)
 
 The symbols must be locked (timing, frequency, phase and gain corrected) so they sit on the constellation points.
@@ -18,7 +18,7 @@ constellation's kurtosis, no decisions; rpps.sync.detect scores each candidate a
   linearly modulated signal correlate (its spectral correlation at alpha = 1/T); noise doesn't. Where both copies carry
   signal (the roll-off's overlap) they are fully coherent whatever the pulse: per frequency (Sa - N0)(Sb - N0) = |C|^2,
   and one N0 is fitted to that over the overlap. Es is the folded spectrum over the signal's band less N0. The roll-off
-  (which bins are the overlap) comes from fitting an RRC's correlation shape, and is given too. Any colour of noise
+  (which bins are the overlap) comes from fitting an RRC's correlation shape, and is given too. Any color of noise
   outside the signal's band is irrelevant, and nothing but the symbol rate (searched +-2%) and independent symbols is
   assumed: a stream whose symbols aren't yet random (an interleaver filling from zero) reads low. Above about 15 dB
   the window's smoothing takes the coherence down and it reads low (17-19 at 20 dB), still high. None: no correlation
@@ -217,7 +217,7 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
     """Es/N0 of samples of one linearly modulated signal (RRC, any roll-off) from its spectral correlation at the symbol
     rate (see the module). None when there is no correlation to fit; esn0_db inf when N0 came out <= 0 (high SNR).
 
-    x: complex samples, the signal centred; sps: samples a symbol (more than 1.25). nseg: the Welch segment (default
+    x: complex samples, the signal centered; sps: samples a symbol (more than 1.25). nseg: the Welch segment (default
     about 32 bins a symbol rate). search / step: the cyclic frequency is looked for within +-search of 1/sps (relative)
     in these steps, the strongest correlation kept: a rate a few tenths of a percent off turns the two copies half a
     cycle apart over a segment and the correlation, and Es with it, fades (sps in the result: the rate it was found at)"""
@@ -255,7 +255,7 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
 def blind(x, sps, L=32, max_samples=16384, flat=SENTINEL):
     """SNR of oversampled samples of one signal, from the band it leaves empty (see the module). None when it can't tell
 
-    x: complex samples, the signal centred; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
+    x: complex samples, the signal centered; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
     covariance; max_samples: the most used. flat: how flat the noise eigenvalues must be (geometric over arithmetic mean)"""
     if flat is SENTINEL:
         flat = settings.quality.FLAT
@@ -289,7 +289,7 @@ def decide(y, points):
 
 class Errors:
     """Per symbol, against the nearest point (see `errors`): vector = y - ideal; evm_pct = |vector|, mag_pct = |y| - |ideal|
-    (both as a percentage of the constellation's rms, as a vector signal analyser normalises them); phase_deg = the
+    (both as a percentage of the constellation's rms, as a vector signal analyzer normalizes them); phase_deg = the
     angle from ideal to y [degrees] (0 where the ideal is the origin)"""
     __slots__ = ("ideal", "vector", "evm_pct", "mag_pct", "phase_deg")
     def __init__(self, ideal, vector, evm_pct, mag_pct, phase_deg):
@@ -310,7 +310,7 @@ def errors(y, points):
     return Errors(d, e, 100*np.abs(e)/rms, 100*(np.abs(y) - np.abs(d))/rms, ph)
 
 class Summary:
-    """A vector signal analyser's error summary of locked symbols (see `summary`)
+    """A vector signal analyzer's error summary of locked symbols (see `summary`)
 
     evm_rms_pct, evm_peak_pct (at symbol evm_peak_at); mer_db: ideal symbol power over error power; mag_err_rms_pct,
     phase_err_rms_deg; from a fit of the symbols as kI I + kQ Q + c on the ideal points' I and Q:
@@ -334,7 +334,7 @@ class Summary:
 
 def summary(y, points):
     """EVM, MER, magnitude and phase error, IQ offset, gain imbalance and quadrature error of locked symbols y against
-    the nearest of `points` (Summary). Like an analyser, the decisions are the reference: at low SNR, where some are
+    the nearest of `points` (Summary). Like an analyzer, the decisions are the reference: at low SNR, where some are
     wrong, the errors read low"""
     y = np.asarray(y, dtype=np.complex128)
     if len(y) < 8:

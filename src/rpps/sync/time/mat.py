@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import warnings
+
 import numpy as np
 
 from ... import _accel
@@ -15,7 +17,7 @@ def matrix_mf(x, centres, sps, beta=0.2, span=8):
 
     W[i, j] = rrc((j - centres[i]) / sps), so symbols are taken at any fractional instant
     and sps may be fractional. Only the 2*span*sps columns that matter are built per row.
-    x[centres +/- span*sps] must exist (`fits`; IndexError otherwise). Weights have unit energy per row.
+    x[centers +/- span*sps] must exist (`fits`; IndexError otherwise). Weights have unit energy per row.
     Complex x runs in C++ when the kernels are loaded (rpps._native.matrix_mf: the rows computed and applied in one
     pass, never stored); the code below is the reference it agrees with to rounding.
     """
@@ -34,7 +36,7 @@ def matrix_mf(x, centres, sps, beta=0.2, span=8):
     return np.sum(w * x[idx], axis=1)
 
 def fits(centres, n, sps, span=8):
-    """Which centres have their whole matched-filter support in n samples (what matrix_mf reads)"""
+    """Which centers have their whole matched-filter support in n samples (what matrix_mf reads)"""
     S = span*sps
     j0 = np.ceil(np.asarray(centres, dtype=np.float64) - S)
     return (j0 >= 0) & (j0 + int(np.ceil(2*S)) + 2 <= n)
@@ -57,14 +59,19 @@ def _rrc_rows(off, lags, sps, beta):
     return w
 
 def centers_in(n, t0, sps, span=8):
-    """Symbol centres t0 + k*sps whose whole support fits in n samples"""
+    """Symbol centers t0 + k*sps whose whole support fits in n samples"""
     last = n - span*sps - 5
     if last < t0:
         return np.zeros(0)
     return t0 + sps*np.arange(int((last - t0)//sps) + 1)
 
+def centres_in(n, t0, sps, span=8):
+    """Deprecated: `centers_in`"""
+    warnings.warn(_s.centres_in_is_centers_in(), DeprecationWarning, stacklevel=2)
+    return centers_in(n, t0, sps, span)
+
 def best_tau(x, sps, beta=0.2, span=8, lo=0, hi=None, grid=16):
-    """Symbol timing in [0, sps) maximising the matched-filter output energy, from x[lo:hi]
+    """Symbol timing in [0, sps) maximizing the matched-filter output energy, from x[lo:hi]
 
     The symbol lattice is tau + k*sps in absolute sample index, so results from different
     segments of x are comparable. Returns (tau, mean |y|^2)

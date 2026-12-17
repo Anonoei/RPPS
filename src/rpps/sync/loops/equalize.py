@@ -67,7 +67,7 @@ class _Equalizer(Stage):
 class CMA(_Equalizer):
     """Constant modulus algorithm: blind, for constant-envelope modulations (PSK, FSK) -- it fixes ISI but not rotation
 
-    modulus: the symbol amplitude it steers towards (1.0)
+    modulus: the symbol amplitude it steers toward (1.0)
     """
     __slots__ = ("R",)
     def __init__(self, taps=11, mu=0.005, sps=None, modulus=1.0):

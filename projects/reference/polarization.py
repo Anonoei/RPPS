@@ -88,7 +88,7 @@ def spectra(xa, xb, Fs, nfft):
     return Pa.mean(axis=0), Pb.mean(axis=0), Sab, floors[0], floors[1], M
 
 
-INNER = 0.8         # the share of a carrier's band measured: its edges are where a neighbour's skirt is
+INNER = 0.8         # the share of a carrier's band measured: its edges are where a neighbor's skirt is
 
 def _band(sig, Fs, nfft):
     """The bins of the inner part of the signal's band"""

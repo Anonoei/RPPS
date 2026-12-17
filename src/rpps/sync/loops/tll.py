@@ -47,7 +47,7 @@ class TLL(Stage):
         if st.t is None:
             st.t = float(st.base + 1 + sps/2) # (room for the half-symbol sample before it)
         out = []
-        # A symbol needs its instant and the half symbol before it, and the cubic its neighbours: up to t + 2
+        # A symbol needs its instant and the half symbol before it, and the cubic its neighbors: up to t + 2
         R, taps = interp.REACH, _effort.interp_taps(sps)
         ahead = sps/2 if self.ted == "el" else 0.0 # (early-late looks half a symbol past the instant)
         while st.t + ahead + (2 if meta.flush else R) < end: # (flushed: zeros after the end, as before the start)

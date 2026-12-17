@@ -50,7 +50,7 @@ DCI 1A or 1C gives the allocation; PDSCH is turbo decoded, checked by CRC-24A an
 ## Scanning and load
 
 `lte_scan.py --scan` sweeps the bands, finds plateaus as wide as an LTE carrier, then tunes the gain, captures and reads
-each. Captures are centred off the carrier so the radio's DC spike misses the PSS and SSS. A 20 MHz carrier is 30.72 MS/s;
+each. Captures are centered off the carrier so the radio's DC spike misses the PSS and SSS. A 20 MHz carrier is 30.72 MS/s;
 a 20 MS/s radio captures it and resamples by 192/125, with the outer resource blocks attenuated.
 
 `--traffic` measures load: a resource block is active in a subframe when its data power is over 0.12 times the reference

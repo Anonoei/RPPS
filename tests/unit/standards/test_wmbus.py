@@ -69,7 +69,7 @@ def noisy(x, seed, level=0.1, offset=0.0):
     return (x + level*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
 
 def test_the_check_is_the_standards():
-    assert crc(b"123456789") == 0xC2B7 # the catalogue's check value
+    assert crc(b"123456789") == 0xC2B7 # the catalog's check value
     assert rp.link.load("crc/crc16_en13757").encoder.compute(b"123456789") == crc(b"123456789")
 
 CASES = [("t1", "a", 12), ("t1", "a", 40), ("c1_a", "a", 12), ("c1_a", "a", 40), ("c1_b", "b", 12), ("c1_b", "b", 130)]

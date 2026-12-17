@@ -194,7 +194,7 @@ def test_what_is_listed_to_pick_can_be_added(rs_file):
             w.remove(0)
 
 def qpsk(bits, rng, offset=800.0, Fs=4e6):
-    """QPSK at Fs/4 with a root raised cosine, off centre, with noise"""
+    """QPSK at Fs/4 with a root raised cosine, off center, with noise"""
     send = rp.profile.Profile("t", {"steps": [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4},
                                               {"symbol": "constellation", "name": "qpsk"}]}).tx()
     x = np.asarray(send(rp.Data(bits, sps=1, flush=True)).data)
@@ -422,7 +422,7 @@ def test_a_survey_of_a_layer(tmp_path):
 
 
 def test_every_step_is_named_and_said():
-    """The picker names each step and says what it does: a name of its own (no kind capitalised), told apart from every
+    """The picker names each step and says what it does: a name of its own (no kind capitalized), told apart from every
     other, and a sentence"""
     from rpps.analysis import chain_steps
     f = forms()

@@ -22,12 +22,15 @@ what to use instead.
 - American spelling in keys: `center` (was `centre`) in the params of `ax25/afsk1200` and `aprs/afsk1200`, in plan
   definitions, the DVB tables' `*_center_frequency*` fields and the `.center`, `.centers` attributes; `labeled`,
   `unlabeled` in the burst estimate.
+- `rp.sync.Lock.centres` is `Lock.centers`, and `rp.sync.centres_in` is `centers_in`. Both are stable API, so the old
+  names still work in this release, with a `DeprecationWarning`.
 - `demo/hdlc_header` is removed: `aprs/afsk1200` is a header inside an HDLC frame.
 - `demo/mftdma` (profile, plan and definitions) is removed: `dvbrcs2/return` with a plan does it (examples/mftdma.py).
 - `tetra_mac` is split into `header/link/tetra_mac_dl`, `tetra_mac_ul` and `tetra_mac_ul_subslot`.
 
 #### Step names and arguments
-Profile steps were renamed. Old names are not read; the Python operators are unchanged.
+Profile steps were renamed. Old names are not read: a definition that has one is an error naming the new one. The Python
+operators are unchanged.
 
 | Was | Now |
 |---|---|

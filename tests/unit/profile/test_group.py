@@ -19,7 +19,7 @@ def _demod(name, offset, baud=BAUD):
     return {"profile": name, "offset": offset, "baud": baud}
 
 def _wide(name, seed):
-    """One signal at FS, centred"""
+    """One signal at FS, centered"""
     p, rng = rp.profile.load(name), np.random.default_rng(seed)
     if name.startswith("ccsds"):
         data = rng.integers(0, 256, 223*5*8, dtype=np.uint8)

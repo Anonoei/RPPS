@@ -37,5 +37,5 @@ TDD's special subframe.
     python projects/lte/lte_scan.py --carrier 885.0M --bw 10M --traffic          # one known carrier
     python projects/lte/lte_scan.py --file cap.cf32 --fs 15.36M --cf 887M --carrier-nominal 885.0M --traffic
 
-Sweep -> LTE-shaped plateaus -> gain search -> capture (resampled from 20 MS/s to the LTE rate) -> PSS/SSS/MIB/SIB1 -> PRB utilisation, CFI and public-RNTI grant counts. A validity gate rejects PSS
+Sweep -> LTE-shaped plateaus -> gain search -> capture (resampled from 20 MS/s to the LTE rate) -> PSS/SSS/MIB/SIB1 -> PRB utilization, CFI and public-RNTI grant counts. A validity gate rejects PSS
 correlations that are only noise. Aggregates only: no user data, no paging records. See LTE.md.

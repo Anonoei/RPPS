@@ -102,7 +102,7 @@ class rsc:
         self.next = tr.next[0]
         self.par = tr.words[0, :, :, 1]
         reg = (np.arange(S)[:, None] >> np.arange(self.m - 1, -1, -1)) & 1
-        self.fb = ((reg @ np.array(self.g0[1:])) & 1).astype(np.uint8) # Feedback of each state (the input that drives it towards zero)
+        self.fb = ((reg @ np.array(self.g0[1:])) & 1).astype(np.uint8) # Feedback of each state (the input that drives it toward zero)
 
     def encode(self, x, terminate=True):
         """(parity, tail systematic bits, tail parity bits); the tail drives the register to zero (m steps)"""

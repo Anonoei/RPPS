@@ -104,7 +104,7 @@ def test_plan_tx_puts_each_burst_on_its_slot(rng):
         tx(rp.Data(pay, sps=1), fields=f)
     tx.flush()
     for (w, _, _), (start, n, freq) in zip(items, tx.sent):
-        assert freq == pytest.approx(w.freq) # (the plan's centre is the output's)
+        assert freq == pytest.approx(w.freq) # (the plan's center is the output's)
         first = w.burst/NCR*8e6 # Its first symbol on the slot's burst start; the pulse's first half (12.5 symbols) before it
         assert first - start == pytest.approx(12.5*8e6/w.symbol_rate, abs=1)
 

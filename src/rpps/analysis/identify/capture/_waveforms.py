@@ -194,7 +194,7 @@ def burst_steps(chain, q, x):
               note=f"{len(ok)} of {len(r.bursts)} bursts demodulated, under 4 of any one kind: too few to look for a code in")
 
 def _ofdm_profile(name):
-    """The profile of the catalogue system whose name starts the OFDM table's `name` (or None)"""
+    """The profile of the catalog system whose name starts the OFDM table's `name` (or None)"""
     if not name:
         return None
     from ...catalogue import systems

@@ -46,9 +46,9 @@ Measured (`tools/bench_effort.py`, FER 1e-1, one thread; Mbit/s at the threshold
 
 Timing at 2 sps: EVM floor -28.0 / -48.5 / -55.4 dB (pulse truncation -56) at the same speed.
 
-Other decoding behaviour worth knowing:
+Other decoding behavior worth knowing:
 
-- LDPC is layered (checks coloured once per code), about half the iterations of flooding: normalized min-sum, or
+- LDPC is layered (checks colored once per code), about half the iterations of flooding: normalized min-sum, or
   sum-product at max (phi tabulated, 1.7x min-sum's time an iteration, fewer iterations).
 - Soft values go as far as something uses them: additive descrambling flips LLR signs, Forney deinterleaving moves LLRs,
   BCJR hands on a-posteriori LLRs (RS uses them for erasures, keeping two checks spare), differential decoding is the

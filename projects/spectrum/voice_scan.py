@@ -11,7 +11,7 @@ and each of the strongest --max channels is classified:
   AM voice    : the same test on the AM envelope (aviation and military bands are AM)
   carrier     : steady (> 95 % active) with no speech: also where the HackRF's combs and spurs land. Treat as unresolved, not as a signal
   other       : bursty or modulated, but neither speech nor a known digital mode
-A channel that is *encrypted* is still labelled P25 / DMR here: check it with p25_voice.py / dmr_sync.py --timeline. Voice found is written as 16 kS/s WAV files into --wav-dir (local, untracked data/)
+A channel that is *encrypted* is still labeled P25 / DMR here: check it with p25_voice.py / dmr_sync.py --timeline. Voice found is written as 16 kS/s WAV files into --wav-dir (local, untracked data/)
 for you to listen to; nothing is uploaded. A 10 s window sees a channel only if someone transmits in it, so run it again at different times.
 """
 import argparse

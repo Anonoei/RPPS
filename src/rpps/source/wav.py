@@ -25,7 +25,7 @@ def _pcm(x, peak=None):
     return np.clip(np.round(x*32767), -32768, 32767).astype(np.int16)
 
 def write_wav(path, x, rate, peak=None):
-    """Write audio (frames, or (frames, channels)) as a 16-bit WAV at `rate` Hz. peak: normalise to that fraction of full scale"""
+    """Write audio (frames, or (frames, channels)) as a 16-bit WAV at `rate` Hz. peak: normalize to that fraction of full scale"""
     y = _pcm(x, peak)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1 if y.ndim == 1 else y.shape[1])

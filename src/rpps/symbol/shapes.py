@@ -39,8 +39,8 @@ def qam(M):
         pts = (2*i - (L-1)) + 1j*(2*q - (L-1))
         lab = (gray(i) << (k//2)) | gray(q)
         return _unit_power(pts.reshape(-1)), lab.reshape(-1)
-    # Cross: a square of 6c*6c points without its four c*c corner blocks. No labelling is Gray everywhere, so start from
-    # the plain order and swap labels while that cuts the bit differences between nearest neighbours (fixed seed)
+    # Cross: a square of 6c*6c points without its four c*c corner blocks. No labeling is Gray everywhere, so start from
+    # the plain order and swap labels while that cuts the bit differences between nearest neighbors (fixed seed)
     c = 2**((k-5)//2) # Corner block side
     L = 6*c # Side of the square
     pts = np.array([(2*a - (L-1)) + 1j*(2*b - (L-1)) for a in range(L) for b in range(L)
@@ -83,7 +83,7 @@ def apsk(rings=(4, 12), ratios=None, phases=None):
 
     rings: points per ring, innermost first, e.g. (4, 12) is 16APSK and (4, 12, 16) is 32APSK
     ratios: radius of each outer ring over the innermost one (default DVB-S2-like)
-    Labels: the ring picks the top bits, Gray round the ring for the rest (not the DVB-S2 labelling, which is a config definition)
+    Labels: the ring picks the top bits, Gray round the ring for the rest (not the DVB-S2 labeling, which is a config definition)
     """
     rings = tuple(rings)
     M = sum(rings)

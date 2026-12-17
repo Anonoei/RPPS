@@ -26,8 +26,8 @@ class crc(CodeType):
     """Parametrised CRC (Rocksoft model: width, poly, init, refin, refout, xorout), any width from 1 to 64
 
     Two views of the same register:
-      compute(data)       bytes / a uint8 array, as the catalogues define it: with `refin` each byte goes in least
-                          significant bit first. compute(b"123456789") is the catalogue's check value.
+      compute(data)       bytes / a uint8 array, as the catalogs define it: with `refin` each byte goes in least
+                          significant bit first. compute(b"123456789") is the catalog's check value.
       compute_bits(bits)  a bit stream of any length, fed in the order given (the order it is sent). `refin` is then
                           already in the order of the bits; `refout` and `xorout` apply as usual, so
                           compute(data) == compute_bits(np.unpackbits(data, bitorder="little" if refin else "big")).
@@ -90,7 +90,7 @@ class crc(CodeType):
         return ((c ^ self.xorout) & self.mask) >> (self.size - self.width)
 
     def compute(self, data):
-        """CRC of bytes (catalogue convention: `refin` feeds each byte least significant bit first)"""
+        """CRC of bytes (catalog convention: `refin` feeds each byte least significant bit first)"""
         data = np.frombuffer(bytes(data), np.uint8)
         if self.refin:
             data = _REV8[data]
@@ -105,7 +105,7 @@ class crc(CodeType):
 
     # ------------------------------------------------------------------ the CRC field in a bit stream
     def to_bytes(self, value):
-        """The CRC as bytes, the way catalogue protocols append it to byte data (little-endian when refout)"""
+        """The CRC as bytes, the way catalog protocols append it to byte data (little-endian when refout)"""
         n = -(-self.width//8)
         return value.to_bytes(n, "little" if self.refout else "big")
 

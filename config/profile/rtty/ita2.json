@@ -3,7 +3,7 @@
     "Radioteletype: 2-FSK, five-bit ITA2 characters sent start-stop (a start bit of space, five data bits, a stop of",
     "mark at least `stop` bits), the line resting at mark. The amateur defaults:",
     "45.45 baud, 170 Hz shift, 1.5 stop bits, mark the higher frequency (mark -1: reversed).",
-    "The signal centred at 0 Hz. The channel is low-passed, read by its discriminator, and each character timed from",
+    "The signal centered at 0 Hz. The channel is low-passed, read by its discriminator, and each character timed from",
     "its own start edge (rpps.sync.StartStop); the text comes out as messages, one a line.",
     "Transmit sends the characters back to back"
   ],

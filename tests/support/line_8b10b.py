@@ -1,4 +1,4 @@
-"""The 8b/10b code (Widmer and Franaszek; IEEE 802.3 clause 36, Fibre Channel FC-FS): the standard's two tables and the
+"""The 8b/10b code (Widmer and Franaszek; IEEE 802.3 clause 36, Fiber Channel FC-FS): the standard's two tables and the
 running-disparity rules, as an encoder to compare `config/fec/block/trellis/8b10b.json` with"""
 
 # 5b/6b data code abcdei, EDCBA = 0..31: (RD-, RD+); a balanced word with one entry is the same in both

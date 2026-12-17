@@ -373,7 +373,7 @@ def Data(data, ctx=None, flush=False, Fs=None, sps=None, cf=None, stream=None, d
     bool -> bits, uint8/bytes/str -> bytes, complex64 -> samples, float -> real samples
     ctx: the state of earlier data (`out.ctx`) to continue a stream of bits in chunks
     flush: this ends the stream. Otherwise a partial last block is held for the next data; flushed, it is padded (encode) or dropped (decode)
-    Fs, sps, cf: sample rate [Hz], samples per symbol and centre frequency [Hz] of a signal
+    Fs, sps, cf: sample rate [Hz], samples per symbol and center frequency [Hz] of a signal
     stream: the stream of earlier signal blocks (`out.stream`), which keeps the state of the stages across blocks
     t0: time [s] of the stream's first item, if known (a radio's timestamp): `meta.time_of` then gives any item's time
     Each block gets its absolute position in the stream (`meta.pos`): the items its stream produced before it

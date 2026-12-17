@@ -69,7 +69,7 @@ class _Wiener:
             at, factors = self.turn
             v = v*np.conj(factors[np.searchsorted(at, observed)])
         out = v.take(idx[:, 0], axis=-1)*w[:, 0]
-        for j in range(1, idx.shape[1]): # (a neighbour at a time: no (rows, targets, neighbours) array)
+        for j in range(1, idx.shape[1]): # (a neighbor at a time: no (rows, targets, neighbors) array)
             out += v.take(idx[:, j], axis=-1)*w[:, j]
         if self.turn is not None:
             out *= factors[np.searchsorted(at, targets)]
@@ -330,7 +330,7 @@ class PilotPhase(Stage):
         payload = symbols + rp.sync.PilotPhase("dvbs2/pilots", data=360*90)
 
     Block estimation per frame, data-aided: the phase of each of the layout's blocks of known symbols
-    (rpps.symbol.layout: the mean of the symbols times the conjugate values) at its centre, unwrapped in order, and a
+    (rpps.symbol.layout: the mean of the symbols times the conjugate values) at its center, unwrapped in order, and a
     least-squares line through them (and through `lead`: a position before the payload where the phase is known to be 0,
     the frame's preamble once a frame sync took its phase off). A frame is held until it is whole. `left`: a frequency
     (cycles a symbol) known to be on the frame still, taken off from `lead` first

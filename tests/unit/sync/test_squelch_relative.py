@@ -1,4 +1,4 @@
-"""rp.sync.Squelch(relative=True): the thresholds under the level the signal has had, centred on each sample"""
+"""rp.sync.Squelch(relative=True): the thresholds under the level the signal has had, centered on each sample"""
 import numpy as np
 
 import rpps as rp

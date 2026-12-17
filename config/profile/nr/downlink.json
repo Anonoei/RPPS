@@ -23,7 +23,7 @@
   "params": {
     "offset": {
       "default": 0.0,
-      "comment": "where the SS/PBCH block's centre is expected, from the centre of the samples [Hz]"
+      "comment": "where the SS/PBCH block's center is expected, from the center of the samples [Hz]"
     },
     "span": {
       "default": 60000.0,
@@ -45,7 +45,7 @@
     "fc": {
       "default": 0.0,
       "comment": [
-        "the SS/PBCH block centre's absolute frequency [Hz], on the synchronization raster:",
+        "the SS/PBCH block center's absolute frequency [Hz], on the synchronization raster:",
         "the phase NR's upconversion gives each symbol (38.211 5.4) is reckoned with it, by the cell search (whether",
         "the cell applies it) and the PDSCH (it tries its symbols with it taken off and without; 0: never)"
       ]
@@ -91,7 +91,7 @@
     "bw": "0.9*Fs",
     "min_samples": "Fs*0.2",
     "from_cf": {"fc": "cf"},
-    "comment": "baud: the subcarrier spacing; cf: the SS/PBCH block centre (fc)"
+    "comment": "baud: the subcarrier spacing; cf: the SS/PBCH block center (fc)"
   },
   "steps": [
     {

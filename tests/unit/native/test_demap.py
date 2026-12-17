@@ -80,7 +80,7 @@ def test_native_demap_of_grid_constellations_equals_numpy(numpy_demap, shape, kw
 @pytest.mark.parametrize("kw", [{}, {"maxlog": True}, {"noise_var": 0.3}])
 @pytest.mark.parametrize("weighted", [False, True])
 def test_native_demap_of_two_points_equals_numpy(numpy_demap, kw, weighted):
-    """Two points need no distances (a closed form): any two, not centred, either label first, weights"""
+    """Two points need no distances (a closed form): any two, not centered, either label first, weights"""
     from types import SimpleNamespace
     rng = np.random.default_rng(7)
     for labels in ([[0], [1]], [[1], [0]]):

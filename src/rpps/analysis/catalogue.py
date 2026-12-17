@@ -1,4 +1,4 @@
-"""A catalogue of radio systems by what the blind tools measure: features in, named systems out, with the reasons
+"""A catalog of radio systems by what the blind tools measure: features in, named systems out, with the reasons
 
     f = rp.analysis.catalogue.features(fsk=r, frequency=935.2e6)       # from tool results (or a dict by hand)
     for m in rp.analysis.catalogue.match(f)[:3]:
@@ -14,7 +14,7 @@ Features (any subset; a tool result fills the ones it measures, `features` maps 
   frame, slots a TDMA / TDD frame (s) and its slots
   bandwidth    occupied (Hz); frequency (Hz: the carrier, a weak hint: allocations differ by region)
   burst        True for bursts (TDMA, MF-TDMA, packets), False for a continuous carrier
-  sync         the synchronisation signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
+  sync         the synchronization signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
   subcarrier, subcarrier_baud    a PM telemetry subcarrier (Hz) and its symbol rate (rp.analysis.framing.telemetry)
   profile      the shipped profile that decoded it (rp.analysis.identify.signals's profile_name): strong evidence
   modulation   cw: an unmodulated carrier or a beacon (the waveform step's tones)
@@ -95,7 +95,7 @@ def systems(fresh=False):
 _configured = systems # `match` takes a `systems` argument
 
 def aliases():
-    """{name: family} of the modulation names folded to the catalogue's (config/table/analysis/modulation_names)"""
+    """{name: family} of the modulation names folded to the catalog's (config/table/analysis/modulation_names)"""
     return _aliases(_config.state())
 
 @functools.lru_cache(maxsize=8)
@@ -103,7 +103,7 @@ def _aliases(state):
     return {n: f for n, f in _config.table_rows("analysis/modulation_names")}
 
 def family(name):
-    """A modulation name from any tool as the catalogue's family name (lower case, aliases folded)"""
+    """A modulation name from any tool as the catalog's family name (lower case, aliases folded)"""
     n = str(name).strip().lower()
     return aliases().get(n, n)
 
@@ -191,7 +191,7 @@ def match(feats, systems=None, tolerance=None, top=None, prior=2.0):
     return out[:top] if top else out
 
 def features(det=None, fsk=None, cpm=None, ofdm=None, pilots=None, bursts=None, spread=None, frequency=None, **more):
-    """The catalogue's features from rpps.analysis results: det (modulation.Detection), fsk (fsk.FSK), cpm (cpm.CPM or a
+    """The catalog's features from rpps.analysis results: det (modulation.Detection), fsk (fsk.FSK), cpm (cpm.CPM or a
     scheme name), ofdm (waveform.OFDM), pilots (ofdm_pilots.Pilots), bursts (burst.Bursts or waveform.Bursts), spread
     ((chip rate, code length)), frequency (Hz); more: any feature by name (it wins)"""
     f = {}

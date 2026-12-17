@@ -349,7 +349,7 @@ class Workbench(chain.Chain):
 
     def select(self, layer, f_low, f_high, t_low, t_high, whole=False):
         """A box dragged on a waterfall, cut out (`cut`): of layer's samples (whole: of the whole file's), f_low to
-        f_high [Hz from the centre], t_low to t_high as shares of what the waterfall showed. A box as wide, or as tall,
+        f_high [Hz from the center], t_low to t_high as shares of what the waterfall showed. A box as wide, or as tall,
         as the plot leaves the band, or the time, as it is"""
         layer = 0 if whole else int(layer)
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "samples":
@@ -559,7 +559,7 @@ class Workbench(chain.Chain):
 
     def survey(self, layer, start=0):
         """The signals rp.analysis.survey finds in layer's samples from `start` (as a plot is drawn from there):
-        [{"low", "high" [Hz from the centre], "snr" [dB], "baud" (or None), "from", "to" (shares of the time shown it
+        [{"low", "high" [Hz from the center], "snr" [dB], "baud" (or None), "from", "to" (shares of the time shown it
         is on in: 0, 1 of one that does not stop)}], the strongest first"""
         from ..analysis import survey
         y = self.drawn()[layer]

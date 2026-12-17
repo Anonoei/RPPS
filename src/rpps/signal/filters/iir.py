@@ -29,7 +29,7 @@ _s = _strings.of(__name__)
 # ---- Sections
 
 def as_sos(sos):
-    """Sections as a float (n, 6) array normalised to a0 = 1"""
+    """Sections as a float (n, 6) array normalized to a0 = 1"""
     sos = np.atleast_2d(np.asarray(sos, dtype=float))
     if sos.ndim != 2 or sos.shape[1] != 6 or len(sos) == 0:
         raise ValueError(_s.sos_is_a_list_of_rows(sos_shape=sos.shape))

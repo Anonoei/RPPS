@@ -87,7 +87,7 @@ class Sinc(Interpolate):
     def __init__(self, ratio, taps=None):
         ratio = int(ratio)
         taps = max(ratio*12, 31) if taps is None else int(taps)
-        super().__init__(ratio, ConvFilter(np.sinc((np.arange(taps | 1) - (taps | 1)//2)/ratio))) # Streaming: symmetric, centre tap
+        super().__init__(ratio, ConvFilter(np.sinc((np.arange(taps | 1) - (taps | 1)//2)/ratio))) # Streaming: symmetric, center tap
         self.pulse = shaping.ShapingSinc(taps, ratio, 1) # One-shot kernel
 
     def __str__(self):

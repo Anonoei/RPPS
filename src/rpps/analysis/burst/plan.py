@@ -396,7 +396,7 @@ class PlanCheck:
     """check_plan's answer: how well a burst time plan explains the bursts detected.
 
     plan; origin (plan clock ticks at the capture's first sample) and rate (the network clock's offset from the
-    capture's, a fraction): a capture time t [s] is plan tick origin + t*clock*(1 + rate); cf (the capture's centre in
+    capture's, a fraction): a capture time t [s] is plan tick origin + t*clock*(1 + rate); cf (the capture's center in
     the plan's frequencies); bursts (the bursts as records: freq, start, length, kind); per burst its `status`:
       "slot"  in a slot of its carrier (its start to `tol` of the slot's burst start), of its kind, and fitting it
       "kind"  in a slot whose tx type is another kind's (its unique word, `kind` or `word` in the tx type's fields)
@@ -445,13 +445,13 @@ def check_plan(plan, bursts, origin=None, rate=0.0, cf=0.0, tol=None, fit=True, 
     "kind", "long", "none"). A right plan puts every burst in a slot of its kind; a wrong BTU or frame leaves bursts in
     none, or drifting through their slots (`error` growing with time); a wrong slot layout puts them in other kinds'.
 
-    bursts: rp.sync.Bursts' output or dicts {freq [Hz from the capture's centre], start [s], length [s], kind}, as
+    bursts: rp.sync.Bursts' output or dicts {freq [Hz from the capture's center], start [s], length [s], kind}, as
     learn_plan takes. origin: plan ticks at the capture's first sample (a forward link's clock reference); None: voted
     for (known only to a whole superframe: the one nearest the capture's start is taken), as rp.sync.Bursts acquires it (each of `votes` bursts spread over the capture votes for the origins that put it
     on a slot of its carrier, of its kind when both are known; the most voted wins). rate: the network clock's offset.
     fit: refine the origin and rate on the bursts placed (a line through their start errors, its slope taken where it is
     over three standard errors), placing them again.
-    cf: the capture's centre in the plan's frequencies. tol: how far [s] a burst's start may be from its slot's (None:
+    cf: the capture's center in the plan's frequencies. tol: how far [s] a burst's start may be from its slot's (None:
     half the shortest BTU). Plans whose sequences have different superframe durations are voted on the longest."""
     from ...sync import track
     rec = _records(bursts)

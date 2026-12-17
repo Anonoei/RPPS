@@ -12,7 +12,7 @@ Which file does what: `monitor` (the stream, the survey into the signals file), 
 (settings.monitor.PERIOD). A signal seen stays while the survey finds it or its band is above the floor (KEEP_DB), and
 is gone after `hold` seconds without either (not given: HOLD, and once it has a profile what its link's access says,
 HOLD_BY: a second for one that is always on, longer for bursts and push-to-talk); one that returns has its id back (REMEMBER, for one with no answer yet). A
-wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED). Every id is kept for the run: a bursting
+wider box on a carrier's center is its skirt, not a signal (SKIRT, CENTERED). Every id is kept for the run: a bursting
 carrier has one, however long it is quiet, and a box in pieces is not as many signals (rp.analysis.SignalFile.update).
 
 **Fixed channels.** A profile that is always on the same carriers ("requires" channels: BLE advertising, ADS-B, AIS)

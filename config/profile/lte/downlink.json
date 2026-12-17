@@ -27,7 +27,7 @@
   },
   "batch": 100,
   "params": {
-    "offset": {"default": 0.0, "comment": "where the carrier is from the centre of the samples [Hz]"},
+    "offset": {"default": 0.0, "comment": "where the carrier is from the center of the samples [Hz]"},
     "span": {"default": 50000.0, "reach": true, "comment": "carrier offsets searched about it [Hz]"},
     "pci": {"default": -1, "comment": "the cell to receive, among those on the carrier (-1: the strongest)"},
     "duplex": {"default": "auto", "comment": "fdd, tdd, or auto: where the SSS is says"},

@@ -9,10 +9,10 @@ from ...math.fft import ifft
 class Channelizer(Stage):
     """Polyphase filter bank: splits a wideband signal into `channels` equal bands, each at Fs/channels
 
-        bands = wide + rp.signal.filters.Channelizer(8)      # bands.data is (time, 8); column k is centred on k*Fs/8
+        bands = wide + rp.signal.filters.Channelizer(8)      # bands.data is (time, 8); column k is centered on k*Fs/8
         one = bands.data[:, 2]
 
-    Channel k is centred on k*Fs/channels (channels above half the rate are the negative frequencies).
+    Channel k is centered on k*Fs/channels (channels above half the rate are the negative frequencies).
     taps_per: prototype filter taps per channel (longer: sharper channels, more delay)
     """
     __slots__ = ("M", "h")

@@ -131,7 +131,7 @@ def _tone(audio, Fs):
     return k*Fs/len(a), float(10*np.log10(total/max(total - tone, 1e-30*total)))
 
 def demod(x, Fs, kind="fm", bw=None, audio_bw=None):
-    """Demodulate one block of analog signal, centred at 0 Hz, and measure it: for a display that wants each frame on its own
+    """Demodulate one block of analog signal, centered at 0 Hz, and measure it: for a display that wants each frame on its own
     (the stream stages `FMDemod`, `AMDemod` and `SSBDemod` carry state and filter delay from block to block instead)
 
     kind: "fm", "pm", "am", "usb" or "lsb". bw: the channel [Hz] (default: FM 200 kHz, PM 25 kHz, AM 10 kHz, SSB 2.8 kHz;

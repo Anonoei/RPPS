@@ -207,7 +207,7 @@ class BurstTxRunner:
     Each burst runs through a runner of its own of the steps after the burst step (make_post(): built anew, so every
     scrambler, header, marker and pulse starts over, and the burst ends whole: its data is sent as a stream of its own,
     flushed). The burst step's rpps.sync.BurstTx places it on the output stream: `at` [s from the stream's start], else
-    `gap_s` after the burst before; `freq` [Hz from the centre], else the step's `hop`. The steps before the burst step
+    `gap_s` after the burst before; `freq` [Hz from the center], else the step's `hop`. The steps before the burst step
     (pre, None for none) run on that stream. With a plan (rpps.sync.PlanTx) the burst's fields name its window: it goes
     there, at its symbol rate, and its window's fields (its tx type's) drive the burst's steps. A call gives the samples no later burst can reach any more; `flush=True` (or
     `flush()`) gives the rest and ends the stream. A list of blocks is sent burst by burst (fields, at, freq: one each, or

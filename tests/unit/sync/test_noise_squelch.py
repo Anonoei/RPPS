@@ -41,7 +41,7 @@ def test_noise_is_silenced_and_each_transmission_kept_whole(seed):
     out, delay = squelched(y, [len(y)])
     lag = len(out) - len(y) # (the input delayed, the delay coming out at the end)
     assert lag > 0 and np.isclose(delay, lag)
-    # Each burst passes from its first symbol's centre to its last's, and noise a symbol from one does not (the edges
+    # Each burst passes from its first symbol's center to its last's, and noise a symbol from one does not (the edges
     # within 4 samples of the burst's, in 8 seeds)
     for a, b in spans:
         assert np.array_equal(out[a + SPS//2 + lag:b - SPS//2 + lag], y[a + SPS//2:b - SPS//2])

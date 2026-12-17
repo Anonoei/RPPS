@@ -154,5 +154,5 @@ def _dof_cached(nfft, hop, M, k):
 
 def periodogram_dof(nfft, hop, M, k):
     """Degrees of freedom of the mean of k adjacent bins over M frames of a Hann periodogram (unit-mean exponential bins,
-    correlated: neighbours through the window's spectrum, overlapping frames through its overlap)"""
+    correlated: neighbors through the window's spectrum, overlapping frames through its overlap)"""
     return _dof_cached(int(nfft), int(hop), int(max(M, 1)), int(max(k, 1)))

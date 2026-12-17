@@ -91,7 +91,7 @@ counted on, and what is worked out from it named once, for both sides:
                         "mod": 2715648, "values": {"fn0": {"param": "fn0"}}},
                  "t2": "fn % 26", "t3": "fn % 51"}                  the rest: expressions over those before
 
-They are the branch step's own fields: a `select` or signalled `take` names the branch step's id ({"step": "slots",
+They are the branch step's own fields: a `select` or signaled `take` names the branch step's id ({"step": "slots",
 "when": "t3 % 10 >= 2"}), read for a frame once the step has published (before, as for any step: "missing"), and on
 transmit each frame has them, for `select`, `known` regions' "if" and "tx" "fields" (an SCH's fields from `fn`). A
 branch reading them must run after the one whose step gives them.
@@ -100,7 +100,7 @@ A "tx" "plan"'s rule gives any step of a branch its fields for the frame: a head
 takes, or an argument of the step's definition as "args.<name>", loaded again for the frame and started over (a
 scrambler seeded by the subframe: {"scr": {"args.ns": {"calc": "2*sf"}}}).
 
-**Signalled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
+**Signaled ranges.** A `take` that names a step reads the ranges that step's fields say, frame by frame (a multiplex's
 sub-channel, a physical layer pipe):
 
     "take": {"msc": {"step": "subchannel",                       a trunk step, or a step of a branch before this one
@@ -115,11 +115,11 @@ A range is [start, end] or {"range": [start, end], "count": n}; start, end (null
 numbers or {"calc": expression} over "values", the table's row and the fields, the fields winning (an "expr" or "param"
 is worked out when the profile loads, a "calc" for each frame). "fields", "fresh" and "unit" are as above; the fields
 of a trunk step are those at the frame's start, of a branch's step those of the headers starting before its end.
-"delay": d reads frame k by the fields as they stood for frame k - d (signalling that describes the next frame: 1); the
+"delay": d reads frame k by the fields as they stood for frame k - d (signaling that describes the next frame: 1); the
 first d frames are not read. "delay" is `select`'s too. A calc may also name "read", the frames the branch has read
 before this one.
 
-A `select` with "latch": true reads every frame from the first one its expression holds for (signalling that says where a
+A `select` with "latch": true reads every frame from the first one its expression holds for (signaling that says where a
 super frame begins, which the frames after it then follow by count: "read").
 
 A frame whose ranges can't be worked out (a field not published yet) or don't fit it (past its end, backwards,
@@ -127,8 +127,8 @@ overlapping) is not read, and reported in the stream's control reports ({"what":
 frame's start, "why": ...}). A branch counts the items it read, so a code in it goes on from frame to frame as if the
 frames not read had not been there.
 
-**Address spaces.** Where signalling counts in addresses that skip parts of the frame (a multiplex whose pipes are numbered
-from behind the signalling cells), "within" lists the frame's ranges that make the address space, in address order
+**Address spaces.** Where signaling counts in addresses that skip parts of the frame (a multiplex whose pipes are numbered
+from behind the signaling cells), "within" lists the frame's ranges that make the address space, in address order
 (written as "ranges" are), and "ranges" then count in it (null: to the space's end). "step" may also be a list of steps,
 their fields taken together (a later one's winning): a size an outer header gave, a start an inner one did. A frame is
 read once each of them has said something.
@@ -138,7 +138,7 @@ where its items are interleaved over the frame ahead of some of theirs. A contro
 "frame" drives them from the start of the frame the header started in: they read that frame with what it said.
 
 A header's repeated fields would apply their changes again at every frame: for steps whose frames don't start where the
-signalling lands (a superframe), its controls entry says "on_change" (rpps.profile.control).
+signaling lands (a superframe), its controls entry says "on_change" (rpps.profile.control).
 
 **Frame lengths.** A `controls` entry keyed by the branch step's own id drives steps inside the branches with each
 frame's {"items": the items the branch reads of it, "frame": its count of frames read}, from the frame's first item in
@@ -324,7 +324,7 @@ def signalled(spec):
     return isinstance(spec, dict) and "step" in spec
 
 class TakeRule:
-    """A signalled `take` (see module): the ranges of each frame, worked out from the fields published for it"""
+    """A signaled `take` (see module): the ranges of each frame, worked out from the fields published for it"""
     def __init__(self, spec, where):
         from .control import table
         bad = set(spec) - _TAKE_KEYS
@@ -612,13 +612,13 @@ class BranchRunner(Reporting):
             raise ConfigError(_s.frames_of_a_fixed_frame_length(name=name))
         self._tlock, self._block = threading.Lock(), threading.Lock() # The trunk's state, the branches' (pipelined_parts)
         self.take, self.select = dict(take or {}), dict(select or {})
-        self.take_rules = {} # branch -> TakeRule (a signalled `take`)
+        self.take_rules = {} # branch -> TakeRule (a signaled `take`)
         self.lengths = bus.entries.get(step_id) # A controls entry of the branch step: each frame's length to the branches
         if self.lengths is not None and self.frame is None and not self.framed:
             raise ConfigError(_s.frame_lengths_are_published_by_a(name=name))
         self.group = list(order) # The branches this runner runs (all, but in a process of rpps.profile.pipeline) ...
         self.upstream = {} # ... and what a step of one run elsewhere published: step id -> [(fields, trunk position)]
-        self.take_from = {} # branch -> the branch whose step its signalled `take` reads (none: the trunk's)
+        self.take_from = {} # branch -> the branch whose step its signaled `take` reads (none: the trunk's)
         self.select_from = {} # (branch, rule's place) -> the branch whose step that `select` rule reads (none: trunk's)
         self._start()
         if (self.take or self.select) and self.frame is None and not self.framed:
@@ -677,7 +677,7 @@ class BranchRunner(Reporting):
         return self
 
     def _source(self, rule, b, what, found, key):
-        """Check the step a `select` or signalled `take` of branch b reads; a branch's is put in `found[key]`"""
+        """Check the step a `select` or signaled `take` of branch b reads; a branch's is put in `found[key]`"""
         sid, delay = rule["step"], rule.get("delay", 0)
         if sid == self.step_id: # (its counters: from the step that gives them)
             if self.counters is None:
@@ -897,7 +897,7 @@ class BranchRunner(Reporting):
             count[0] += 1
 
     def _fields(self, key, rule, sources, frames, data, subs):
-        """The fields that decide each of `frames` for a `select` rule or a signalled `take` (key): those of its steps
+        """The fields that decide each of `frames` for a `select` rule or a signaled `take` (key): those of its steps
         as they stood for the frame, or, "delay": d, for the frame d before it ({}: none), with their `age`. sources:
         [(step id, the branch it is in, None: the trunk's)], several's fields taken together (their age: the stalest's)"""
         each = []

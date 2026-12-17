@@ -1,8 +1,8 @@
 """Bit maps of a constellation: which value (bits, first bit most significant) each point carries, and the maps a receiver that
 does not know the carrier phase or the IQ sense has to try (every rotation the constellation allows, with and without spectral inversion)
 
-An "Inverted" map is the labelling a conjugated stream reads right with: on its own it says nothing about the spectrum (a
-standard's map can be a conjugate of another, DVB-S2's QPSK is "R090 Grey Inverted"). The spectrum's sense is found by
+An "Inverted" map is the labeling a conjugated stream reads right with: on its own it says nothing about the spectrum (a
+standard's map can be a conjugate of another, DVB-S2's QPSK is "R090 Gray Inverted"). The spectrum's sense is found by
 rpps.sync.Inversion (known symbols that turn) or a code on a standard's map (rpps.analysis.identify `CodeDetection.inverted`)."""
 import re
 
@@ -15,7 +15,7 @@ class Mapping:
     def __init__(self, map=None, comment="", turn=0.0, tags=()):
         self._comment = comment
         self.rotation = 0.0 # Radians the channel turns the constellation by for this map to be the right one
-        self.turn = float(turn) # Radians the points sit turned by while this map is used (a standard's labelling of a turned set)
+        self.turn = float(turn) # Radians the points sit turned by while this map is used (a standard's labeling of a turned set)
         self.aka = "" # A standard's name for this map, where one is given that is the same labels ("DVB-S2")
         self.tags = list(tags) # The standards that label the points by this map (a definition map's "tags")
         self.arr = np.array([], dtype=np.int64) if map is None else np.array(map)
@@ -116,7 +116,7 @@ def expand_maps(points, maps):
     """The given maps, then the first one turned by every rotation the constellation allows and spectrally inverted
     (conjugated) with each. The point is a receiver that doesn't know the carrier phase or the IQ sense: one of
     these is the map that decodes. Named R<degrees> <comment> Normal|Inverted. A later map with a name of its own (not
-    R<degrees>: a standard's labelling, "DVB-S2") that is one of these gives it that name too ("R000 Grey Inverted
+    R<degrees>: a standard's labeling, "DVB-S2") that is one of these gives it that name too ("R000 Gray Inverted
     (DVB-S2)"), so either picks it; one that is none of them (a map that turns the points) comes last, as given.
     Returns a new list of new maps
     """

@@ -245,7 +245,7 @@ def test_pulse_position_pairs(seed):
         bits = rng.integers(0, 2, 56 if rng.random() < 0.5 else 112)
         parts += [np.zeros(30), np.concatenate((word, np.stack((bits, 1 - bits), 1).ravel()))]
     x = np.repeat(np.concatenate(parts + [np.zeros(300)]), 4)
-    x = np.convolve(x, np.ones(7)/7, "same") # a pulse spilling into its neighbours: the sequence detector runs
+    x = np.convolve(x, np.ones(7)/7, "same") # a pulse spilling into its neighbors: the sequence detector runs
     x = (x + 0.15*rng.standard_normal(len(x))).astype(np.float32)
     make = lambda: rp.sync.time.PreambleTiming(word, 4, hold=240, pairs=True)
     blocks = [1000]*(len(x)//1000) + [len(x) % 1000]

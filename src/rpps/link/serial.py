@@ -2,7 +2,7 @@
 `rp.link.load("crc/crc32_mpeg2")`
 
     crc    {"base": "crc", "type": "crc", "width": 16, "poly": "0x1021", "init": "0x0", "xorout": "0x0",
-            "refin": false, "refout": false,       the reveng catalogue fields (numbers or hex strings)
+            "refin": false, "refout": false,       the reveng catalog fields (numbers or hex strings)
             "check": "0x29b1"}                      optional: the CRC of b"123456789", verified on load
            width is 1 to 64 bits; encode / decode / syndrome work on bit streams of any length (see `crc`)
            {"base": "crc", "type": "composite",     a check from CRC parts over transformed views of the message

@@ -11,7 +11,7 @@ _s = _strings.of(__name__)
 
 def correlate(x, code: Waveforms, sps=1, method=None):
     """Correlate whole code periods of x (len a multiple of code.length*sps) with every waveform of the set (a chip Code or
-    any Waveforms): (periods, code.count). Each correlation is normalised by the waveform's energy, so a signal that is the
+    any Waveforms): (periods, code.count). Each correlation is normalized by the waveform's energy, so a signal that is the
     waveform times a symbol gives that symbol. method: the set's backend, "matrix" or "fft" (None: the cheaper)"""
     x = np.asarray(x)
     if x.dtype not in (np.complex64, np.complex128):

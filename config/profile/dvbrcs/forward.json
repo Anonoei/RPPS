@@ -1,7 +1,7 @@
 {
   "extends": "dvbs/si",
   "comment": [
-    "DVB-RCS forward link signalling on DVB-S: the SCT, FCT, TCT and TBTP sections (header/link/dvbrcs_table) on the",
+    "DVB-RCS forward link signaling on DVB-S: the SCT, FCT, TCT and TBTP sections (header/link/dvbrcs_table) on the",
     "PIDs in `pids` (a network assigns them in its PMT) as `si` messages, and every transport packet's header as",
     "`tsh`, the NCR being the PCR of one PID's.",
     "plan/dvbrcs/forward (rp.plan.builder) makes the return link's burst time plan and its clock of them.",

@@ -9,7 +9,7 @@ A signal is built from explicit pieces, and a new kind of signal is a new config
 
 ## Constellations
 
-A constellation is a set of points and the ways of labelling them with bits. PSK, QAM, APSK and ASK are generators
+A constellation is a set of points and the ways of labeling them with bits. PSK, QAM, APSK and ASK are generators
 (`rp.symbol.PSK(8)`, `rp.symbol.QAM(16)`, `rp.symbol.generate("64QAM")`); anything else is a config file
 (config/constellation/<group>/<name>.json):
 

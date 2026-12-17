@@ -65,7 +65,7 @@ def test_a_weak_carrier_between_strong_ones_is_found_over_the_floor():
     sv = find(x, Fs)
     weak = min(sv, key=lambda s: abs(s.mid - c[1]))
     assert len(sv) == 3 and weak.mid == pytest.approx(c[1], abs=0.05*baud)
-    assert weak.snr == pytest.approx(10*np.log10(4) - 0.6, abs=1.5) # its own level, not the neighbours' skirts
+    assert weak.snr == pytest.approx(10*np.log10(4) - 0.6, abs=1.5) # its own level, not the neighbors' skirts
 
 def test_carriers_on_a_pedestal_are_measured_over_it():
     rng = np.random.default_rng(6)
@@ -109,7 +109,7 @@ def test_a_tone_is_no_signal():
 
 @pytest.mark.parametrize("centered", [True, False])
 def test_a_carriers_own_lines_are_not_signals(centered):
-    """Lines on a carrier (periodic sync bytes put them at its centre: DVB-S), centered or not, are no signals: lines
+    """Lines on a carrier (periodic sync bytes put them at its center: DVB-S), centered or not, are no signals: lines
     hold no symbols"""
     rng = np.random.default_rng(12)
     Fs, N, baud, g = 8e6, 1 << 20, 1e6, 15.625e3

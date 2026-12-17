@@ -1,7 +1,7 @@
 """Frequency hopping: the hops, their dwell, the hop set and its spacing, and the signal de-hopped
 
     h = rp.analysis.spectrum.hopping.track(x, Fs)        # Hops: dwells (start, end, frequency), dwell time, channels, spacing
-    y = rp.analysis.spectrum.hopping.dehop(x, Fs, h)     # every dwell mixed to 0 Hz and joined: one channel's signal to analyse
+    y = rp.analysis.spectrum.hopping.dehop(x, Fs, h)     # every dwell mixed to 0 Hz and joined: one channel's signal to analyze
 
 A hopper is a narrow signal that jumps: over the capture the spectrum looks wide and flat, at any instant it is one
 narrow peak. A short-time spectrum (frames much shorter than a dwell, bins much narrower than the hop set) has, frame by

@@ -219,7 +219,7 @@ def _reader(source):
 
 def _cut(y, f, Fs, D, keep):
     """y moved down by f (Hz) and decimated by D: one FFT, the bins within Fs/(2D) of f taken, those more than `keep`
-    Hz off it zeroed (a neighbour inside the decimated band stays out)"""
+    Hz off it zeroed (a neighbor inside the decimated band stays out)"""
     n = -(-len(y)//D)*D
     Y = np.fft.fft(y, n)
     m = n//D
@@ -334,7 +334,7 @@ def _kind(st, dur):
 def _shared_bits(rows, search=16, agree=0.6):
     """(the leading bits the rows share, where they start in each row, the rows used) or (None, None, None): bits as
     +-1 symbols to `shared_preamble`, which slides each row onto the others and takes the run where their steps (the
-    product of neighbouring bits: a flipped polarity drops out) agree"""
+    product of neighboring bits: a flipped polarity drops out) agree"""
     from .preamble import shared_preamble
     R = [np.asarray(r, np.uint8) for r in rows]
     class Row:
@@ -636,8 +636,8 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
     rows = None
     baud = None
     if t.kind == "constant":
-        # Each burst's symbol timing is its own: their rate lines don't add when joined. The longest few each analysed,
-        # the commonest rate taken; every burst's tones then at that rate. Analysed on their last part: a preamble
+        # Each burst's symbol timing is its own: their rate lines don't add when joined. The longest few each analyzed,
+        # the commonest rate taken; every burst's tones then at that rate. Analyzed on their last part: a preamble
         # leads, and a long alternating one (Z-Wave's 40 bytes, over half a frame) puts the rate line at half the rate
         from ..modulation import fsk
         found = []

@@ -1,9 +1,9 @@
-r"""A preamble made of a symbol and frequency-shifted copies of parts of it, its carriers carrying signalling
+r"""A preamble made of a symbol and frequency-shifted copies of parts of it, its carriers carrying signaling
 
 The symbol (n_fft samples, from `main` within the preamble) is sent whole; each copy repeats a stretch of it elsewhere in
 the preamble, moved up `shift` carriers, so it is found by correlating the copies against their sources whatever the
 channel (rpps.sync.RepeatedPreambleSync), which also gives the carrier offset's fraction of a carrier. Its carriers hold
-signalling: field by field a word of a codebook, the words' bits in carrier order, differentially modulated (a 1 turns
+signaling: field by field a word of a codebook, the words' bits in carrier order, differentially modulated (a 1 turns
 the sign over from the carrier before, from +1) and scrambled (a 1 of the scrambling sequence turns a carrier over).
 
     {"base": "sequence", "type": "repeated", "n_fft": 1024, "length": 2048, "main": 542,
@@ -23,7 +23,7 @@ from .. import _strings
 _s = _strings.of(__name__)
 
 class Repeated:
-    """A definition's preamble (see the module): `waveform` makes it, `decode` reads its signalling"""
+    """A definition's preamble (see the module): `waveform` makes it, `decode` reads its signaling"""
     def __init__(self, n_fft, length, main, copies, carriers, fields, scramble=None, name="repeated"):
         self.name = name
         self.n_fft, self.length, self.main = int(n_fft), int(length), int(main)

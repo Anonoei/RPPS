@@ -2,7 +2,7 @@
 
     python examples/finding_signals.py
 
-`rp.analysis.survey(x, Fs, baud=False)` gives each signal's box: its edges (`lo`, `hi`, from the centre frequency), its SNR
+`rp.analysis.survey(x, Fs, baud=False)` gives each signal's box: its edges (`lo`, `hi`, from the center frequency), its SNR
 over what it stands on, and when it is on (`t0`, `t1`, and `bursts` for one that comes and goes). The false-alarm rate
 is the setting (`pfa`: expected false boxes in a capture of pure noise), not a threshold in dB. A narrower signal on a
 wider one (a jammer on a carrier, carriers on a transponder's pedestal) is a box of its own, `over` the wider one,
@@ -24,7 +24,7 @@ from rpps.analysis.survey import Finder
 Fs, N = 10e6, 1 << 20
 
 def carrier(rng, baud, f, snr_db):
-    """QPSK at `baud`, RRC 0.35, `f` from the centre, `snr_db` over the noise in its band"""
+    """QPSK at `baud`, RRC 0.35, `f` from the center, `snr_db` over the noise in its band"""
     sps = int(Fs//baud)
     d = rp.Data(rng.integers(0, 2, 2*(N//sps + 1)).astype(bool), Fs=baud, sps=1) * rp.symbol.load("psk/qpsk")
     d = d + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))
@@ -46,7 +46,7 @@ def main():
     sv = rp.analysis.survey(x, Fs, cf=2.4e9, baud=False)
     for s in sv:
         print(f"  {s.id}: {s.describe()}")
-    wide = {round(s.mid/1e5)/10: s for s in sv}                # (by centre, MHz to 0.1)
+    wide = {round(s.mid/1e5)/10: s for s in sv}                # (by center, MHz to 0.1)
     assert set(wide) == {-4.0, -2.5, 0.0, 2.6, 2.8}, set(wide)
     jammer, jammed = wide[2.8], wide[2.6]
     assert jammer.over is jammed and jammed.holds == 1

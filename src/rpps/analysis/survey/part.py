@@ -7,7 +7,7 @@ from .capture import survey
 from ...math.spectral import spectrogram
 
 def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripple=4.0, edge=15.0):
-    """The carriers in box `sig` that a fine spectrum of `samples` (its channel: centred on it, at `Fs`) shows apart: the box's
+    """The carriers in box `sig` that a fine spectrum of `samples` (its channel: centered on it, at `Fs`) shows apart: the box's
     `q`th-percentile spectrum over time (bursts and TDD carriers at their full level, not averaged down) at `bins`
     bins across it, cut at each valley `depth` dB under the lower of the peaks either side (`ripple` times the
     spectrum's own ripple when that is more: a noisy estimate's dips aren't notches), within where it is less than
@@ -28,7 +28,7 @@ def carriers_in(sig, samples, Fs, depth=4.0, q=95, bins=400, min_frac=1/40, ripp
         return []
     P = spectrogram(x[:rows*n], Fs, n, 0.0, density=False)[0]
     f = np.fft.fftshift(np.fft.fftfreq(n, 1/Fs))
-    inb = np.abs(f) <= sig.width/2 # (the channel is centred on the box)
+    inb = np.abs(f) <= sig.width/2 # (the channel is centered on the box)
     raw = 10*np.log10(np.percentile(P[:, inb], q, axis=0) + 1e-30)
     fb = f[inb]
     k = max(1, len(raw)//80)
@@ -83,7 +83,7 @@ def split_at_rate(sig, samples, Fs, baud, beta=0.35, fill=0.6):
     except Exception:
         return []
     # Each piece of the finer survey wide enough to carry this rate is a carrier candidate, but one wider than the box
-    # (the box itself, found again), and one centred inside a wider piece kept already (a lump of that carrier's
+    # (the box itself, found again), and one centered inside a wider piece kept already (a lump of that carrier's
     # spectrum; a piece spanning most of the box hides nothing, it can be the box around carriers side by side)
     keep = []
     for g in sorted(subs, key=lambda g: -g.width):

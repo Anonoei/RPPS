@@ -14,7 +14,7 @@ from .params import examples, resolve
 def ls(domain, path=None, all=False, blind=False):
     """Definitions of a domain: {"<category>[/<group>]": [names]}, merged across layers (files straight in the domain are under the domain's name).
     all: also the abstract parents (definitions only children load).
-    blind: only what the blind tools (identify, survey, solve, the catalogue) try: not the definitions tagged "example"
+    blind: only what the blind tools (identify, survey, solve, the catalog) try: not the definitions tagged "example"
     (made up to show a feature, no system uses them), under `select_tags` only the tagged ones carrying a selected
     tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set), and under `select_paths`
     only those of the selected directories and what they use"""

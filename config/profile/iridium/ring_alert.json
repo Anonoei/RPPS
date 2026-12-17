@@ -3,7 +3,7 @@
     "Iridium ring alerts, the simplex downlink at 1626.27 MHz: bursts of DQPSK at 25 ksym/s, root raised cosine of",
     "roll-off 0.4, 64 symbols of carrier, a 12-symbol unique word, then up to 432 symbols of BCH(31,21) codewords",
     "interleaved by symbol (link header `iridium_ring`: the satellite, the beam's position and the mobiles paged).",
-    "The capture is the channel, centred, at `sps` samples a symbol (100 kS/s: 4)"
+    "The capture is the channel, centered, at `sps` samples a symbol (100 kS/s: 4)"
   ],
   "ref": "iridium-toolkit (bitsparser.py) for the layout; checked on a recording",
   "tags": ["iridium"],

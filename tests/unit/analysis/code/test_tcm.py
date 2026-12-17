@@ -71,7 +71,7 @@ def test_tcm_is_a_trellis_definition_that_decodes(rng):
     """The 8-state Ungerboeck 8PSK code as an fsm definition, decoded on the points by Viterbi"""
     import rpps as rp
     h = list(tcm.UNGERBOECK_8PSK[8])
-    pts = np.exp(2j*np.pi*np.arange(8)/8) # natural labelling (set partitioning)
+    pts = np.exp(2j*np.pi*np.arange(8)/8) # natural labeling (set partitioning)
     bits = rng.integers(0, 2, 4000)
     lab = tcm.encode(bits, h, 3)
     z = (lab[:, None] >> np.arange(3)) & 1 # each label satisfies the check

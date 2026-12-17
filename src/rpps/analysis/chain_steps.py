@@ -158,7 +158,7 @@ def turn_step(degrees):
     return {"code": "scramble", "phases": [back]} if back else None
 
 def passband(steps, Fs):
-    """(low, high) [Hz from the centre] of what a filter among `steps` left of samples at Fs, in the layer they give, or
+    """(low, high) [Hz from the center] of what a filter among `steps` left of samples at Fs, in the layer they give, or
     None: no filter cut them. A low-pass or a channelize sets it, a shift or an inversion moves it, a lower rate clips it.
     What is outside holds no noise to measure against: a survey or a search of that layer looks inside (survey `band`)"""
     low = high = None

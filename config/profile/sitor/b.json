@@ -5,7 +5,7 @@
     "character places after the first (DX): 280 ms apart. The bits are timed (Oerder & Meyr), the character and DX/RX",
     "phase found where DX characters hold four B elements and come again five places on (which also sets the",
     "polarity), the two copies combined (the first of: their sum, DX, RX with the right weight;",
-    "else an error), and read as text. Messages end at NNNN (`end`). The signal centred at 0 Hz (as USB audio:",
+    "else an error), and read as text. Messages end at NNNN (`end`). The signal centered at 0 Hz (as USB audio:",
     "1700 Hz below it). The text before the first lock is lost: lock takes `acquire` pairs of traffic characters.",
     "Transmit sends phasing pairs before the text"
   ],

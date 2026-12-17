@@ -26,7 +26,7 @@ def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
     """A band given by hand (a channel plan, a band a user typed) measured as survey measures what it finds: a
     Signal with power, SNR, height, peak and duty filled in, so typed and found signals compare alike
 
-    freq: the band's centre [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's centre frequency.
+    freq: the band's center [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's center frequency.
     The noise is the capture's floor (find's, per bin); the band is cut to the capture's edges (clipped)."""
     samps = np.asarray(samps)
     nfft = _nfft_for(len(samps)) if nfft is None else int(nfft)
@@ -81,7 +81,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them
     nfft: the FFT size instead [the 5-smooth size nearest Fs/bin_hz, samples/settings.capture.FRAMES or under]
-    band: (low, high) [Hz from the centre]: look only there, for samples a filter has been through. Outside it is no
+    band: (low, high) [Hz from the center]: look only there, for samples a filter has been through. Outside it is no
         noise to measure a floor on, and inside it the noise the filter passed would stand far over that as a signal.
         The boxes are in the capture's own frequencies, as without it
     The rest (pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
@@ -132,7 +132,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
 
 def _within(x, Fs, band):
     """The samples of x in `band` (low, high [Hz]) alone, at about its width: those bins of one FFT, transformed back.
-    -> (samples, their rate, where their centre was [Hz])"""
+    -> (samples, their rate, where their center was [Hz])"""
     low, high = max(float(band[0]), -Fs/2), min(float(band[1]), Fs/2)
     X = fft(_whole(x))
     n = len(X)

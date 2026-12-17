@@ -23,14 +23,14 @@ class ShmSink:
     """Publish blocks to shared memory, for other processes: `block >> sink`, `blocks >> sink`
 
     name: the channel's name, or one per column of a channelized block (`Channelizer` output, (time, M)): column k is the
-    channel centred on cf + k Fs (above half the channels, the negative frequencies), at the block's rate. Each is
+    channel centered on cf + k Fs (above half the channels, the negative frequencies), at the block's rate. Each is
     published as `<namespace>.<name>` (namespace None: the bare name). capacity: samples a ring holds (None: pysdrlib's
     default, a second); a receiver more than that behind is moved on. labels: {name: text} for a view; profile: the
     profile that decodes these, if any; bw: a channel's usable width [Hz] (None: its rate; a critically sampled
     channelizer's flat passband is a little under it). directory: where the manifests go (pysdrlib's default:
     `$PYSDRLIB_SHM_DIR`). Close it (or use `with`) to end the streams.
 
-    A block's `meta.pos` is where it goes in its stream, so a gap upstream stays a gap. A change of rate or centre, or a
+    A block's `meta.pos` is where it goes in its stream, so a gap upstream stays a gap. A change of rate or center, or a
     stream that starts over, is a retune: a new generation, which receivers follow."""
     def __init__(self, name, namespace="rpps", capacity=None, labels=None, profile=None, bw=None, directory=None):
         self.names = [name] if isinstance(name, str) else list(name)

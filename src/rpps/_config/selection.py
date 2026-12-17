@@ -52,7 +52,7 @@ def _tag_tuple(tags):
     return tuple(dict.fromkeys(str(t).strip().lower() for t in ([tags] if isinstance(tags, str) else tags)))
 
 def select_tags(tags=None):
-    """What the blind tools try (identify, survey, solve, the catalogue: `ls(..., blind=True)`): only the definitions
+    """What the blind tools try (identify, survey, solve, the catalog: `ls(..., blind=True)`): only the definitions
     carrying one of `tags` (["dvb-s2", "lte"]), plus the untagged generic ones (a CRC-32, a K=7 code). None: every one
     ($RPPS_SELECT_TAGS, comma separated, at start). A definition loads by name whichever tags are selected"""
     sel = None if tags is None else _tag_tuple(tags)

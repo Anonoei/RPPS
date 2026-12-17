@@ -15,7 +15,7 @@ needs `--fs` unless its name says the rate.
 | To | Run |
 |---|---|
 | see the frames a profile decodes | `rpps rx P capture --messages` |
-| the capture is at another rate than P's, or the signal is off centre | add `--freq 0`, or the offset: `--freq 250k` (P leaves the symbol rate open: `--baud 9600`) |
+| the capture is at another rate than P's, or the signal is off center | add `--freq 0`, or the offset: `--freq 250k` (P leaves the symbol rate open: `--baud 9600`) |
 | it decodes nothing: find the step that loses the signal | `rpps trace P capture` (the same `--fs`, `--freq`, `--baud`) |
 | look at what a step gave | `rpps trace P capture --until STEP --out step.npy` |
 | check bits against a standard's sample data | `rpps trace P capture --until STEP --expect 0x1acffc1d` |
@@ -71,7 +71,7 @@ samples -> symbols -> channel bits -> data bits -> packets
 - A profile (`config/profile/<family>/<mode>.json`) lists a signal's steps in receive order; `p.rx()` runs them,
   `p.tx()` runs the transforms inverted in reverse. Headers drive later steps through `controls` (positions, not time).
 
-Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey areas, type tags, streaming rules).
+Full design: the `rpps.base` docstring (model, rule, categories, contracts, gray areas, type tags, streaming rules).
 
 ## Where things are
 

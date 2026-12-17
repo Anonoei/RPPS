@@ -376,9 +376,9 @@ def test_a_preambles_tone_pair_gives_the_carrier_and_qpsk_keeps_its_own():
     assert len(B) == 4 and all(abs(b.det.cfo - f) < 500 for b, f in zip(B, cfos))
 
 def test_bursts_cut_far_off_centre():
-    """QPSK at 100 kBd, 60 kHz off the cut's centre: the blind carrier aliases (QPSK's repeats every 25 kHz) and the
+    """QPSK at 100 kBd, 60 kHz off the cut's center: the blind carrier aliases (QPSK's repeats every 25 kHz) and the
     matched filter loses the burst's edge. The spectral centroid, taken off before the filter, and a second detection
-    there give the carrier and symbols as clean as a centred burst's"""
+    there give the carrier and symbols as clean as a centered burst's"""
     rng = np.random.default_rng(0)
     q = rp.symbol.load("qpsk").points
     Fs, baud = 1e6, 100e3

@@ -1,4 +1,4 @@
-"""4B5B and 8b/10b: the data characters of the two block line codes (FDDI, 100BASE-TX; Fibre Channel, 802.3z)"""
+"""4B5B and 8b/10b: the data characters of the two block line codes (FDDI, 100BASE-TX; Fiber Channel, 802.3z)"""
 import numpy as np
 
 import rpps as rp

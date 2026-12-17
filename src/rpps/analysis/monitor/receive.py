@@ -133,7 +133,7 @@ class Receivers:
         return width is not None and abs(e["offset"] - demod["offset"]) > 0.5*width
 
     def _unname(self, key, other, demod, entry):
-        """A signal whose answer was its neighbour's, which has it: no profile of its own"""
+        """A signal whose answer was its neighbor's, which has it: no profile of its own"""
         why = f"what was read there is signal {other}'s {demod['profile']}, beside it"
         entry(key)["demod"] = {"profile": None, "solved": False, "unsolved": why}
         self.tell("identified", key, profile=None, unsolved=why)

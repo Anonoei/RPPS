@@ -91,7 +91,7 @@ def zoom(x, m, k0, count):
     return out[0] if np.ndim(k0) == 0 else np.array(out)
 
 def autocorrelation(x, lags):
-    """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalised). The
+    """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalized). The
     transform is a power of 2 long: padding to twice len(x), where that has a large prime factor, takes 10x the time"""
     x = np.asarray(x)
     lags = min(int(lags), len(x))

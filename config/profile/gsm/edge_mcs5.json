@@ -2,7 +2,7 @@
   "comment": [
     "EDGE (EGPRS) downlink radio blocks of coding scheme MCS-5 on one timeslot of a cell's broadcast carrier, as",
     "profile/gsm/downlink receives it: the synchronization bursts time the frames and give the BCC, the training",
-    "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearised GMSK pulse), equalized by decision feedback on",
+    "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearized GMSK pulse), equalized by decision feedback on",
     "each burst's midamble. Blocks are four frames, three in every 13 (frame 12 of each is idle or PTCCH), counted by",
     "the SCH's T2 as gsm/tch_fs counts them. The header and the data are decoded each from its own bits:",
     "messages header (the 25 RLC/MAC header bits, CRC) and data (450 bits, CRC). Not read:",

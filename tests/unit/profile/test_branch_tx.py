@@ -210,7 +210,7 @@ def test_dvbs2_mis(rng):
         whole, out = np.concatenate(parts), got[name].astype(bool)
         assert len(out) == len(whole) and np.array_equal(out, whole)
 
-# ---- DVB-SH TDM: signalling that drives the data's code, a signalled `take`, a time interleaver across frames
+# ---- DVB-SH TDM: signaling that drives the data's code, a signaled `take`, a time interleaver across frames
 
 SIGNALLING = {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}
 
@@ -224,7 +224,7 @@ def test_dvbsh_tdm(rng):
     frames = [{"signalling": signalling[112:], "data": payload[k*per:(k + 1)*per]} for k in range(count)]
     fields = [{"signalling": SIGNALLING}]*count
     x = _send("dvbsh/tdm", frames, fields, 1.0, sps=sps, frame_cus=24)
-    # The start word and the signalling field (the first 3 capacity units, a pilot field before them), sample for sample
+    # The start word and the signaling field (the first 3 capacity units, a pilot field before them), sample for sample
     shaped = np.asarray((rp.Data(symbols.astype(np.complex64), sps=1, flush=True)
                          + rp.wave.Shape(sps, rp.signal.filters.load("pulse/rrc/0p35"))).data)
     head = (80 + 1008 + 80 + 1008 + 80 + 800)*sps
@@ -250,7 +250,7 @@ def test_dvbsh_ofdm(rng):
     frames = [{"data": part} for part in np.split(payload, 2)]
     x = _send("dvbsh/ofdm", frames, [{}, {}], 1.0, mode="1k", common_multiplier=1, cell_id=0x1234)
     assert len(x) == len(reference)
-    # The pilots and the signalling carriers (TPS, its parity) of every symbol, against the transmitter written from the clauses
+    # The pilots and the signaling carriers (TPS, its parity) of every symbol, against the transmitter written from the clauses
     ours, theirs = (np.fft.fft(v.reshape(-1, 1056)[:, 32:], axis=1) for v in (x, reference))
     for s in range(len(ours)):
         pilots = (np.union1d(np.arange(3*(s % 68 % 4), 853, 12), CONTINUAL_1K) - 426) % 1024

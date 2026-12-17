@@ -1,4 +1,4 @@
-"""What a new profile still needs: its tags in config/tags.json, a CHANGELOG line, a roadmap row, a test, a catalogue system.
+"""What a new profile still needs: its tags in config/tags.json, a CHANGELOG line, a roadmap row, a test, a catalog system.
 
     python tools/register.py               # every profile (a family's modes) that git shows as new or changed
     python tools/register.py btbr ble/data # these

@@ -4,7 +4,7 @@
 
 --lower is the channel's lower edge [Hz, as 500M] (US UHF channel n spans 470 + 6(n-14) to +6). What it does:
   1. finds the pilot (0.309 MHz above the lower edge) and measures the carrier offset
-  2. centres the channel, filters it to 6 MHz, and locks to the pilot, leaving the real VSB signal
+  2. centers the channel, filters it to 6 MHz, and locks to the pilot, leaving the real VSB signal
   3. resamples to 2 samples per symbol (10.762 MBd), RRC matched filter (roll-off 0.1152)
   4. finds the segment sync (+5 -5 -5 +5 every 832 symbols), which gives the symbol clock, and measures the clock error
   5. slices the data to the eight levels and reports the error vector (MER), unequalized

@@ -58,7 +58,7 @@ def channelize(mid, width, Fs, oversample=3.0, max_taps=401, largest=16):
 def channelize_rows(gpu, mids, width, Fs, Fs_out=None, oversample=3.0, block=65536):
     """`channelize`, and a resampling to `Fs_out` after it, for many channels of one width at once on a GPU
     (rpps._gpu): (rows, the rows' sample rate). rows.push(samples) -> (channels, m) on the device, or None;
-    rows.tune(row, -mid/Fs) and rows.restart(row) give a row another channel. mids: each row's centre [Hz]; block: the
+    rows.tune(row, -mid/Fs) and rows.restart(row) give a row another channel. mids: each row's center [Hz]; block: the
     most samples a push takes. Each row is what `channelize` and FractionalPolyphase give, but for rounding"""
     from ..base.meta import Meta
     from .sample.fractional import FractionalPolyphase
@@ -82,7 +82,7 @@ class Channelize(Stage):
 
         narrow = wide + rp.signal.Channelize(freq=-250e3, width=200e3)      # Fs out about 3 x 200 kHz
 
-    freq: the channel's centre relative to the capture's [Hz]; width: its bandwidth [Hz]"""
+    freq: the channel's center relative to the capture's [Hz]; width: its bandwidth [Hz]"""
     def __init__(self, freq, width, oversample=3.0):
         self.freq, self.width, self.oversample = float(freq), float(width), float(oversample)
 
@@ -105,8 +105,8 @@ class Channelize(Stage):
         return np.asarray(out.data)
 
 def baseband(x, Fs, freq, width, oversample=3.0):
-    """A channel of a whole capture at baseband, in one call: (samples, Fs_out). freq: the channel's centre relative to the
-    capture's centre [Hz]; width: its bandwidth [Hz]. The stages of `channelize` run once over x, flushed, and their group
+    """A channel of a whole capture at baseband, in one call: (samples, Fs_out). freq: the channel's center relative to the
+    capture's center [Hz]; width: its bandwidth [Hz]. The stages of `channelize` run once over x, flushed, and their group
     delay is taken off, so output sample k is the channel at input time k/Fs_out"""
     from ..base import Data
     pipe, Fs_out, D = channelize(freq, width, Fs, oversample)

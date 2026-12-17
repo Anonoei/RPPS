@@ -79,7 +79,7 @@
     "example": {
       "comment": [
         "Made up to show a feature (examples, tests, docs), used by no real system:",
-        "loadable by name, never a candidate of the blind tools (identify, survey, solve, the catalogue)"
+        "loadable by name, never a candidate of the blind tools (identify, survey, solve, the catalog)"
       ]
     },
     "ft4": {"comment": "FT4 weak signal mode (WSJT-X)", "ref": "QEX July/August 2020", "in": ["wsjt"]},

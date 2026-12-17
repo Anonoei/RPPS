@@ -42,7 +42,7 @@ def test_the_whole_file_is_drawn_and_picked_from(capture):
         assert out["rep"] == "samples" and out["sps"] == pytest.approx(settings.workbench.SPS)
         assert out["Fs"] == pytest.approx(analysis.region.RATE*60e3) and _power(out["data"]) > 0.5
         spectrum = np.abs(np.fft.fftshift(np.fft.fft(out["data"])))
-        assert abs(int(np.argmax(spectrum)) - len(spectrum)//2) <= 2 # (the tone, now at the centre)
+        assert abs(int(np.argmax(spectrum)) - len(spectrum)//2) <= 2 # (the tone, now at the center)
         assert _rows(w)[0]["taken"][0] == pytest.approx(0.55, abs=1e-3)
 
         assert w.undo() and not w.steps and w.state()["start"] == 0 and w.input.sps == settings.workbench.SPS and len(w.layers[0]["data"]) == N//8

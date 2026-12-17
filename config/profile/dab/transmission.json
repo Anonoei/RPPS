@@ -5,12 +5,12 @@
     "frames found by the phase reference symbol (carrier offset up to `shifts` carriers), the carriers' pi/4-DQPSK",
     "changes taken symbol to symbol (no channel estimate), the frequency interleaving undone. The FIC:",
     "its words Viterbi decoded, dispersal removed, FIBs of 32 octets with their CRC (\"fib\"), cut into FIGs.",
-    "One MSC sub-channel: `subch` (its SubChId), or that of the primary stream component of the programme service",
+    "One MSC sub-channel: `subch` (its SubChId), or that of the primary stream component of the program service",
     "`service` (its 16-bit SId). FIG 0/2 names the service's (branch \"services\":",
     "\"services\", \"service\", \"component\"); FIG 0/1 says where it is and how it is protected (\"entries\",",
     "\"subchannel\"); each transmission frame then reads its capacity units:",
     "time deinterleaved over 16 logical frames (the first 15 out are the start-up's and decode to noise), Viterbi",
-    "decoded (equal or unequal protection, as signalled), dispersal removed, a message per 24 ms logical frame",
+    "decoded (equal or unequal protection, as signaled), dispersal removed, a message per 24 ms logical frame",
     "(\"msc\"). DAB+: audio super frames are found by their Fire code among the logical frames, Reed-Solomon decoded",
     "over the virtual interleaving and cut into access units with their CRC (\"au\";",
     "none for a sub-channel without them). A new configuration is followed where FIG 0/1 first says it, not at the",
@@ -45,7 +45,7 @@
       "type": "int",
       "min": 0,
       "max": 65535,
-      "comment": "a programme service's SId, for subch (0: subch)"
+      "comment": "a program service's SId, for subch (0: subch)"
     },
     "shifts": {"default": 16, "comment": "carriers of frequency offset searched either way"}
   },

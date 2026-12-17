@@ -1,7 +1,7 @@
 {
   "abstract": true,
   "type": "crc",
-  "comment": "CRCs, as the CRC RevEng catalogue writes them: one a row",
+  "comment": "CRCs, as the CRC RevEng catalog writes them: one a row",
   "variants": {
     "columns": ["name", "width", "poly", "init", "refin", "refout", "xorout", "check", "params", "pad", "reject_zero", "keep", "tags", "ref", "comment"],
     "rows": [

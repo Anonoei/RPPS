@@ -5,8 +5,8 @@ from .. import settings
 
 def narrow(Fs, blocks, picks, most=None):
     """{key: (Fs_out, samples)} of `blocks` (the samples, in order, in pieces), for `picks` {key: (offset, width)} [Hz
-    from the centre]: each signal at baseband, at its own rate (a power of two below Fs; the signal is where offset 0 is). A
-    One pass of one FFT bank serves them all (a signal as wide as the stream gets the stream, at its centre).
+    from the center]: each signal at baseband, at its own rate (a power of two below Fs; the signal is where offset 0 is). A
+    One pass of one FFT bank serves them all (a signal as wide as the stream gets the stream, at its center).
     most: each one's newest `most` samples alone, older ones let go as it is cut"""
     from ...signal import FFTBank
     s = settings.monitor

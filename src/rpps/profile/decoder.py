@@ -1,12 +1,12 @@
 """A selected signal's samples to a profile's messages, block by block: for a program that shows what a signal carries
 
     dec = rp.profile.Decoder("adsb/mode_s", Fs=20e6, offset=-3.2e6, cf=1093.2e6)
-    for start, x, t in blocks:                       # the analyser's blocks: its own sample index, the block's time
+    for start, x, t in blocks:                       # the analyzer's blocks: its own sample index, the block's time
         for m in dec.feed(x, start=start, time=t):   # rp.profile.Message, placed in the caller's index and time
             print(m.kind, m.crc_ok, m.fields)
     dec.status                                       # {"state": "searching" | "measuring" | "locked" | "lost", "why", ...}
 
-The Decoder brings the signal at `offset` from the samples' centre to the profile's rate (rp.profile.info: requires):
+The Decoder brings the signal at `offset` from the samples' center to the profile's rate (rp.profile.info: requires):
 a shift and staged decimation (rp.signal.channelize), then a fractional resampler (FractionalPolyphase) to the exact rate;
 an FM demodulator between them for a profile that takes an FM channel's audio (AX.25). A profile whose symbol rate the
 standard leaves open (DVB-S, CCSDS) takes `baud`, or the Decoder measures it first (rp.sync.Lock.find on the channel, `bw`
@@ -46,8 +46,8 @@ _s = _strings.of(__name__)
 class Decoder:
     """A profile's receiver behind a front end that brings a selected signal to it (see module)
 
-    name: the profile; Fs: the rate of the samples fed; offset: the signal's centre from the samples' centre [Hz];
-    cf: the samples' centre frequency [Hz] (for Message.freq, and the params that follow from it: BLE's channel, NR's fc);
+    name: the profile; Fs: the rate of the samples fed; offset: the signal's center from the samples' center [Hz];
+    cf: the samples' center frequency [Hz] (for Message.freq, and the params that follow from it: BLE's channel, NR's fc);
     baud: the symbol rate, for a profile that leaves it open; bw: the channel's width when there is no rate to work it out
     from (for measuring one: the selected signal's width); sync: the profile's sync settings; fill: the longest gap filled
     with zeros [s]; kinds: the message kinds wanted (ProfileInfo.kinds), None for all: only the steps they need run
@@ -130,8 +130,8 @@ class Decoder:
     @classmethod
     def from_demod(cls, demod, Fs, cf=None, **kwargs):
         """The Decoder for what rpps.analysis.identify says receives a signal (SignalID.demod, or the same read back from
-        JSON): {"profile", "params", "offset", "baud", "bw", "inverted_spectrum"}, offset from the centre of samples at
-        Fs. cf: that centre's frequency [Hz]; kwargs: more of the Decoder's own (fill, kinds, sync)"""
+        JSON): {"profile", "params", "offset", "baud", "bw", "inverted_spectrum"}, offset from the center of samples at
+        Fs. cf: that center's frequency [Hz]; kwargs: more of the Decoder's own (fill, kinds, sync)"""
         d = dict(demod)
         name, params = d.pop("profile"), d.pop("params", {})
         if unknown := sorted(set(d) - {"offset", "baud", "bw", "inverted_spectrum"}):

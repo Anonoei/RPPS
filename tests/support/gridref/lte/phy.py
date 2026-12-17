@@ -124,7 +124,7 @@ def channel(G, pci, n_rb, sf, ports=4):
     """H (4, 14, 12 N_RB): each port's channel on every resource element of subframe sf's grid G. Least squares at the
     reference signals, linear in frequency between them (constant past the edges), and a straight line in time through
     the port's symbols of the subframe (it barely moves in 1 ms). Ports past `ports` are zeros. Every port and symbol at
-    once: a port's reference signals are a comb of step 6, so each subcarrier's two neighbours are found by arithmetic"""
+    once: a port's reference signals are a comb of step 6, so each subcarrier's two neighbors are found by arithmetic"""
     nsc = 12*n_rb
     H = np.zeros((4, 14, nsc), np.complex64)
     plan = _channel_plan(int(pci), int(n_rb), int(sf), int(ports))
@@ -143,7 +143,7 @@ def channel(G, pci, n_rb, sf, ports=4):
 @functools.lru_cache(maxsize=512)
 def _channel_plan(pci, n_rb, sf, ports):
     """What `channel` reads of a subframe's reference signals, which only the cell, its width, the subframe and the ports
-    decide: the rows (port, symbol), their subcarriers and values, each subcarrier's neighbours on its row's comb, and
+    decide: the rows (port, symbol), their subcarriers and values, each subcarrier's neighbors on its row's comb, and
     each port's line in time"""
     nsc = 12*n_rb
     rows = [(p, slot, l) for p in range(ports) for slot in (0, 1) for l in CRS_SYMBOLS[p]]

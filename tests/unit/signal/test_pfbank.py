@@ -31,7 +31,7 @@ def received(bank, span, x, cuts=None):
 @pytest.mark.parametrize("mid, width", [(3.0, 0.1), (3.5, 0.3), (3.49, 2.0), (-7.3, 5.5), (127.8, 1.0), (10.2, 12.0)])
 def test_a_signal_comes_out_flat_and_in_place_wherever_it_lies_in_the_channels(mid, width):
     """A tone anywhere in the signal's band (and its guard) comes out at its amplitude and phase, at input sample j D,
-    mixed down by the span's centre"""
+    mixed down by the span's center"""
     bank = rp.signal.PFBank(FS, M)
     span = bank.span(mid, width)
     n = M*100

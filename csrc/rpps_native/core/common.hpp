@@ -79,7 +79,7 @@ inline int popcount64(uint64_t x) {
 template <typename T>
 using carray = py::array_t<T, py::array::c_style | py::array::forcecast>;
 
-// An uninitialised 1-D numpy array of n items
+// An uninitialized 1-D numpy array of n items
 template <typename T>
 inline py::array_t<T> empty(std::size_t n) {
     return py::array_t<T>(static_cast<py::ssize_t>(n));

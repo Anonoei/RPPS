@@ -72,7 +72,7 @@ class SignalID:
         self.steps, self.fec, self.det, self.profile_name, self.symbols = [], None, None, None, 0
         self.profile_params = None # The values of the profile's params that make it (a variant), {} for its defaults
         self.seconds = 0.0 # Time spent working it out
-        self.tone = None # The frequency from the signal's centre [Hz] of a tone cancelled to read it (_tone)
+        self.tone = None # The frequency from the signal's center [Hz] of a tone canceled to read it (_tone)
         self.fsk = False # Its envelope is constant and it was read as FM or FSK: lines in it are its own
         self.bursts = False # It was read as bursts, each on its preamble
         self.ofdm = None # (tu, tcp) [s] of a signal read as plain OFDM (a pilot comb has none)
@@ -152,7 +152,7 @@ class SignalID:
         return steps, round(sps, 4), None
 
     def _reading(self):
-        """(modulation in words, its pulse's definition, symbol rate, offset from the centre [Hz]) by the reading that was
+        """(modulation in words, its pulse's definition, symbol rate, offset from the center [Hz]) by the reading that was
         used: the linear chain's where it was (an "acquire" step), else FSK's, the bursts' or OFDM's. What none says is None"""
         mid = getattr(self.signal, "mid", None)
         by = {s.kind: s for s in self.steps}
@@ -204,7 +204,7 @@ class SignalID:
     def demod(self):
         """What receives the signal from the capture's own samples, plain values (None without a profile, or where the
         signal has no place in a capture): rp.profile.Decoder.from_demod(q.demod, Fs) builds the receiver.
-        profile, params; offset: the signal's centre from the capture's [Hz]; baud, bw: its symbol rate and channel
+        profile, params; offset: the signal's center from the capture's [Hz]; baud, bw: its symbol rate and channel
         width, for a profile that leaves the rate open; inverted_spectrum"""
         sig = self.signal
         if not self.profile_name or getattr(sig, "mid", None) is None:

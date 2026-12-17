@@ -24,12 +24,12 @@ magnitudes.
 Bi-phase-M/S and Miller are 2 channel bits a data bit and decode from the two halves alone (a mid-bit transition or not),
 so they need no reference level and ignore an inverted signal.
 
-Decoding keeps soft values soft: an inversion negates LLRs, a differential code takes the box-plus of neighbours
+Decoding keeps soft values soft: an inversion negates LLRs, a differential code takes the box-plus of neighbors
 (sign times the smaller magnitude), Manchester the difference of the two halves. A pair of two equal halves, both
 clear, marks its bit failed (silence or a collision); `check=False` leaves that to the frame's check, where noise on
 one half is ordinary (pulse position keying). In a profile: {"code": "line", "name": "nrzi"}.
 Manchester as a pulse (first half +1, second -1, at the sample level) is `rp.signal.filters.ShapingBiphase` instead
-(rpps.base, Grey areas): this is the bit-level form, 2 channel bits per data bit.
+(rpps.base, Gray areas): this is the bit-level form, 2 channel bits per data bit.
 """
 import numpy as np
 
@@ -201,7 +201,7 @@ class Line(Pipe):
             if len(x):
                 ctx[key] = x[-1]
             if soft:
-                y = np.sign(x)*np.sign(p)*np.minimum(np.abs(x), np.abs(p)) # box-plus of neighbours: the LLR of their XOR
+                y = np.sign(x)*np.sign(p)*np.minimum(np.abs(x), np.abs(p)) # box-plus of neighbors: the LLR of their XOR
                 if self.name == "nrzi":
                     y = -y
             else:

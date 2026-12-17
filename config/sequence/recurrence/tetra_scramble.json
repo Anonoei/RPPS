@@ -2,8 +2,8 @@
   "type": "recurrence",
   "comment": [
     "TETRA scrambling sequence p(k) = sum of c_i p(k-i), i in 1 2 4 5 7 8 10 11 12 16 22 23 26 32, from p(-31) =",
-    "p(-30) = 1 and the extended colour code e(1)..e(30) (MCC, MNC, colour code, MCC's first bit e(1)) for",
-    "p(-29)..p(0), the first output p(1): the synchronization block's, and the default, is e = 0"
+    "p(-30) = 1 and the extended color code e(1)..e(30) (MCC, MNC, color code, MCC's first bit e(1)) for p(-29)..p(0),",
+    "the first output p(1): the synchronization block's, and the default, is e = 0"
   ],
   "ref": "ETSI EN 300 392-2 8.2.5",
   "tags": ["tetra"],
@@ -51,6 +51,6 @@
   "params": {
     "mcc": {"default": 0, "comment": "mobile country code (10 bits)"},
     "mnc": {"default": 0, "comment": "mobile network code (14 bits)"},
-    "cc": {"default": 0, "comment": "colour code (6 bits)"}
+    "cc": {"default": 0, "comment": "color code (6 bits)"}
   }
 }

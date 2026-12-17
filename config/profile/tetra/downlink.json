@@ -9,7 +9,7 @@
     "assignments. Transmit: a frame a slot, its burst named by the fields, `tx([{\"sch_f\": bits, \"aach\":",
     "none}], fields=[{\"fs\": {\"word\": \"n1\"}, \"mac\": {...}, \"aach\": {...}}], rate=18000)`;",
     "which slot carries which (the BSCH in frame 18, slot 4 - (MN + 1) mod 4) is the caller's.",
-    "The phase adjustment bits are worked out. `mcc`, `mnc` and `cc` are the extended colour code (the SYNC PDU gives",
+    "The phase adjustment bits are worked out. `mcc`, `mnc` and `cc` are the extended color code (the SYNC PDU gives",
     "them)"
   ],
   "ref": "ETSI EN 300 392-2 V3.8.1 8.2, 8.3.1, 9.4.4.2, 9.5",
@@ -33,7 +33,7 @@
     },
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*60e-3"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},

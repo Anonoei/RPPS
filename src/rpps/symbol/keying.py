@@ -207,7 +207,7 @@ class Keying(Modulation):
         S, k = len(x)//N, len(self._shifts)
         llr = np.empty((S, k), dtype=np.float64)
         win = np.empty(S, dtype=np.int64)
-        c = np.empty(S, dtype=np.complex128) # The winner's correlation, normalised: the symbol's phase
+        c = np.empty(S, dtype=np.complex128) # The winner's correlation, normalized: the symbol's phase
         step = max(1, self.CHUNK//s.count)
         for i in range(0, S, step):
             part = x[i*N:(i + step)*N]

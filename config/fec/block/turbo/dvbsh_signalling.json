@@ -1,7 +1,7 @@
 {
   "type": "turbo",
   "comment": [
-    "DVB-SH TDM signalling field FEC: the 3GPP2 turbo code on 1146 bits at rate 1/5 (Punct_Pat_ID 0), its 5760 bits",
+    "DVB-SH TDM signaling field FEC: the 3GPP2 turbo code on 1146 bits at rate 1/5 (Punct_Pat_ID 0), its 5760 bits",
     "through the bit-wise channel interleaver"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.3, 5.4.2, 5.5.2.2, table 5.6",

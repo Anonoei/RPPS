@@ -54,7 +54,7 @@ class AWGN(Stage):
         return (samples + noise).astype(np.result_type(samples.dtype, np.complex64), copy=False)
 
 class CFO(ShiftFreq):
-    """Carrier frequency offset [Hz]: an oscillator whose phase carries across blocks (the centre frequency is not touched)"""
+    """Carrier frequency offset [Hz]: an oscillator whose phase carries across blocks (the center frequency is not touched)"""
     def step(self, samples, st, meta):
         cf = meta.op.cf
         out = super().step(samples, st, meta)

@@ -36,7 +36,7 @@ def frames(values, rng, bad_head=(), bad_payload=()):
     return out
 
 def profile(publish, body):
-    """The signalling at each frame's start, read by a branch; `body`: the rules of the other"""
+    """The signaling at each frame's start, read by a branch; `body`: the rules of the other"""
     spec = {"branch": "split", "frame": FRAME, "take": {"head": [[0, 56]]}, "branches": {
         "head": [{"code": "uncoded", "id": "u"},
                  {"link": "header", "id": "sig", "name": "test_publish/sig", "publish": publish}],

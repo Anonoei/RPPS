@@ -159,7 +159,7 @@ def amplifier(x, rng):
     return (x*(1 - k*np.abs(x)**2)).astype(np.complex64)
 
 def carriers(sc, rng, count, gap, level=(-2.0, 26.0), steps=None, bursts=0, rate=(15e3, 12e6)):
-    """`count` carriers laid left to right `gap` widths apart; the strongest `steps` dB over its neighbour at most; `bursts`
+    """`count` carriers laid left to right `gap` widths apart; the strongest `steps` dB over its neighbor at most; `bursts`
     of them gated"""
     bauds = [_baud(rng, *rate) for _ in range(count)]
     betas = [BETAS[rng.integers(len(BETAS))] for _ in range(count)]

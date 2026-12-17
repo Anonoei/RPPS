@@ -38,7 +38,7 @@ def test_survey_ids_are_stable_through_a_dropout_and_a_new_signal(rng):
     one = lambda: two_bands(rng, 1 << 17, Fs, -200e3, 600e3, 60e3) # (the second one out of band: gone)
     near = lambda sv, f: min(sv, key=lambda s: abs(s.mid - f))
     s0 = rp.analysis.survey(both(), Fs, baud=False)
-    ids = {f: near(s0, f).id for f in (-200e3, 150e3)} # (by the nearest: a box's centre is the band's to a few bins)
+    ids = {f: near(s0, f).id for f in (-200e3, 150e3)} # (by the nearest: a box's center is the band's to a few bins)
     s1 = rp.analysis.survey(one(), Fs, baud=False).match(s0)
     assert len(s1) == 1 and s1[0].id == ids[-200e3] and [p.id for p, _ in s1.lost] == [ids[150e3]]
     s2 = rp.analysis.survey(both() + two_bands(rng, 1 << 17, Fs, -400e3, 600e3, 30e3), Fs, baud=False).match(s1) # back, and a new one
@@ -61,12 +61,12 @@ def test_signal_channel_isolates_and_decimates(rng):
     out = (rp.Data(x, Fs=Fs) + ch.front).data
     f, p = np.fft.fftshift(np.fft.fftfreq(len(out), 1/ch.Fs)), np.fft.fftshift(np.abs(np.fft.fft(out))**2)
     assert abs(f[np.argmax(p)]) < 40e3 # Brought to baseband
-    assert p[np.abs(f) < 35e3].sum() > 50*p[np.abs(f) > 90e3].sum() # The neighbour is gone
+    assert p[np.abs(f) < 35e3].sum() > 50*p[np.abs(f) > 90e3].sum() # The neighbor is gone
 
 @pytest.mark.parametrize("Fs, mid, width", [(20e6, 3e6, 200e3), (2e6, 0.0, 500e3), (10e6, -1e6, 25e3)])
 def test_channel_settle_is_the_start_up_transient(Fs, mid, width):
     """Channel.settle: the first output samples of a new stream, before every filter is full, and no more (a carrier at
-    the channel's centre is flat from there on); delay is what meta.delay gains"""
+    the channel's center is flat from there on); delay is what meta.delay gains"""
     from rpps.analysis.survey import Signal
     ch = Signal(mid, width, 0, 0, Fs=Fs).channel()
     x = np.exp(2j*np.pi*mid/Fs*np.arange(int(Fs*0.01))).astype(np.complex64)

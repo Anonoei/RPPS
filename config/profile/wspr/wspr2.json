@@ -4,7 +4,7 @@
     "time, frequency and drift, the sync tone taken off, the data bit demodulated as 2-FSK, the K=32 rate 1/2",
     "convolutional code decoded sequentially. A message is the 50 bits, with the packed callsign, grid and power of a",
     "type 1 message as numbers (not unpacked into text); crc_ok False where the decoder gave up (WSPR carries no CRC).",
-    "The capture is complex samples at sps x 12000/8192 samples/s (93.75 by default) with the signals' centre within",
+    "The capture is complex samples at sps x 12000/8192 samples/s (93.75 by default) with the signals' center within",
     "`freq` of 0"
   ],
   "ref": "WSJT-X lib/wsprd: wsprd.c, wsprsim_utils.c, fano.c",
@@ -19,7 +19,7 @@
   },
   "params": {
     "sps": {"default": 64, "type": "int", "min": 8, "comment": "samples per symbol"},
-    "freq": {"default": 15.0, "type": "float", "min": 0, "comment": "centre searched within +-freq Hz"},
+    "freq": {"default": 15.0, "type": "float", "min": 0, "comment": "center searched within +-freq Hz"},
     "drift": {
       "default": 0.0,
       "type": "float",

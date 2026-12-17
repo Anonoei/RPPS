@@ -31,7 +31,7 @@ def config_paths():
     return [(path_name(r), r) for r in roots()]
 
 def select_paths(names=None):
-    """Narrow what searches try (identify, survey, solve, the catalogue, profile even with blind=False:
+    """Narrow what searches try (identify, survey, solve, the catalog, profile even with blind=False:
     `ls(..., blind=True)`) to the definitions
     of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
     headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every

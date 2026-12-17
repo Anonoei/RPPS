@@ -393,6 +393,18 @@ def code_kind(step):
     except (FileNotFoundError, ConfigError):
         return kind
 
+# Step kinds that had another name until 0.12, for what to say to a definition that still has one (not read as aliases)
+RENAMED_KINDS = {
+    "sync": {"frame": "find_word", "delimit": "find_word", "align": "find_period", "search": "find_pattern",
+             "follow": "track_code", "puncture": "puncture_phase", "pilots": "equalize", "runs": "timing", "skip": "code take"},
+    "code": {"marker": "insert", "surround": "insert", "place": "insert", "drop": "take", "block": "fec", "conv": "fec",
+             "words": "fec"},
+    "symbol": {"marker": "code insert", "take": "code take", "interleave": "code interleave", "scramble": "code scramble",
+               "puncture": "code take", "turn": "code scramble", "rotate": "code scramble", "port_carriers": "carriers"},
+    "signal": {"decimate": "resample"},
+    "link": {"frame": "framing", "delimited": "split"},
+}
+
 def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
     spec = mapped(tuned(spec), ctx.get("defaults"), ctx.get("overrides"))
@@ -405,6 +417,9 @@ def build(spec, rep, ctx):
     kind = spec[cat]
     _work.count("step_builds")
     if kind not in REGISTRY[cat]:
+        new = RENAMED_KINDS.get(cat, {}).get(kind) if isinstance(kind, str) else None
+        if new is not None:
+            raise ConfigError(_s.step_kind_was_renamed(cat=cat, kind=kind, new=new if " " in new else f"{cat} {new}"))
         raise ConfigError(_s.step_no_kind_have(cat=cat, kind=kind, config_suggest_kind=_config.suggest(kind, REGISTRY[cat]), join_sorted_registry=', '.join(sorted(REGISTRY[cat]))))
     keys, given = KEYS.get((cat, kind)), spec
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)

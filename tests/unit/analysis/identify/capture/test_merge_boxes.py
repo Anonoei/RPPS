@@ -26,7 +26,7 @@ def _merged(z, Fs, boxes):
     return R.join_boxes(rp.source.Memory(z.astype(np.complex64), Fs=Fs), [boxes[0]], boxes)
 
 def test_the_two_halves_of_a_barker_spread_signal_are_one():
-    """802.11b-like: 11 Mchip/s, each bit a Barker 11 (it sums to -1: a dip at the centre the survey cuts at). Both halves
+    """802.11b-like: 11 Mchip/s, each bit a Barker 11 (it sums to -1: a dip at the center the survey cuts at). Both halves
     show the 1 MHz code period, far under their 6.5 MHz: one box over both"""
     rng = np.random.default_rng(1)
     barker = np.array([1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1], float)

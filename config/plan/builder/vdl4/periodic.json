@@ -2,7 +2,7 @@
   "comment": [
     "VDL Mode 4's slots from its own bursts: a periodic broadcast reservation says for how many superframes its sender",
     "keeps the slot, and the offset to the one it moves to. Feed it profile/vdl4/gfsk's messages, a builder a channel.",
-    "The incremental broadcast, the other reservation types and a stream's cancelling by its sender's next burst are",
+    "The incremental broadcast, the other reservation types and a stream's canceling by its sender's next burst are",
     "not read. NOT VALIDATED against a real VDL Mode 4 signal"
   ],
   "ref": "ETSI EN 302 842-2 V1.4.1 5.2.10.4, table 5.16",

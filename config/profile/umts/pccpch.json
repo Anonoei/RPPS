@@ -4,7 +4,7 @@
     "chips at 3.84 Mchip/s, root-raised-cosine 0.22. The cell's frame is found by the primary CPICH (the known",
     "scrambling code, all ones spread by C(256, 0)), the carrier offset searched;",
     "the chips are descrambled, the primary CCPCH despread (C(256, 1), spreading factor 256, 9 of every 10 symbols:",
-    "the synchronisation channel takes the first 256 chips of a slot), QPSK, 2nd interleaved (30 columns), and the BCH",
+    "the synchronization channel takes the first 256 chips of a slot), QPSK, 2nd interleaved (30 columns), and the BCH",
     "decoded over its 20 ms TTI (1st interleaved in two columns, K=9 rate 1/2 code, 8 tail bits, CRC-16):",
     "the 246 bit transport block (the MIB, not parsed). One path, no transmit diversity.",
     "`primary` is the cell's primary scrambling code (0 to 511)"

@@ -199,7 +199,7 @@ def idle_burst(cc):
 @pytest.mark.parametrize("slot", [1, 2])
 def test_a_base_station_sends_the_cach_and_idles_the_other_slot(slot):
     """BS sourced: each CACH's TACT (the inbound slot of the channel after it busy, that channel, the short LC's LCSS)
-    and its short LCs, and the other slot's idle bursts: as table D.2's idle message, with the colour code's slot type"""
+    and its short LCs, and the other slot's idle bursts: as table D.2's idle message, with the color code's slot type"""
     rng = np.random.default_rng(8)
     lc = bytes(rng.integers(0, 256, 9, dtype=np.uint8))
     got = [superframe(rng, VOICE["bs"], 7, lc) for _ in range(2)]

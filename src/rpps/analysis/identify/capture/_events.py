@@ -3,7 +3,7 @@ from pysdrlib import units
 from ....events import Event
 
 class SignalEvent(Event):
-    """An event of work on the signals of a capture. Beside Event's: `signal` (its survey index) and `freq` (its centre
+    """An event of work on the signals of a capture. Beside Event's: `signal` (its survey index) and `freq` (its center
     [Hz] as the survey lists it), both None for what concerns the whole capture; `signals`, the survey's, on a "survey"
     event. `profile` is the signal's SignalID. Kinds of its own:
 

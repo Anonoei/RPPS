@@ -298,7 +298,7 @@ def _chips(refs):
 
 # ---- the flow chart (SVG, laid out here: the page needs nothing from elsewhere)
 
-_LANES = ("--control", "--sync", "--wave", "--symbol") # control lines, a colour a driving step
+_LANES = ("--control", "--sync", "--wave", "--symbol") # control lines, a color a driving step
 
 def _clip(s, n):
     s = str(s)
@@ -336,7 +336,7 @@ def _terminator(cx, y, said, out):
                f'<text x="{cx:g}" y="{y + 18:g}" text-anchor="middle">{escape(_clip(said, 36))}</text>')
 
 def _lay(steps, x, y, width, above, out, boxes, driven):
-    """Draw `steps` down from y, centred in [x, x + width]; above: the point the first one hangs from. -> the bottom"""
+    """Draw `steps` down from y, centered in [x, x + width]; above: the point the first one hangs from. -> the bottom"""
     cx = x + width/2
     def edge(to_y, label=""):
         ax, ay = above
@@ -393,7 +393,7 @@ def _lay(steps, x, y, width, above, out, boxes, driven):
     return y + settings.chart_render.END + settings.chart_render.GAP
 
 def _controls_drawn(d, boxes, right):
-    """Right-angle lines from each driving step to those it drives: a lane and a colour a driving step"""
+    """Right-angle lines from each driving step to those it drives: a lane and a color a driving step"""
     at = {}
     for i, (s, x, y) in enumerate(boxes):
         at.setdefault(s["id"], []).append(i)

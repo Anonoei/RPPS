@@ -179,7 +179,7 @@ def _training(m):
 @register_sync_method("equalize", "lms")
 def _lms(m, rep, ctx):
     """The LMS, per symbol (second class, rpps.sync.loops.LMS): "taps", "mu", "constellation" (decisions after training),
-    "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the centre tap leads)"""
+    "training" (what outputs 0.. should be; output k is the input taps//2 symbols before it, once the center tap leads)"""
     from ... import sync, symbol
     pts = symbol.load(m["constellation"]).points if "constellation" in m else None
     return sync.loops.LMS(points=pts, training=_training(m), **_given(m, ("taps", "mu")))
@@ -511,7 +511,7 @@ def _ofdm_word(m, rep, ctx):
 
 @register_sync_method("ofdm", "preamble")
 def _ofdm_preamble(m, rep, ctx):
-    """Frames found by the preamble a map's "gap" holds, its signalling published (sync.RepeatedPreambleSync), before a
+    """Frames found by the preamble a map's "gap" holds, its signaling published (sync.RepeatedPreambleSync), before a
     wave ofdm step: "map", "args", "shifts", "gate", "match", "track", "misses", "select" """
     from ... import sync
     return sync.RepeatedPreambleSync(_map(m, "sync ofdm"), **_given(m, ("shifts", "gate", "match", "track_samples:track", "misses", "select", "id:name")))
@@ -619,7 +619,7 @@ def _frame(m, ctx):
     preamble alone is too short; "scramble" (as an equalizer's) turns it as it is sent. With `search` and `segments`
     for a carrier offset, and `best` or a `length`.
     `cpm` (a modulation, config/cpm, with `sps`): the step runs on oversampled samples, before any timing: its words (bits)
-    are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbours reach, so
+    are modulated and `trim` symbols (default 2) cut off each end, where the pulses of the unknown neighbors reach, so
     the template starts (trim - (L + 1)/2) symbols after the first word bit's own instant (L: the pulse's symbols);
     `before`, `length` and `period` are then in samples.
     Transmitting, the step sends nothing of its own, or with `pilot` ({"sequence", "args", "sps", "level_db", "turn"}) the

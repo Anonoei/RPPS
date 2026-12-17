@@ -84,7 +84,7 @@ def test_monitor_in_a_profile():
     (_, stage), = st.rx
     assert st.tx == [] and isinstance(stage, rp.sync.quality.Monitor) and stage.points is not None
 
-# ---- errors and summary: what an analyser shows
+# ---- errors and summary: what an analyzer shows
 
 
 def impaired(n, kI, kQ, c, sigma, seed=0):

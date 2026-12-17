@@ -138,7 +138,7 @@ def cp_modes(x, modes, symbols=32):
 
 
 class SymbolHit(NamedTuple):
-    """`find_symbol`'s: params (the identities it was found with), offset (Hz: where the map's centre is, from the
+    """`find_symbol`'s: params (the identities it was found with), offset (Hz: where the map's center is, from the
     capture's), start (s: where the symbol's prefix starts, in the first `period` when folded), score (its correlation
     peak over the median one)"""
     params: dict
@@ -154,7 +154,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
                                    part="primary")
 
     x at Fs [Hz] (over the map's rate, n_fft x `spacing` [Hz]); map: a definition's name (rp.symbol.load_map), params
-    its parameters; ids: {parameter: values}, every combination tried; offsets [Hz]: where the map's centre may be,
+    its parameters; ids: {parameter: values}, every combination tried; offsets [Hz]: where the map's center may be,
     from x's (a grid finer than a subcarrier's quarter: a symbol's correlation falls off over a fraction of one).
     symbol: the symbol of the map looked for (default: `OFDMFrameSync`'s, the one with the most known cells).
     The capture is transformed once; at each offset its map-wide band is cut out at the map's rate, and the symbol's
@@ -300,7 +300,7 @@ class PilotAlign(Stage):
 
 
 class OFDMWordSync(Stage):
-    """OFDM frames found by a word sent differentially in time on some carriers (a signalling channel's synchronizing
+    """OFDM frames found by a word sent differentially in time on some carriers (a signaling channel's synchronizing
     word): carrier values, n_fft per OFDM symbol, in; the same out from the first symbol of a frame
 
         frames = grid + rp.sync.OFDMWordSync("isdbt/mode1", ["0011010111101110", "1100101000010001"], args=...)
@@ -313,7 +313,7 @@ class OFDMWordSync(Stage):
     in order (from any of them), accepted from `gate` (1: clean; about 0 on noise). Output starts there (`start`
     "any"), or at the first frame of words[0] at or after it ("first": a superframe), and the lock is held for the
     stream. `where`: an expression the first frame read must also satisfy, over `b`, the bits (0 / 1, b[i] the change into
-    symbol i) of `span` frames from it, and `values` (the frame number a signalling word carries, to start a longer
+    symbol i) of `span` frames from it, and `values` (the frame number a signaling word carries, to start a longer
     frame): from the start found, the next ones that begin with the same word are tried until it holds. Block cuts do not
     change the output.
     Estimates in stream.est[name]: found, start (symbols into the stream), metric."""

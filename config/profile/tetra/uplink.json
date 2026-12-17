@@ -3,7 +3,7 @@
     "TETRA uplink control burst (ETSI EN 300 392-2 9.4.4.2.1, Table 9.3):",
     "a mobile's 103-symbol burst of the random access and control subslots, pi/4-DQPSK at 18 ksym/s, root raised",
     "cosine 0.35: tail bits, 84 scrambled bits, the 30-bit extended training sequence, 84 scrambled bits, tail bits.",
-    "The two halves are one SCH/HU block: scrambled with the base station's extended colour code (`mcc`, `mnc`, `cc`:",
+    "The two halves are one SCH/HU block: scrambled with the base station's extended color code (`mcc`, `mnc`, `cc`:",
     "the synchronization burst gives them), deinterleaved (168, 13), rate 2/3 punctured convolutional decoded and",
     "checked by the block code (92 information bits, the MAC PDU, header/link/tetra_mac_ul_subslot).",
     "The burst is found by its training sequence's waveform, so the capture is one channel at `sps` samples per symbol"
@@ -23,7 +23,7 @@
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
   "steps": [

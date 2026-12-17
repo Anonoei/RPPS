@@ -3,7 +3,7 @@
 Transmitting runs the receive chain the other way: data goes through the pipes (`*`), then the stages (`+`) that make
 samples, and into a sink, which is a file or a radio. For a standard that ships, its profile does all of it.
 
-Transmit only where you are allowed to: a license-free band within its limits, a licence of your own, or a cable with an
+Transmit only where you are allowed to: a license-free band within its limits, a license of your own, or a cable with an
 attenuator.
 
 ## With a profile

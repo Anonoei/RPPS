@@ -12,7 +12,7 @@ DC spike). The kinds follow what goes wrong on real satellite spectra:
 
     sparse     1-10 RRC carriers (beta 0.05-0.5), 30 kHz-8 MHz wide at 50 MS/s, apart, in-band SNR -6..25 dB
     dense      3-7 carriers 1.0-1.5 widths apart, levels 3-6 dB apart (the "two signals in one" boxes)
-    weak       1-5 dB carriers between 20 dB neighbors (a neighbour's skirt is not the floor)
+    weak       1-5 dB carriers between 20 dB neighbors (a neighbor's skirt is not the floor)
     pedestal   a 10-20 dB transponder hump tens of MHz wide with carriers on it (slices of it are false boxes)
     humps      two broad humps with a V between them, and a sloped passband (no carriers: every box is false)
     bursts     TDMA bursts at duty 0.05-0.5 and a 20 MHz TDD carrier (slices of it are false boxes)

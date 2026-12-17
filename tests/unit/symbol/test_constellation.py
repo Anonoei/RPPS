@@ -57,7 +57,7 @@ def test_points_are_normalised_unless_told_not_to():
     assert np.allclose(raw.points, [3, -3])
 
 def test_a_config_can_put_points_anywhere_with_any_map():
-    """A 4-point constellation of arbitrary shape, points as polar, rectangular and pairs, with a made-up labelling"""
+    """A 4-point constellation of arbitrary shape, points as polar, rectangular and pairs, with a made-up labeling"""
     obj = {"base": "constellation", "comment": "irregular",
            "points": [{"mag": 1, "pha": 0}, {"re": 0.0, "im": 2.0}, [-1.5, 0.0], {"mag": 0.5, "pha": 270}],
            "maps": [{"map": [3, 1, 0, 2], "comment": "odd"}]}
@@ -232,7 +232,7 @@ def test_a_modulation_starts_on_its_first_map_and_can_pick_another():
 def test_every_generated_map_undoes_its_channel(name, rng):
     """A signal sent on the first map and turned (and spectrally inverted) by the channel decodes on the map that says so"""
     base = rp.symbol.load_or_generate(name)
-    # The first map's turns, which come first (a labelling of its own after them, 16QAM's 3GPP, is not one)
+    # The first map's turns, which come first (a labeling of its own after them, 16QAM's 3GPP, is not one)
     maps = [m for m in base.maps if m.comment.startswith("R")]
     assert len({tuple(m.arr.tolist()) for m in maps}) == len(maps) # No duplicates
     assert sum(m.inverted for m in maps) in (0, len(maps)//2) or name in ("bpsk", "4ask")

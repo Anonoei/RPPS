@@ -3,13 +3,13 @@
     "DVB-SH TDM (the satellite's single carrier): SH frames of PL slots of 2176 symbols (two pilot fields of 80 before",
     "sub-slots of 1008), each slot scrambled from the start (the sequence of DVB-S2, n = 0).",
     "A frame is found by its start word, sent as the payload is.",
-    "Its first 3 capacity units are the start word and the signalling field (turbo coded at rate 1/5);",
-    "then whole turbo words through the time interleaver, then padding. The signalling field (given as a message;",
+    "Its first 3 capacity units are the start word and the signaling field (turbo coded at rate 1/5);",
+    "then whole turbo words through the time interleaver, then padding. The signaling field (given as a message;",
     "its version 0) says the puncturing pattern, the frame width and the time interleaver, and drives them:",
     "each frame's words are the ones it says, and a change starts the interleaver again.",
     "Out come the transport packets (less their sync byte, their CRC-16 checked) of EFRAMEs whose header checks.",
     "The modulation and the frame length (frame_cus, which the frame sync needs before it reads anything:",
-    "a frame whose signalling says it holds more is not read, and reported) are parameters.",
+    "a frame whose signaling says it holds more is not read, and reported) are parameters.",
     "Nothing after the interleaver comes out until its longest delay has passed. Not read:",
     "the low latency extension's second multiplex, SHIP's physical services (every EFRAME's packets come out",
     "together). Synthetic tests only"
@@ -39,9 +39,7 @@
     "fields": {
       "signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}
     },
-    "comment": [
-      "short SH frames (24 capacity units), the signalling field saying them; the time interleaver fills first"
-    ]
+    "comment": "short SH frames (24 capacity units), the signaling field saying them; the time interleaver fills first"
   },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},

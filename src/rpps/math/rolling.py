@@ -5,7 +5,7 @@ from .. import _strings
 _s = _strings.of(__name__)
 
 def percentile_filter(x, percentile, size, mode="nearest"):
-    """The `percentile` (0-100) of every window of `size` samples centred on each sample of `x` (a rolling median at 50)
+    """The `percentile` (0-100) of every window of `size` samples centered on each sample of `x` (a rolling median at 50)
 
     The rank is int(size*percentile/100), the lowest sample being rank 0 (as scipy.ndimage.percentile_filter). The window reaches
     size//2 samples back and (size - 1)//2 ahead. mode: how it is filled past the ends: "nearest" (repeat the edge sample),
@@ -35,7 +35,7 @@ def percentile_filter(x, percentile, size, mode="nearest"):
     return out
 
 def box_mean(x, k, axis=-1, dtype=np.float64, zeros=False):
-    """The mean of the `k` points centred on each of x's along `axis`, by a running sum (the same length). Past the ends the
+    """The mean of the `k` points centered on each of x's along `axis`, by a running sum (the same length). Past the ends the
     mean is of the points there are (`zeros` False), or of k with zeros there (True: np.convolve with a box of k, "same",
     for odd k). dtype: what the running sums are held in (float32 for a large array: they then carry its rounding; the means come out in float64)"""
     x = np.asarray(x, dtype)

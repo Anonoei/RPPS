@@ -51,7 +51,7 @@ def axes(ax=None, **kw) -> Axes:
 
 def line(ax, x, y, title=None, left=None, right=None, xlabel=None, ylabel=None, grid=None, **style):
     """Plot y against x and return the line. ax: axes (None: a new figure), or the line an earlier call returned, which is
-    updated in place (an animation). title/left/right: the centre, left and right titles; grid: its alpha"""
+    updated in place (an animation). title/left/right: the center, left and right titles; grid: its alpha"""
     from matplotlib.lines import Line2D
     if isinstance(ax, Line2D):
         ax.set_data(x, y)

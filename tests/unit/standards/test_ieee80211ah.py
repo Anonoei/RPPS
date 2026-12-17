@@ -140,7 +140,7 @@ def test_the_transmitter_sends_the_training_fields_and_the_sig(mcs, length, shor
     assert np.linalg.norm(got - scale*want) < 0.01*np.linalg.norm(got)
 
 def ampdu(mpdu, seed):
-    """The PPDU of one MPDU (bytes, less its FCS) at MCS 0 as an A-MPDU, with travelling pilots, built here"""
+    """The PPDU of one MPDU (bytes, less its FCS) at MCS 0 as an A-MPDU, with traveling pilots, built here"""
     def lsb(data):
         return [(b >> i) & 1 for b in data for i in range(8)]
     body = mpdu + zlib.crc32(mpdu).to_bytes(4, "little")

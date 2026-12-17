@@ -14,7 +14,7 @@ def signals(source, signals=None, freq=None, *, seconds=None, max_seconds=None, 
     source: an rp.source Source (File, Memory: a live device is best captured into Memory first, as the chains run slower
         than it does). It is read once, `seconds` of it, every chosen signal processed along the way.
     signals: which ones: None (every one the survey finds), an index or indices into the survey, or Signal objects
-    freq: instead, the one nearest this frequency (Hz from the capture's centre)
+    freq: instead, the one nearest this frequency (Hz from the capture's center)
     seconds: how much of the capture each signal's chain runs over (None: 450 blocks of 16384 samples)
     symbols, max_seconds: a signal whose code is not decided yet and that has fewer than `symbols` symbols keeps reading
         past `seconds`, up to `max_seconds` (default 8 x seconds): a narrow signal gets symbols enough for the code scans

@@ -29,7 +29,7 @@
     },
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*60e-3"},
   "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},

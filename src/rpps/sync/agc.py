@@ -1,7 +1,7 @@
 """Automatic gain control, with no loop over samples
 
 `AGC`: the level by block estimation (rpps.sync's first class): each window's level (the mean of log|x|, or of |x|),
-the gain that brings it to `target` at the window's centre, a line between centres evaluated per sample. `PeakAGC`: the gain from a peak that is followed at once and decays, in closed form.
+the gain that brings it to `target` at the window's center, a line between centers evaluated per sample. `PeakAGC`: the gain from a peak that is followed at once and decays, in closed form.
 """
 from types import SimpleNamespace
 
@@ -57,11 +57,11 @@ class AGC(Stage):
 
     First class (rpps.sync). Windows sit at absolute stream positions, `window` seconds (at least `min_samples`). Each
     window's level is exp(mean log|x|) (`log`, the default: a level that does not depend on the signal's shape) or
-    mean |x|, and its gain log(target / level) is put at the window's centre; between centres the log gain is a straight
+    mean |x|, and its gain log(target / level) is put at the window's center; between centers the log gain is a straight
     line, evaluated per sample: no steps at window edges and no loop over the samples. A level step settles within a
     window, with no overshoot after it (a gain is not a drift: nothing carries a rate on). A window of zeros (a gap)
     keeps the gain before it. The gain is held to [min_gain, max_gain]. Until a window with signal has been seen, samples
-    pass at `init`. Latency: a window and a half (a sample waits for the centre of the window after it). Estimates in
+    pass at `init`. Latency: a window and a half (a sample waits for the center of the window after it). Estimates in
     stream.est[name]: gain, level, latency (seconds).
     """
     __slots__ = ("target", "window", "min_samples", "log", "min", "max", "init", "name")
@@ -77,7 +77,7 @@ class AGC(Stage):
         return "AGC"
 
     def new_state(self, meta):
-        # buf: samples held from stream position `base`; k: the next window's index; knot: (centre, log gain) of the last
+        # buf: samples held from stream position `base`; k: the next window's index; knot: (center, log gain) of the last
         # window measured; done: the stream position output so far
         return SimpleNamespace(buf=None, base=None, k=None, knot=None, done=None, level=None, W=None)
 
@@ -119,7 +119,7 @@ class AGC(Stage):
             st.k = last
         out = np.zeros(0, st.buf.dtype)
         if knots_c:
-            # output up to the newest centre (the samples after it wait for the next window), or all of it on a flush
+            # output up to the newest center (the samples after it wait for the next window), or all of it on a flush
             upto = end if meta.flush else int(np.floor(knots_c[-1])) + 1
             n = np.arange(st.done, max(upto, st.done))
             gain = np.clip(np.exp(np.interp(n, knots_c, knots_g)), self.min, self.max)

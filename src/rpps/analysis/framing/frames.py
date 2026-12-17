@@ -813,7 +813,7 @@ def pilot_frames(x, Fs, uw, baud, period, beta=0.35, span=8, threshold=0.45, M=4
     on each word and taken linearly across the frame to the next (a frequency per frame), so no loop has to settle and a
     slip can't carry over. uw: the word's symbols (from `cut`: the first frame's, or their mean). The coarse carrier offset
     comes off first, from the M-th power (`coarse_cfo`). threshold: the first word's match (`find_word`; a short word's
-    pulse tails overlap random neighbours, which caps it near 0.6); dropout: a word under this times the running level is
+    pulse tails overlap random neighbors, which caps it near 0.6); dropout: a word under this times the running level is
     taken as missing, and the clock carried over it. track: symbols over which the phase left between the words (LNB
     phase noise) is taken off by the M-th power (0: none). smooth: the words' times are fitted with a line over this many
     frames either side (a short word times one frame noisily; 0: as measured)."""

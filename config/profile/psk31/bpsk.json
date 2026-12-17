@@ -2,7 +2,7 @@
   "comment": [
     "PSK31 (BPSK): 31.25 baud differential BPSK, a 0 a phase reversal and a 1 none, reversals shaped by a raised",
     "cosine two symbols long, carrying Varicode (characters apart by two or more zeros, idle continuous zeros).",
-    "The carrier centred at 0 Hz, within a few Hz. Matched filter, block timing (Oerder & Meyr), carrier (the squared",
+    "The carrier centered at 0 Hz, within a few Hz. Matched filter, block timing (Oerder & Meyr), carrier (the squared",
     "signal), differential detection, text as messages, one a line"
   ],
   "ref": "P. Martinez G3PLX, PSK31: A New Radio-Teletype Mode (QEX July/August 1999, ARRL)",

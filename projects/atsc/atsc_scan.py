@@ -6,7 +6,7 @@
 A channel n spans 470 + 6 x (n - 14) MHz (UHF 14-36) or 174 + 6 x (n - 7) MHz (VHF 7-13), 6 MHz wide, pilot 0.31 MHz above the lower edge. The tune center is 9 MHz above the lower edge, so the
 HackRF's DC spike falls outside the channel. Per channel: a 0.4 s capture at each of a few gain settings, the equalized MER (atsc_probe.recover) of each, the best one (clipping rejected)
 decides the gain; a channel that does not lock at any is reported as no station. Locked channels are captured for --seconds, decoded with the block-adaptive equalizer of atsc_probe (the channel moves during a capture) and
-summarised with ts_info.py (the PSIP virtual channel names).
+summarized with ts_info.py (the PSIP virtual channel names).
 """
 import argparse
 import sys

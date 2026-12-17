@@ -164,7 +164,7 @@ class SpaceTime(Modulation):
     channel is each port's mean over the block.
 
     code: a definition's name, its dict, or a `SpaceTimeCode`. step: the slots of a block are this many items apart, over
-    groups of T*step items (1: neighbouring items, time or neighbouring carriers; the data cells per OFDM symbol: a block
+    groups of T*step items (1: neighboring items, time or neighboring carriers; the data cells per OFDM symbol: a block
     over successive OFDM symbols on one carrier). The K symbols of the blocks are taken in the same layout: groups of
     K*step, symbol k of block j at k*step + j. A flush pads the last group (encoding) or drops it (decoding)."""
     BATCH = "anywhere" # (rpps.profile.batch)

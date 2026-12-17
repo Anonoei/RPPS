@@ -1,4 +1,4 @@
 {
-  "comment": "A centre frequency written with its unit anywhere in the name: 915MHz, 98.5MHz, 1.42GHz",
+  "comment": "A center frequency written with its unit anywhere in the name: 915MHz, 98.5MHz, 1.42GHz",
   "match": "(?:^|[_ -])(?P<cf>\\d+(?:\\.\\d+)?[kKMG]?)[Hh][Zz](?=[_ .-])"
 }

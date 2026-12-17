@@ -80,7 +80,7 @@ def test_overlap():
 # ---------------------------------------------------------------------------------------------- whole sweeps against a simulated radio
 
 class FakeSdr(Sim):
-    """pysdrlib's simulator with a signal of its own: complex noise (sigma 1 per component at the input), a tone at an absolute frequency, and a spur at a fixed offset from the tuned centre,
+    """pysdrlib's simulator with a signal of its own: complex noise (sigma 1 per component at the input), a tone at an absolute frequency, and a spur at a fixed offset from the tuned center,
     all scaled by the gain; clips at +-1"""
     def __init__(self, tone_mhz, tone_amp=3.0, spur_off=3.1e6, spur_amp=1.0, seed=3, blocker_mhz=183.0, blocker_amp=300.0, imd_mhz=160.7, imd_amp=0.5):
         self.rng2 = np.random.default_rng(seed)
@@ -147,13 +147,13 @@ def test_corrections_remove_the_spur_and_keep_the_signal(good_sweeps):
     assert not left, left
 
 def test_every_cell_is_measured_except_the_tile_centres(good_sweeps):
-    """Tile centres on the 50 kHz grid put FFT bins exactly on cell centres; with cells centred half a bin off they were ties and every other cell stayed empty (found on the real radio)"""
+    """Tile centers on the 50 kHz grid put FFT bins exactly on cell centers; with cells centered half a bin off they were ties and every other cell stayed empty (found on the real radio)"""
     sw = good_sweeps
     for _, row in list(sw.rows)[:4]:
         z = row == 0
         assert z.mean() < 0.035, z.mean()
         assert not (z[:-2] & z[2:] & ~z[1:-1]).any() or (z[:-2] & z[2:] & ~z[1:-1]).sum() < 3     # no alternate-cell pattern
-    assert all((r > 0).mean() > 0.995 for _, r in list(sw.prows)[:4])       # the neighbour sweep fills the masked centres
+    assert all((r > 0).mean() > 0.995 for _, r in list(sw.prows)[:4])       # the neighbor sweep fills the masked centres
 
 def test_floor_is_flat_across_tiles(good_sweeps):
     sw = good_sweeps; db = sm.unq(sw.avg); have = sw.avg > 0

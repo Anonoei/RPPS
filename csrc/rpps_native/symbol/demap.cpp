@@ -1,13 +1,13 @@
 // Soft demapping of symbols to bit LLRs (rpps/math/demap.py): the noise level of each row estimated by EM over the
 // constellation points, then log(P(bit=0)/P(bit=1)) per bit. Rows (frames) are independent: they run on several threads.
 // A constellation that is a grid, each label bit following one axis (square and rectangular QAM, Gray or not), is demapped
-// an axis at a time: sqrt(P) levels in place of P points, the other axis cancelling in every ratio. Two points (BPSK, an axis of
+// an axis at a time: sqrt(P) levels in place of P points, the other axis canceling in every ratio. Two points (BPSK, an axis of
 // QPSK) need no distances at all.
 //
 // The numpy reference's results to rounding. The noise comes from at most `em_symbols` of a row (every stride-th), by EM whose
 // sums take the nearest point's distance out of the exponent and leave out terms under e^-40 (4e-18) of it. The LLRs share
 // one exponential a point, shifted by the symbol's nearest (kept down to e^-700): every bit's sums are made of them, the
-// shift cancelling in the ratio; a sum that underflows is done again with its own value's nearest point. Symbols go in
+// shift canceling in the ratio; a sum that underflows is done again with its own value's nearest point. Symbols go in
 // tiles that stay in the cache, a long row in chunks over the threads.
 #include "core/common.hpp"
 #include "core/grid.hpp"
@@ -23,7 +23,7 @@ namespace rpps::demap {
 
 namespace {
 
-// Loops over symbols are written to vectorise (arrays of one point's distances, no branches).
+// Loops over symbols are written to vectorize (arrays of one point's distances, no branches).
 constexpr double TINY = 1e-250; // a bit value's sum below this (its nearest point that far beyond the symbol's): done again
 constexpr double NEGLIGIBLE = 40.0;
 constexpr long long TILE = 256; // symbols a tile: its distances and terms stay in the cache

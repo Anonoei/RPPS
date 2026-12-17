@@ -25,14 +25,14 @@ def _whole(samps):
 class Signal:
     """A signal found in a spectrum
 
-    mid: centre [Hz, from the capture's centre], freq: centre [Hz] absolute (cf + mid)
-    width: occupied bandwidth [Hz] (the span holding `occupied` of its power), lo/hi: its edges [Hz from the capture's centre]
+    mid: center [Hz, from the capture's center], freq: center [Hz] absolute (cf + mid)
+    width: occupied bandwidth [Hz] (the span holding `occupied` of its power), lo/hi: its edges [Hz from the capture's center]
     bottom: noise floor [dB] (global), height: peak above the floor [dB], snr: in-band power over noise power in that band [dB]
-    power: total in-band power [dB], peak_freq: strongest bin [Hz from the capture's centre]
+    power: total in-band power [dB], peak_freq: strongest bin [Hz from the capture's center]
     carrier, cn0: its power without the band's noise [dBFS], C/N0 [dB-Hz]
     duty: fraction of the time it is on (1: continuous, less: bursty)
     resolved: there were enough bins across it to trust the edges. False means read more samples
-    clipped: it runs into the edge of the capture's band, so its width and centre are only what is inside
+    clipped: it runs into the edge of the capture's band, so its width and center are only what is inside
     baud_est / baud_strength: symbol rate from the |x|^2 line of the channelized signal (None: no clear line)
     holds: how many other signals stand on it (a transponder's pedestal, or a carrier with a narrower signal on it: which
         one, the spectrum can't tell; its own symbol-rate line can). over: the one it stands on, when it stands on one
@@ -82,7 +82,7 @@ class Signal:
     def channel(self, oversample=4.0, guard=1.3, atten_db=50.0):
         """The filters that bring this signal to baseband at about `oversample` times its width
 
-        Shift + multi-stage decimation (rp.signal.channelize), then a sharp filter at the low rate to drop the neighbours
+        Shift + multi-stage decimation (rp.signal.channelize), then a sharp filter at the low rate to drop the neighbors
         the decimation lets through: passband to `guard`*width/2 (the pulse skirts reach past the 99% width).
         Returns Channel(front, Fs, decimation, delay, settle): `block + channel.front`.
         """
@@ -148,7 +148,7 @@ class Signal:
         D = self.channel().decimation
         m = max(1, int(round(n/D)))
         k0 = int(round(self.mid*n/self.Fs))
-        off = np.fft.fftfreq(m)*m # 0..m/2-1, -m/2..-1: the bins around the centre, in IFFT order
+        off = np.fft.fftfreq(m)*m # 0..m/2-1, -m/2..-1: the bins around the center, in IFFT order
         f = off*self.Fs/n + (k0*self.Fs/n - self.mid)
         passed = 0.55*self.width # `channel`'s selection: half the amplitude at 0.65 widths, over a 0.2 width transition
         stop = max(min(0.75*self.width, 0.5*m*self.Fs/n), passed + 1e-9)
@@ -215,7 +215,7 @@ class Survey(list):
     """The signals found in a capture (a list of Signal, by frequency), and the spectrum they came from
 
     Fs, cf: the capture's rates. nfft, K, bin_hz: the spectrum's size, averages and resolution
-    freq, db: the spectrum [Hz from the centre, dB], floor: its noise floor [dB]
+    freq, db: the spectrum [Hz from the center, dB], floor: its noise floor [dB]
     head: the samples the survey looked at (a Device can't rewind: feed these first)
     lines: the lines seen (Signal.line: a tone, an unmodulated carrier, a spur), by frequency: not among the signals
     """
@@ -229,7 +229,7 @@ class Survey(list):
         self.next_id = None  # The id `match` gives the next new signal (ids are never reused)
 
     def pick(self, near=None, freq=None, index=None, strongest=False):
-        """One signal. near: closest to this offset from the capture's centre [Hz], freq: closest to this absolute
+        """One signal. near: closest to this offset from the capture's center [Hz], freq: closest to this absolute
         frequency [Hz], index: by position, strongest: highest in-band SNR, not total power, which a wide pedestal under the
         carriers would win (also the default for one argument less)"""
         if not len(self):
@@ -246,7 +246,7 @@ class Survey(list):
         """Carry signal ids over from the survey before this one of the same band (frame to frame): ids are a signal's
         own, stable however others come and go.
 
-        A signal is the earlier one whose centre is within `near` of its width and whose width is within `ratio` of its own
+        A signal is the earlier one whose center is within `near` of its width and whose width is within `ratio` of its own
         (the closest such); each earlier signal is matched once. One that went missing (not found for a survey or a few:
         too weak for a moment) is remembered for `hold` surveys and gets its id back when it returns. A new signal gets an
         id never used before in the chain of surveys, so a signal appearing never renumbers the others. Sets Signal.id in

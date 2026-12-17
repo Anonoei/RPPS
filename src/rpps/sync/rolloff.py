@@ -28,7 +28,7 @@ def fit_rolloff(x, Fs, baud, mod, betas, span=12):
     """The one of `betas` whose RRC pulse x is nearest, None with no modulation, rate or settings.rolloff.MIN_SYMBOLS
     symbols, or silence
 
-    x: complex baseband at Fs with the signal centred and filtered; baud: its symbol rate, as measured; mod: its
+    x: complex baseband at Fs with the signal centered and filtered; baud: its symbol rate, as measured; mod: its
     constellation's name (rpps.sync.detect's); span: the pulse's reach either side, symbols"""
     betas = [float(b) for b in betas]
     if not (mod and baud and baud > 0 and betas):

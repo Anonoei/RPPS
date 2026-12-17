@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-T2 L1-post signalling (7.2.3): the configurable part, the current frame's dynamic part, then whatever follows",
+    "DVB-T2 L1-post signaling (7.2.3): the configurable part, the current frame's dynamic part, then whatever follows",
     "(the next frame's dynamic part, an extension) up to the CRC-32 at `info` bits (L1_POST_INFO_SIZE).",
     "The pipe whose PLP_ID is `plp` is also given field by field:",
     "plp_*, from the configurable part, dyn_*, from the dynamic one. rf: the frequencies (NUM_RF), fef:",

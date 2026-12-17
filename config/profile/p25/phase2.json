@@ -8,7 +8,7 @@
     "slot boundary: 24 words, the one found saying `slot`, `free` and `count`), and every slot's burst type is read",
     "from the four dibits spread over it (`duid`: 4 messages a third, in slot order).",
     "Nothing read here is scrambled, so no system identifiers are needed;",
-    "the bursts' signalling and voice are not read. The capture is the channel at `sps` samples a symbol, its carrier",
+    "the bursts' signaling and voice are not read. The capture is the channel at `sps` samples a symbol, its carrier",
     "taken off"
   ],
   "ref": "TIA-102.BBAB",

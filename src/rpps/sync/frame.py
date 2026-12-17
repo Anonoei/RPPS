@@ -46,7 +46,7 @@ class FrameSync(Stage):
         frames = symbols + rp.sync.FrameSync(sof, words)        # then one of a set of known continuations (DVB-S2 PLS)
         frames = levels + rp.sync.FrameSync({"bs_voice": a, "bs_data": b}, before=54, length=132, scale=True)  # DMR
 
-    Block estimation: the normalised correlation with the preamble, |c| / sqrt(E_window E_preamble) (1 for a perfect
+    Block estimation: the normalized correlation with the preamble, |c| / sqrt(E_window E_preamble) (1 for a perfect
     match), peaks above `threshold` and the largest within a preamble's length. With `words` (M, n): the n symbols after
     the preamble are one of M known words (a short header code), and the metric takes the best of them, in phase with the
     preamble, over the whole L + n symbols: random data then hardly ever passes, where a short preamble alone would every
@@ -338,7 +338,7 @@ class FrameSync(Stage):
         if gpu is not None: # (in float32; the words and the peaks as on the host)
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None
-        elif direct: # C++: direct, normalised, threaded
+        elif direct: # C++: direct, normalized, threaded
             c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex64), self.preamble, self._ep)
             cs = None
         else:
@@ -360,7 +360,7 @@ class FrameSync(Stage):
 
     def _peaks_alt(self, y, lo, hi):
         """`_peaks` over alternatives and segments: per alternative the segments' correlations, their magnitudes added
-        (their sum's phase is the frame's), normalised by the window's energy; the best alternative at each position"""
+        (their sum's phase is the frame's), normalized by the window's energy; the best alternative at each position"""
         L = self.L
         a, b = max(lo - L, 0), min(hi + L, len(y) - L + 1)
         npos = b - a
@@ -439,7 +439,7 @@ class FrameSync(Stage):
         data passes that one time in ten, a DVB-S2 SOF at -4 dB Es/N0 nearly always). y: the samples from where c starts;
         cs: their cumulative energy (with a leading 0), for the numpy version (the C++ one needs none)"""
         L, n = self.L, self.n
-        if _accel.native is not None: # C++: select the candidates, rank the words and normalise, in one call
+        if _accel.native is not None: # C++: select the candidates, rank the words and normalize, in one call
             return _accel.native.header_word_metric(np.ascontiguousarray(y, dtype=np.complex128), np.ascontiguousarray(c, dtype=np.complex128),
                                               np.ascontiguousarray(m, dtype=np.float64), L, self._words_t, 0.3)
         if cs is None:
@@ -478,7 +478,7 @@ class FrameSync(Stage):
         end = st.base + len(st.buf)
         flush = meta.flush
         L, before = self.L, self.before
-        # Search the positions not searched yet whose neighbourhood is all in
+        # Search the positions not searched yet whose neighborhood is all in
         lo = st.searched - st.base
         hi = len(st.buf) - (L if flush else 2*L) - self.n + 1
         peaks, _ = self._peaks(st.buf, lo, hi)
@@ -672,9 +672,9 @@ class FrameSync(Stage):
         else:
             if self.dc:
                 y = y - info["dc"]
-            c = (st.p - st.start) + (self.L - 1)/2 # The preamble's centre, where its phase was measured
+            c = (st.p - st.start) + (self.L - 1)/2 # The preamble's center, where its phase was measured
             if self.cfo == "track" and "cfo" in info:
-                # The tracked frequency from the preamble's centre, and what is left of the phase at the next preamble.
+                # The tracked frequency from the preamble's center, and what is left of the phase at the next preamble.
                 # It says how many turns lie between two preambles only once it is clearly off 0 (3 standard
                 # deviations): a frame's known symbols measure it to some 1e-4 cycles a symbol, preambles tens of
                 # thousands apart want under 1/(2 span); near 0 the offset is taken to be off already, as without it
@@ -687,7 +687,7 @@ class FrameSync(Stage):
                     rate += np.angle(np.exp(1j*(next_phase - info["phase"] - rate*span)))/span
                 turn = track.line_phasor(info["phase"] - rate*c, rate, len(y))
                 info["cfo_left"] = info["cfo"] - rate/(2*np.pi)
-            elif self.cfo and "cfo" in info: # The frequency the preamble measured, from its centre on
+            elif self.cfo and "cfo" in info: # The frequency the preamble measured, from its center on
                 turn = np.exp(-1j*(info["phase"] + 2*np.pi*info["cfo"]*(np.arange(len(y)) - c)))
             elif next_phase is None:
                 turn = np.exp(-1j*info["phase"])

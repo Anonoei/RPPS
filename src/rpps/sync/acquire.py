@@ -7,7 +7,7 @@ corrected symbols under each candidate constellation.
 
 The likelihood needs the noise. Fitted per candidate (each its own variance, the points at the symbols' rms, noise
 included), a denser constellation explains noise better, so at low SNR the densest candidate won (noise alone was named
-32APSK, QPSK at 4 dB 64QAM): the generalised likelihood's known bias to higher orders. So each candidate is scored at
+32APSK, QPSK at 4 dB 64QAM): the generalized likelihood's known bias to higher orders. So each candidate is scored at
 its own Es/N0 from the symbols' moments (rpps.sync.quality.m2m4: what that candidate's kurtosis says the signal and
 noise are; the quasi-hybrid likelihood test), unless the fit's own winner reads over settings.acquire.FIT_MIN dB: there
 the fit is right and M2M4 fades (for QAM), so the fit; at the caller's Es/N0 when it gives one (`esn0=`, from a known
@@ -22,6 +22,8 @@ leader doesn't beat Gaussian noise of the same power by settings.acquire.NULL_MA
 8 dB, and at 0-4 dB names 9-22%.
 """
 from types import SimpleNamespace
+
+import warnings
 
 import numpy as np
 
@@ -333,7 +335,7 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
     betas: RRC roll-offs to try; None: on under settings.acquire.ROLLOFF_SYMBOLS symbols, settings.acquire.BETAS and
     the spectrum's; else the standard roll-off the spectrum's stands for (rate.standard_rolloff of rate.find_rolloff: the likelihood can't
-    tell 0.05 from 0.15, the edges can; the edges read high, so it floors; a wrong neighbour costs under 0.1 dB of Es/N0), which `rolloff` records, or
+    tell 0.05 from 0.15, the edges can; the edges read high, so it floors; a wrong neighbor costs under 0.1 dB of Es/N0), which `rolloff` records, or
     settings.acquire.BETAS when the spectrum gives none
     baud: the symbol rate when already known (a channel plan, rpps.analysis.spectrum.cyclic): timing refines it, no search
     esn0: the Es/N0 when known (rpps.sync.quality.from_sequence on a known sequence): every candidate is scored at it
@@ -416,7 +418,7 @@ class Lock:
     x: the block the lock is of (after `follow`, with the end of the one before that the filter needs)
     end: the stream position just past x, when `at` gave where x starts (None otherwise)
 
-    What an analyser shows of the block: `decisions()`, `errors()` and `summary()` (rpps.sync.quality: EVM, MER, IQ
+    What an analyzer shows of the block: `decisions()`, `errors()` and `summary()` (rpps.sync.quality: EVM, MER, IQ
     offset, gain imbalance, quadrature error), `derotated()` (x as the symbols see it), `matched(up)` (the matched filter
     between the symbols: eye diagrams) and `reference()` (the ideal waveform of the decided symbols)
     """
@@ -425,6 +427,12 @@ class Lock:
     MIN_SYMBOLS = 16 # Fewer symbols in a block are no measurement
     RECHECK_MARGIN = 0.05 # nats/symbol another modulation must lead by to call the lock stale (a QPSK lock on 8PSK at
     # 6 dB Es/N0: 8PSK leads by about 0.1; the right one leads the next by 0.13 there, more above)
+
+    @property
+    def centres(self):
+        """Deprecated: `centers`"""
+        warnings.warn(_s.lock_centres_is_centers(), DeprecationWarning, stacklevel=2)
+        return self.centers
 
     @classmethod
     def find(cls, x, Fs, names=None, betas=None, span=8, baud=None, lock=5.0, min_samples=1024,
@@ -608,7 +616,7 @@ class Lock:
                         lk.stale = f"looks like {best} now ({lead:.2f} nats/symbol over {det.mod})"
         return lk
 
-    # ---- what an analyser shows of the block
+    # ---- what an analyzer shows of the block
 
     def decisions(self):
         """The nearest constellation point to each symbol (unit rms, as `points`)"""
@@ -620,7 +628,7 @@ class Lock:
         return errors(self.symbols, self.points)
 
     def summary(self):
-        """An analyser's error summary of the symbols: rpps.sync.quality.Summary (EVM rms and peak, MER, magnitude and
+        """An analyzer's error summary of the symbols: rpps.sync.quality.Summary (EVM rms and peak, MER, magnitude and
         phase error, IQ offset, gain imbalance, quadrature error)"""
         return summary(self.symbols, self.points)
 

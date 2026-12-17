@@ -1,12 +1,12 @@
-"""Look for DMR (ETSI TS 102 361, 4800 baud 4FSK, 12.5 kHz, 2-slot TDMA) bursts in a capture, and read each burst's colour code and data type
+"""Look for DMR (ETSI TS 102 361, 4800 baud 4FSK, 12.5 kHz, 2-slot TDMA) bursts in a capture, and read each burst's color code and data type
 
     python projects/p25_dmr/dmr_sync.py data/lmr/lmr_453.cf32 --fs 8M --cf 453M --freq 453.0125M 454.4125M --seconds 20
 
 Same front end as p25_sync.py (it imports it): mix the channel to zero, FM demodulate at 10 samples per symbol, re-pick the sampling instant of every burst from its sync, calibrate the levels on the sync's
 +-3 symbols. The 48-bit sync is correlated for the base-station voice / data patterns (BS = from a repeater) and the mobile / direct-mode ones; a hit is a burst of a 264-bit (30 ms) slot.
-The *slot type* (colour code 4 bits + data type 4 bits, Golay(20,8) protected) is split into two 10-bit halves on either side of the sync; here the 8 information bits are read raw (no Golay correction),
+The *slot type* (color code 4 bits + data type 4 bits, Golay(20,8) protected) is split into two 10-bit halves on either side of the sync; here the 8 information bits are read raw (no Golay correction),
 so the statistics over many bursts are what to trust. Data types: 0 PI header, 1 voice LC header, 2 terminator with LC, 3 CSBK, 4 MBC header, 5 MBC continuation, 6 data header, 7 rate 1/2 data, 8 rate 3/4 data,
-9 idle, 10 rate 1 data. Colour code 0-15 separates repeaters on one frequency. No payload is decoded (no BPTC, no voice).
+9 idle, 10 rate 1 data. Color code 0-15 separates repeaters on one frequency. No payload is decoded (no BPTC, no voice).
 
 """
 import argparse
@@ -34,7 +34,7 @@ TYPES = {0: "PI header", 1: "voice LC header", 2: "terminator LC", 3: "CSBK", 4:
 
 
 def slot_type(fr):
-    """(colour code, data type) from 34 level-calibrated symbols: 5 before the sync, the 24 of the sync, 5 after"""
+    """(color code, data type) from 34 level-calibrated symbols: 5 before the sync, the 24 of the sync, 5 after"""
     d = p25_sync.slice_dibits(np.concatenate([fr[:5], fr[29:34]]))
     bits = "".join(format(int(v), "02b") for v in d)
     return int(bits[:4], 2), int(bits[4:8], 2)

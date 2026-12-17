@@ -69,7 +69,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
 A "calc" is an expression (as `{"expr": ...}` takes) worked out when the fields arrive; an "expr" or a "param" in a profile
 is worked out when it is loaded, from the profile's parameters (a schedule of `{"modcod": {"param": "modcod"}}`).
 
-Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
+Signaling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
 every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
 starts, "on_change": true drives only when a value differs from the one this entry drove last, or, before it has driven
 one, from what the step was built with (each repeat that says the same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.

@@ -1,4 +1,4 @@
-"""Compression, IQ imbalance, phase noise, neighbours (rpps.analysis.modulation.impairments)"""
+"""Compression, IQ imbalance, phase noise, neighbors (rpps.analysis.modulation.impairments)"""
 import numpy as np
 import pytest
 

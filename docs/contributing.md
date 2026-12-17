@@ -187,7 +187,7 @@ include its header from `pysdrlib.get_include()`: pysdrlib is a build requiremen
 
 **Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
 `simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
-kernels share, or that need compiler vectorisation for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
+kernels share, or that need compiler vectorization for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
 that AVX2 build has the FMA flag, and only `madd8` (the resampler's reads) may use it.
 
 Adding one: write `csrc/rpps_native/<package>/<name>.cpp`, include it in one of `units/*.cpp`, add `<name>` to the list

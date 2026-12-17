@@ -511,7 +511,7 @@ def _cells(x, fs, geo, offset, span, resolution, variant, gate, max_cells, opts=
 def beacons(x, fs, definition, offset=0.0, span=50e3, resolution=5e3, variant="auto", acquire=0.04, max_cells=8, gate=0.2):
     """The cells on a carrier, strongest first, from the start of x
 
-    A list of dicts: ident, the hypotheses by name, variant, offset [Hz from the centre], start (the first sample of a
+    A list of dicts: ident, the hypotheses by name, variant, offset [Hz from the center], start (the first sample of a
     period of the cell's frame), strength (the mean secondary correlation, 1: clean), level_db (the signals' power
     against the strongest's). offset, span, resolution: the carrier offsets searched; acquire: seconds looked at; gate:
     the strongest cell's primary correlation at least"""
@@ -536,7 +536,7 @@ def beacons(x, fs, definition, offset=0.0, span=50e3, resolution=5e3, variant="a
 class Beacon(Stage):
     """A beacon search and tracker (see the module)
 
-    definition: a config/beacon name; offset: where the carrier is expected [Hz from the centre]; span, resolution: the
+    definition: a config/beacon name; offset: where the carrier is expected [Hz from the center]; span, resolution: the
     offsets searched around it [Hz]; acquire: seconds of samples the acquisition looks at; lose: periods without the
     primary before acquiring again; gate: the primary's normalized correlation below which a period has none (those
     not given are the definition's `defaults`); ident: the cell to receive (-1: the strongest); variant: one of the

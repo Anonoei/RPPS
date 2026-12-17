@@ -18,7 +18,7 @@ by polarization weight is not found at +2 dB.
 `recognize` (blind successive cancellation): the SC decoder runs over every frame at once, and at each position, in
 decoding order, every frame's SC LLR of u_i given the u before it (frozen ones 0, information ones as decided) is a
 much stronger statistic than the bare column, because the positions before it are taken out. Per position the
-generalised likelihood ratio of "u_i = 0 always" against "u_i uniform", sum over frames of log2(2 / (1 + e^-L)), is
+generalized likelihood ratio of "u_i = 0 always" against "u_i uniform", sum over frames of log2(2 / (1 + e^-L)), is
 W times the synthetic channel's capacity when frozen and at most 0 when not; a position is information only when it is
 significantly negative (a channel too poor to tell is frozen, as every construction does), and the partial order every
 construction keeps (i at least as reliable as each j whose bits are a subset of its own) carries an information
@@ -72,7 +72,7 @@ def frozen(llr, threshold=None):
 def evidence(L):
     """Per frame, log2 of how much likelier an SC LLR L is with u = 0 than with u uniform: log2(2 / (1 + e^-L)). Its sum
     over frames is positive (W times the synthetic channel's capacity) at a frozen position, at most 0 at an information
-    one: the generalised likelihood ratio of the two"""
+    one: the generalized likelihood ratio of the two"""
     L = np.asarray(L, dtype=np.float64)
     return 1.0 - np.logaddexp(0.0, -L)/np.log(2)
 

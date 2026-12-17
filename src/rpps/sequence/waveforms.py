@@ -5,7 +5,7 @@ A definition is a set written out, or a generator of one:
     waveforms  {"type": "waveforms", "waveforms": [[1, [0, 1], {"mag": 1, "pha": 90}, ...], ...]}      written out: a sample
                is a number, [re, im] or {"mag", "pha" (degrees)}
     tones      {"type": "tones", "count": 8, "length": 8, "spacing": 1.0}        M tones, `spacing` cycles a symbol apart
-               (1: orthogonal without the phase known; 0.5: orthogonal only with it), centred on 0 unless "first" (the
+               (1: orthogonal without the phase known; 0.5: orthogonal only with it), centered on 0 unless "first" (the
                first tone's cycles a symbol) says otherwise: M-ary frequency-shift keying
     cyclic     {"type": "cyclic", "length": 128, "count": 128, "step": 1}      one base sequence, entry i advanced
                cyclically by first + i*step samples ("first": 0). "shifted": "chirp" (the default: a linear chirp over the whole band, so the set is
@@ -15,12 +15,12 @@ A definition is a set written out, or a generator of one:
     phased     {"type": "phased", "chips": [[1, 1], [1, 0]], "offsets": [0, 180], "phases": [[0, 180], [0, 90, 180, 270]]}
                chip k is exp(j (offsets[k] + sum_i chips[k][i] * phi_i)), in degrees; phases[i] lists the values the
                variable phi_i takes. The set is every combination, the first variable the most significant digit of the
-               entry's number (a generalised Hadamard code, as complementary code keying)
+               entry's number (a generalized Hadamard code, as complementary code keying)
     The chip codes of rpps.sequence.code (chips, set, gold) are waveform sets too, of +-1.
 
 Any of them may carry:
 
-    "map": "natural" (default: entry i carries the value i), "gray" (i ^ (i >> 1): neighbouring tones or shifts differ
+    "map": "natural" (default: entry i carries the value i), "gray" (i ^ (i >> 1): neighboring tones or shifts differ
         in one bit), or the value of each entry as a list
     "bit_order": "msb" (default: a value's first bit sent is its most significant) or "lsb"
     "rotate": degrees added to the phase change of each symbol in turn (cycling, from the frame's first symbol), where
@@ -97,7 +97,7 @@ class Waveforms:
         return "fft" if self.has_fft and self.count > 4*passes*max(np.log2(self.length), 1) else "matrix"
 
     def correlate(self, x, method=None):
-        """Each whole period of x with every waveform, not normalised: (len(x) // length, count) complex128"""
+        """Each whole period of x with every waveform, not normalized: (len(x) // length, count) complex128"""
         x = np.asarray(x)
         N = self.length
         if x.ndim != 1 or len(x) % N:
@@ -138,7 +138,7 @@ def _labels(map, count):
 
 def tones(count, length, spacing=1.0, first=None, name="tones", **kw):
     """`count` tones of `length` samples, `spacing` cycles per symbol apart, from `first` cycles per symbol (default:
-    centred on 0). kw: as Waveforms (map, bit_order, rotate, rate)"""
+    centered on 0). kw: as Waveforms (map, bit_order, rotate, rate)"""
     count, length = int(count), int(length)
     if count < 1 or length < 1 or spacing <= 0:
         raise ValueError(_s.tones_count_and_length_1_or())

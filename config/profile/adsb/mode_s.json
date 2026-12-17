@@ -10,7 +10,7 @@
     "The preamble is found by its correlation with the samples, which places the chips and starts the frame (the",
     "preamble sliced into exact bits would be lost to half a sample of timing).",
     "Each bit is the two chips of its pair compared (Thomas sense; equal chips fail nothing).",
-    "Where the preamble shows the pulses spilling into their neighbours (the samples between the chips), a pair alone",
+    "Where the preamble shows the pulses spilling into their neighbors (the samples between the chips), a pair alone",
     "does not tell: the frame's bits are then the most likely sequence through that pulse (timing's `pairs`).",
     "The downlink format gives the length and the 24-bit parity accepts the frame.",
     "Out come the bits between DF and parity of every clean reply. Transmitting: `fields={\"df\":",

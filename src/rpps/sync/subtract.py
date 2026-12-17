@@ -121,7 +121,7 @@ def successive(samples, find, limit=32, min_removed=0.0):
     find(residual) -> None, or (item, reference, how): one signal decoded from the residual, the samples it was sent as,
     and `cancel`'s arguments for it ({"start": ..., "search": ...}). It is subtracted and `find` runs on what is left,
     up to `limit` times; a signal whose subtraction removes no more than `min_removed` of the energy under it ends the
-    loop (a decode that is not there would be found again). Returns ([(item, Cancelled)], residual)
+    loop (a decode that is not there would be found again). Returns ([(item, Canceled)], residual)
     """
     out, residual = [], np.asarray(samples)
     while len(out) < limit:

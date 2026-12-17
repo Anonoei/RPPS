@@ -1,6 +1,6 @@
 {
   "comment": [
-    "Four real levels -3, -1, +1, +3 labelled as FLEX 4-FSK sends them: dibit 00 = +3, 01 = +1, 11 = -1, 10 = -3"
+    "Four real levels -3, -1, +1, +3 labeled as FLEX 4-FSK sends them: dibit 00 = +3, 01 = +1, 11 = -1, 10 = -3"
   ],
   "ref": "read off the air; multimon-ng (demod_flex_next.c)",
   "tags": ["flex"],

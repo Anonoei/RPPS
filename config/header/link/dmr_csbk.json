@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DMR control signalling block after its BPTC (196,96) decode: last block, protect flag, opcode, feature set ID, 8",
+    "DMR control signaling block after its BPTC (196,96) decode: last block, protect flag, opcode, feature set ID, 8",
     "octets of data and the masked CRC-CCITT over the 10 octets before it, 96 bits"
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 9.1.8",

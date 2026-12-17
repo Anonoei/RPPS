@@ -169,7 +169,7 @@ def _smooth(f, n):
 
 def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_samples=2**21):
     """FSK / CPM parameters of baseband samples x (see the module); lo/hi: symbol rates searched (Hz). A signal whose
-    envelope (in its band) is not nearly constant is not analysed unless `force`"""
+    envelope (in its band) is not nearly constant is not analyzed unless `force`"""
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
     out = dict(envelope=envelope(x))
     if len(x) < 512:

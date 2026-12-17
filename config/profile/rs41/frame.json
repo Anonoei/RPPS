@@ -3,7 +3,7 @@
     "Vaisala RS41 radiosonde, 400-406 MHz: GFSK at 4800 bit/s, a 320-octet frame a second.",
     "The frame is found by its header, unmasked, its two interleaved Reed-Solomon (156,132) codewords corrected, and",
     "its six sub-blocks read, each under its own CRC-16:",
-    "status (frame number, serial), measurements, GPS time, raw GPS, GPS position (ECEF metres) and padding.",
+    "status (frame number, serial), measurements, GPS time, raw GPS, GPS position (ECEF meters) and padding.",
     "The measurements' conversion to temperature and humidity and the longer frames with an extra instrument are not",
     "done. Transmitting, a frame is its six sub-blocks' data as branches;",
     "type, length, CRCs, parity, mask and header are put in. The capture is the channel at `sps` samples a bit (38.4",

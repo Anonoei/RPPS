@@ -212,7 +212,7 @@ def frame(bits):
 
 def line_code(chips):
     """(manchester, differential, data bits) of hard chips: Manchester when nearly every pair is opposite; differential
-    when the XOR of neighbours frames with more bits fixed than the bits themselves"""
+    when the XOR of neighbors frames with more bits fixed than the bits themselves"""
     frac, _, data = manchester(chips)
     man = frac >= settings.telemetry.MANCHESTER
     bits = data if man else chips
@@ -271,7 +271,7 @@ def symmetry(x, Fs, carrier, nfft=4096, band=None, snr_db=None):
     Phase modulation by a real phase whose sign flips as often as not (data) has a real autocorrelation, so a spectrum
     symmetric about its carrier, with sidebands that hold power; a tone beside another signal mirrors badly, a tone in
     noise has no sidebands. A Hann window keeps a strong carrier's own leakage out of them.
-    band (Hz, centred) and snr_db (the signal's SNR in it): x was filtered to that band, so the noise is band-limited, not
+    band (Hz, centered) and snr_db (the signal's SNR in it): x was filtered to that band, so the noise is band-limited, not
     the median bin (which sits in the filter's stopband: in-band noise alone would stand clear of it, and mirror). Its
     level is then the band's mean over 1 + SNR"""
     x = np.asarray(x)

@@ -46,7 +46,7 @@ def channels_for(Fs, spacing):
 
 @lru_cache(maxsize=8)
 def _cutoff(taps, beta):
-    """The prototype's cutoff [channel spacings] at which neighbouring channels' squared responses add closest to one"""
+    """The prototype's cutoff [channel spacings] at which neighboring channels' squared responses add closest to one"""
     per, pad = 64, 64 # Points a channel period in time, and the zero padding that sets the frequency grid
     def ripple(fc):
         p = _shape(np.arange(taps*per)/per, taps, beta, fc)

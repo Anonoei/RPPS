@@ -82,8 +82,8 @@ def test_dpmr_noise(seed):
 # ---- the transmitter
 
 def test_the_transmitter_sends_the_specifications_frames():
-    """Preamble, header frame (its copies, colour code), payload frames (control channels with the identity halves,
-    payloads, colour code), end frame: what this file's transmitter sends, sample by sample"""
+    """Preamble, header frame (its copies, color code), payload frames (control channels with the identity halves,
+    payloads, color code), end frame: what this file's transmitter sends, sample by sample"""
     import rpps as rp
     rng = np.random.default_rng(7)
     r = lambda n: rng.integers(0, 2, n).astype(np.uint8)

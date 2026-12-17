@@ -5,7 +5,7 @@
     "tail bits, 216 scrambled bits (block 1), the 22-bit normal training sequence, 216 scrambled bits (block 2), tail",
     "bits. Training sequence 2: each block is a half-slot SCH/HD (or STCH) block of 124 information bits ((216, 101)",
     "interleaver). A traffic channel (speech or circuit data, the same training sequence 1) is not decoded:",
-    "it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended colour code (its synchronization",
+    "it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended color code (its synchronization",
     "burst gives them). The burst is found by its training sequence's waveform, so the capture is one channel at `sps`",
     "samples per symbol"
   ],
@@ -24,7 +24,7 @@
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
   "steps": [

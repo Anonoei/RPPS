@@ -1,6 +1,6 @@
 """Constellations: a set of points and the bit maps that say which bits each point carries
 
-A constellation is data, not code: any point set with any labelling is one, from config/constellation (`rp.symbol.load("QPSK")`) or
+A constellation is data, not code: any point set with any labeling is one, from config/constellation (`rp.symbol.load("QPSK")`) or
 built from points (`rp.symbol.Constellation(points, maps)`). PSK, QAM, APSK and ASK are generators of such point sets.
 """
 import math
@@ -33,7 +33,7 @@ class Constellation(Modulation):
 
     points: complex points. They are scaled to unit mean power (what the noise estimate and the LLR scale assume) unless
         normalize is False. The number must be a power of two; a point carries log2(number) bits.
-    maps: the ways of labelling the points: Mapping objects, or (labels, comment), or just labels. labels[point] is the value
+    maps: the ways of labeling the points: Mapping objects, or (labels, comment), or just labels. labels[point] is the value
         (bits, first bit most significant) the point carries. The first map is the one used unless `mapping` picks another.
         A map with a `turn` (radians; "rotate" in degrees in a definition) uses the points turned by it: a standard that
         labels the same set turned (DVB-S2 8PSK at k*45 degrees on 8PSK at 22.5 + k*45) is a map, not another constellation.
@@ -64,7 +64,7 @@ class Constellation(Modulation):
         given = [self._as_mapping(m) for m in (maps if maps else [Mapping(np.arange(len(pts)), "natural")])]
         every = expand_maps(pts, given)
         self.maps = [m for m in every if not m.turn] # The maps on these points: what a receiver that does not know the phase tries
-        self.turned = [m for m in every if m.turn] # Maps that turn the points (a standard's labelling of the set turned): by name only
+        self.turned = [m for m in every if m.turn] # Maps that turn the points (a standard's labeling of the set turned): by name only
         self.blind_maps, self._family = list(self.maps), {} # (_family: id of a turn of a turned map -> that map's name)
         for t in self.turned:
             for m in self._turns_of(pts, t):

@@ -2,7 +2,7 @@
   "comment": [
     "IEEE 802.11ac VHT PPDUs' headers, 20 MHz at 20 MS/s (any bandwidth's:",
     "the legacy fields and VHT-SIG-A are sent in each 20 MHz of it, so one 20 MHz channel of an 80 MHz PPDU reads):",
-    "each burst found and synchronised by the legacy training fields, then L-SIG and VHT-SIG-A (two symbols, BPSK then",
+    "each burst found and synchronized by the legacy training fields, then L-SIG and VHT-SIG-A (two symbols, BPSK then",
     "BPSK turned 90 degrees, BPSK 1/2 code, CRC-8) read. A burst whose VHT-SIG-A reads is a VHT PPDU:",
     "its bandwidth, streams, guard interval, coding and MCS are the message's fields;",
     "a failed one is something else (a legacy or HT burst: `ieee80211n/ht_mixed`). The data is not read. Receive only"

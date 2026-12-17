@@ -100,13 +100,13 @@ def parabola(prof, k):
 
 
 class Front:
-    """The channel centred and resampled to the symbol rate, one complex sample per symbol: `rp.signal.sample.FractionalPolyphase` with the channel's offset fused in
+    """The channel centered and resampled to the symbol rate, one complex sample per symbol: `rp.signal.sample.FractionalPolyphase` with the channel's offset fused in
 
         f = Front(cf, center_hz, step)           # step: input samples per symbol (20e6 / 10.7622e6 = 1.8582, trimmed to the clock error)
         z = f.process(block)                     # complex64, continuous across blocks (oscillator phase, filter history and the fractional read position are carried)
         f.step = ...                             # the clock trim: takes effect from the next block
 
-    A 6 MHz channel centred on 0 is a complex signal 6 MHz wide, so one complex sample per symbol (10.76 MS/s) holds all of it with no aliasing, and the real T/2 signal
+    A 6 MHz channel centered on 0 is a complex signal 6 MHz wide, so one complex sample per symbol (10.76 MS/s) holds all of it with no aliasing, and the real T/2 signal
     the offline receiver (atsc_probe) builds at 21.5 MS/s is not needed: a complex equalizer at one sample per symbol has the same two real degrees of freedom per symbol (see
     the module docstring). Z[0] is input sample 0 (no startup skip).
     """

@@ -73,7 +73,7 @@ def cycle_frequencies(x, Fs, nfft=64, conjugate=None, pfa=1e-3, merge=None):
     for conj in ((False, True) if conjugate is None else (conjugate,)):
         f, a, c = coherence(x, Fs, nfft, conjugate=conj)
         n = len(c)
-        merge_ = Fs/nfft if merge is None else merge # a feature shows in neighbouring channel pairs that far off
+        merge_ = Fs/nfft if merge is None else merge # a feature shows in neighboring channel pairs that far off
         # noise's coherence is Rayleigh: its scale from the median of all points; P(c > t) = exp(-t^2 / (2 s^2)), n points
         s = np.median(c)/np.sqrt(2*np.log(2))
         # (15% over Rayleigh's: measured on noise, the window over frames makes the tail heavier, and the points correlate)

@@ -10,7 +10,7 @@
     "parameters (dvbt2/auto finds them: FFT size and guard at acquisition, the others from L1-pre);",
     "`bbmode` the BBFRAMEs' mode (L1-post's plp_mode). Time interleaving over several T2 frames (TIME_IL_TYPE 1) is",
     "followed from the first interleaving frame's start. Not read:",
-    "MISO, time-frequency slicing, auxiliary streams, in-band signalling, repeated L1-post of the next frame, common",
+    "MISO, time-frequency slicing, auxiliary streams, in-band signaling, repeated L1-post of the next frame, common",
     "PLPs beside a data PLP (a second profile instance reads one), GSE. Receive only"
   ],
   "ref": "ETSI EN 302 755 V1.4.1",

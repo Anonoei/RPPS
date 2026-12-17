@@ -2,8 +2,8 @@
 
     inv = rp.analysis.burst.find(src, seconds=60)        # a source (rp.source.File, SigMF, Device) or an array (Fs=)
     print(inv)                                           # "4211 bursts in 60.0 s (12 the radio's own) ..."
-    inv.t0, inv.t1, inv.freq, inv.width, inv.snr, inv.level   # one value a burst (s, Hz from the centre, dB, dBFS)
-    real = inv[inv.artifact == 0]                        # without the radio's own (its LO at the centre, the band edges)
+    inv.t0, inv.t1, inv.freq, inv.width, inv.snr, inv.level   # one value a burst (s, Hz from the center, dB, dBFS)
+    real = inv[inv.artifact == 0]                        # without the radio's own (its LO at the center, the band edges)
 
     f = rp.analysis.burst.BurstFinder(Fs, cf=cf)         # the same as a stream: f.step(block) gives the bursts closed by
     for block in src(65536): done = f.step(block.data)   # it (an Inventory), f.close() the rest
@@ -12,15 +12,15 @@ The capture is cut into frames of `nfft` samples at fixed positions (no overlap,
 whose frames are shorter than the shortest burst wanted and whose bins are narrower than the narrowest. Each bin's noise
 level is a low percentile of its frames over a segment of `SEGMENT` frames, the median of the last `HISTORY` segments'
 (a bin a burst fills most of a segment keeps the level the segments before had), so the power over it is a unit-mean
-exponential where there is only noise. That ratio, averaged over `BINS` neighbouring bins, is tested at two levels with
+exponential where there is only noise. That ratio, averaged over `BINS` neighboring bins, is tested at two levels with
 the degrees of freedom of the Hann bins (rpps.math.spectral.periodogram_dof): a cell over the low one is part of a
 burst, a burst needs one cell over the high one (`PFA` false alarms a cell: at 20 MS/s, 1e-9 is one false burst every
-50 s). A burst is a connected region of such cells (neighbouring bins in one frame, overlapping or touching bins from one
+50 s). A burst is a connected region of such cells (neighboring bins in one frame, overlapping or touching bins from one
 frame to the next: a chirp's diagonal stays one burst), found from the runs of each frame by union-find, no loop over
 frames in Python; a burst open at a segment's end is carried into the next.
 
 A steady signal sets its bins' level and is not a burst: the survey (rp.analysis.survey) lists those. A burst on the
-capture's centre no wider than a tone (the receiver's LO leaking through; a modulated signal there is not) or within `EDGE` of a band edge (the
+capture's center no wider than a tone (the receiver's LO leaking through; a modulated signal there is not) or within `EDGE` of a band edge (the
 anti-alias filter's roll-off) is marked an artifact, not dropped; so is a burst of a few frames that starts or ends beside
 one `SPLATTER_DB` stronger (that one's keying spreading over the band).
 
@@ -41,8 +41,8 @@ from ...math.spectral import spectrogram
 from ... import _strings
 _s = _strings.of(__name__)
 
-CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the centre, a band edge, another burst's keying
-_HANN_VAR = 1/3 # bins^2: the power-weighted variance of a tone in a Hann periodogram (its neighbours a quarter of its bin)
+CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the center, a band edge, another burst's keying
+_HANN_VAR = 1/3 # bins^2: the power-weighted variance of a tone in a Hann periodogram (its neighbors a quarter of its bin)
 
 _FIELDS = ("t0", "t1", "freq", "width", "snr", "level", "cells", "artifact")
 
@@ -56,8 +56,8 @@ def frame_for(Fs, width):
 
 class Inventory:
     """Bursts found (see the module): one value a burst in t0, t1 (s from the stream's start), freq (Hz from the
-    centre), width (Hz), snr (dB, the burst's cells over the noise), level (dBFS, the burst's power), cells (frames x
-    bins it covers), artifact (0, CENTRE, EDGE, SPLATTER). Fs, cf, nfft; seconds: how much of the stream was read"""
+    center), width (Hz), snr (dB, the burst's cells over the noise), level (dBFS, the burst's power), cells (frames x
+    bins it covers), artifact (0, CENTER, EDGE, SPLATTER). Fs, cf, nfft; seconds: how much of the stream was read"""
     def __init__(self, Fs, cf=0.0, nfft=0, seconds=0.0, **cols):
         self.Fs, self.cf, self.nfft, self.seconds = float(Fs), float(cf), int(nfft), float(seconds)
         n = len(cols.get("t0", ()))
@@ -83,7 +83,7 @@ class Inventory:
 
     @property
     def mid(self):
-        """Absolute centre frequencies, Hz"""
+        """Absolute center frequencies, Hz"""
         return self.cf + self.freq
 
     def groups(self, **kw):

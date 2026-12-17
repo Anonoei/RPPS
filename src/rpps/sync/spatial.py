@@ -40,7 +40,7 @@ class PortEstimator(Stage):
     structure and the data cells; a port's known cells are the other ports' null cells (time or frequency orthogonal), or
     shared cells whose values are orthogonal over the training symbols (a cover code). On every carrier the observations
     are solved by least squares for the ports that send there; ports that the observations cannot tell apart there are
-    left to their neighbours. Across carriers each port's channel is the minimum mean square error estimate for echoes
+    left to their neighbors. Across carriers each port's channel is the minimum mean square error estimate for echoes
     over `span` samples at `snr` dB (as `rp.sync.PilotEqualizer`).
 
     Block estimation, by what the maps hold:
@@ -51,7 +51,7 @@ class PortEstimator(Stage):
     which turn the channel.
 
     **Pilots only:** windows of `block` symbols (default: the pilots' period), each solved by itself and placed at its
-    centre; a symbol's channel is interpolated between the windows around it, so a window is given once the next is in
+    center; a symbol's channel is interpolated between the windows around it, so a window is given once the next is in
     (`interpolate=False`: each window's own symbols have its channel).
     No phase is followed: a carrier offset must be small over a window.
 
@@ -191,7 +191,7 @@ class PortEstimator(Stage):
     # ---- pilots only
 
     def _window(self, st, last, out):
-        """The window in hand solved: the one before it, whose neighbours are both known now, goes out"""
+        """The window in hand solved: the one before it, whose neighbors are both known now, goes out"""
         sums = None
         for l, y in st.win:
             if any(len(o.symbol(l).pilots) for o in self.maps): # (a symbol with no known cell adds nothing)
@@ -202,7 +202,7 @@ class PortEstimator(Stage):
         else:
             new = (st.win, self._solve(sums, None if st.prev is None else st.prev[1])) if st.win else None
         st.win = []
-        if not self.interpolate: # (no neighbour is waited for: a window goes out as it is solved, so a restart loses none)
+        if not self.interpolate: # (no neighbor is waited for: a window goes out as it is solved, so a restart loses none)
             if new is not None:
                 out.extend((y, new[1]) for _, y in new[0])
                 st.H, st.prev = new[1], new

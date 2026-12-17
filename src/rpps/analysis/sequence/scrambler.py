@@ -327,7 +327,7 @@ def cached_scrambler(ref):
     return _config.read(_config.find("scramble", ref))
 
 def known_search(bits, period, at, value=1, max_degree=20):
-    """An additive LFSR scrambler, from bits whose value before scrambling is known in every frame (idle signalling bits):
+    """An additive LFSR scrambler, from bits whose value before scrambling is known in every frame (idle signaling bits):
     {"taps", "restart", "first", "keystream"}, or None
 
         found = known_search(b, 512, at=range(128, 136))       # byte 16 of each 512-bit frame idles at 0xFF

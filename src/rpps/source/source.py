@@ -419,7 +419,7 @@ class Memory(Source):
     @classmethod
     def capture(cls, source, count, block=2**16, skip=0):
         """The next `count` samples of a source (a Device), held: blocks as they come, then nothing more is read. The
-        rate and centre are what the source settled on; dropped samples during the capture are in `.dropped`.
+        rate and center are what the source settled on; dropped samples during the capture are in `.dropped`.
         skip: samples to read and throw away first (a radio just tuned can still deliver the old frequency for a while)"""
         _memory.need(16*int(count), f"capturing {int(count)} samples", "record to a file instead (source(block) >> sink)")
         out, n, thrown = [], 0, 0
@@ -724,7 +724,7 @@ class Sink:
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
     fmt: a format name or SigMF datatype ("cf32", "ci16", "ci16_le"); None: what the extension names, else cf32.
-    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
+    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, center frequency and
     receive context from the blocks (or Fs, cf and context here, which win), with a capture where cf changes and an
     annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)

@@ -537,7 +537,7 @@ class Chain(Searching):
     def cut(self, region, layer=0):
         """Take a Region out: its time becomes the part of the record looked at, its band steps after `layer`, in place
         of those that came after it (a band too wide to resample is left alone). A search of what that gives keeps to
-        the signals in the band: its neighbours are still in the samples. -> what was done, in words"""
+        the signals in the band: its neighbors are still in the samples. -> what was done, in words"""
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "samples":
             raise ValueError(_s.only_samples_are_cut_out())
         Fs, sps = self.layers[layer]["Fs"], self.layers[layer]["sps"]
