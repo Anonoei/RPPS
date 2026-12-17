@@ -60,6 +60,7 @@ CORE = ("ais/vhf", "ais/vhf@independent", "ax25/afsk1200", "ble/adv", "dmr/lc", 
         "dvbs/qpsk_1_2", "dvbs2/normal", "ieee80211b/long")
 
 TOP, BOTTOM = 30, -12                # Es/N0 [dB] looked between
+TOPS = {"ieee80211a/ofdm": 42}       # ... further up, where a "symbol" is a whole OFDM symbol (64 samples: 64-QAM's 22 dB is 40)
 PASS = 0.9                           # the share of frames a threshold and an offset range are read at
 BER_AT = 1e-2
 MARGIN = 3.0                         # dB over the threshold the offsets are tried at
@@ -291,6 +292,7 @@ def noisy(L, esn0, trial, seed, offset=0.0):
 class Sweep:
     def __init__(self, L, case, opt):
         self.L, self.opt, self.t0 = L, opt, time.time()
+        self.top = TOPS.get(case, TOP)
         self.seed = opt["seed"]*1_000_003 + zlib.crc32(case.encode())
         self.points = {}
 
@@ -309,12 +311,12 @@ class Sweep:
 
     def curve(self):
         """[[Es/N0, share, frames]]: from where nothing comes through to where all does, 1 dB apart"""
-        if self.share(TOP) == 0:
-            return [[TOP, 0.0, self.points[TOP, 0.0][1]]]
-        lo, hi = BOTTOM, TOP # half comes through somewhere between
+        if self.share(self.top) == 0:
+            return [[self.top, 0.0, self.points[self.top, 0.0][1]]]
+        lo, hi = BOTTOM, self.top # half comes through somewhere between
         while hi - lo > 1:
             mid = (lo + hi)//2
-            if self.share(mid) >= 0.5*self.share(TOP):
+            if self.share(mid) >= 0.5*self.share(self.top):
                 hi = mid
             else:
                 lo = mid
@@ -322,9 +324,9 @@ class Sweep:
         while e > BOTTOM and self.share(e) > 0.02:
             e -= 1
         e, full = hi, 0
-        while e < TOP and full < 2:
+        while e < self.top and full < 2:
             e += 1
-            full = full + 1 if self.share(e) >= max(0.99, self.share(TOP)) else 0
+            full = full + 1 if self.share(e) >= max(0.99, self.share(self.top)) else 0
         return [[s, g/t, t] for (s, f), (g, t) in sorted(self.points.items()) if f == 0]
 
 def threshold(points, target=PASS):
@@ -404,7 +406,7 @@ def run_case(job):
             out["threshold"] = threshold(out["frames"])
             out["offsets"] = out["range"] = None
             if out["threshold"] is not None:
-                e = round(min(out["threshold"] + MARGIN, TOP), 1)
+                e = round(min(out["threshold"] + MARGIN, s.top), 1)
                 pts = [(0.0, s.share(e))]
                 for sign in (-1, 1): # outward, until it has failed twice in a row
                     failed = 0
