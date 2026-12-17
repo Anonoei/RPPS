@@ -6,6 +6,8 @@ from ...math import gf2
 
 from .code_type import CodeType, register
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("syndrome")
 class syndrome(CodeType):
@@ -25,7 +27,7 @@ class syndrome(CodeType):
         k, n = G.shape
         r = H.shape[0]
         if r > settings.syndrome.MAX_CHECK_BITS:
-            raise ValueError(f"Syndrome table needs 2^{r} entries: too many (limit 2^{settings.syndrome.MAX_CHECK_BITS})")
+            raise ValueError(_s.syndrome_table_needs_2_entries_too(r=r, settings_syndrome_max_check_bits=settings.syndrome.MAX_CHECK_BITS))
         super().__init__(log, None, k, n)
         self.H = H
         self.t = min_distance_t(G) if t is None else int(t)
@@ -36,7 +38,7 @@ class syndrome(CodeType):
         cols = (H.astype(np.int64) * self._weights[:, None]).sum(axis=0) # Syndrome of each single-bit error
         for w in range(1, self.t + 1):
             if comb(n, w) > 1 << 22:
-                raise ValueError(f"t={self.t}: too many error patterns of weight {w} in {n} bits")
+                raise ValueError(_s.t_too_many_error_patterns_of(t=self.t, w=w, n=n))
             for pos in itertools.combinations(range(n), w):
                 s = int(np.bitwise_xor.reduce(cols[list(pos)]))
                 if self.weight[s] < 0:
@@ -58,7 +60,7 @@ def min_distance_t(G):
     G = np.asarray(G, dtype=np.uint8)
     k = G.shape[0]
     if k > 20:
-        raise ValueError(f"k={k}: too many codewords to find the minimum distance, give t")
+        raise ValueError(_s.k_too_many_codewords_to_find(k=k))
     msgs = ((np.arange(1, 1 << k)[:, None] >> np.arange(k - 1, -1, -1)) & 1).astype(np.uint8)
     d = int(((msgs @ G) % 2).sum(axis=1).min())
     return (d - 1)//2

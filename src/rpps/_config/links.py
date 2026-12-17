@@ -16,6 +16,8 @@ from .files import _files, find
 from .paths import PATH_CONFIG, roots
 from .reading import _head, read_raw
 from .definitions import read
+from .. import _strings
+_s = _strings.of(__name__)
 
 PAIRS = "pairs"
 DOMAINS = ("profile", "system")
@@ -40,7 +42,7 @@ def check_link(link, where):
     if link is None:
         return {}
     if not isinstance(link, dict):
-        raise ConfigError(f"{where}: \"link\" is {{field: value}}, not {link!r}")
+        raise ConfigError(_s.link_is_not(where=where, link=link))
     known, out = links(), {}
     for field, v in link.items():
         if v is None or field == "comment":
@@ -48,11 +50,11 @@ def check_link(link, where):
         vs = _list(v)
         if field == PAIRS:
             if not vs or not all(isinstance(x, str) for x in vs):
-                raise ConfigError(f"{where}: link \"pairs\" is a list of profile names, not {v!r}")
+                raise ConfigError(_s.link_pairs_is_a_list_of(where=where, v=v))
         elif field not in known:
-            raise ConfigError(f"{where}: link has no field {field!r} (has {', '.join([*known, PAIRS])})")
+            raise ConfigError(_s.link_has_no_field_has(where=where, field=field, join_known_pairs=', '.join([*known, PAIRS])))
         elif not vs or (bad := [x for x in vs if not isinstance(x, str) or x not in known[field]["values"]]):
-            raise ConfigError(f"{where}: link {field} is one or more of {', '.join(known[field]['values'])}, not {v!r}")
+            raise ConfigError(_s.link_is_one_or_more_of(where=where, field=field, join_known_field=', '.join(known[field]['values']), v=v))
         out[field] = vs
     return out
 
@@ -61,7 +63,7 @@ def link_of(domain, name):
     one that says none"""
     file = find(domain, name)
     if file is None:
-        raise ConfigError(f"{domain}/{name}: not found")
+        raise ConfigError(_s.not_found(domain=domain, name=name))
     return _file_link(domain, file, f"{domain}/{name}")
 
 def _file_link(domain, file, where):
@@ -103,9 +105,9 @@ def linked(query=None, all=False, **fields):
         if field == PAIRS:
             continue
         if field not in known:
-            raise ConfigError(f"no link field {field!r} (have {', '.join([*known, PAIRS])})")
+            raise ConfigError(_s.no_link_field_have(field=field, join_known_pairs=', '.join([*known, PAIRS])))
         if bad := [v for v in vs if v not in known[field]["values"]]:
-            raise ConfigError(f"no link {field} {bad[0]!r} (have {', '.join(known[field]['values'])})")
+            raise ConfigError(_s.no_link_have(field=field, bad=bad[0], join_known_field=', '.join(known[field]['values'])))
     found: dict = {}
     seen = set()
     for root in roots():

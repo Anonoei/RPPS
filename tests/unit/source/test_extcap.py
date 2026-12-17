@@ -71,7 +71,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
     (tmp_path/"in.bin").write_bytes(frame)
-    prm = ["--param", "centre=0", "--param", "sps=10"]
+    prm = ["--param", "center=0", "--param", "sps=10"]
     assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
     fifo = tmp_path/"wireshark.fifo"
     os.mkfifo(fifo)
@@ -79,7 +79,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] not in (b"RPSW", b"RPST")))
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", str(fifo), "--profile", "ax25/afsk1200",
-                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "center=0,sps=10"]) == 0
     reader.join(30)
     assert got == [frame]
 
@@ -197,7 +197,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
     (tmp_path/"in.bin").write_bytes(frame)
-    prm = ["--param", "centre=0", "--param", "sps=10"]
+    prm = ["--param", "center=0", "--param", "sps=10"]
     assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
     got = []
     def read():
@@ -206,7 +206,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     reader = threading.Thread(target=read)
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", name, "--profile", "ax25/afsk1200",
-                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "center=0,sps=10"]) == 0
     reader.join(30)
     assert got == [frame]
 

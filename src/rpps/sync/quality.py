@@ -48,6 +48,8 @@ from ..base import Stage
 from . import settings
 from .._sentinel import SENTINEL
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Quality:
     """Es/N0, Eb/N0 and friends of a set of symbols (see `measure`)
@@ -89,7 +91,7 @@ def measure(y, points, bits=None, rate=1.0, sps=None):
     """
     y = np.asarray(y)
     if len(y) < 8:
-        raise ValueError("Need at least 8 symbols")
+        raise ValueError(_s.need_at_least_8_symbols())
     y, pts = fit_scale(y, points)
     _, var, near = mixture_fit(y, pts) # var per real axis
     esn0 = 10*np.log10(1/(2*var))
@@ -143,11 +145,11 @@ def from_sequence(y, ref, periodic=True, guard=2, sps=1.0):
     ref = np.asarray(ref, dtype=np.complex128)
     N = len(ref)
     if len(y) != N or N < 8:
-        raise ValueError(f"from_sequence needs y as long as ref (at least 8): {len(y)} and {N}")
+        raise ValueError(_s.from_sequence_needs_y_as_long(len_y=len(y), n=N))
     ref = ref/np.sqrt(np.mean(np.abs(ref)**2))
     if periodic:
         if 2*guard + 1 >= N//2:
-            raise ValueError(f"guard {guard} leaves too few noise lags in {N}")
+            raise ValueError(_s.guard_leaves_too_few_noise_lags(guard=guard, n=N))
         c = ifft(fft(y)*np.conj(fft(ref))) # c[k] = mean_n y[n] conj(ref[n - k])
         p = np.abs(c)**2
         k = int(np.argmax(p))
@@ -336,7 +338,7 @@ def summary(y, points):
     wrong, the errors read low"""
     y = np.asarray(y, dtype=np.complex128)
     if len(y) < 8:
-        raise ValueError("Need at least 8 symbols")
+        raise ValueError(_s.need_at_least_8_symbols())
     E = errors(y, points)
     d, e = E.ideal, E.vector
     k = int(np.argmax(E.evm_pct))

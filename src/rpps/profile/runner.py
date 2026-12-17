@@ -40,6 +40,8 @@ from .units import MessageUnits
 from ..base import control as _control
 from .steps import STAGE, DECODE
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Slot:
     """One operator of a runner and its stream positions"""
@@ -143,16 +145,13 @@ class Runner(ChangeControl, Rerun, Reporting):
         if direction == "tx":
             framers = [e for e in self.entries.values() if e.schedule or e.frame is not None] or list(self.entries.values())
             if len(framers) > 1 and any(e.frame is None and not e.schedule for e in framers):
-                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]} "
-                                  f"(one of several says its \"frame\": items, or \"call\")")
+                raise ConfigError(_s.several_controls_could_frame_the_transmit(name=name, e_header_for=[e.header for e in framers]))
             for e in framers:
                 if e.frame_step is not None and e.frame_step not in self.step_slots:
-                    raise ConfigError(f"{name}: controls[{e.header!r}] frame_step {e.frame_step!r} is no step "
-                                      f"({sorted(self.step_slots)})")
+                    raise ConfigError(_s.controls_frame_step_is_no_step(name=name, e_header=e.header, e_frame_step=e.frame_step, sorted_step_slots=sorted(self.step_slots)))
                 at = self.step_slots[e.frame_step][0] if e.frame_step is not None else 0
                 if at in self.framers.values():
-                    raise ConfigError(f"{name}: controls {[h for h, a in self.framers.items() if a == at] + [e.header]} "
-                                      f"both frame step {self.slots[at].step.id!r} on transmit")
+                    raise ConfigError(_s.controls_both_frame_step_on_transmit(name=name, h_for_h=[h for h, a in self.framers.items() if a == at] + [e.header], slots_at_step=self.slots[at].step.id))
                 self.framers[e.header] = at
         self._frame_fields = {}
         # Receive: the re-run span, from the earliest step a header drives that comes before the header
@@ -175,7 +174,7 @@ class Runner(ChangeControl, Rerun, Reporting):
                 spec = self.slots[idx[-1]].step.spec.get("message")
                 if spec:
                     if self.span is not None and idx[-1] >= self.span:
-                        raise ConfigError(f"{name}: step {sid!r} cuts messages inside the re-run span")
+                        raise ConfigError(_s.step_cuts_messages_inside_the_re(name=name, sid=sid))
                     units[idx[-1]] = spec
         self.units = MessageUnits(units)
         self.stop = len(self.slots) # Slots this runner runs itself: a parallel runner stops where its region starts
@@ -313,11 +312,10 @@ class Runner(ChangeControl, Rerun, Reporting):
             given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
             data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
         if len(self.framers) > 1 and fields and (not isinstance(fields, dict) or set(fields) - set(self.framers)):
-            raise ConfigError(f"{self.name}: several controls frame the transmit side: fields are {{header: fields}} of "
-                              f"{sorted(self.framers)}, not {fields}")
+            raise ConfigError(_s.several_controls_frame_the_transmit_side(name=self.name, sorted_framers=sorted(self.framers), fields=fields))
         self._frame_fields = {h: ((fields or {}).get(h) if len(self.framers) > 1 else fields) for h in self.framers}
         if fields and not self.framers:
-            raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
+            raise ConfigError(_s.given_fields_but_no_header_s(name=self.name, fields=fields))
         return data, (self.span if self.span is not None else self.stop)
 
     def _forget(self):
@@ -503,12 +501,10 @@ class Runner(ChangeControl, Rerun, Reporting):
                     slot.rate = len(out)/len(piece)
                 rate = slot.rate
             m = out.meta.fork()
-            at = slot.out_next
-            if at is None:
-                at = int(round(piece.meta.pos*(rate or 1.0)))
-            m.pos = at
-            if slot.out_next is not None or len(piece) or len(out): # (nothing in yet says nothing about where it starts)
-                slot.out_next = at + len(out)
+            if slot.out_next is None:
+                slot.out_next = int(round(piece.meta.pos*(rate or 1.0)))
+            m.pos = slot.out_next
+            slot.out_next += len(out)
             out.meta = m
         if (not slot.map and (len(piece) or len(out))) or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
             slot.map.add(piece.meta.pos, out.meta.pos, rate or 1.0)

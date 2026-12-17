@@ -20,6 +20,8 @@ import numpy as np
 
 from ..errors import ConfigError
 from .hdlc import hdlc
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def _columns(lengths):
@@ -41,7 +43,7 @@ class counted(hdlc):
             self.parity = [(int(a), int(b)) for a, b in rs["parity"]]
             self.field = (int(str(rs.get("poly", "0x11d")), 0), int(rs.get("fcr", 0)), int(rs.get("prim", 1)))
         except KeyError as e:
-            raise ConfigError(f"frame \"burst\" needs {e}") from None
+            raise ConfigError(_s.frame_burst_needs(e=e)) from None
         self.head_encoder, self.head_decoder = head.encoder, head.decoder
         self.head_k, self.head_n = self.head_encoder.num, self.head_encoder.den
         self.roots = self.parity[-1][1]
@@ -71,7 +73,7 @@ class counted(hdlc):
         """A burst's bits: the header, then `bits` over their codewords"""
         n = len(bits)
         if not 0 < n < 1 << self.width:
-            raise ValueError(f"a burst holds 1 to {(1 << self.width) - 1} bits, not {n}")
+            raise ValueError(_s.a_burst_holds_1_to_bits(width=(1 << self.width) - 1, n=n))
         head = np.zeros(self.head_k, bool)
         value = [(n >> i) & 1 for i in range(self.width)]
         head[self.first:self.first + self.width] = value if self.length_order == "lsb" else value[::-1]

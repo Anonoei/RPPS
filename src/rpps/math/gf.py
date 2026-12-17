@@ -1,5 +1,7 @@
 """Finite field GF(2^m) arithmetic"""
 import numpy as np
+from .. import _strings
+_s = _strings.of(__name__)
 
 class GF:
     """GF(2^m) with log tables
@@ -14,7 +16,7 @@ class GF:
         self.poly = poly
         self.size = 2**m
         if poly >> m != 1:
-            raise ValueError(f"GF(2^{m}): the field polynomial {poly:#x} is not of degree {m}")
+            raise ValueError(_s.gf_2_the_field_polynomial_is(m=m, poly=poly))
         if (m, poly) not in GF._TABLES:
             exp = np.zeros(2*self.size, dtype=np.int64)
             log = np.zeros(self.size, dtype=np.int64)

@@ -7,6 +7,8 @@ from ...base import Meta, Stage
 from ...signal.filters.shaping import rrc_pulse
 from ...math.interp import peak, fractional, REACH, parabolic_offset
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def matrix_mf(x, centres, sps, beta=0.2, span=8):
     """Matched filter + symbol sampling as a (banded) matrix: y = W @ x
@@ -25,7 +27,7 @@ def matrix_mf(x, centres, sps, beta=0.2, span=8):
     j0 = np.ceil(centres - S).astype(np.int64)
     lags = np.arange(int(np.ceil(2*S)) + 2)
     if len(j0) and (j0.min() < 0 or j0.max() + len(lags) > len(x)): # (numpy would wrap a negative index round)
-        raise IndexError("matrix_mf: a symbol's support runs outside x")
+        raise IndexError(_s.matrix_mf_a_symbol_s_support())
     idx = j0[:, None] + lags
     w = _rrc_rows(j0 - np.asarray(centres, dtype=np.float64), lags, sps, beta)
     w /= np.sqrt(np.sum(w**2, axis=1, keepdims=True))
@@ -54,7 +56,7 @@ def _rrc_rows(off, lags, sps, beta):
         w[edge] = rrc_pulse(t[edge], beta)
     return w
 
-def centres_in(n, t0, sps, span=8):
+def centers_in(n, t0, sps, span=8):
     """Symbol centres t0 + k*sps whose whole support fits in n samples"""
     last = n - span*sps - 5
     if last < t0:
@@ -106,7 +108,7 @@ def _best_tau_rows(x, sps, beta=0.2, span=8, lo=0, hi=None, grid=16):
     for g in range(grid):
         tau = g*sps/grid
         k0 = int(np.ceil((lo + S + 5 - tau)/sps))
-        c = centres_in(hi, tau + k0*sps, sps, span)
+        c = centers_in(hi, tau + k0*sps, sps, span)
         energy[g] = np.mean(np.abs(matrix_mf(seg, c, sps, beta, span))**2) if len(c) else 0.0
     g, d = peak(energy, circular=True, log=False)
     return ((g + d)*sps/grid) % sps, float(energy[g])
@@ -155,7 +157,7 @@ class Mat(Stage):
             while np.ceil(st.t_next - self.span*sps) < 0:
                 st.t_next += sps
         samples = samples if st.buffer is None else np.concatenate((st.buffer, samples))
-        centres = centres_in(len(samples), st.t_next, sps, self.span)
+        centres = centers_in(len(samples), st.t_next, sps, self.span)
 
         out = np.zeros(0, dtype=np.complex64)
         nxt = st.t_next

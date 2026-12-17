@@ -9,6 +9,8 @@ from ..base.data import Digital
 from ..base.kernel import Form, Kernel
 from ..base.types import Category, Rep, dtype
 from ..errors import StreamError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class HeaderDecode(Kernel):
     """A framed header (`rpps.link.header.Header`) of fixed size, one frame a row: its fields and CRC read, and the payload
@@ -26,7 +28,7 @@ class HeaderDecode(Kernel):
         op = self.op
         R, L = b.x.shape
         if L > self.length:
-            raise StreamError(f"{self.name}: a row of {L} bits holds more than one frame of {self.length}")
+            raise StreamError(_s.a_row_of_bits_holds_more(name=self.name, l=L, length=self.length))
         hb = op.header_bits
         bits = (b.x < 0) if b.form.dt == dtype.LLR else b.x.astype(bool)
         head = bits[:, :hb] if L >= hb else None
@@ -47,7 +49,7 @@ class HeaderDecode(Kernel):
             n = min(n if n is not None else self.length, self.length - hb - op.fcs_bits, L - hb)
             lengths[i] = max(int(n), 0)
         if len(set(lengths.values())) > 1:
-            raise StreamError(f"{self.name}: frames of one batch gave different lengths {sorted(set(lengths.values()))}")
+            raise StreamError(_s.frames_of_one_batch_gave_different(name=self.name, sorted_set_lengths=sorted(set(lengths.values()))))
         n = next(iter(lengths.values()), 0)
         y = bits[:, hb:hb + n] if head is not None else bits[:, :0]
         for i, fields in read.items(): # (a header that failed said so above)

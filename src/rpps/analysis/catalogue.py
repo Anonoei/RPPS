@@ -34,6 +34,8 @@ import functools
 from pysdrlib import units
 from .. import _config
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 # feature: (weight, default relative tolerance)
 WEIGHTS = {"modulation": (2.0, None), "baud": (3.0, 0.005), "chip_rate": (3.0, 0.005), "code_length": (2.0, 0.0),
@@ -64,7 +66,7 @@ def load_system(name, obj):
     "tags", and each feature}"""
     unknown = set(obj.get("features") or {}) - set(WEIGHTS)
     if unknown:
-        raise ConfigError(f"system/{name}: no features {sorted(unknown)} (has {sorted(WEIGHTS)})")
+        raise ConfigError(_s.system_no_features_has(name=name, sorted_unknown=sorted(unknown), sorted_weights=sorted(WEIGHTS)))
     _config.check_link(obj.get("link"), f"system/{name}")
     return {"name": obj.get("title", name), "ref": obj.get("ref"), "id": name, "profile": obj.get("profile"),
             "also": list(obj.get("also") or []),

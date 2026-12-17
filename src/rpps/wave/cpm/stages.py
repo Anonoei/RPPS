@@ -11,6 +11,8 @@ from ...sync import track
 from .modulation import Modulation, Modulator, load
 from ...math.fft import fft
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _modulation(mod):
     return mod if isinstance(mod, Modulation) else load(mod)
@@ -31,7 +33,7 @@ class CPM(Stage):
     def __init__(self, mod, sps=8):
         self.mod, self.sps = _modulation(mod), int(sps)
         if self.sps != sps or self.sps < 1:
-            raise ValueError(f"CPM: whole samples a symbol, not {sps} (resample afterwards)")
+            raise ValueError(_s.cpm_whole_samples_a_symbol_not(sps=sps))
 
     def __str__(self):
         return f"CPM({self.mod.name}, {self.sps})"
@@ -46,12 +48,12 @@ class CPM(Stage):
         x = np.asarray(bits)
         if x.dtype.kind == "c":
             if self.mod.bits_per_symbol != 1 or (x.size and np.abs(x - np.where(x.real < 0, -1, 1)).max() > 1e-3):
-                raise ValueError(f"CPM: symbols are a binary modulation's +1 (a 0) and -1 (a 1), not of {self.mod.name}")
+                raise ValueError(_s.cpm_symbols_are_a_binary_modulation(mod_name=self.mod.name))
             x = x.real < 0
         elif x.dtype.kind == "f":
             x = x < 0 # (LLRs: their hard decisions)
         elif x.dtype != bool and x.size and x.max() > 1:
-            raise ValueError("CPM takes bits")
+            raise ValueError(_s.cpm_takes_bits())
         x = np.concatenate((st.rest, x.astype(np.uint8)))
         k = self.mod.bits_per_symbol
         n = len(x)//k*k
@@ -111,8 +113,7 @@ class CPMDemod(Stage):
     def new_state(self, meta):
         ns = int(round(meta.sps))
         if ns < 2 or abs(meta.sps - ns) > 1e-6:
-            raise ValueError(f"CPMDemod: a whole number of samples a symbol, 2 or more, not {meta.sps:g} (rp.sync.CPMSync "
-                             "gives it, or resample)")
+            raise ValueError(_s.cpmdemod_a_whole_number_of_samples(meta_sps=meta.sps))
         rx = self.mod.receiver(ns, self.reduce)
         T = self.mod.period
         W = int(round(self.window*meta.Fs/ns))

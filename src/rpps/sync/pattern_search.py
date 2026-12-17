@@ -78,6 +78,8 @@ from .burst import BurstTx
 from . import settings
 from ..math.fft import fft, ifft
 from ..math.interp import parabolic_offset
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class PatternHit(SimpleNamespace):
@@ -138,7 +140,7 @@ class _Searcher:
         self.pfa, self.limit = float(pfa), int(limit)
         periods = {p.period for p, _ in patterns.values()}
         if len(periods) > 1:
-            raise ValueError("PatternSearch: patterns searched together repeat with one period, or none")
+            raise ValueError(_s.patternsearch_patterns_searched_together_repeat_with())
         self.period = periods.pop()
         self.span = max(p.span for p, _ in patterns.values())
         longest = max(len(w) for p, _ in patterns.values() for w in p.waves)
@@ -498,13 +500,13 @@ def _patterns(spec):
             from .. import sequence
             p = sequence.load(p.removeprefix("sequence/"))
         if not isinstance(p, Pattern):
-            raise TypeError(f"PatternSearch: a rpps.sequence.Pattern or its definition's name, not {type(p).__name__}")
+            raise TypeError(_s.patternsearch_a_rpps_sequence_pattern_or(type_p_name=type(p).__name__))
         return p
     if not isinstance(spec, dict):
         p = one(spec)
         return {p.name: (p, {})}
     if not spec:
-        raise ValueError("PatternSearch: no pattern")
+        raise ValueError(_s.patternsearch_no_pattern())
     out = {}
     for name, v in spec.items():
         p, fields = v if isinstance(v, tuple) else (v, {})
@@ -540,9 +542,9 @@ class PatternSearch(Pipe):
         self.patterns = _patterns(patterns)
         lo, hi = freq if isinstance(freq, (tuple, list)) else (-abs(freq), abs(freq))
         if lo > hi or not 0 < pfa < 1 or limit < 1 or drift < 0:
-            raise ValueError("PatternSearch: freq is a range, pfa a probability, limit 1 or more, drift 0 or more")
+            raise ValueError(_s.patternsearch_freq_is_a_range_pfa())
         if rep not in ("samples", "symbols"):
-            raise ValueError(f"PatternSearch: rep is samples or symbols, not {rep!r}")
+            raise ValueError(_s.one_of(what="PatternSearch: rep", choices=('samples', 'symbols'), got=rep))
         self.freq, self.step, self.drift, self.drift_step = (float(lo), float(hi)), step, float(drift), drift_step
         self.pfa, self.window, self.limit = float(pfa), window, int(limit)
         self.data, self.length, self.guard = bool(data), length, dict(guard or {})
@@ -560,7 +562,7 @@ class PatternSearch(Pipe):
         if Fs not in self._made:
             for p, _ in self.patterns.values():
                 if p.rate is not None and Fs != 1.0 and abs(p.rate - Fs) > 1e-6*Fs:
-                    raise ValueError(f"{self}: the pattern is at {p.rate:g} samples/s, the stream at {Fs:g} (resample first)")
+                    raise ValueError(_s.the_pattern_is_at_samples_s(value=self, p_rate=p.rate, fs=Fs))
             guard = dict(self.guard)
             if "freq" in guard:
                 guard["freq"] = guard["freq"]/Fs

@@ -44,7 +44,7 @@
     "0": {
       "start": 0,
       "duration": 405000,
-      "centre": 0,
+      "center": 0,
       "count": 0,
       "frames": [{"type": 1, "start": 0, "offset": -1750000.0}, {"type": 2, "start": 0, "offset": 1500000.0}]
     }

@@ -15,6 +15,8 @@ import numpy as np
 from ..base import Stage
 from ..base.types import Rep
 from ..base.control import anchor
+from .. import _strings
+_s = _strings.of(__name__)
 
 class RunTiming(Stage):
     """Envelope (real, or complex: its magnitude) to one value per dot unit, 1.0 on and 0.0 off
@@ -39,13 +41,13 @@ class RunTiming(Stage):
                  history=48, name="runs", skew=0.0, lead=0):
         lo, hi = float(unit[0]), float(unit[1])
         if not 0 < lo <= hi:
-            raise ValueError("unit is (shortest, longest) dot in seconds")
+            raise ValueError(_s.unit_is_shortest_longest_dot_in())
         self.unit, self.on, self.off = (lo, hi), np.asarray(on, float), np.asarray(off, float)
         self.smooth, self.window, self.gate = float(smooth), float(window), float(gate)
         self.group, self.history, self.name = int(group), int(history), name
         self.skew, self.lead = float(skew), int(lead)
         if not -0.5 < self.skew < 0.5:
-            raise ValueError("skew is under half a unit, either way")
+            raise ValueError(_s.skew_is_under_half_a_unit())
 
     def __str__(self):
         return f"RunTiming({self.unit[0]:g}..{self.unit[1]:g} s)"
@@ -201,9 +203,9 @@ class RunTimingTx(Stage):
         self.sps, self.ramp = int(sps), float(ramp)
         self.hold = int(round(float(hold)*self.sps))
         if not 0 <= self.hold < self.sps:
-            raise ValueError("hold is 0 to under one unit")
+            raise ValueError(_s.hold_is_0_to_under_one())
         if self.sps < 1:
-            raise ValueError("sps is the samples of a unit, 1 or more")
+            raise ValueError(_s.sps_is_the_samples_of_a())
 
     def __str__(self):
         return f"RunTimingTx({self.sps})"

@@ -245,7 +245,7 @@ def _plan():
                      "12": {"fields": {"waveform": 12, "content": 3}}},
         "frame_types": {"1": {"duration": 3*32400, "btu": {"duration": 32400, "bw": 700e3, "symbol_rate": 500e3},
                               "time_units": 3, "grid": [0], "sections": [[1, 0], [130, 0], [12, 0]]}},
-        "sequences": {"0": {"start": 0, "duration": 3*32400, "centre": 0, "count": 0,
+        "sequences": {"0": {"start": 0, "duration": 3*32400, "center": 0, "count": 0,
                             "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
 
 def test_a_plan_says_each_bursts_waveform(rng):
@@ -361,7 +361,7 @@ def test_spread_bursts_far_under_the_noise_on_a_plan(rng, w, esn0):
         "tx_types": {"1": {"fields": {"waveform": w, "content": 4}}},
         "frame_types": {"1": {"duration": 3*ticks, "btu": {"duration": ticks, "bw": 700e3, "symbol_rate": 500e3},
                               "time_units": 3, "grid": [0], "sections": [[1, 0]]*3}},
-        "sequences": {"0": {"start": 0, "duration": 3*ticks, "centre": 0, "count": 0,
+        "sequences": {"0": {"start": 0, "duration": 3*ticks, "center": 0, "count": 0,
                             "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
     x, payloads = np.zeros(6*slot*SPS + 8000, complex), []
     for k in range(6):

@@ -664,7 +664,7 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
     around t0, corrected feed-forward: (mean squared decision error, symbols, shift, carrier in Hz) of the best, a later
     shift only when its error is under `margin` of the best so far"""
     from ...sync.acquire import correct
-    from ...sync.time.mat import matrix_mf, centres_in
+    from ...sync.time.mat import matrix_mf, centers_in
     n_ = np.arange(len(seg))
     best = None
     for df in shifts:
@@ -672,7 +672,7 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
         for f in (0.0, 0.25, 0.5, 0.75):
             tf = t0 + f*sps
             tf -= np.floor((tf - 8*sps - 5)/sps)*sps
-            y = matrix_mf(sg, centres_in(len(sg), tf, sps, 8), sps, beta, 8)
+            y = matrix_mf(sg, centers_in(len(sg), tf, sps, 8), sps, beta, 8)
             y, r, _ = correct(y/np.sqrt(np.mean(np.abs(y)**2)), pts, M)
             e = float(np.mean(np.min(np.abs(y[:, None] - pts[None, :])**2, axis=1)))
             if best is None or e < margin*best[0]:

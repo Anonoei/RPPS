@@ -6,13 +6,15 @@ from ...base.types import Rep
 from ...errors import ConfigError
 from ...link import delimited, packets, reassemble
 from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, _complex, _word, ARGS, SPS, MAP, LAYOUT, declare_steps
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _pulse(name):
     """The pulse resource and whether it is a symbol pulse or a frequency pulse"""
     from ... import signal
     f = _config.find("pulse", name)
     if f is None:
-        raise ConfigError(f"wave shape: no pulse {name!r} in config/pulse")
+        raise ConfigError(_s.wave_shape_no_pulse_in_config(name=name))
     kind = _config.read(f).get("kind", "symbol")
     return (lambda: signal.filters.load(f"pulse/{name}")), kind
 
@@ -23,18 +25,17 @@ def _squelch(given):
     if not given:
         return []
     if given is not True and not isinstance(given, dict):
-        raise ConfigError(f"wave fm: \"squelch\" is true or {{cutoff, threshold_db, hysteresis_db, span}}, not {given!r}")
+        raise ConfigError(_s.wave_fm_squelch_is_true_or(given=given))
     args = {} if given is True else dict(given)
     if bad := sorted(set(args) - {"cutoff", "threshold_db", "hysteresis_db", "span"}):
-        raise ConfigError(f"wave fm: \"squelch\" takes cutoff, threshold_db, hysteresis_db and span, not {bad}")
+        raise ConfigError(_s.wave_fm_squelch_takes_cutoff_threshold(bad=bad))
     return [(STAGE, sync.NoiseSquelch(**args))]
 
 def _wave_shape(kind, spec, rep, ctx):
     from ... import wave, signal
     sps = spec.get("sps", ctx["params"].get("sps"))
     if ("pulse" in spec) == ("filter" in spec):
-        raise ConfigError("wave shape: a \"pulse\" (config/pulse) or a \"filter\" (a filter definition's taps at the "
-                          "samples a symbol: a standard's baseband filter), one of the two")
+        raise ConfigError(_s.wave_shape_a_pulse_config_pulse())
     if "filter" in spec:
         make, pulse_kind = (lambda: signal.filters.load(spec["filter"])), "symbol"
     else:
@@ -196,7 +197,7 @@ def _symbol_marker(spec):
         if "word" in spec:
             s = sequence.load(spec["word"])
             if not hasattr(s, "symbols"):
-                raise ConfigError(f"code insert: {spec['sequence']!r} has no symbols (a bit word is inserted among bits)")
+                raise ConfigError(_s.code_insert_has_no_symbols_a(spec_sequence=spec['sequence']))
             syms = s.symbols
         z = spec.get("zc") or {}
         return symbol.Marker(syms, spec.get("length"), z.get("length"), z.get("root"), z.get("shift", 0),
@@ -261,22 +262,22 @@ def _code_scramble(kind, spec, rep, ctx):
         op = code.scram.load(ref, **spec.get("args", {}))
         if "seed_component" in spec:
             if not hasattr(op, "seed_from"):
-                raise ConfigError(f"code scramble {ref}: `seed_component` is an additive scrambler's")
+                raise ConfigError(_s.code_scramble_seed_component_is_an(ref=ref))
             op.seed_from(spec["seed_component"])
         if "recover" in spec:
             if not hasattr(op, "recover_from"):
-                raise ConfigError(f"code scramble {ref}: `recover` is an additive scrambler's")
+                raise ConfigError(_s.code_scramble_recover_is_an_additive(ref=ref))
             op.recover_from(spec["recover"])
         if "clear" in spec:
             if "clear" not in op.CONTROLS:
-                raise ConfigError(f"code scramble {ref}: `clear` is an additive scrambler's, without `frame` or `period`")
+                raise ConfigError(_s.code_scramble_clear_is_an_additive(ref=ref))
             op.clear_bits = int(spec["clear"])
         # length: frames of a fixed length from the first bit, the sequence restarting at each (a CCSDS frame)
         start = {k: spec[k] for k in ("length", "offset", "seed") if k in spec}
         if start:
             bad = sorted(set(start) - set(op.CONTROLS))
             if bad:
-                raise ConfigError(f"code scramble {ref}: this scrambler takes no {bad}")
+                raise ConfigError(_s.code_scramble_this_scrambler_takes_no(ref=ref, bad=bad))
             op.control(**start)
         return op
     return _pair(make(), make(), Rep.DATA)
@@ -299,7 +300,7 @@ def _code_take(kind, spec, rep, ctx):
     if _on_symbols(rep, ctx, bool({"unit", "drop"} & set(spec))):
         return _symbol_puncture(spec) if "drop" in spec else _symbol_take(spec)
     if "drop" in spec:
-        raise ConfigError("code take: `drop` is for symbols; among bits give `first` and `count`")
+        raise ConfigError(_s.code_take_drop_is_for_symbols())
     from ... import code
     _need(spec, "every", "code take"), _need(spec, "count", "code take")
     make = lambda: code.Take(spec["every"], spec["count"], **_given(spec, ("first", "fill", "start", "flag")))
@@ -342,8 +343,7 @@ def _code_insert(kind, spec, rep, ctx):
     from ... import code
     if "lead" not in spec and "tail" not in spec:
         if not spec.get("length"):
-            raise ConfigError(f"code insert {spec.get('id', 'insert')!r}: needs a `word`, "
-                              "`lead` or `tail`, or the `length` of the word the soft bits are part of")
+            raise ConfigError(_s.code_insert_needs_a_word_lead(spec_get_id=spec.get('id', 'insert')))
         place = lambda: code.Place(spec["length"], spec.get("offset", 0), spec.get("part"), spec.get("every"))
         return [(DECODE, place())], ([(ENCODE, place())] if spec.get("part") else []), Rep.CHANNEL
     from ...sequence.word import word_bits
@@ -403,7 +403,7 @@ def _link_crc(kind, spec, rep, ctx):
             op.where = (str(spec["where"]), dict(spec.get("values") or {}))
         if kind == "header" and spec.get("length") is not None: # A framed header's frame length, from the profile
             if not op.framed:
-                raise ConfigError(f"link header {name}: `length` is a framed header's frame length")
+                raise ConfigError(_s.link_header_length_is_a_framed(name=name))
             op.length = int(spec["length"])
         if kind == "header" and spec.get("pad_to") is not None: # Transmitting, each frame padded to a multiple
             op.pad_to = int(spec["pad_to"])

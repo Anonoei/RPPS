@@ -7,6 +7,8 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from .. import _strings
+_s = _strings.of(__name__)
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CHECKOUT = PACKAGE.parents[1]
@@ -40,15 +42,15 @@ def cmd_docs(args):
     if args.copy:
         dest = Path(args.copy)
         if dest.exists():
-            print(f"{dest} exists: give a directory to make", file=sys.stderr)
+            print(_s.exists_give_a_directory_to_make(dest=dest), file=sys.stderr)
             return 1
         for name, src in (("guide", GUIDES), ("examples", EXAMPLES)):
             shutil.copytree(src, dest/name, ignore=shutil.ignore_patterns("__pycache__"))
-        print(f"copied the guides and examples to {dest}")
+        print(_s.copied_the_guides_and_examples_to(dest=dest))
         return 0
     if args.name:
         if args.name not in have:
-            print(f"no guide or example {args.name!r}{suggest(args.name, list(have))} (python -m rpps docs lists them)",
+            print(_s.no_guide_or_example_python_m(args_name=args.name, suggest_args_name=suggest(args.name, list(have))),
                   file=sys.stderr)
             return 1
         print(text(have[args.name]), end="")
@@ -58,11 +60,11 @@ def cmd_docs(args):
         for name, path in have.items():
             if path.suffix == suffix:
                 print(f"  {name:26s} {say(path)}")
-    print("python -m rpps docs <name> prints one; --copy DIR writes them all there")
+    print(_s.python_m_rpps_docs_name_prints())
     return 0
 
 def add_docs(sub):
-    p_d = sub.add_parser("docs", help="the guides and examples: list, print one, or copy them out")
-    p_d.add_argument("name", nargs="?", help="a guide (definitions, profiles...) or an example (own_profile.py)")
-    p_d.add_argument("--copy", metavar="DIR", help="write them all into this new directory")
+    p_d = sub.add_parser("docs", help=_s.the_guides_and_examples_list_print())
+    p_d.add_argument("name", nargs="?", help=_s.a_guide_definitions_profiles_or_an())
+    p_d.add_argument("--copy", metavar="DIR", help=_s.write_them_all_into_this_new())
     p_d.set_defaults(fn=cmd_docs)

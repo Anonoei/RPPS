@@ -15,6 +15,8 @@ with status DROPPED, which keeps its place and its output position.
 from collections import OrderedDict, deque
 
 from .executor import make
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Scheduler:
     def __init__(self, executor="inline", worker=None, max_batch=16, eager=True, **kw):
@@ -36,7 +38,7 @@ class Scheduler:
     def push(self, frame):
         """Take a frame (they come in `seq` order); give back the results that are ready, in order"""
         if frame.seq != self._seen:
-            raise ValueError(f"frames come in order: expected seq {self._seen}, got {frame.seq}")
+            raise ValueError(_s.frames_come_in_order_expected_seq(seen=self._seen, frame_seq=frame.seq))
         self._seen += 1
         q = self._open.setdefault(frame.key, [])
         q.append(frame)

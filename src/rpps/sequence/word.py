@@ -10,6 +10,8 @@ import re
 import numpy as np
 
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 def word_literal(v):
     """Bits a word written as its digits has ("0xEB90": 16, "0b101": 3), None for anything else (a definition's name)"""
@@ -23,10 +25,10 @@ def word_bits(word, bits=None, order="msb"):
         return np.asarray(word).astype(bool)
     v = int(word, 0) if isinstance(word, str) else int(word)
     if bits is None:
-        raise ConfigError("a word given as a number needs its width, `bits`")
+        raise ConfigError(_s.a_word_given_as_a_number())
     n = int(bits)
     if v < 0 or v >> n:
-        raise ConfigError(f"word {v:#x} is wider than {n} bits")
+        raise ConfigError(_s.word_is_wider_than_bits(v=v, n=n))
     msb = np.unpackbits(np.frombuffer(v.to_bytes((n + 7)//8, "big"), np.uint8))[-n:] if n else np.zeros(0, np.uint8) # (any width)
     return (msb[::-1] if order == "lsb" else msb).astype(bool)
 
@@ -34,7 +36,7 @@ class Word:
     """A known bit word. `bits`: the bits as sent (bool array); `value`, `n`, `order` as defined"""
     def __init__(self, name, word, bits=None, order="msb"):
         if order not in ("msb", "lsb"):
-            raise ConfigError(f"word {name}: order is msb or lsb, not {order!r}")
+            raise ConfigError(_s.one_of(what=f"word {name}: order", choices=('msb', 'lsb'), got=order))
         self.name, self.order = name, order
         self.bits = word_bits(word, bits, order)
         self.n = len(self.bits)
@@ -50,5 +52,5 @@ class Word:
     @staticmethod
     def load(name, obj):
         if "word" not in obj:
-            raise ConfigError(f"word {name}: needs 'word' (and 'bits' when it is a number)")
+            raise ConfigError(_s.word_needs_word_and_bits_when(name=name))
         return Word(name, obj["word"], obj.get("bits"), obj.get("order", "msb"))

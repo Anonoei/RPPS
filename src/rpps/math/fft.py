@@ -18,6 +18,8 @@ from pysdrlib import fft as _fft
 from .. import _accel, _env
 from .. import _batcher
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 _SET = None # the threads pysdrlib.fft was given
 
@@ -37,7 +39,7 @@ def kernel_takes(n):
 
 def _fits(out, shape, dtype):
     if out.shape != shape or out.dtype != dtype or not (out.flags.c_contiguous and out.flags.writeable):
-        raise ValueError(f"fft: out must be a writable C-order {dtype} array of shape {shape}, not {out.dtype} of {out.shape}")
+        raise ValueError(_s.fft_out_must_be_a_writable(dtype=dtype, shape=shape, out_dtype=out.dtype, out_shape=out.shape))
 
 def fast_length(n):
     """The longest length up to n whose only prime factors are 2, 3 and 5: numpy transforms it several times faster than

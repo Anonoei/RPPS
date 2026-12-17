@@ -27,6 +27,8 @@ import numpy as np
 from .data import Data
 from .rpps import FLUSH
 from .device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS, SOFT, BITS
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass
 class Rows:
@@ -180,7 +182,7 @@ class Chain:
 
     def __call__(self, x, flush=False):
         if len(x) != self.rows:
-            raise ValueError(f"{self.rows} rows, not {len(x)}")
+            raise ValueError(_s.rows_not(rows=self.rows, len_x=len(x)))
         x = self._run(x, flush, False)
         return x if self.burst is None else self._bursts(x, flush)
 
@@ -221,7 +223,7 @@ class Chain:
         """The device's forms over x, a block of `cap` at a time: their Rows on the host. whole: rows of different
         lengths go up padded with zeros, and each comes down cut to what its own samples make"""
         if not whole and not x.full:
-            raise ValueError("rows on the device go in step: every row the same length")
+            raise ValueError(_s.rows_on_the_device_go_in())
         width = x.x.shape[1]
         got = [[] for _ in range(self.rows)]
         starts = range(0, max(width, 1), self.cap) if width else range(0)

@@ -12,7 +12,7 @@ the config directory it is in (the folder holding its resource's folder) is sear
 is where it stops), the messages, and how much of what was sent came out. It is a smoke test on a clean signal. A
 profile says what a transmission of its own takes in "loopback" (random bytes, 4096 of them, otherwise):
 
-    "loopback": {"params": {"centre": 0},    the params a transmission is received with (its own output, not the audio)
+    "loopback": {"params": {"center": 0},    the params a transmission is received with (its own output, not the audio)
                  "bytes": 20,                 how much data a send (or "bits": n)
                  "frames": 8,                 how many sends
                  "data": "ts",                random (default), "ts" (188-byte packets behind 0x47), "space" (CCSDS space
@@ -61,6 +61,8 @@ from .catalogue import info, unreachable, variants
 from .profile import load
 from .runner import Runner
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Check:
     """What `check` found. errors / warnings: strings (each with the params that give it, where not the defaults);
@@ -116,7 +118,7 @@ def check(ref, loopback=False, data_bytes=None, air=None, fields=None, **params)
     if ref.endswith(".json"):
         path = Path(ref).resolve()
         if not path.is_file():
-            raise FileNotFoundError(f"{ref}: no such file")
+            raise FileNotFoundError(_s.no_such_file(ref=ref))
         root, parts = _root_of(path)
         with _layer(root):
             return _check("/".join(parts), parts[0], "/".join(parts[1:]), path, loopback, data_bytes, params, air, fields)
@@ -125,7 +127,7 @@ def check(ref, loopback=False, data_bytes=None, air=None, fields=None, **params)
         domain, name = "profile", ref.strip("/")
     file = _config.find(domain, name)
     if file is None:
-        raise FileNotFoundError(f"{ref}: no definition{_config.hint(domain, name, _config.ls(domain))}")
+        raise FileNotFoundError(_s.no_definition(ref=ref, config_hint_domain=_config.hint(domain, name, _config.ls(domain))))
     return _check(f"{domain}/{name}", domain, name, file, loopback, data_bytes, params, air, fields)
 
 def _root_of(path):
@@ -137,8 +139,7 @@ def _root_of(path):
     found = [(d.parent, path.relative_to(d.parent).with_suffix("").parts) for d in path.parents if d.name in _config.domains()]
     found.sort(key=lambda f: f[1][0] != "profile") # (stable: else the nearest)
     if not found:
-        raise ConfigError(f"{path}: not in a config directory (<dir>/<resource>/.../{path.name}, resource one of "
-                          f"{_config.domains()}), so the folder can't say what it is")
+        raise ConfigError(_s.not_in_a_config_directory_dir(path=path, path_name=path.name, config_domains=_config.domains()))
     return found[0]
 
 @contextlib.contextmanager
@@ -288,7 +289,7 @@ def _data(kind, n, rng):
     if kind == "random":
         return rng.integers(0, 2, n).astype(bool)
     if kind not in _DATA:
-        raise ConfigError(f"loopback data is random, {', '.join(_DATA)}, not {kind!r}")
+        raise ConfigError(_s.loopback_data_is_random_not(join_data=', '.join(_DATA), kind=kind))
     return np.unpackbits(_DATA[kind]((n + 7)//8, rng))[:n].astype(bool)
 
 def _space_packets(size, rng):
@@ -571,7 +572,7 @@ def _over_air(name, params, like, x, sent, air):
     leads, block = air.get("leads") or c.AIR_LEADS, int(air.get("block") or c.AIR_BLOCK)
     snr, offset = air.get("snr"), float(air.get("offset") or 0.0)
     if unknown := sorted(set(air) - AIR):
-        raise ConfigError(f"air takes {sorted(AIR)}, not {unknown}")
+        raise ConfigError(_s.air_takes_not(sorted_air=sorted(AIR), unknown=unknown))
     channel = air.get("channel")
     drift, delay, clock = (float(air.get(k) or 0.0) for k in ("drift", "delay", "clock"))
     real = x.dtype.kind != "c" # (audio: the air carries it as I, the receiver takes I back)

@@ -164,6 +164,8 @@ from .control import field_key
 from ..base import control
 from .runner import Runner, Reporting
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 EXIT = "@branches" # The trunk's exit step: what the trunk's controls drive in the branches' place
 
@@ -215,23 +217,22 @@ def take_spec(spec, where):
     unit, every = 1, None
     if isinstance(spec, dict):
         if set(spec) - {"ranges", "unit", "every"} or "ranges" not in spec:
-            raise ConfigError(f"{where}: take is a list of [start, end] ranges, or {{\"ranges\": [...], \"unit\": items, "
-                              f"\"every\": items}}")
+            raise ConfigError(_s.take_is_a_list_of_start(where=where))
         unit, every, spec = int(spec.get("unit", 1)), spec.get("every"), spec["ranges"]
     ranges = []
     for r in spec:
         if not isinstance(r, (list, tuple)) or len(r) != 2:
-            raise ConfigError(f"{where}: a range is [start, end] (end null: to the frame's end), not {r!r}")
+            raise ConfigError(_s.a_range_is_start_end_end(where=where, r=r))
         a, e = int(r[0]), None if r[1] is None else int(r[1])
         if a < 0 or (e is not None and e <= a):
-            raise ConfigError(f"{where}: range {r} is empty or negative")
+            raise ConfigError(_s.range_is_empty_or_negative(where=where, r=r))
         ranges.append((a, e))
     if unit < 1:
-        raise ConfigError(f"{where}: unit {unit}: whole groups of at least one item")
+        raise ConfigError(_s.unit_whole_groups_of_at_least(where=where, unit=unit))
     if every is not None:
         every = int(every)
         if any(e is None or e > every for _, e in ranges):
-            raise ConfigError(f"{where}: ranges within every {every} items end there, not {ranges}")
+            raise ConfigError(_s.ranges_within_every_items_end_there(where=where, every=every, ranges=ranges))
     return ranges, unit, every
 
 _TAKE_KEYS = {"step", "ranges", "within", "values", "table", "unit", "fresh", "delay", "comment"}
@@ -242,7 +243,7 @@ def in_items(spec, where):
     frame items, times its "unit" (trunk items a frame item: samples a symbol)"""
     unit, take = spec.get("unit", 1), dict(spec.get("take") or {})
     if not isinstance(unit, int) or isinstance(unit, bool) or unit < 1:
-        raise ConfigError(f"{where}: \"unit\" is a whole number of the trunk's items a frame item, not {unit!r}")
+        raise ConfigError(_s.unit_is_a_whole_number_of(where=where, unit=unit))
     frame = spec.get("frame")
     if unit == 1:
         return frame, take
@@ -251,7 +252,7 @@ def in_items(spec, where):
     out = {}
     for b, t in take.items():
         if signalled(t):
-            raise ConfigError(f"{where}: take of {b!r}: a \"unit\" scales fixed ranges, not those a step says")
+            raise ConfigError(_s.take_of_a_unit_scales_fixed(where=where, b=b))
         if isinstance(t, dict):
             out[b] = {**t, "ranges": ranges(t.get("ranges", ())), "unit": t.get("unit", 1)*unit,
                       **({"every": t["every"]*unit} if t.get("every") is not None else {})}
@@ -268,16 +269,13 @@ class Counters:
     def __init__(self, spec, where):
         self.where = f"{where}: counters"
         if not isinstance(spec, dict) or not spec:
-            raise ConfigError(f"{self.where}: {{name: {{\"step\", \"rx\", \"tx\", \"mod\"}} for the one counted, then "
-                              f"name: expression for those worked out from it}}, not {spec!r}")
+            raise ConfigError(_s.name_for_the_one_counted_then(where=self.where, spec=spec))
         base = [(n, c) for n, c in spec.items() if isinstance(c, dict)]
         if len(base) != 1 or next(iter(spec)) != base[0][0]:
-            raise ConfigError(f"{self.where}: the first is the one counted ({{\"step\", \"rx\", \"tx\"}}), the rest "
-                              f"expressions over it, not {list(spec)}")
+            raise ConfigError(_s.the_first_is_the_one_counted(where=self.where, list_spec=list(spec)))
         self.name, c = base[0]
         if set(c) - _COUNTER_KEYS or not {"step", "rx", "tx"} <= set(c):
-            raise ConfigError(f"{self.where}: {self.name!r} takes \"step\" (whose fields count it on receive), \"rx\" "
-                              f"(its value from them), \"tx\" (from k, the frames sent), \"mod\" and \"values\", not {c!r}")
+            raise ConfigError(_s.takes_step_whose_fields_count_it(where=self.where, name=self.name, c=c))
         self.step, self.rx, self.tx = str(c["step"]), str(c["rx"]), str(c["tx"])
         self.mod = None if c.get("mod") is None else int(c["mod"])
         self.values = dict(c.get("values") or {})
@@ -331,38 +329,37 @@ class TakeRule:
         from .control import table
         bad = set(spec) - _TAKE_KEYS
         if bad or "ranges" not in spec:
-            raise ConfigError(f"{where}: a signalled take is {{\"step\": <step id>, \"ranges\": [...]}} and takes "
-                              f"{sorted(_TAKE_KEYS)}; got {sorted(spec)}")
+            raise ConfigError(_s.a_signaled_take_is_and_takes(where=where, sorted_take_keys=sorted(_TAKE_KEYS), sorted_spec=sorted(spec)))
         self.spec = spec
         self.unit, self.values = int(spec.get("unit", 1)), dict(spec.get("values") or {})
         self.table = table(spec["table"]) if spec.get("table") else None
         if self.unit < 1:
-            raise ConfigError(f"{where}: unit {self.unit}: whole groups of at least one item")
+            raise ConfigError(_s.unit_whole_groups_of_at_least(where=where, unit=self.unit))
         self.items = self._parse(spec["ranges"], "ranges", where)
         self.within = None if spec.get("within") is None else self._parse(spec["within"], "within", where)
         steps = spec["step"]
         self.steps = [steps] if isinstance(steps, str) else list(steps)
         if not self.steps:
-            raise ConfigError(f"{where}: a signalled take needs a step")
+            raise ConfigError(_s.a_signaled_take_needs_a_step(where=where))
 
     @staticmethod
     def _parse(ranges, key, where):
         """[(start, end, count)] of a list of ranges"""
         if not isinstance(ranges, (list, tuple)) or not ranges:
-            raise ConfigError(f"{where}: {key} is a list of [start, end] or {{\"range\": [start, end], \"count\": n}}")
+            raise ConfigError(_s.is_a_list_of_start_end(where=where, v_key=key))
         items = []
         for r in ranges:
             count = 1
             if isinstance(r, dict):
                 if set(r) - {"range", "count"} or "range" not in r:
-                    raise ConfigError(f"{where}: a repeated range is {{\"range\": [start, end], \"count\": n}}, not {r!r}")
+                    raise ConfigError(_s.a_repeated_range_is_not(where=where, r=r))
                 r, count = r["range"], r.get("count", 1)
             if not isinstance(r, (list, tuple)) or len(r) != 2 or r[0] is None:
-                raise ConfigError(f"{where}: a range is [start, end] (end null: to the frame's end), not {r!r}")
+                raise ConfigError(_s.a_range_is_start_end_end(where=where, r=r))
             for v in (*r, count):
                 if not (v is None or (isinstance(v, int) and not isinstance(v, bool))
                         or (isinstance(v, dict) and set(v) == {"calc"})):
-                    raise ConfigError(f"{where}: a range's bounds and count are whole numbers or {{\"calc\": ...}}, not {v!r}")
+                    raise ConfigError(_s.a_range_s_bounds_and_count(where=where, v=v))
             items.append((r[0], r[1], count))
         return items
 
@@ -379,19 +376,19 @@ class TakeRule:
             if isinstance(v, dict):
                 v = _config.evaluate(v["calc"], scope if i is None else {**scope, "i": i}, "take")
             if v is not None and (isinstance(v, bool) or v != int(v)):
-                raise ValueError(f"{v!r} is not a whole number")
+                raise ValueError(_s.is_not_a_whole_number(v=v))
             return None if v is None else int(v)
         def expand(items, size, what):
             parts = []
             for a, e, count in items:
                 n = value(count, None)
                 if not 0 <= n <= size:
-                    raise ValueError(f"{n} ranges in {what} of {size}")
+                    raise ValueError(_s.ranges_in_of(n=n, what=what, size=size))
                 for i in range(n):
                     first, end = value(a, i), value(e, i)
                     end = size if end is None else end
                     if not 0 <= first <= end <= size:
-                        raise ValueError(f"range [{first}, {end}] of {what} of {size}")
+                        raise ValueError(_s.range_of_of(first=first, end=end, what=what, size=size))
                     parts.append(np.arange(first, end))
             return np.concatenate(parts).astype(np.int64) if parts else np.zeros(0, np.int64)
         try:
@@ -426,7 +423,7 @@ def take_index(ranges, unit, length, every=None):
     idx = idx[:len(idx)//unit*unit]
     spans = sorted((a, length if e is None else e) for a, e in ranges) # (a range is itself without repeats)
     if any(b < e for (_, e), (b, f) in zip(spans, spans[1:]) if b < f) and len(np.unique(idx)) != len(idx):
-        raise ConfigError(f"take ranges {ranges} overlap")
+        raise ConfigError(_s.take_ranges_overlap(ranges=ranges))
     return idx.astype(np.int64)
 
 class Taken:
@@ -612,24 +609,23 @@ class BranchRunner(Reporting):
         self.step_id, self.framed = step_id, bool(framed) # framed: frames start where a trunk control drives `frame`
         self.counters = counters # Counters: the frame counters, the branch step's own fields
         if self.frame is not None and self.framed:
-            raise ConfigError(f"{name}: frames of a fixed `frame` length, or started by a control, not both")
+            raise ConfigError(_s.frames_of_a_fixed_frame_length(name=name))
         self._tlock, self._block = threading.Lock(), threading.Lock() # The trunk's state, the branches' (pipelined_parts)
         self.take, self.select = dict(take or {}), dict(select or {})
         self.take_rules = {} # branch -> TakeRule (a signalled `take`)
         self.lengths = bus.entries.get(step_id) # A controls entry of the branch step: each frame's length to the branches
         if self.lengths is not None and self.frame is None and not self.framed:
-            raise ConfigError(f"{name}: frame lengths are published by a branch step with `frame`, or frames a control starts")
+            raise ConfigError(_s.frame_lengths_are_published_by_a(name=name))
         self.group = list(order) # The branches this runner runs (all, but in a process of rpps.profile.pipeline) ...
         self.upstream = {} # ... and what a step of one run elsewhere published: step id -> [(fields, trunk position)]
         self.take_from = {} # branch -> the branch whose step its signalled `take` reads (none: the trunk's)
         self.select_from = {} # (branch, rule's place) -> the branch whose step that `select` rule reads (none: trunk's)
         self._start()
         if (self.take or self.select) and self.frame is None and not self.framed:
-            raise ConfigError(f"{name}: `take` and `select` read parts of frames: the branch step needs `frame`, or a "
-                              f"control that drives its `frame`")
+            raise ConfigError(_s.take_and_select_read_parts_of(name=name))
         for b in list(self.take) + list(self.select):
             if b not in self.chains:
-                raise ConfigError(f"{name}: take / select name branch {b!r}, not one of {list(self.chains)}")
+                raise ConfigError(_s.take_select_name_branch_not_one(name=name, b=b, list_chains=list(self.chains)))
         for b in self.chains:
             if b not in self.take and b not in self.select:
                 continue
@@ -642,18 +638,14 @@ class BranchRunner(Reporting):
             if self.frame is not None:
                 idx = take_index(ranges, unit, self.frame, every)
                 if idx is None or not len(idx):
-                    raise ConfigError(f"{name}: take of {b!r}: ranges within a frame of {self.frame}")
+                    raise ConfigError(_s.take_of_ranges_within_a_frame(name=name, b=b, frame=self.frame))
             self.chains[b].taken = Taken(ranges, unit, every)
         for b, first in list(self.select.items()):
             rules = self.select[b] = select_rules(first)
             keys = {"step", "when", "start", "fresh", "delay", "latch", "missing", "values", "and", "comment"}
             for j, rule in enumerate(rules):
                 if not isinstance(rule, dict) or not {"step", "when"} <= set(rule) <= keys:
-                    raise ConfigError(f"{name}: select of {b!r} is {{\"step\": <step id>, \"when\": <expression of its "
-                                      f"fields>}}, with \"start\": an expression the first frame read must satisfy, "
-                                      f"\"fresh\": true for a branch's step read in this frame only, \"delay\": frames, "
-                                      f"\"latch\": true to read every frame from the first that holds, \"missing\", "
-                                      f"\"values\" and \"and\": another rule")
+                    raise ConfigError(_s.select_of_is_with_start_an(name=name, b=b))
                 self._source(rule, b, "select", self.select_from, (b, j))
         for b, rule in self.take_rules.items():
             for sid in rule.steps:
@@ -689,20 +681,19 @@ class BranchRunner(Reporting):
         sid, delay = rule["step"], rule.get("delay", 0)
         if sid == self.step_id: # (its counters: from the step that gives them)
             if self.counters is None:
-                raise ConfigError(f"{self.name}: {what} of {b!r}: the branch step {sid!r} has no \"counters\"")
+                raise ConfigError(_s.of_the_branch_step_has_no(name=self.name, what=what, b=b, sid=sid))
             sid = self.counters.step
         if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
-            raise ConfigError(f"{self.name}: {what} of {b!r}: \"delay\" is a number of frames, 0 or more, not {delay!r}")
+            raise ConfigError(_s.of_delay_is_a_number_of(name=self.name, what=what, b=b, delay=delay))
         if self.trunk is not None and sid in self.trunk.step_slots:
             if rule.get("fresh"):
-                raise ConfigError(f"{self.name}: {what} of {b!r}: \"fresh\" is for a branch's step ({sid!r} is the trunk's, "
-                                  f"whose fields hold from where they are published)")
+                raise ConfigError(_s.of_fresh_is_for_a_branch(name=self.name, what=what, b=b, sid=sid))
             return
         names = list(self.chains)
         src = next((n for n in names if sid in self.chains[n].step_slots), None)
         if src is None or names.index(src) >= names.index(b):
             why = "no such step" if src is None else f"in branch {src!r}, which does not run before it (order {names})"
-            raise ConfigError(f"{self.name}: {what} of {b!r}: {sid!r}: {why}: a step of the trunk, or of a branch before {b!r}")
+            raise ConfigError(_s.of_a_step_of_the_trunk(name=self.name, what=what, b=b, sid=sid, why=why))
         found[key] = src
 
     def __repr__(self):
@@ -714,7 +705,7 @@ class BranchRunner(Reporting):
 
     def _call(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         return self._branches(self._trunk(data))
 
     def gap(self, data):

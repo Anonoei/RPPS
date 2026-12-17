@@ -36,6 +36,8 @@ from .zc import zadoff_chu, ZadoffChu
 from .pattern import Pattern
 from .repeated import Repeated
 from .compose import Composed
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _load(name, obj):
     t = obj.get("type")
@@ -55,7 +57,7 @@ def _load(name, obj):
         return Pattern.load(name, obj)
     if t == "repeated":
         return Repeated.load(name, obj)
-    raise ConfigError(f"sequence {name}: no type {t!r} (have recurrence, word, zc, pattern, repeated, {', '.join([*_CODES, *_SETS])})")
+    raise ConfigError(_s.sequence_no_type_have_recurrence_word(name=name, t=t, join_codes_sets=', '.join([*_CODES, *_SETS])))
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 

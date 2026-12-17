@@ -17,6 +17,8 @@ from pathlib import Path
 from .base import settings
 from .errors import OutOfMemory
 from . import _env
+from . import _strings
+_s = _strings.of(__name__)
 
 def _meminfo():
     """The physical memory free or reclaimable (swap is not counted); None where it can't be read"""
@@ -64,7 +66,7 @@ def _budget():
     try:
         return int(float(v[:-1] if unit > 1 else v)*unit)
     except ValueError:
-        raise ValueError(f"RPPS_MAX_MEMORY is bytes, or with K, M, G (\"4G\"), not {_env.get('RPPS_MAX_MEMORY')!r}") from None
+        raise ValueError(_s.rpps_max_memory_is_bytes_or(env_get_rpps_max_memory=_env.get('RPPS_MAX_MEMORY'))) from None
 
 def available():
     """Bytes that can still be allocated; None when unknown"""
@@ -115,4 +117,4 @@ def need(size, what, hint):
     have = available() if budget is None else budget
     if have is not None and size > have:
         of = "available" if budget is None else "RPPS_MAX_MEMORY allows"
-        raise OutOfMemory(f"{what} needs {size/2**30:.1f} GiB, {have/2**30:.1f} GiB {of}: {hint}")
+        raise OutOfMemory(_s.needs_gib_gib(what=what, size=size / 2 ** 30, have=have / 2 ** 30, of=of, hint=hint))

@@ -11,6 +11,8 @@ from ..base import Stage
 from ..base.control import anchor
 from . import track
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class CPSync(Stage):
@@ -131,7 +133,7 @@ def cp_modes(x, modes, symbols=32):
         est = stage._estimate(seg, 0) if len(seg) >= 2*(n_fft + n_cp) else None
         scores[(n_fft, n_cp)] = 0.0 if est is None else float(est[3])
     if not scores:
-        raise ValueError("cp_modes: no mode to try")
+        raise ValueError(_s.cp_modes_no_mode_to_try())
     return max(scores, key=scores.get), scores
 
 
@@ -175,7 +177,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
     N = load_map(map, **params, **combos[0]).n_fft
     rate = N*float(spacing)
     if rate > Fs:
-        raise ValueError(f"find_symbol: x at {Fs:g} S/s is under the map's {rate:g}")
+        raise ValueError(_s.find_symbol_x_at_s_s(fs=Fs, rate=rate))
     M = int(round(n*rate/Fs))
     F = M*Fs/n # (the rate cut to: the map's within a part in M)
     X = fft(x)
@@ -229,7 +231,7 @@ class PilotAlign(Stage):
         self.period = m.pattern_period()
         self.window = int(window) if window else max(2*self.period + 2, 8)
         if self.window <= self.period:
-            raise ValueError(f"PilotAlign: a window of more than the pattern's {self.period} symbols")
+            raise ValueError(_s.pilotalign_a_window_of_more_than(period=self.period))
         self.lags = sorted({1, self.period})
 
     def __str__(self):
@@ -321,9 +323,9 @@ class OFDMWordSync(Stage):
                  values=None, **params):
         from ..symbol.resource import load_map
         if start not in ("any", "first"):
-            raise ValueError(f"OFDMWordSync: start is \"any\" or \"first\", not {start!r}")
+            raise ValueError(_s.one_of(what="OFDMWordSync: start", choices=('any', 'first'), got=start))
         if where is not None and start != "first":
-            raise ValueError("OFDMWordSync: `where` is tried on frames of words[0]: start \"first\"")
+            raise ValueError(_s.ofdmwordsync_where_is_tried_on_frames())
         self.start = start
         self.where, self.span, self.values = where, int(span), dict(values or {})
         m = self.map = load_map(map, **params)
@@ -334,7 +336,7 @@ class OFDMWordSync(Stage):
         self.bins = m.bins[np.unique(np.concatenate(used))]
         L = len(self.words[0]) if self.words else 0
         if not L or any(len(w) != L for w in self.words) or not len(self.bins) or self.at < 1 or self.frame < self.at + L:
-            raise ValueError("OFDMWordSync: words of one length, in a frame from symbol 1 on, and data cells to carry them")
+            raise ValueError(_s.ofdmwordsync_words_of_one_length_in())
 
     def __str__(self):
         return f"OFDMWordSync({self.map.name})"
@@ -427,11 +429,11 @@ class OFDMFrameSync(Stage):
         from ..symbol.resource import load_map
         m = self.map = load_map(map, **params)
         if not m.frame:
-            raise ValueError(f"OFDMFrameSync: {m.name} has no frames (a burst's preamble is rp.sync.Preamble's)")
+            raise ValueError(_s.ofdmframesync_has_no_frames_a_burst(m_name=m.name))
         if symbol is None:
             symbol = max(range(m.frame), key=lambda l: (len(m.symbol(l).training), len(m.symbol(l).pilots), -l))
         if not len(m.symbol(symbol).pilots):
-            raise ValueError(f"OFDMFrameSync: symbol {symbol} of {m.name} holds nothing known")
+            raise ValueError(_s.ofdmframesync_symbol_of_holds_nothing_known(symbol=symbol, m_name=m.name))
         self.symbol = int(symbol)
         self.ref = m.waveform(self.symbol).astype(np.complex128)
         self.at = m.offset(self.symbol)

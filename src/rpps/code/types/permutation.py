@@ -74,6 +74,8 @@ import functools
 import math
 
 import numpy as np
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _bits_of(n):
     return max(1, int(n - 1).bit_length())
@@ -103,13 +105,13 @@ def lfsr(n, taps, bits=None, zeros=2, init=1, toggle=True, wires=None):
     bits = _bits_of(n) if bits is None else int(bits)
     if isinstance(taps, dict):
         if str(bits) not in taps:
-            raise ValueError(f"lfsr: no taps for {bits} address bits (have {sorted(taps)})")
+            raise ValueError(_s.lfsr_no_taps_for_address_bits(bits=bits, sorted_taps=sorted(taps)))
         taps = taps[str(bits)]
     width = bits - 1 if toggle else bits
     if width < 1 or any(not 0 <= int(t) < width for t in taps):
-        raise ValueError(f"lfsr: taps {list(taps)} of a register of {width} bits")
+        raise ValueError(_s.lfsr_taps_of_a_register_of(list_taps=list(taps), width=width))
     if wires is not None and sorted(wires) != list(range(width)):
-        raise ValueError(f"lfsr: wires is a permutation of the register's {width} bits")
+        raise ValueError(_s.lfsr_wires_is_a_permutation_of(width=width))
     a = _addresses(bits, width, tuple(int(t) for t in taps), int(zeros), int(init), bool(toggle),
                    None if wires is None else tuple(int(w) for w in wires))
     return a[a < n]
@@ -118,13 +120,13 @@ def congruential(n, a, c=None, m=None, keep=None, holes=()):
     if keep is not None:
         return _congruential_kept(n, a, c, m, keep, holes)
     if holes:
-        raise ValueError("congruential: `holes` are left out of `keep`'s range")
+        raise ValueError(_s.congruential_holes_are_left_out_of())
     if n == 0:
         return np.zeros(0, dtype=np.int64)
     m = 1 << _bits_of(n) if m is None else int(m)
     c = m//4 - 1 if c is None else int(c)
     if m < n:
-        raise ValueError(f"congruential: the modulus {m} is under n = {n}")
+        raise ValueError(_s.congruential_the_modulus_is_under_n(m=m, n=n))
     out = np.zeros(n, dtype=np.int64)
     x = 0
     for i in range(1, n):
@@ -133,7 +135,7 @@ def congruential(n, a, c=None, m=None, keep=None, holes=()):
             if x < n:
                 break
         else:
-            raise ValueError(f"congruential: a = {a}, c = {c}, m = {m} never come back under {n}")
+            raise ValueError(_s.congruential_a_c_m_never_come(a=a, c=c, m=m, n=n))
         out[i] = x
     return out
 
@@ -141,7 +143,7 @@ def _congruential_kept(n, a, c, m, keep, holes):
     low, high = int(keep[0]), int(keep[1])
     values = np.setdiff1d(np.arange(low, high + 1), np.asarray(holes, dtype=np.int64))
     if len(values) != n:
-        raise ValueError(f"congruential: {len(values)} values in {low}..{high} less the holes, not n = {n}")
+        raise ValueError(_s.congruential_values_in_less_the_holes(len_values=len(values), low=low, high=high, n=n))
     m = 1 << _bits_of(high + 1) if m is None else int(m)
     c = m//4 - 1 if c is None else int(c)
     x, seq = 0, []
@@ -151,13 +153,13 @@ def _congruential_kept(n, a, c, m, keep, holes):
     seq = np.array(seq, dtype=np.int64)
     got = seq[np.isin(seq, values)]
     if len(got) != n:
-        raise ValueError(f"congruential: a = {a}, c = {c}, m = {m} give {len(got)} of the {n} values kept")
+        raise ValueError(_s.congruential_a_c_m_give_of(a=a, c=c, m=m, len_got=len(got), n=n))
     return np.searchsorted(values, got)
 
 def inverse(of, n=None):
     p = permutation(of)
     if n is not None and int(n) != len(p):
-        raise ValueError(f"inverse: n = {n} for a permutation of {len(p)}")
+        raise ValueError(_s.inverse_n_for_a_permutation_of(n=n, len_p=len(p)))
     return np.argsort(p)
 
 def rotated(of, shift, count, period=None, n=None):
@@ -165,11 +167,11 @@ def rotated(of, shift, count, period=None, n=None):
     count = int(count)
     period = len(shift) if period is None else int(period)
     if count < 0 or not 1 <= period <= len(shift):
-        raise ValueError(f"rotated: a count of 0 or more and a period within the {len(shift)} shifts, not {count}, {period}")
+        raise ValueError(_s.rotated_a_count_of_0_or(len_shift=len(shift), count=count, period=period))
     s = shift[np.arange(count) % period]
     out = ((p[None, :] + s[:, None]) % max(len(p), 1) + np.arange(count)[:, None]*len(p)).reshape(-1)
     if n is not None and int(n) != len(out):
-        raise ValueError(f"rotated: n = {n} for {len(out)}")
+        raise ValueError(_s.rotated_n_for(n=n, len_out=len(out)))
     return out
 
 def bit_reversed(n, bits=None):
@@ -184,11 +186,11 @@ def row_multiply(n, table, bits=None):
     table = np.asarray(table, dtype=np.int64)
     T = len(table)
     if T < 1 or T & (T - 1):
-        raise ValueError(f"row_multiply: a table of a power of two entries, not {T}")
+        raise ValueError(_s.row_multiply_a_table_of_a(t=T))
     row = T.bit_length() - 1
     bits = max(1, _bits_of(n) - row) if bits is None else int(bits)
     if n > T << bits:
-        raise ValueError(f"row_multiply: {bits} bits a row reach {T << bits}, under n = {n}")
+        raise ValueError(_s.row_multiply_bits_a_row_reach(bits=bits, t_bits=T << bits, n=n))
     c = np.arange(T << bits, dtype=np.int64)
     j, m = c & (T - 1), c >> row
     back = np.zeros_like(j)
@@ -207,10 +209,10 @@ def polynomial(n, coeffs):
 def twist(rows, cols, twist=0, n=None):
     rows, cols = int(rows), int(cols)
     if n is not None and int(n) != rows*cols:
-        raise ValueError(f"twist: n = {n} is not rows x cols = {rows*cols}")
+        raise ValueError(_s.twist_n_is_not_rows_x(n=n, rows_cols=rows * cols))
     t = np.arange(cols)*int(twist) if np.isscalar(twist) else np.asarray(twist, dtype=np.int64)
     if len(t) != cols:
-        raise ValueError(f"twist: one start per column ({cols}), not {len(t)}")
+        raise ValueError(_s.twist_one_start_per_column_not(cols=cols, len_t=len(t)))
     j = np.arange(rows*cols, dtype=np.int64)
     r, c = j//cols, j % cols
     return c*rows + (r - t[c]) % rows
@@ -219,22 +221,22 @@ def concat(parts, count=None, first=0, n=None):
     made = [permutation(p) for p in parts]
     if count is not None:
         if count < 0 or (count and not made):
-            raise ValueError(f"concat: a count of 0 or more of the parts, not {count}")
+            raise ValueError(_s.concat_a_count_of_0_or(count=count))
         made = [made[(int(first) + j) % len(made)] for j in range(int(count))]
     elif first:
-        raise ValueError("concat: `first` is the part a `count` begins with")
+        raise ValueError(_s.concat_first_is_the_part_a())
     out, at = [], 0
     for q in made:
         out.append(q + at)
         at += len(q)
     if n is not None and int(n) != at:
-        raise ValueError(f"concat: n = {n} for parts of {at}")
+        raise ValueError(_s.concat_n_for_parts_of(n=n, at=at))
     return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
 def zigzag(n, rails, offset=0):
     n, rails, offset = int(n), int(rails), int(offset)
     if rails < 2 or not 0 <= offset < 2*(rails - 1):
-        raise ValueError(f"zigzag: 2 rails or more and an offset within the cycle of 2 (rails - 1), not {rails}, {offset}")
+        raise ValueError(_s.zigzag_2_rails_or_more_and(rails=rails, offset=offset))
     turn = rails - 1
     rail = turn - np.abs((np.arange(n, dtype=np.int64) + offset) % (2*turn) - turn)
     return np.argsort(rail, kind="stable")
@@ -242,7 +244,7 @@ def zigzag(n, rails, offset=0):
 def _matrix(kind, rows, cols, n):
     rows, cols = int(rows), int(cols)
     if rows < 1 or cols < 1 or (n is not None and int(n) != rows*cols):
-        raise ValueError(f"{kind}: rows x cols of 1 or more (and n their product), not {rows} x {cols}, n = {n}")
+        raise ValueError(_s.rows_x_cols_of_1_or(kind=kind, rows=rows, cols=cols, n=n))
     return rows, cols
 
 def diagonal(rows, cols, step=1, n=None):
@@ -257,14 +259,14 @@ def stepped(rows, cols, load_step, fetch_step, n=None):
     at = np.full(rows*cols, -1, dtype=np.int64) # the input item each cell (column by column) holds
     at[(j//rows)*rows + (j*(int(load_step) % rows)) % rows] = j
     if (at < 0).any():
-        raise ValueError(f"stepped: a load step of {load_step} does not reach all {rows} rows")
+        raise ValueError(_s.stepped_a_load_step_of_does(load_step=load_step, rows=rows))
     r = j % rows
     return at[((j//rows - (int(fetch_step) % cols)*r) % cols)*rows + r]
 
 def compose(parts, n=None):
     made = [permutation(p) for p in parts]
     if not made or len({len(q) for q in made}) > 1 or (n is not None and int(n) != len(made[0])):
-        raise ValueError(f"compose: parts of one length (n = {n}), not {[len(q) for q in made]}")
+        raise ValueError(_s.compose_parts_of_one_length_n(n=n, len_q_for=[len(q) for q in made]))
     out = made[0]
     for q in made[1:]:
         out = out[q]
@@ -273,26 +275,26 @@ def compose(parts, n=None):
 def arp(n, p, shifts):
     n, shifts = int(n), np.asarray(shifts, dtype=np.int64).reshape(-1)
     if not len(shifts) or n % len(shifts):
-        raise ValueError(f"arp: a number of shifts that divides n = {n}, not {len(shifts)}")
+        raise ValueError(_s.arp_a_number_of_shifts_that(n=n, len_shifts=len(shifts)))
     i = np.arange(n, dtype=np.int64)
     return (int(p)*i + shifts[i % len(shifts)]) % n
 
 def welch_costas(n, root):
     n, root = int(n), int(root)
     if n < 1 or any((n + 1) % f == 0 for f in range(2, int((n + 1)**0.5) + 1)):
-        raise ValueError(f"welch_costas: n + 1 is prime, not {n + 1}")
+        raise ValueError(_s.welch_costas_n_1_is_prime(n=n + 1))
     out, x = np.zeros(n, dtype=np.int64), 1
     for i in range(n):
         out[i] = x - 1
         x = x*root % (n + 1)
     if len(np.unique(out)) != n or out.min() < 0:
-        raise ValueError(f"welch_costas: {root} is not a primitive element modulo {n + 1}")
+        raise ValueError(_s.welch_costas_is_not_a_primitive(root=root, n=n + 1))
     return out
 
 def takeshita_costello(n, k, h=0):
     n, k, h = int(n), int(k), int(h)
     if n < 2 or n & (n - 1) or not (0 < k < n and k & 1) or not 0 <= h < n:
-        raise ValueError(f"takeshita_costello: n a power of two, k odd and under it, h from 0 under it, not {n}, {k}, {h}")
+        raise ValueError(_s.takeshita_costello_n_a_power_of(n=n, k=k, h=h))
     m = np.arange(n, dtype=np.int64)
     c = (k*(m*(m + 1)//2)) % n
     table = np.empty(n, dtype=np.int64)
@@ -302,7 +304,7 @@ def takeshita_costello(n, k, h=0):
 def cyclic(n, shift):
     n = int(n)
     if n < 1:
-        raise ValueError("cyclic: n of 1 or more")
+        raise ValueError(_s.cyclic_n_of_1_or_more())
     return (np.arange(n, dtype=np.int64) + int(shift)) % n
 
 def rowcol(length, cols, col_perm=None, fill="front", row_perm=None):
@@ -313,7 +315,7 @@ def prime_matrix(n, rows, primes, patterns, fixed=()):
     n = int(n)
     R = next((int(r) for top, r in rows if top is None or n <= top), None)
     if R is None:
-        raise ValueError(f"prime_matrix: no rows for n = {n}")
+        raise ValueError(_s.prime_matrix_no_rows_for_n(n=n))
     root = {int(p): int(v) for p, v in primes}
     pick = next((f for f in fixed if f["from"] <= n <= f["to"]), None)
     if pick is not None:
@@ -322,7 +324,7 @@ def prime_matrix(n, rows, primes, patterns, fixed=()):
     else:
         p = next((q for q in sorted(root) if n <= R*(q + 1)), None)
         if p is None:
-            raise ValueError(f"prime_matrix: n = {n} is larger than the primes allow")
+            raise ValueError(_s.prime_matrix_n_is_larger_than(n=n))
         C = p - 1 if n <= R*(p - 1) else p if n <= R*p else p + 1
     s = [1]
     for j in range(1, p - 1):
@@ -336,7 +338,7 @@ def prime_matrix(n, rows, primes, patterns, fixed=()):
     patt = next(x for x in patterns if ("n" not in x or any(a <= n <= b for a, b in x["n"])) and ("rows" not in x or x["rows"] == R))
     T = patt["T"]
     if sorted(T) != list(range(R)):
-        raise ValueError(f"prime_matrix: an inter-row pattern is a permutation of the {R} rows")
+        raise ValueError(_s.prime_matrix_an_inter_row_pattern(r=R))
     r = [0]*R
     for i in range(R):
         r[T[i]] = q[i]
@@ -362,7 +364,7 @@ def triangular(n, decreasing=False):
     n = int(n)
     m = (int(round((8*n + 1)**0.5)) - 1)//2
     if m*(m + 1)//2 != n:
-        raise ValueError(f"triangular: n is a triangle number m (m + 1)/2, not {n}")
+        raise ValueError(_s.triangular_n_is_a_triangle_number(n=n))
     lens = [m - r if decreasing else r + 1 for r in range(m)]
     start = np.concatenate(([0], np.cumsum(lens)))
     out = [start[r] + c for c in range(m) for r in range(m) if c < lens[r]]
@@ -372,7 +374,7 @@ def s_random(n, seed, spread=None):
     n = int(n)
     S = int(np.sqrt(n/2)) if spread is None else int(spread)
     if S < 1 or n < 2*S + 1:
-        raise ValueError(f"s_random: a spread of 1 or more, and n over twice it, not {S} for n = {n}")
+        raise ValueError(_s.s_random_a_spread_of(s=S, n=n))
     rng = np.random.default_rng(int(seed))
     while True:
         left, out = list(rng.permutation(n)), []
@@ -398,15 +400,15 @@ def permutation(spec):
         args = {k: v for k, v in spec.items() if k not in ("kind", "comment")}
         make = GENERATORS.get(spec.get("kind"))
         if make is None:
-            raise ValueError(f"permutation kind {spec.get('kind')!r}: one of {sorted(GENERATORS)}")
+            raise ValueError(_s.permutation_kind_one_of(spec_get_kind=spec.get('kind'), sorted_generators=sorted(GENERATORS)))
         try:
             p = make(**args)
         except TypeError as e:
-            raise ValueError(f"permutation {spec['kind']}: {e}") from None
+            raise ValueError(_s.permutation(spec_kind=spec['kind'], e=e)) from None
         n = args.get("n", len(p))
     else:
         p = np.asarray(spec, dtype=np.int64).reshape(-1)
         n = len(p)
     if len(p) != n or not np.array_equal(np.sort(p), np.arange(len(p))):
-        raise ValueError(f"Not a permutation of 0..{n-1} (repeated or missing positions)")
+        raise ValueError(_s.not_a_permutation_of_0_repeated(n=n - 1))
     return p

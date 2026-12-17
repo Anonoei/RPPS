@@ -3,6 +3,8 @@ import numpy as np
 
 from .meta import timed
 from ..errors import StreamError
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _stream_of(data):
     """The Stream a block belongs to (its time goes there), None for what is not a block"""
@@ -46,7 +48,7 @@ def align_csi(ctx, key, data, block, pad, log=None):
     """`align` of a block of one or several channels with its channel estimates (Data.csi): (x, csi). A leftover waits
     with its estimates; padding items have an estimate of 0 (nothing known)"""
     if data.csi is None and len(data):
-        raise StreamError(f"{key[0]}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+        raise StreamError(_s.needs_the_channel_of_each_item(v_key=key[0]))
     held = ctx.pop((*key, "csi"), None)
     csi = data.csi if held is None else held if data.csi is None else np.concatenate((held, data.csi))
     x = align(ctx, key, np.asarray(data.data), block, pad, log)
@@ -342,7 +344,7 @@ class Tee(Pipe):
     chain: what follows takes one branch's output."""
     def __init__(self, **branches):
         if not branches:
-            raise ValueError("a Tee needs at least one branch: Tee(name=stage, ...)")
+            raise ValueError(_s.a_tee_needs_at_least_one())
         self.branches = branches
 
     def __str__(self):
@@ -381,7 +383,7 @@ class PerChannel(Pipe):
     carrier or timing offset is not shared between them."""
     def __init__(self, *ops):
         if not ops:
-            raise ValueError("PerChannel needs an operator")
+            raise ValueError(_s.perchannel_needs_an_operator())
         self.ops = ops
         self.CATEGORY = ops[0].CATEGORY
 
@@ -415,7 +417,7 @@ class PerChannel(Pipe):
         x = np.asarray(data.data)
         if x.ndim != 2 or (len(self.ops) > 1 and x.shape[1] != len(self.ops)):
             want = "C" if len(self.ops) == 1 else len(self.ops)
-            raise StreamError(f"{self} takes a block of (n, {want}) items and channels, not {x.shape}")
+            raise StreamError(_s.takes_a_block_of_n_items(value=self, want=want, x_shape=x.shape))
         C = x.shape[1]
         parent = data.meta.stream
         subs = parent.states.get((self, "streams"))
@@ -424,7 +426,7 @@ class PerChannel(Pipe):
             for s in subs:
                 s.t0 = parent.t0
         if len(subs) != C:
-            raise StreamError(f"{self}: {C} channels after {len(subs)} in the same stream")
+            raise StreamError(_s.channels_after_in_the_same_stream(value=self, c=C, len_subs=len(subs)))
         saved = data.ctx.get((self, "channels")) or [{} for _ in range(C)]
         outs = []
         for c in range(C):
@@ -438,7 +440,7 @@ class PerChannel(Pipe):
             d.weights = None if w is None else w[:, c] if np.ndim(w) == 2 else w
             outs.append(apply(d, self.ops[c % len(self.ops)]))
         if any(isinstance(o, list) or len(o) != len(outs[0]) for o in outs):
-            raise StreamError(f"{self}: the channels gave different numbers of items")
+            raise StreamError(_s.the_channels_gave_different_numbers_of(value=self))
         first = outs[0]
         ctx = dict(data.ctx)
         ctx[(self, "channels")] = [o.ctx for o in outs]

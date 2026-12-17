@@ -19,6 +19,8 @@ from .. import _effort
 from .modulation import Modulation
 from .mapping import Mapping, expand_maps
 from . import shapes
+from .. import _strings
+_s = _strings.of(__name__)
 
 _MIN_VAR = 1e-6 # Floor for noise variances: a noiseless input still gives finite LLRs
 
@@ -50,7 +52,7 @@ class Constellation(Modulation):
         pts = np.asarray(points, dtype=np.complex128).reshape(-1)
         bps = int(round(math.log2(len(pts)))) if len(pts) else 0
         if len(pts) < 2 or 2**bps != len(pts):
-            raise ConfigError(f"A constellation needs a power of two points (2, 4, 8...), got {len(pts)}")
+            raise ConfigError(_s.a_constellation_needs_a_power_of(len_pts=len(pts)))
         if normalize:
             pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
         self._base = pts # The points as given; a map with a turn uses them turned (`points`)
@@ -95,7 +97,7 @@ class Constellation(Modulation):
         use another of its maps, from here on: what a header that changes the modulation does. Nothing else carries over,
         so it applies between symbols"""
         if params is not None and name is None:
-            raise ValueError("control: params are the definition's, so they come with a name")
+            raise ValueError(_s.control_params_are_the_definition_s())
         if name is not None:
             from .serial import load
             new = load(name, **(params or {}))
@@ -146,7 +148,7 @@ class Constellation(Modulation):
     def mapping(self, mapping):
         m = self._as_mapping(mapping)
         if sorted(np.asarray(m.arr).tolist()) != list(range(self.order)):
-            raise ValueError(f"A map of {self.order} points holds each of 0..{self.order - 1} once, got {np.asarray(m.arr).tolist()}")
+            raise ValueError(_s.a_map_of_points_holds_each(order=self.order, order_2=self.order - 1, asarray_m_arr=np.asarray(m.arr).tolist()))
         self.points = self._base*np.exp(1j*m.turn) if m.turn else self._base
         self._mapping = m
         self._point_of = np.empty(self.order, dtype=np.int64) # Value -> the point that carries it
@@ -181,7 +183,7 @@ class Constellation(Modulation):
             if len(hits) > 1 and not {"normal", "inverted"} & set(words):
                 hits = [m for m in hits if not m.inverted] # Unless it says inverted, the normal sense is meant
             if len(hits) != 1:
-                raise ValueError(f"{len(hits)} maps match {mapping!r}, have {[m.comment for m in self.maps]}")
+                raise ValueError(_s.maps_match_have(len_hits=len(hits), mapping=mapping, m_comment_for=[m.comment for m in self.maps]))
             return hits[0]
         return Mapping(mapping)
 
@@ -300,7 +302,7 @@ class Constellation(Modulation):
                 return complex(p[0], p[1])
             return complex(p)
         if ("points" in obj) == ("rings" in obj):
-            raise ConfigError(f"{name}: a constellation has 'points' or 'rings' (one of them)")
+            raise ConfigError(_s.a_constellation_has_points_or_rings(name=name))
         if "rings" in obj:
             pts = []
             for r in obj["rings"]:

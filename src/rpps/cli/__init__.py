@@ -30,10 +30,12 @@ import os
 import sys
 from .. import _accel, _env
 from . import definitions, streams, analyze, machine, docs, extcap, serve, service
+from .. import _strings
+_s = _strings.of(__name__)
 
 def parser():
     """The command line's argparse parser"""
-    parser = argparse.ArgumentParser(prog="rpps", description="RF Parameter Processor Suite")
+    parser = argparse.ArgumentParser(prog="rpps", description=_s.rf_parameter_processor_suite())
     sub = parser.add_subparsers(dest="cmd", required=True)
     for add in (definitions.add_ls, definitions.add_steps, definitions.add_keys, definitions.add_schema, definitions.add_show,
                 definitions.add_check, definitions.add_trace, definitions.add_compare, definitions.add_new, definitions.add_graph, streams.add_rx, streams.add_tx, streams.add_reply, streams.add_monitor, serve.add_serve, streams.add_record, analyze.add_survey, analyze.add_bursts,
@@ -59,7 +61,7 @@ def _say_without_kernels(args):
     the Python loops takes long enough to look hung"""
     slow = (analyze.cmd_identify, analyze.cmd_survey, analyze.cmd_bursts, streams.cmd_rx, streams.cmd_monitor)
     if args.fn in slow and _accel.native is None and not _env.get("RPPS_NO_NATIVE"):
-        print(f"rpps {args.cmd}: no compiled kernels, so this will be many times slower: build them with `python -m rpps build`", file=sys.stderr)
+        print(_s.rpps_no_compiled_kernels_so_this(args_cmd=args.cmd), file=sys.stderr)
 
 # Options whose value is a frequency, which may be negative
 SIGNED = frozenset({"--freq", "--offset", "--lo-offset", "--hop", "--notch"})
@@ -84,7 +86,7 @@ def main(argv=None):
         if typed[:1] == ["serve"] and any(a == "--config" or a.startswith("--config=") for a in typed):
             read = service.expand(typed, parser().parse_args(typed).path is None) # (the file's options go in front of the typed ones)
     except ValueError as e:
-        print(f"rpps serve: {e}", file=sys.stderr)
+        print(_s.rpps_serve(e=e), file=sys.stderr)
         return 2
     args = parser().parse_args(_signed(read))
     args.typed = typed[1:] # (what follows the command, as typed: `serve --install-service` puts it in the unit, with the --config file by its path)

@@ -17,6 +17,8 @@ import numpy as np
 
 from ..errors import ConfigError
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Variant:
     """One frame to send: label (what is wrong with it), override ({field: value}), payload (bytes), spoil (bad check)"""
@@ -54,7 +56,7 @@ def _raw(spec, bits, where):
         return _edges(bits)
     if spec == "all":
         if bits > settings.fuzz.ALL_BITS:
-            raise ConfigError(f"{where}: \"all\" of {bits} bits is too many (give a range, or \"edges\")")
+            raise ConfigError(_s.all_of_bits_is_too_many(where=where, bits=bits))
         return list(range(1 << bits))
     try:
         if ".." in spec:
@@ -62,7 +64,7 @@ def _raw(spec, bits, where):
             return list(range(lo, hi + 1))
         return [int(v, 0) for v in spec.split(",")]
     except ValueError:
-        raise ConfigError(f"{where}: a sweep is \"all\", \"edges\", \"lo..hi\" or \"a,b,c\", not {spec!r}") from None
+        raise ConfigError(_s.a_sweep_is_all_edges_lo(where=where, spec=spec)) from None
 
 def _sized(payload, n):
     """The payload cut, or repeated (zeros without one), to n bytes"""
@@ -82,7 +84,7 @@ def variants(header, payload=b"", sweeps=None, count=0, seed=0):
                 k += 1
             continue
         if name not in fields:
-            raise ConfigError(f"{where}: no whole-number field {name!r} ({sorted(fields)})")
+            raise ConfigError(_s.no_whole_number_field(where=where, name=name, sorted_fields=sorted(fields)))
         f = fields[name]
         for raw in _raw(spec, f["bits"], where):
             yield Variant(k, f"{name}={_value(f, raw)}", {name: _value(f, raw)}, payload)

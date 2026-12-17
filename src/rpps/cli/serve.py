@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 
 from .common import _bits_format_arg, _hz
+from .. import _strings
+_s = _strings.of(__name__)
 
 def cmd_serve(args):
     """Show a monitor's folder, or take a file of samples, symbols or bits apart in the workbench, in a browser (rpps.ui)"""
@@ -10,7 +12,7 @@ def cmd_serve(args):
     from rpps.ui.server import serve
     own = [p for p in _config.roots() if p != _config.PATH_CONFIG]
     if not args.install_service and (args.user or args.memory_max):
-        print("--user and --memory-max go with --install-service", file=sys.stderr)
+        print(_s.user_and_memory_max_go_with(), file=sys.stderr)
         return 1
     if args.install_service:
         from . import service
@@ -19,7 +21,7 @@ def cmd_serve(args):
     try:
         logger.enable(args.log, file=args.log_file)
     except AttributeError:
-        print(f"--log {args.log}: one of TRACE, DEBUG, INFO, WARNING, ERROR", file=sys.stderr)
+        print(_s.log_one_of_trace_debug_info(args_log=args.log), file=sys.stderr)
         return 1
     try:
         serve(args.path, host=args.host, port=args.port, format=args.format,
@@ -34,37 +36,24 @@ def cmd_serve(args):
     return 0
 
 def add_serve(sub):
-    p = sub.add_parser("serve", help="in a browser: a monitor's folder, or a file of samples, symbols or bits to take "
-                       "apart (experimental)")
-    p.add_argument("path", nargs="?", help="a folder `rpps monitor --out` writes, or a file for the workbench "
-                   "(default: open one in the page)")
-    p.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help="what the file holds (default: as "
-                   "`rpps identify` reads it: SigMF, a sample format's name, --fs or --fmt are samples, a complex .npy "
-                   "symbols, else bits)")
-    p.add_argument("--fmt", help="a raw file's sample format (default: what its name says, else cf32)")
-    p.add_argument("--fs", type=_hz, help="its sample rate [Hz], as 2.4M (symbols: their rate); can be changed in the page")
-    p.add_argument("--sps", type=float, help="samples a symbol (a search of samples finds it)")
+    p = sub.add_parser("serve", help=_s.in_a_browser_a_monitor_s())
+    p.add_argument("path", nargs="?", help=_s.a_folder_rpps_monitor_out_writes())
+    p.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help=_s.what_the_file_holds_default_as())
+    p.add_argument("--fmt", help=_s.a_raw_file_s_sample_format())
+    p.add_argument("--fs", type=_hz, help=_s.its_sample_rate_hz_as())
+    p.add_argument("--sps", type=float, help=_s.samples_a_symbol_a_search_of())
     _bits_format_arg(p)
-    p.add_argument("--dest", help="where the workbench saves profiles: a config directory (default: the first of "
-                   "$RPPS_CONFIG, else my_config)")
-    p.add_argument("--work", default="rpps_work", help="where the page keeps the recordings it makes and the monitor "
-                   "runs it starts (default: rpps_work)")
-    p.add_argument("--host", default="127.0.0.1", help="the address to listen on (default: this machine only; 0.0.0.0: "
-                   "all, to anyone on the network)")
+    p.add_argument("--dest", help=_s.where_the_workbench_saves_profiles_a())
+    p.add_argument("--work", default="rpps_work", help=_s.where_the_page_keeps_the_recordings())
+    p.add_argument("--host", default="127.0.0.1", help=_s.the_address_to_listen_on_default())
     p.add_argument("--files", action="append", metavar="DIR",
-                   help="a folder of this machine the page may open files from, its folders too (repeatable)")
-    p.add_argument("--allow-tx", action="store_true", help="let the Generator tab transmit what it makes, out of a radio you "
-                   "name (off: it only makes recordings); with --host 0.0.0.0, anyone who reaches the page can. Transmit where you may")
-    p.add_argument("--log", default="INFO", metavar="LEVEL", help="what is said here as it goes: TRACE, DEBUG, INFO (browsers "
-                   "coming and going, runs, radios looked for, what is refused), WARNING or ERROR (default: INFO)")
-    p.add_argument("--log-file", metavar="FILE", help="also write the log to this file")
-    p.add_argument("--port", type=int, help="default: settings.server.PORT (8350)")
-    p.add_argument("--config", metavar="FILE", help="options in a TOML file (their names without the dashes: host = "
-                   "\"0.0.0.0\"); those typed here win (see rpps.cli.service)")
-    p.add_argument("--install-service", action="store_true", help="install a systemd service that runs this server with "
-                   "these options, and say how to start it (a system service asks for sudo)")
-    p.add_argument("--memory-max", metavar="SIZE", help="with --install-service: the most memory the service may use, as "
-                   "systemd says (default: half the machine's; infinity: no limit)")
-    p.add_argument("--user", action="store_true", help="with --install-service: a service that starts when you log in, not "
-                   "at boot, and needs no sudo")
+                   help=_s.a_folder_of_this_machine_the())
+    p.add_argument("--allow-tx", action="store_true", help=_s.let_the_generator_tab_transmit_what())
+    p.add_argument("--log", default="INFO", metavar="LEVEL", help=_s.what_is_said_here_as_it())
+    p.add_argument("--log-file", metavar="FILE", help=_s.also_write_the_log_to_this())
+    p.add_argument("--port", type=int, help=_s.default_settings_server_port())
+    p.add_argument("--config", metavar="FILE", help=_s.options_in_a_toml_file_their())
+    p.add_argument("--install-service", action="store_true", help=_s.install_a_systemd_service_that_runs())
+    p.add_argument("--memory-max", metavar="SIZE", help=_s.with_install_service_the_most_memory())
+    p.add_argument("--user", action="store_true", help=_s.with_install_service_a_service_that())
     p.set_defaults(fn=cmd_serve)

@@ -5,6 +5,8 @@ from ...base.device import bits_of, BITS
 from .code_type import CodeType, register
 from ...math import cyclic
 from ...math.gf import GF
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("rs")
 class rs(CodeType):
@@ -42,10 +44,10 @@ class rs(CodeType):
     def __init__(self, log, num: int, den: int, m=8, poly=0x11D, fcr=0, prim=1, puncture=None, basis="conventional", beta=None, fill=0):
         n = den
         if n > 2**m - 1:
-            raise ValueError(f"RS({n}, {num}) is longer than GF(2^{m}) allows ({2**m - 1})")
+            raise ValueError(_s.rs_is_longer_than_gf(n=n, num=num, m=m, m_2=2 ** m - 1))
         punct = sorted({p % n for p in (puncture or ())})
         if not 0 <= fill < num:
-            raise ValueError(f"RS({n}, {num}): fill {fill} symbols, the message has {num}")
+            raise ValueError(_s.rs_fill_symbols_the_message_has(n=n, num=num, fill=fill))
         super().__init__(log, None, num - fill, n - len(punct) - fill)
         self.n = n # Codeword length before puncturing; `den` is what is sent
         self.k, self.fill = num, fill # The code's message, and the zeros of it that are not sent
@@ -55,7 +57,7 @@ class rs(CodeType):
         self.m, self.fcr, self.prim = m, fcr, prim
         self.nroots = n - num
         if len(punct) > self.nroots:
-            raise ValueError(f"RS({n}, {num}): {len(punct)} punctured symbols, more than the {self.nroots} parity symbols")
+            raise ValueError(_s.rs_punctured_symbols_more_than_the(n=n, num=num, len_punct=len(punct), nroots=self.nroots))
         self.t = self.nroots // 2
         # Generator polynomial, highest degree first
         g = np.array([1], dtype=np.int64)
@@ -67,13 +69,13 @@ class rs(CodeType):
         self._to_dual = self._from_dual = None
         if basis == "dual":
             if beta is None:
-                raise ValueError("RS dual basis: needs \"beta\", the power of alpha whose powers it is the dual of")
+                raise ValueError(_s.rs_dual_basis_needs_beta_the())
             self._to_dual = self.dual_table(int(beta))
             self._from_dual = np.argsort(self._to_dual)
             if not np.array_equal(np.sort(self._to_dual), np.arange(2**m)):
-                raise ValueError(f"RS dual basis: alpha^{beta}'s powers are not a basis")
+                raise ValueError(_s.rs_dual_basis_alpha_s_powers(beta=beta))
         elif basis != "conventional":
-            raise ValueError(f"RS basis {basis!r}: conventional or dual")
+            raise ValueError(_s.rs_basis_conventional_or_dual(basis=basis))
 
     @property
     def unit(self):
@@ -159,7 +161,7 @@ class rs(CodeType):
             e = erasures.reshape(W, self.den)
             return [np.nonzero(row)[0] for row in e]
         if len(erasures) != W:
-            raise ValueError(f"erasures: {len(erasures)} lists for {W} codewords")
+            raise ValueError(_s.erasures_lists_for_codewords(len_erasures=len(erasures), w=W))
         return list(erasures)
 
     def _decode(self, bits, symbols=False, erasures=None, soft=None):

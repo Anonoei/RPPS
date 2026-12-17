@@ -25,6 +25,8 @@ from ...math import spectral
 from ..spectrum import cyclic
 from ...math.fft import fft, ifft, rfft
 from ...math.interp import parabolic_offset
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Period:
     """Result of `period`: lag (samples), fine (the lag between samples, from the peak's shape), seconds, chips (when
@@ -128,7 +130,7 @@ def code(x, Fs, chip_rate, chips, beta=0.35):
     P = int(chips)
     n = len(s)//P
     if n < 32:
-        raise ValueError(f"{n} periods: need 32 or more")
+        raise ValueError(_s.periods_need_32_or_more(n=n))
     V = s[:n*P].reshape(n, P)
     w, U = _eig(V)
     e = np.abs(U[:, 0])
@@ -174,7 +176,7 @@ def chip_rate(x, Fs, lag, min_sps=2.0, pfa=1e-3, fluct=None, fine=None):
             break
     if best is None:
         if fluct is None:
-            raise ValueError("no |x|^2 line at a multiple of the code rate (pass the fluctuations for the peak's width)")
+            raise ValueError(_s.no_x_2_line_at_a())
         # Under the noise the line goes first: the fluctuation peak at the period is a chip wide (the code's
         # correlation moved by a chip is gone), so its half-height width is a chip
         F = np.asarray(fluct, dtype=float)

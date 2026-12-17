@@ -287,7 +287,7 @@ const shell = (() => {
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
-        ["cf", "Frequency", null, {title: "the centre: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
+        ["cf", "Frequency", null, {title: "the center: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
         ["rate", "Sample rate", null, {title: "any rate: 2.4M, 192k, 1.234567 MS/s (pysdrlib's DDC makes those the radio has not)",
             autocomplete: "off"}],
         ["gain", "Gain", ["radio"], {title: "auto suits most bands; the track ones follow a band that changes",
@@ -297,7 +297,7 @@ const shell = (() => {
         ["level", "Level", ["radio"], {type: "range", min: 0, max: 1, step: 0.01}],
         ["db", "Decibels", ["radio"], {type: "number", step: "any", required: ""}],
         ["lo", "DC leakage", ["radio"], {title: "tune the radio off and shift back, so its own spike is outside what you see; " +
-            "it must have room to run faster", options: {"": "at the centre", auto: "moved out (LO offset)"}}],
+            "it must have room to run faster", options: {"": "at the center", auto: "moved out (LO offset)"}}],
     ];
     const HOSTS = {tcp: "empty: listen", udp: "empty: all"};
     const RATES = {radio: "the radio's", tcp: "the sender's", udp: "the sender's"};

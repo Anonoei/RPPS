@@ -2,6 +2,8 @@
 from .impl.window import s
 from . import serial
 from .filter import Filter, Meta
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Window(Filter):
     def __init__(self, name, N=None, *args, **kwargs):
@@ -19,7 +21,7 @@ class Window(Filter):
         if self.N is None:
             return samples * self.window(len(samples))
         if len(samples) != self.N:
-            raise ValueError(f"Window of {self.N} was given a block of {len(samples)}")
+            raise ValueError(_s.window_of_was_given_a_block(n=self.N, len_samples=len(samples)))
         return samples * self.w
 
     @staticmethod

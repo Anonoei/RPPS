@@ -98,6 +98,8 @@ from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
 from .fields import Schema, Short
 from .packets import Framed
+from .. import _strings
+_s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "params", "defaults", "unit", "fields", "data", "active", "channel", "count", "modulo",
         "first", "last", "end", "index", "segments", "order", "message", "length", "set", "check", "decoder", "failed", "max",
@@ -114,35 +116,35 @@ class Reassemble(Framed):
         bad = set(spec) - KEYS
         where = f"link reassemble {name}"
         if bad:
-            raise ConfigError(f"{where}: unknown keys {sorted(bad)}; it takes {sorted(KEYS)}")
+            raise ConfigError(_s.unknown_keys(where=where, bad=sorted(bad), known=sorted(KEYS)))
         self._framed(spec, name)
         self.unit = None if spec.get("unit") is None else int(spec["unit"])
         if self.unit is not None and self.unit < 1:
-            raise ConfigError(f"{where}: a unit is a positive number of bits")
+            raise ConfigError(_s.a_unit_is_a_positive_number(where=where))
         self.fields = Schema(spec.get("fields", []), "msb", f"reassemble {name} fields")
         data = dict(spec.get("data", {}))
         if set(data) - {"from", "bits"}:
-            raise ConfigError(f"{where}: data takes from and bits, not {sorted(set(data) - {'from', 'bits'})}")
+            raise ConfigError(_s.data_takes_from_and_bits_not(where=where, sorted_set_data=sorted(set(data) - {'from', 'bits'})))
         self.data_from, self.data_bits = data.get("from"), data.get("bits")
         self.active, self.message, self.length = spec.get("active"), spec.get("message"), spec.get("length")
         self.first, self.last, self.end = spec.get("first"), spec.get("last"), spec.get("end")
         self.index, self.segments = spec.get("index"), spec.get("segments")
         flags = [k for k in ("first", "last", "end") if k in spec]
         if (self.index is None) != (self.segments is None):
-            raise ConfigError(f"{where}: segments are told by both \"index\" and \"segments\"")
+            raise ConfigError(_s.segments_are_told_by_both_index(where=where))
         if self.index is not None and flags:
-            raise ConfigError(f"{where}: a message is told by index and segments, or by flags, not both ({flags})")
+            raise ConfigError(_s.a_message_is_told_by_index(where=where, flags=flags))
         if self.index is None and not flags and self.length is None:
-            raise ConfigError(f"{where}: needs a way to tell messages apart: first, last, end or length, or index and segments")
+            raise ConfigError(_s.needs_a_way_to_tell_messages(where=where))
         self.order = spec.get("order", "rising")
         self.resync = bool(spec.get("resync"))
         if self.resync and (self.last is None or "count" not in spec):
-            raise ConfigError(f"{where}: resync passes fragments over from a skipped count to the next last: it needs count and last")
+            raise ConfigError(_s.resync_passes_fragments_over_from_a(where=where))
         if self.order not in ("rising", "any") or ("order" in spec and self.index is None):
-            raise ConfigError(f"{where}: order (of segments, with index) is \"rising\" or \"any\"")
+            raise ConfigError(_s.order_of_segments_with_index_is(where=where))
         self.failed = spec.get("failed", "skip")
         if self.failed not in ("skip", "keep"):
-            raise ConfigError(f"{where}: failed is \"skip\" or \"keep\", not {self.failed!r}")
+            raise ConfigError(_s.one_of(what=f"{where}: failed", choices=('skip', 'keep'), got=self.failed))
         self.set = dict(spec.get("set", {}))
         self.max = int(spec.get("max", 8*65536))
         self.check = None
@@ -153,19 +155,19 @@ class Reassemble(Framed):
         self.check_name = spec.get("check") or self.decoder
         tx = dict(spec.get("tx") or {})
         if set(tx) - TX_KEYS:
-            raise ConfigError(f"{where}: \"tx\" takes {sorted(TX_KEYS)}, not {sorted(set(tx) - TX_KEYS)}")
+            raise ConfigError(_s.tx_takes_not(where=where, sorted_tx_keys=sorted(TX_KEYS), sorted_set_tx=sorted(set(tx) - TX_KEYS)))
         self.split, self.cycle, self.head = tx.get("split", self.data_bits), bool(tx.get("cycle")), bool(tx.get("head"))
         self.fill, self.place, self.tx_frame = tx.get("fill"), tx.get("place"), tx.get("frame")
         self.tail, self.tx_frames = tx.get("tail"), bool(tx.get("frames"))
         if self.tx_frames and (self.unit is not None or self.cycle or self.fill is not None):
-            raise ConfigError(f"{where}: \"tx\" \"frames\" gives each fragment a frame of its own: not with unit, cycle or fill")
+            raise ConfigError(_s.tx_frames_gives_each_fragment_a(where=where))
         if self.cycle and self.index is None:
-            raise ConfigError(f"{where}: \"tx\" \"cycle\" sends segments round and round: it needs index and segments")
+            raise ConfigError(_s.tx_cycle_sends_segments_round_and(where=where))
         if self.fill is not None and not (set(self.fill) == {"fields"} or set(self.fill) == {"word", "bits"}):
-            raise ConfigError(f"{where}: \"tx\" \"fill\" is {{\"fields\": {{...}}}} or {{\"word\", \"bits\"}}, not {self.fill}")
+            raise ConfigError(_s.tx_fill_is_fields_or_not(where=where, fill=self.fill))
         self._new_frame = False
         if self.tx_frame is not None and self.unit is None:
-            raise ConfigError(f"{where}: \"tx\" \"frame\" counts units: give the unit")
+            raise ConfigError(_s.tx_frame_counts_units_give_the(where=where))
 
     def __str__(self):
         return f"Reassemble({self.name})"
@@ -203,8 +205,7 @@ class Reassemble(Framed):
         whole = self._whole(st["values"] or self.values)
         if whole is not None and len(st["buf"]) >= whole:
             if len(st["buf"]) > whole:
-                raise ValueError(f"link reassemble {self.name}: a message of {len(st['buf'])} bits, more than the "
-                                 f"{whole} its segments hold")
+                raise ValueError(_s.link_reassemble_a_message_of_bits(name=self.name, len_st_buf=len(st['buf']), whole=whole))
             out += self._ended(st)
         if data.flush:
             out += self._ended(st)
@@ -227,7 +228,7 @@ class Reassemble(Framed):
         at = st.get("frame_at")
         end = st["slot"] + (-st["slot"] % per) if at is None else at + per
         if st["slot"] > end:
-            raise ValueError(f"link reassemble {self.name}: a frame of {per} units given {st['slot'] - at}")
+            raise ValueError(_s.link_reassemble_a_frame_of_units(name=self.name, per=per, st_slot_at=st['slot'] - at))
         while st["slot"] < end:
             out.append(self._filler(st, self.values))
         return out
@@ -267,7 +268,7 @@ class Reassemble(Framed):
             while not self._ev(self.place, self._scope(frags[0][1], st, vals)):
                 out.append(self._filler(st, vals))
                 if len(out) > (self._per(vals) or 1 << 16):
-                    raise ConfigError(f"link reassemble {self.name}: no slot holds \"place\" {self.place}")
+                    raise ConfigError(_s.link_reassemble_no_slot_holds_place(name=self.name, place=self.place))
         out += [f for f, _ in frags]
         st["slot"] += len(frags)
         if self.fill is not None and self.end is not None and self.last is None and self.length is None:
@@ -282,7 +283,7 @@ class Reassemble(Framed):
         """A fragment of the "fill" fields, no data, where no message's is"""
         where = f"link reassemble {self.name}"
         if self.fill is None:
-            raise ConfigError(f"{where}: transmitting needs \"tx\" \"fill\": the fields of a fragment where none is")
+            raise ConfigError(_s.transmitting_needs_tx_fill_the_fields(where=where))
         scope = {k: v for k, v in vals.items() if not isinstance(v, (list, dict))}
         if "word" in self.fill:
             from ..sequence.word import word_bits
@@ -292,7 +293,7 @@ class Reassemble(Framed):
         if self.end is not None:
             values, _ = self.fields.parse(frag, scope)
             if not self._ev(self.end, {**scope, **values, "held": 0}):
-                raise ConfigError(f"{where}: \"tx\" \"fill\" {self.fill} is not an end ({self.end})")
+                raise ConfigError(_s.tx_fill_is_not_an_end(where=where, fill=self.fill, end=self.end))
         st["slot"] += 1
         return self._padded(frag)
 
@@ -300,7 +301,7 @@ class Reassemble(Framed):
         if self.unit is None:
             return frag
         if len(frag) > self.unit:
-            raise ConfigError(f"link reassemble {self.name}: a fragment of {len(frag)} bits, more than the unit's {self.unit}")
+            raise ConfigError(_s.link_reassemble_a_fragment_of_bits(name=self.name, len_frag=len(frag), unit=self.unit))
         return np.concatenate((frag, np.zeros(self.unit - len(frag), bool)))
 
     def _fragments(self, message, vals, before=0):
@@ -308,7 +309,7 @@ class Reassemble(Framed):
         "tx" (over `i`, `n`: the fragment and how many, `bits`: its data), padded to the unit"""
         where = f"link reassemble {self.name}"
         if self.split is None:
-            raise ConfigError(f"{where}: \"tx\" \"split\" (data bits a fragment carries) is needed to transmit")
+            raise ConfigError(_s.tx_split_data_bits_a_fragment(where=where))
         if self.check is not None:
             message = np.concatenate((message, self.check.field(message)))
         size = int(self._ev(self.split, vals))
@@ -327,14 +328,13 @@ class Reassemble(Framed):
             start = len(head) if self.data_from is None else int(self._ev(self.data_from, values))
             want = len(part) if self.data_bits is None else int(self._ev(self.data_bits, values))
             if want < len(part) or (self.head and i == 0 and want):
-                raise ConfigError(f"{where}: fragment {i} of {n} carries {want} bits by its fields, given {len(part)}")
+                raise ConfigError(_s.fragment_of_carries_bits_by_its(where=where, i=i, n=n, want=want, len_part=len(part)))
             if self.index is not None and (int(self._ev(self.index, values)), int(self._ev(self.segments, values))) != (i, n):
-                raise ConfigError(f"{where}: fragment {i} of {n}: its fields' \"tx\" say index {self.index} and segments "
-                                  f"{self.segments} otherwise")
+                raise ConfigError(_s.fragment_of_its_fields_tx_say(where=where, i=i, n=n, index=self.index, segments=self.segments))
             for flag, when in (("first", i == 0), ("last", i == n - 1)):
                 expr = getattr(self, flag)
                 if expr is not None and bool(self._ev(expr, {**values, "held": i})) != when:
-                    raise ConfigError(f"{where}: fragment {i} of {n}: its fields' \"tx\" make {flag} ({expr}) {not when}")
+                    raise ConfigError(_s.fragment_of_its_fields_tx_make(where=where, i=i, n=n, flag=flag, expr=expr, not_when=not when))
             part = np.concatenate((part, np.zeros(want - len(part), bool)))
             frag = np.concatenate((head, np.zeros(max(0, start + want - len(head)), bool)))
             frag[start:start + want] = part

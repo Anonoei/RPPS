@@ -26,6 +26,8 @@ from ..base.control import cut_short
 
 from . import types as types
 from ..base.device import gpu_only
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 _KEEP = object() # control(): the definition left as it is
@@ -36,11 +38,11 @@ def fec_folder(name):
     """Which of config/fec's folders (`FEC`) holds the code `name`"""
     have = [f for f in FEC if _config.find("fec", f"{f}/{name}") is not None]
     if len(have) > 1:
-        raise ConfigError(f"code fec: {name!r} is in {' and '.join('fec/' + f for f in have)}; give one of them another name")
+        raise ConfigError(_s.code_fec_is_in_give_one(name=name, and_join_fec=' and '.join(('fec/' + f for f in have))))
     if not have:
         found = _config.ls("fec")
         names = sorted({n for f in FEC for n in found.get(f, ())})
-        raise FileNotFoundError(f"code fec: no code {name!r} in config/fec ({', '.join(FEC)}){_config.hint('fec', name, names)}")
+        raise FileNotFoundError(_s.code_fec_no_code_in_config(name=name, join_fec=', '.join(FEC), config_hint_fec=_config.hint('fec', name, names)))
     return have[0]
 
 class Decision(Enum):
@@ -407,7 +409,7 @@ def _code_of(obj):
     try:
         return types.REGISTRY[obj["type"]]
     except KeyError:
-        raise ConfigError(f"Unknown coding type {obj['type']!r}, have {sorted(types.REGISTRY)}") from None
+        raise ConfigError(_s.unknown_coding_type_have(obj_type=obj['type'], sorted_types_registry=sorted(types.REGISTRY))) from None
 
 DEFAULT_DECODER = {"linear": "trellis", "cyclic": "syndrome"} # What decodes a code type when its definition doesn't say
 
@@ -416,17 +418,16 @@ def _decoder_for(want, code, log, name, obj):
     keys of the definition `obj` it takes (`decoder_options`), or a ConfigError saying why it can't be"""
     cls = _code_of({"type": want})
     if not hasattr(cls, "from_encoder"):
-        raise ConfigError(f"{name}: {want!r} is not a decoder another block code can use (it is a code type of its own); "
-                          f"decoders built from a code: {sorted(k for k, c in types.REGISTRY.items() if hasattr(c, 'from_encoder'))}")
+        raise ConfigError(_s.is_not_a_decoder_another_block(name=name, want=want, sorted_k_for=sorted((k for k, c in types.REGISTRY.items() if hasattr(c, 'from_encoder')))))
     try:
         options = cls.decoder_options(obj) if hasattr(cls, "decoder_options") else {}
         return cls.from_encoder(log, code, **options)
     except AttributeError as e:
         what = "a linear code (one given by matrices or parity equations)"
         hint = " A non-linear expr code decodes from its codebook: leave out \"decoder\"." if type(code).__name__ == "expr" else ""
-        raise ConfigError(f"{name}: decoder {want!r} is built from {what}, and {type(code).__name__} is not one ({e}).{hint}") from None
+        raise ConfigError(_s.decoder_is_built_from_and_is(name=name, want=want, what=what, type_code_name=type(code).__name__, e=e, hint=hint)) from None
     except ValueError as e: # (asked for by name: too big is an error, not a fallback)
-        raise ConfigError(f"{name}: decoder {want!r}: {e}") from None
+        raise ConfigError(_s.decoder(name=name, want=want, e=e)) from None
 
 def _block_kernel(self, params, how):
     """The batch decoder of a code that works on whole blocks and keeps nothing between them (block codes, block
@@ -508,10 +509,10 @@ class _FrameEnd:
         self.K, self.tail = int(K), bool(tail)
         if feedback is not None:
             if not isinstance(feedback, int) or isinstance(feedback, bool) or not 0 <= feedback < len(generator):
-                raise ConfigError(f"{name}: feedback is the number of a generator (0..{len(generator) - 1})")
+                raise ConfigError(_s.feedback_is_the_number_of_a(name=name, len_generator=len(generator) - 1))
             g = generator[feedback]
             if not g[0]:
-                raise ConfigError(f"{name}: the feedback generator must tap the current input")
+                raise ConfigError(_s.the_feedback_generator_must_tap_the(name=name))
             self.taps = [k for k in range(1, self.K) if g[k]] # v[i-k] taps of the feedback
         else:
             self.taps = []
@@ -519,7 +520,7 @@ class _FrameEnd:
         self.every, self.fill = 1, []
         if pad is not None:
             if not isinstance(pad, dict) or set(pad) - {"to", "bits"} or not isinstance(pad.get("to"), int) or pad["to"] < 1:
-                raise ConfigError(f"{name}: pad is {{\"to\": N, \"bits\": [...]}}: the frame's input bits a multiple of N")
+                raise ConfigError(_s.pad_is_the_frame_s_input(name=name))
             self.every, self.fill = pad["to"], [int(b) for b in pad.get("bits", [])]
         self.top = (1 << (self.K - 1)) - 1
 
@@ -548,7 +549,7 @@ class _FrameEnd:
                 reg = (reg << 1) & self.top
         more = (-(st["n"] + len(tail))) % self.every
         if more > len(self.fill):
-            raise ConfigError(f"pad: {more} bits to fill, {len(self.fill)} in the pattern")
+            raise ConfigError(_s.pad_bits_to_fill_in_the(more=more, len_fill=len(self.fill)))
         end = np.array(tail + self.fill[:more], dtype=bool)
         return np.concatenate((u, end)), np.concatenate((v, self._divide(end, st)))
 
@@ -574,24 +575,23 @@ class Convolutional(Coding):
         builds the encoder and its decoder. decoder: use this decoder type (viterbi, bcjr) instead of the definition's"""
         log = Logger().Child("Coding", _config.LOG_CODING).Child(name)
         if "encode" in obj or "decode" in obj:
-            raise ConfigError(f"{name}: a convolutional code is one set of keys (constraint, generator, puncture, decoder), "
-                              "not separate encode / decode blocks")
+            raise ConfigError(_s.a_convolutional_code_is_one_set(name=name))
         if "generator" not in obj:
-            raise ConfigError(f"{name}: a convolutional code needs 'generator' (and 'constraint')")
+            raise ConfigError(_s.a_convolutional_code_needs_generator_and(name=name))
         keys = {k: v for k, v in obj.items() if k not in ("base", "type", "comment", "ref", "tags", "params", "decoder", "lead",
                                                           "feedback", "pad")}
         keys.setdefault("num", 1)
         keys.setdefault("den", len(obj["generator"]))
         lead = int(obj.get("lead", 0))
         if lead and (keys["den"] != 1 or obj.get("puncture") is not None):
-            raise ConfigError(f"{name}: `lead` (bits sent as they are before the code starts) is for a rate one code, not punctured")
+            raise ConfigError(_s.lead_bits_sent_as_they_are(name=name))
         feedback, pad = obj.get("feedback"), obj.get("pad")
         recursive = feedback is not None or pad is not None
         if recursive:
             if lead or keys["num"] != 1 or obj.get("puncture") is not None and feedback is not None:
-                raise ConfigError(f"{name}: `feedback` and `pad` are for a rate 1/n code, not with `lead` or a puncture pattern")
+                raise ConfigError(_s.feedback_and_pad_are_for_a(name=name))
             if keys.get("termination", "truncated") == "tailbiting":
-                raise ConfigError(f"{name}: `feedback` and `pad` end the frame themselves, not tail-biting")
+                raise ConfigError(_s.feedback_and_pad_end_the_frame(name=name))
         tail = recursive and keys.get("termination") == "zero"
         if tail:
             keys["termination"] = "truncated" # (the frame's end is made here: its tail, then its pad)

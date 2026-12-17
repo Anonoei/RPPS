@@ -6,6 +6,8 @@ import numpy as np
 from ... import _accel
 from ..filters.impl.designer import designer
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def design(up, down, window=("kaiser", 5.0)):
     """The filter `resample_poly` uses: (taps at the up-sampled rate, gain `up` included, centre index)"""
@@ -17,7 +19,7 @@ def design(up, down, window=("kaiser", 5.0)):
     elif callable(window):
         win = window
     elif isinstance(window, tuple):
-        raise ValueError(f"unknown window {window!r}: use ('kaiser', beta), a function of the length, or the taps themselves")
+        raise ValueError(_s.unknown_window_use_kaiser_beta_a(window=window))
     else:
         h = np.asarray(window, np.float64)
         return h, (len(h) - 1)//2
@@ -32,11 +34,11 @@ def resample_poly(x, up, down, window=("kaiser", 5.0)):
     x = np.asarray(x)
     up, down = int(up), int(down)
     if up < 1 or down < 1:
-        raise ValueError("up and down must be positive whole numbers")
+        raise ValueError(_s.up_and_down_must_be_positive())
     g = gcd(up, down)
     up, down = up//g, down//g
     if x.ndim != 1:
-        raise ValueError("resample_poly takes a 1-D array")
+        raise ValueError(_s.resample_poly_takes_a_1_d())
     single = x.dtype in (np.float32, np.complex64)
     if up == down == 1:
         return x.copy()

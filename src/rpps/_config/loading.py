@@ -15,6 +15,8 @@ from .definitions import _current, read, stamp, watching
 from .params import examples, resolve
 from .keys import load_obj
 from .listing import file_tags, ls, map_tags
+from .. import _strings
+_s = _strings.of(__name__)
 
 def tagged(tag=None, all=False):
     """Definitions carrying `tag`: {resource: [refs below it]}. A tag can be an umbrella (`"wifi"`: tags.json says which tags
@@ -42,7 +44,7 @@ def tagged(tag=None, all=False):
     wanted = [t.strip().lower() for t in (tag.split(",") if isinstance(tag, str) else tag) if t.strip()]
     unknown = [t for t in wanted if t not in found and t not in tags()]
     if unknown:
-        raise ConfigError(f"No tag {unknown[0]!r}, have {sorted(tags())}")
+        raise ConfigError(_s.no_tag_have(unknown=unknown[0], sorted_tags=sorted(tags())))
     out: dict = {}
     for t in sorted(expand_tags(wanted)):
         for res, refs in found.get(t, {}).items():
@@ -101,7 +103,7 @@ def load(domain, name, category=None, path=None, params=None, example=False):
         have = ls(domain, path)
         if category and category != domain: # (references below the category, as `name` is)
             have = {k.partition("/")[2] or domain: v for k, v in have.items() if k.partition("/")[0] == category}
-        raise FileNotFoundError(f"{domain}/{name}: not found{hint(domain, name, have)}")
+        raise FileNotFoundError(_s.loading_not_found(domain=domain, name=name, hint_domain_name=hint(domain, name, have)))
     if example:
         params = {**examples(read(file)), **(params or {})}
     return load_obj(domain, name, resolve_file(file, params, f"{domain}/{name}"), None, resolved=True)
@@ -113,7 +115,7 @@ def load_ref(ref, **params):
     domain, _, rest = str(ref).strip("/").partition("/")
     _ensure(domain)
     if domain not in current._DOMAINS:
-        raise ConfigError(f"{ref}: no resource {domain!r}, have {domains()}")
+        raise ConfigError(_s.loading_no_resource_have(ref=ref, domain=domain, domains=domains()))
     if not rest:
-        raise ConfigError(f"{ref}: name a definition below {domain}/, have {ls(domain)}")
+        raise ConfigError(_s.name_a_definition_below_have(ref=ref, domain=domain, ls_domain=ls(domain)))
     return load(domain, rest, params=params)

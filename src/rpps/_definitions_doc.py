@@ -3,6 +3,8 @@ Markdown (the reference page) and as JSON Schemas (`python -m rpps schema fec/bl
 from . import _config
 from ._config import Key
 from .errors import ConfigError
+from . import _strings
+_s = _strings.of(__name__)
 
 COMMON_HELP = ('Every definition also takes "comment", "ref", "tags", "extends", "abstract", "params", "derive", "define", '
                '"variants" and "examples" (the Definitions guide).')
@@ -32,7 +34,7 @@ def _find(resource):
     hits = [k for k in have if k[0] == domain and (not base or k[1] == base)]
     if not hits:
         names = sorted({_title(*k) for k in have})
-        raise ConfigError(f"no declared definitions {resource!r}{_config.suggest(resource, names)} (have {', '.join(names)})")
+        raise ConfigError(_s.no_declared_definitions_have(resource=resource, config_suggest_resource=_config.suggest(resource, names), join_names=', '.join(names)))
     return hits
 
 def rows(keys):
@@ -52,8 +54,7 @@ def text(resource, type_=None, width=100):
         if type_ is not None and type_ not in types:
             if len(_find(resource)) > 1:
                 continue
-            raise ConfigError(f"{resource}: no type {type_!r}{_config.suggest(type_, [t for t in types if t])} "
-                              f"(have {', '.join(sorted(t for t in types if t))})")
+            raise ConfigError(_s.no_type_have(resource=resource, type=type_, config_suggest_type=_config.suggest(type_, [t for t in types if t]), join_sorted_t=', '.join(sorted((t for t in types if t)))))
         for t, keys in types.items():
             if type_ is not None and t != type_:
                 continue
@@ -67,7 +68,7 @@ def text(resource, type_=None, width=100):
                                          subsequent_indent=" "*len(lead)) or [lead.rstrip()]
             out.append("")
     if not out:
-        raise ConfigError(f"{resource}: no type {type_!r}")
+        raise ConfigError(_s.no_type(resource=resource, type=type_))
     return "\n".join(out + textwrap.wrap(COMMON_HELP, width)) + "\n"
 
 def markdown():
@@ -110,7 +111,7 @@ def schema(resource):
     """The JSON Schema (a dict) of a resource's definition files ("fec/block", "crc", "sequence")"""
     hits = _find(resource)
     if len(hits) > 1:
-        raise ConfigError(f"{resource}: give the folder too, one of {', '.join(_title(*k) for k in hits)}")
+        raise ConfigError(_s.give_the_folder_too_one_of(resource=resource, join_title_k=', '.join((_title(*k) for k in hits))))
     types = kinds()[hits[0]]
     text_ = {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
     common = {"comment": text_, "ref": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}},

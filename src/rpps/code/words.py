@@ -38,6 +38,8 @@ from ..base.rpps import STREAM
 from ..errors import ConfigError
 from .coding import Coding, _impl
 from .types.code_type import CodeType
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _int(v):
     return int(v, 0) if isinstance(v, str) else int(v)
@@ -47,7 +49,7 @@ class wordcode(CodeType):
     def __init__(self, log, k, poly=None, parity=None, invert=None, offsets=None, burst=0, solve=None, name="words"):
         k = int(k)
         if (poly is None) == (parity is None):
-            raise ConfigError(f"{name}: give the parity as \"poly\" or as \"parity\" lists, one of them")
+            raise ConfigError(_s.give_the_parity_as_poly_or(name=name))
         prev = []
         if poly is not None:
             poly = _int(poly)
@@ -69,23 +71,23 @@ class wordcode(CodeType):
                     kind, i = self._term(t, name)
                     if kind == "d":
                         if not 1 <= i <= k:
-                            raise ConfigError(f"{name}: {t} is not a data bit (d1..d{k})")
+                            raise ConfigError(_s.is_not_a_data_bit_d1(name=name, t=t, k=k))
                         A[j, i - 1] ^= 1
                     else:
                         terms[j].append(i)
                         prev.append(i)
         if r < 1 or r > 62:
-            raise ConfigError(f"{name}: 1 to 62 parity bits, not {r}")
+            raise ConfigError(_s.s_1_to_62_parity_bits_not(name=name, r=r))
         n = k + r
         self.invert = None
         if invert is not None:
             kind, i = self._term(invert, name)
             if kind != "p":
-                raise ConfigError(f"{name}: invert names a bit of the word before (\"p30\"), not {invert!r}")
+                raise ConfigError(_s.invert_names_a_bit_of_the(name=name, invert=invert))
             self.invert = i
             prev.append(i)
         if any(not 1 <= i <= n for i in prev):
-            raise ConfigError(f"{name}: bits of the word before are p1..p{n}")
+            raise ConfigError(_s.bits_of_the_word_before_are(name=name, n=n))
         super().__init__(log, name, k, n)
         self.n, self.k, self.r = n, k, r
         self.history = 0 if not prev else n - min(prev) + 1 # bits of the stream before a word that it needs
@@ -106,14 +108,13 @@ class wordcode(CodeType):
             by = None
             if isinstance(e, dict):
                 if set(e) - {"values", "by"} or "values" not in e:
-                    raise ConfigError(f"{name}: an offset is a value, a list, or {{\"values\": [...], \"by\": [word, bit]}}")
+                    raise ConfigError(_s.an_offset_is_a_value_a(name=name))
                 by, e = e.get("by"), e["values"]
             vals = np.array([_int(v) for v in (e if isinstance(e, list) else [e])], np.int64)
             if not len(vals) or vals.min() < 0 or vals.max() >= 1 << r:
-                raise ConfigError(f"{name}: offset words have {r} bits")
+                raise ConfigError(_s.offset_words_have_bits(name=name, r=r))
             if by is not None and (len(vals) != 2 or not 0 <= by[0] < len(self.offsets) or not 0 <= by[1] < k):
-                raise ConfigError(f"{name}: \"by\" names an earlier word of the cycle and one of its data bits, and picks "
-                                  "of two values")
+                raise ConfigError(_s.by_names_an_earlier_word_of(name=name))
             self.offsets.append(vals)
             self.by.append(None if by is None else (int(by[0]), int(by[1])))
         self.cycle = len(self.offsets)
@@ -137,25 +138,25 @@ class wordcode(CodeType):
     def _solver(self, solve, name):
         """(words, cycle, data bit indices, parity rows, inverse over GF(2)) of a "solve" (see module)"""
         if not isinstance(solve, dict) or set(solve) - {"words", "cycle", "bits", "zero"} or "bits" not in solve or "zero" not in solve:
-            raise ConfigError(f"{name}: solve is {{\"words\", \"cycle\", \"bits\": [\"dN\", ...], \"zero\": [\"pN\", ...]}}")
+            raise ConfigError(_s.solve_is(name=name))
         bits, rows = [], []
         for t in solve["bits"]:
             kind, i = self._term(t, name)
             if kind != "d" or not 1 <= i <= self.k:
-                raise ConfigError(f"{name}: solve's bits are data bits d1..d{self.k}, not {t!r}")
+                raise ConfigError(_s.solve_s_bits_are_data_bits(name=name, k=self.k, t=t))
             bits.append(i - 1)
         for t in solve["zero"]:
             kind, i = self._term(t, name)
             if kind != "p" or not self.k < i <= self.n:
-                raise ConfigError(f"{name}: solve zeroes parity bits p{self.k + 1}..p{self.n}, not {t!r}")
+                raise ConfigError(_s.solve_zeroes_parity_bits_p_p(name=name, k=self.k + 1, n=self.n, t=t))
             rows.append(i - 1 - self.k)
         M = self.A[np.ix_(rows, bits)]
         if len(bits) != len(rows) or gf2.rank(M) < len(bits):
-            raise ConfigError(f"{name}: solve's bits do not set its parity bits (as many of each, independent)")
+            raise ConfigError(_s.solve_s_bits_do_not_set(name=name))
         cycle = int(solve.get("cycle", 1))
         words = sorted({int(w) for w in solve.get("words", range(cycle))})
         if cycle < 1 or any(not 0 <= w < cycle for w in words):
-            raise ConfigError(f"{name}: solve's words are 0..{cycle - 1} of its cycle")
+            raise ConfigError(_s.solve_s_words_are_0_of(name=name, cycle=cycle - 1))
         n = len(bits)
         inv = gf2.rref(np.concatenate((M, np.eye(n, dtype=np.uint8)), axis=1), n)[0][:, n:] # [M | I] -> [I | M^-1]
         return words, cycle, np.array(bits), np.array(rows), inv
@@ -164,13 +165,13 @@ class wordcode(CodeType):
     def _term(t, name):
         t = str(t)
         if len(t) < 2 or t[0] not in "dp" or not t[1:].isdigit():
-            raise ConfigError(f"{name}: a parity term is \"dN\" or \"pN\", not {t!r}")
+            raise ConfigError(_s.a_parity_term_is_dn_or(name=name, t=t))
         return t[0], int(t[1:])
 
     @classmethod
     def from_config(cls, log, obj, name="words"):
         if "k" not in obj:
-            raise ConfigError(f"{name}: a words code needs \"k\", its data bits")
+            raise ConfigError(_s.a_words_code_needs_k_its(name=name))
         return cls(log, obj["k"], obj.get("poly"), obj.get("parity"), obj.get("invert"), obj.get("offsets"),
                    obj.get("burst", 0), obj.get("solve"), name)
 
@@ -190,7 +191,7 @@ class wordcode(CodeType):
         st = self.new_stream() if state is None else state
         d = np.asarray(bits).astype(np.uint8).reshape(-1)
         if len(d) % self.k:
-            raise ValueError(f"{len(d)} bits: not whole words of {self.k}")
+            raise ValueError(_s.bits_not_whole_words_of(len_d=len(d), k=self.k))
         d = d.reshape(-1, self.k)
         h = self.history
         prev = np.zeros(h, np.uint8) if st.prev is None else st.prev
@@ -272,7 +273,7 @@ class Words(Coding):
     def load(name, obj, decoder=None):
         from ..logger import Logger
         if decoder is not None:
-            raise ConfigError(f"words {name}: a words code has no other decoder")
+            raise ConfigError(_s.words_a_words_code_has_no(name=name))
         log = Logger().Child("Coding", _config.LOG_CODING).Child(name)
         code = wordcode.from_config(log, obj, name)
         return _impl(Words, name)(code, code)

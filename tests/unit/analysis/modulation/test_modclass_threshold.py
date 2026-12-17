@@ -59,7 +59,7 @@ def estimated(name):
         tau = rng.random()
         x, _ = shaped(rng, pts, 4096, 4, esn0_db=esn0, tau=tau)
         x = x*np.exp(2j*np.pi*rng.random())
-        c = A.centres_in(len(x), tau*4 + np.ceil((12*4 + 5 - tau*4)/4)*4, 4, 12)
+        c = A.centers_in(len(x), tau*4 + np.ceil((12*4 + 5 - tau*4)/4)*4, 4, 12)
         est = rp.sync.quality.cyclic(x, 4)
         es = est.esn0_db if est is not None and np.isfinite(est.esn0_db) else None
         return C.classify(A.matrix_mf(x, c, 4, 0.35, 12), esn0_db=es)[0].name

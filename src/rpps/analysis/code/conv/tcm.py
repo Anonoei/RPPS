@@ -21,6 +21,8 @@ import numpy as np
 
 from ....math.gf2 import fwht, rank_ints
 from ... import settings
+from .... import _strings
+_s = _strings.of(__name__)
 
 # Ungerboeck's 8PSK rate 2/3 codes (1987, Part II, table III): states -> (h0, h1, h2) octal
 UNGERBOECK_8PSK = {4: (0o5, 0o2, 0o0), 8: (0o11, 0o2, 0o4), 16: (0o23, 0o4, 0o16), 32: (0o45, 0o16, 0o34),
@@ -180,7 +182,7 @@ def search(y, M, max_nu=5, own=None, conj=True, labelling=None, pfa=1e-6, top=4,
     m = int(round(np.log2(M)))
     W = max_nu + 1
     if W*m > 24:
-        raise ValueError(f"{W*m}-bit windows: keep (max_nu + 1) log2 M within 24")
+        raise ValueError(_s.bit_windows_keep_max_nu(w_m=W * m))
     k = decisions(y, M)
     labs = labellings(M, own)
     if labelling is not None:
@@ -247,7 +249,7 @@ def definition(h, m, points=None):
     h0 = h[0]
     nu = max(p.bit_length() for p in h) - 1
     if nu < 1 or not (h0 & 1 and h0 >> nu & 1):
-        raise ValueError("h0 needs taps at delay 0 and nu")
+        raise ValueError(_s.h0_needs_taps_at_delay())
     k = m - 1
     depth = [nu] + [max(h[i].bit_length() - 1, 0) for i in range(1, m)] # delays kept of each label bit
     shift = np.concatenate(([0], np.cumsum(depth)[:-1]))

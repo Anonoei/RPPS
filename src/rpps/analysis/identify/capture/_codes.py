@@ -144,7 +144,7 @@ def linear_steps(chain, name):
         name, heads, n, inverted, params, ids, ev = fr[0]
         p.profile_name, p.profile_params, p.inverted = name, params, bool(inverted)
         p.add("spectrum", "inverted: the symbols conjugated before the profile" if inverted else "normal",
-              note=f"the frame preamble turns {'backwards' if inverted else 'forwards'}, symbol to symbol")
+              note=f"the frame preamble turns {'backward' if inverted else 'forward'}, symbol to symbol")
         tied = [t[0] for t in ties(fr)[1:]]
         checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(ev["checks"].items()))
         p.add("frame", f"{name}: {n} headers decoded",

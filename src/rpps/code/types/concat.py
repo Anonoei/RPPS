@@ -2,6 +2,8 @@
 import numpy as np
 
 from .code_type import CodeType, register
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("concat")
 class concat(CodeType):
@@ -22,9 +24,9 @@ class concat(CodeType):
         parts = []
         for p in obj["parts"]:
             if not isinstance(p, dict) or set(p) - {"code", "uncoded", "args", "times", "fill", "comment"} or ("code" in p) == ("uncoded" in p):
-                raise ValueError(f"concat: a part is {{\"code\": <block definition>}} or {{\"uncoded\": n}}, not {p}")
+                raise ValueError(_s.concat_a_part_is_or_not(p=p))
             if "fill" in p and "code" not in p:
-                raise ValueError("concat: `fill` is for a coded part (the zero bits that complete its last word)")
+                raise ValueError(_s.concat_fill_is_for_a_coded())
             one = load(p["code"], **p.get("args", {})) if "code" in p else int(p["uncoded"])
             parts.append((one, int(p.get("times", 1)), int(p.get("fill", 0))))
         return cls(log, parts)
@@ -36,17 +38,17 @@ class concat(CodeType):
             one, times, fill = p if isinstance(p, tuple) else (p, 1, 0)
             if isinstance(one, int):
                 if one < 1:
-                    raise ValueError(f"concat: {one} uncoded bits")
+                    raise ValueError(_s.concat_uncoded_bits(one=one))
                 sizes.append((one*times, one*times))
             else:
                 e = one.encoder
                 k = e.num*e.unit*times - fill
                 if not 0 <= fill < e.num*e.unit or k < 1:
-                    raise ValueError(f"concat: fill {fill} is the zero bits that complete the last of {times} words of {e.num*e.unit} message bits")
+                    raise ValueError(_s.concat_fill_is_the_zero_bits(fill=fill, times=times, e_num_e=e.num * e.unit))
                 sizes.append((k, e.den*e.unit*times))
             entries.append((one, times, fill))
         if not sizes:
-            raise ValueError("concat: no parts")
+            raise ValueError(_s.concat_no_parts())
         super().__init__(log, None, sum(k for k, _ in sizes), sum(n for _, n in sizes))
         self.parts, self.sizes = entries, sizes
         self.soft = all(isinstance(p[0], int) or p[0].decoder.soft for p in entries)

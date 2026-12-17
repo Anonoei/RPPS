@@ -6,6 +6,8 @@ import numpy as np
 
 from ..base import Stage
 from .filters.iir import IIR, single_pole
+from .. import _strings
+_s = _strings.of(__name__)
 
 class DCBlock(Stage):
     """Removes the DC offset (a one pole high pass: y[n] = x[n] - x[n-1] + r*y[n-1]), an `IIR` section"""
@@ -69,7 +71,7 @@ class Erase(Stage):
         for span in spans:
             first, stop = int(span[0]), None if span[1] is None else int(span[1])
             if first < 0 or (stop is not None and stop < first):
-                raise ValueError(f"erase: {list(span)} is not a span of positions")
+                raise ValueError(_s.erase_is_not_a_span_of(list_span=list(span)))
             out.append((first, stop))
         self.spans, self.delete = tuple(out), bool(delete)
 

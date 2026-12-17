@@ -64,6 +64,8 @@ import contextlib
 from contextvars import ContextVar
 
 from . import _env
+from . import _strings
+_s = _strings.of(__name__)
 
 LEVELS = ("fast", "balanced", "max")
 
@@ -81,7 +83,7 @@ SETTINGS = {
 
 def _check(level):
     if level not in LEVELS:
-        raise ValueError(f"effort is one of {LEVELS}, not {level!r}")
+        raise ValueError(_s.one_of(what="effort", choices=LEVELS, got=level))
     return level
 
 _level = _check(_env.get("RPPS_EFFORT", "balanced"))

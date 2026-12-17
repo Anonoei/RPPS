@@ -6,8 +6,8 @@
     t.kind, t.fsk, t.linear, t.ook, t.lora, t.sync_word, t.crc, t.checksum, t.profiles, t.named, t.bursts
 
 Up to TRIAL_BURSTS of the group's bursts, the strongest spread over its channels, are read again and each cut to
-baseband on its own centre (one FFT of the burst and a margin, the bins about its centre kept, back at Fs/D, D the
-largest whole decimation leaving OVERSAMPLE widths, nothing kept more than a width off the centre: the width is
+baseband on its own center (one FFT of the burst and a margin, the bins about its center kept, back at Fs/D, D the
+largest whole decimation leaving OVERSAMPLE widths, nothing kept more than a width off the center: the width is
 the power's spread, and an FSK's tones and skirts reach past it): a hopper's bursts become one channel's. On each, between the inventory's
 edges, with the noise level from the margins:
   - its envelope's kurtosis E|x|^4/(E|x|^2)^2 with the noise's part taken out: about 1 for a constant envelope (FSK,
@@ -40,6 +40,8 @@ from ... import events
 from ... import _config
 from ..._sentinel import SENTINEL
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 def chirp_systems():
@@ -97,10 +99,10 @@ class Trial:
         S, g = settings.trial_steps, self.group
         Fs = float(Fs or self.Fs)
         if self.fsk is not None and self.fsk.M in FSK_DEMAP:
-            baud, centre = self.fsk.baud, self.fsk.centre
+            baud, center = self.fsk.baud, self.fsk.center
             cutoff = self.fsk.deviation + S.FSK_PASS*baud
         elif self.fsk is None and self.ook is not None:
-            baud, centre = self.ook["rate"], 0.0
+            baud, center = self.ook["rate"], 0.0
             cutoff = S.OOK_PASS*baud
         else:
             return None, None, "only FSK of two or four tones and on-off keying have steps"
@@ -109,7 +111,7 @@ class Trial:
         down = 1 if hops else max(1, int(sps//S.SPS))
         left = S.SPS if hops else round(sps/down, 4)
         steps = []
-        offset = g.channels[0] + centre
+        offset = g.channels[0] + center
         if not hops:
             if abs(offset) > S.OFFSET*baud:
                 steps.append({"signal": "shift", "freq": round(-offset, 1)})
@@ -123,7 +125,7 @@ class Trial:
             win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
             cut = {"sync": "burst", "factor": 6.0, "window_samples": win, **self._lengths()}
             if hops: # (each carrier its own channel, at SPS samples a symbol)
-                cut["carriers"] = [{"freq": round(float(f) + centre, 1), "width": round(2*cutoff, 1),
+                cut["carriers"] = [{"freq": round(float(f) + center, 1), "width": round(2*cutoff, 1),
                                     "rate": round(float(baud), 3)} for f in g.channels]
                 cut["sps"] = S.SPS
             steps.append(cut)
@@ -143,15 +145,15 @@ class Trial:
 
     def cut_steps(self):
         """The profile step that cuts this group's bursts out of the capture, whatever their modulation, for steps to
-        follow: each of its channels brought to the centre, at `settings.trial_steps.SPS` samples a symbol where the
+        follow: each of its channels brought to the center, at `settings.trial_steps.SPS` samples a symbol where the
         symbol rate was measured"""
         S, g = settings.trial_steps, self.group
         fsk = self.fsk if self.fsk is not None and self.fsk.M else None # (an unsolved reading's rate is not one)
         found = fsk or self.linear
         baud = found.baud if found is not None else self.ook["rate"] if self.ook is not None else None
-        centre = fsk.centre if fsk is not None else 0.0
+        center = fsk.center if fsk is not None else 0.0
         width = round(float(max(g.width, g.inventory.Fs/g.inventory.nfft)), 1)
-        carriers = [{"freq": round(float(f) + centre, 1), "width": width,
+        carriers = [{"freq": round(float(f) + center, 1), "width": width,
                      **({} if baud is None else {"rate": round(float(baud), 3)})} for f in g.channels]
         return [{"sync": "burst", "factor": 6.0, "window_samples": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
                  **({} if baud is None else {"sps": S.SPS})}]
@@ -213,7 +215,7 @@ def _reader(source):
         return lambda a, n: np.asarray(x[max(a, 0):max(a, 0) + n], np.complex64)
     if hasattr(source, "peek"):
         return lambda a, n: np.asarray(source.peek(n, max(a, 0)), np.complex64)
-    raise TypeError("trial: an array, or a source that can read again (rp.source.File, SigMF)")
+    raise TypeError(_s.trial_an_array_or_a_source())
 
 def _cut(y, f, Fs, D, keep):
     """y moved down by f (Hz) and decimated by D: one FFT, the bins within Fs/(2D) of f taken, those more than `keep`

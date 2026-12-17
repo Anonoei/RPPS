@@ -10,6 +10,8 @@ from urllib.parse import parse_qs, urlsplit
 from . import settings
 from ._log import log, refused
 from .views import App
+from .. import _strings
+_s = _strings.of(__name__)
 
 STATIC = Path(__file__).parent/"static"
 FILES = {"/": ("index.html", "text/html"), "/shell.js": ("shell.js", "text/javascript"), "/monitor.js": ("monitor.js", "text/javascript"),
@@ -27,7 +29,7 @@ def _websockets():
         from websockets.exceptions import ConnectionClosed
         from websockets.http11 import Response
     except ImportError as e:
-        raise ImportError('the UI needs websockets: pip install "rpps[ui]"') from e
+        raise ImportError(_s.the_ui_needs_websockets_pip_install()) from e
     return server, Headers, ConnectionClosed, Response
 
 class Server:
@@ -176,7 +178,7 @@ def serve(path=None, host="127.0.0.1", port=None, format=None, dest=None, work="
     """Serve until interrupted, printing the address to open"""
     async def run():
         async with Server(path, host, port, format=format, dest=dest, work=work, **source) as s:
-            print(f"rpps serve: {s.url}", flush=True)
+            print(_s.rpps_serve(s_url=s.url), flush=True)
             for line in s.describe():
                 print(f"  {line}", flush=True)
             if host not in ("127.0.0.1", "localhost", "::1"):

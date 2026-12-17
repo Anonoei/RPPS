@@ -4,6 +4,8 @@ import numpy as np
 from .code_type import CodeType, register, as_llr
 from .conv import conv, generators_of
 from .viterbi import viterbi
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("uep")
 class uep(CodeType):
@@ -27,7 +29,7 @@ class uep(CodeType):
 
     def __init__(self, log, generator, constraint, parts, patterns=None, tail=None, termination="zero"):
         if termination not in ("zero", "tailbiting"):
-            raise ValueError(f"uep: termination \"zero\" or \"tailbiting\", not {termination!r}")
+            raise ValueError(_s.uep_termination_zero_or_tailbiting_not(termination=termination))
         closed = termination == "tailbiting" # (no tail steps: the register starts where the message ends)
         generator = np.asarray(generator, dtype=bool)
         n, K = len(generator), int(constraint)
@@ -35,20 +37,20 @@ class uep(CodeType):
             if isinstance(p, (str, int)): # (a name; one that is a number may be written as one)
                 p = str(p)
                 if not patterns or p not in patterns:
-                    raise ValueError(f"uep: no puncture pattern {p!r} (have {sorted(patterns or {})})")
+                    raise ValueError(_s.uep_no_puncture_pattern_have(p=p, sorted_patterns_or=sorted(patterns or {})))
                 p = patterns[p]
             p = np.asarray(p, dtype=bool)
             if p.ndim != 2 or len(p) != n or not p.any():
-                raise ValueError(f"uep: a puncture pattern is {n} rows, one per generator, sending something")
+                raise ValueError(_s.uep_a_puncture_pattern_is_rows(n=n))
             return p
         use = [(int(p["coded"]), rows(p["puncture"])) for p in parts if int(p["coded"]) > 0]
         if not use:
-            raise ValueError("uep: no part with coded bits")
+            raise ValueError(_s.uep_no_part_with_coded_bits())
         tails = [rows(p) for p in tail or []]
         if closed and tails:
-            raise ValueError("uep: a tail-biting code has no tail")
+            raise ValueError(_s.uep_a_tail_biting_code_has())
         if any(p.shape[1] != K - 1 for p in tails):
-            raise ValueError(f"uep: a tail pattern covers the {K - 1} tail steps")
+            raise ValueError(_s.uep_a_tail_pattern_covers_the(k=K - 1))
         masks, steps = [], []
         for i, (coded, p) in enumerate(use):
             P, ones, last = p.shape[1], int(p.sum()), i == len(use) - 1
@@ -57,16 +59,16 @@ class uep(CodeType):
                 left = coded - periods*ones
                 fit = [t for t in tails if int(t.sum()) == left]
                 if periods < 0 or not fit:
-                    raise ValueError(f"uep: no tail pattern sends the {left} bits left of {coded}")
+                    raise ValueError(_s.uep_no_tail_pattern_sends_the(left=left, coded=coded))
                 masks += [np.tile(p, (1, periods)), fit[0]]
                 steps.append(periods*P)
             else:
                 if coded % ones:
-                    raise ValueError(f"uep: a part of {coded} bits is not whole periods of {ones}")
+                    raise ValueError(_s.uep_a_part_of_bits_is(coded=coded, ones=ones))
                 m = np.tile(p, (1, coded//ones))
                 k = m.shape[1] - (K - 1 if last and not closed else 0)
                 if k <= 0:
-                    raise ValueError(f"uep: a last part of {coded} bits holds no more than the tail")
+                    raise ValueError(_s.uep_a_last_part_of_bits(coded=coded))
                 masks.append(m)
                 steps.append(k)
         self.mask = np.concatenate(masks, axis=1).T # (steps, n), in the order sent
@@ -74,7 +76,7 @@ class uep(CodeType):
         k = sum(self.parts_bits)
         super().__init__(log, None, k, int(self.mask.sum()))
         if len(self.mask) != k + (0 if closed else K - 1):
-            raise ValueError("uep: the parts and the tail do not add up")
+            raise ValueError(_s.uep_the_parts_and_the_tail())
         self.closed = closed
         self._enc = conv(log, 1, n, generator, K, termination=termination)
         self._dec = viterbi(log, 1, n, K, generator, termination=termination)

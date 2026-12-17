@@ -29,6 +29,8 @@ from .. import _config
 from ..errors import ConfigError
 from .encap import CRC, Frame
 from .compression import Compression
+from .. import _strings
+_s = _strings.of(__name__)
 
 KINDS = ("crc", "frame", "header", "compression")
 
@@ -78,7 +80,7 @@ def _header(name, obj):
     if t == "link":
         from .header import Header as LinkHeader
         return LinkHeader.load(name, obj)
-    raise ConfigError(f"header {name}: type is physical or link, not {t!r}")
+    raise ConfigError(_s.one_of(what=f"header {name}: type", choices=('physical', 'link'), got=t))
 
 
 _config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
@@ -115,10 +117,10 @@ def load(ref: str, path=None, **params):
     hits = [(k, *_config.locate(k, rest, "link" if k == "header" else None, path)) for k in kinds]
     hits = [h for h in hits if h[1] is not None]
     if len(hits) > 1:
-        raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{rest}' for k, _, _ in hits]}")
+        raise ConfigError(_s.is_ambiguous(ref=ref, f_k_rest=[f'{k}/{rest}' for k, _, _ in hits]))
     if not hits:
         have = [f"{kind}/{n}" for kind, names in ls(path).items() for n in names]
-        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
+        raise FileNotFoundError(_s.no_link_definition_give_kind_name(ref=ref, kinds=KINDS, config_hint_ref=_config.hint(ref.partition('/')[0], ref, have)))
     k, file, parts = hits[0]
     build = lambda: _config.load_obj(k, parts[-1], _config.resolve_file(file, params, f"{k}/{rest}"))
     return _config.shared(k, file, params, build) if k in ("header", "crc", "frame") else build() # (a search shares its headers, CRCs and frames: `_config.shared`)

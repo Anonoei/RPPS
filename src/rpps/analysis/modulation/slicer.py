@@ -18,6 +18,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 MODES = ("amplitude", "frequency", "phase", "differential") # what a complex signal is read as: |x|, its instantaneous
 # frequency [Hz], its phase [rad], the cosine of its change over a bit (DPSK: +1 the same phase as a bit before, -1 the opposite)
@@ -51,7 +53,7 @@ def trace(x, mode, Fs=1.0, sps=None):
         return np.unwrap(np.angle(x)).astype(np.float64)
     if mode == "differential":
         if not sps or sps < 1:
-            raise ValueError("differential: how many samples a bit?")
+            raise ValueError(_s.differential_how_many_samples_a_bit())
         z = _changes(x.astype(np.complex128), float(sps))
         return (z*np.exp(-1j*bias(x, sps))).real/np.maximum(np.abs(z), 1e-30)
     if mode == "frequency":
@@ -59,7 +61,7 @@ def trace(x, mode, Fs=1.0, sps=None):
             return np.zeros(len(x))
         f = np.angle(x[1:]*np.conj(x[:-1]))*(Fs/(2*np.pi))
         return np.concatenate((f[:1], f)).astype(np.float64)
-    raise ValueError(f"{mode!r}: one of {', '.join(MODES)}")
+    raise ValueError(_s.mode_one_of(mode=mode, join_modes=', '.join(MODES)))
 
 def best(x, sps, Fs=1.0):
     """Which of amplitude and frequency complex x is keyed in: the one whose bits open the eye the most"""
@@ -78,7 +80,7 @@ def index(levels, sps, Fs):
     t = threshold(levels)
     lo, hi = levels[levels <= t], levels[levels > t]
     if not len(lo) or not len(hi):
-        raise ValueError("the frequency has one level only")
+        raise ValueError(_s.the_frequency_has_one_level_only())
     return float((hi.mean() - lo.mean())/(Fs/sps))
 
 def steps(sps, offset, level=0.0, turn=None):
@@ -166,9 +168,9 @@ def slice(x, sps, offset=None, level=None):
     x = np.real(np.asarray(x)).astype(np.float64).ravel()
     sps = float(sps)
     if not sps >= 1.0:
-        raise ValueError(f"{sps:g} samples a bit: a bit takes one sample at least")
+        raise ValueError(_s.samples_a_bit_a_bit_takes(sps=sps))
     if len(x) < sps:
-        raise ValueError("the signal is shorter than one bit")
+        raise ValueError(_s.the_signal_is_shorter_than_one())
     level = threshold(x) if level is None else float(level)
     spread = float(np.percentile(x, 99) - np.percentile(x, 1)) or 1.0
     start, far = eye(x, sps, level) if offset is None else (float(offset), None)

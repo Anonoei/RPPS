@@ -247,6 +247,25 @@ after the module that reads it, with its comment:
 - What is never tuned stays beside its code: a standard's numbers, mathematics, number formats, values a C++ kernel
   holds. List it in `FIXED` of `tests/unit/policy/test_settings.py`, which fails on any other module-level number.
 
+## Strings
+
+What RPPS says to a person (error messages, warnings, CLI help, prints) is not written in the code that says it. It is in
+`src/rpps/_strings/en/`, a Python file a package, with `common.py` for what several packages say:
+
+```python
+# docs: skip
+# _strings/en/profile.py
+no_branch = "{name}: there is no branch {branch!r}"
+
+# profile/branch.py
+raise ConfigError(_s.no_branch(name=self.name, branch=b))
+```
+
+Write the message as an f-string where it belongs, then run `python tools/strings.py move <file>`: it moves the text to
+the package's file, reuses a string that is already there, and rewrites the call. `tests/unit/policy/test_strings.py`
+fails on a message left in the code, a string nothing reads, and a call whose values don't match its template. Templates,
+plurals, lists and locales: the docstring of `rpps/_strings/__init__.py`.
+
 ## Testing
 
 `ruff check` (errors and pyflakes rules, `pyproject.toml`) passes too: CI's Lint job runs it.

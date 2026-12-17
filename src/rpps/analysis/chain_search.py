@@ -9,6 +9,8 @@ import numpy as np
 from .. import _config, events
 from . import settings
 from .chain_steps import Kind, passband, turn_step, words
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Button(StrEnum):
     """What a thing found offers, as its item's "button" says (`build` knows them by it)"""
@@ -84,7 +86,7 @@ class Searching:
         region = None if half is None else Region(-half, half)
         x, Fs = layer["data"], layer["Fs"]
         if not np.iscomplexobj(x):
-            raise ValueError("only I/Q samples are searched: pick a step for a demodulated level")
+            raise ValueError(_s.only_i_q_samples_are_searched())
         # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces)
         if found := self._search_keyed(x, Fs, region, band):
             return found
@@ -127,7 +129,7 @@ class Searching:
         from . import identify
         x = layer["data"][:settings.chain.SEARCH_SYMBOLS]
         if not np.iscomplexobj(x):
-            raise ValueError("only complex symbols are searched: pick a step for levels")
+            raise ValueError(_s.only_complex_symbols_are_searched_pick())
         d = identify.symbols(x, mod)
         found = []
         if d.found:

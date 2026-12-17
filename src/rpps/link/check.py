@@ -38,6 +38,8 @@ from ..code.types.code_type import CodeType
 from ..errors import ConfigError
 from ..math.bits import reflect
 from .crc import _REV8
+from .. import _strings
+_s = _strings.of(__name__)
 
 TRANSFORMS = {}
 
@@ -90,9 +92,9 @@ def _op(spec, name):
     elif isinstance(spec, dict) and "op" in spec:
         op, args = spec["op"], {k: v for k, v in spec.items() if k not in ("op", "comment")}
     else:
-        raise ConfigError(f"{name}: a transform is a name or {{\"op\": name, ...}}, not {spec!r}")
+        raise ConfigError(_s.a_transform_is_a_name_or(name=name, spec=spec))
     if op not in TRANSFORMS:
-        raise ConfigError(f"{name}: no transform {op!r} (have {sorted(TRANSFORMS)}; rp.link.check.register adds one)")
+        raise ConfigError(_s.no_transform_have_rp_link_check(name=name, op=op, sorted_transforms=sorted(TRANSFORMS)))
     return op, args
 
 
@@ -103,7 +105,7 @@ class Part:
         self.inputs = [_op(s, name) for s in inputs]
         for o in outputs:
             if o not in OUTPUTS:
-                raise ConfigError(f"{name}: output {o!r} is one of {OUTPUTS}")
+                raise ConfigError(_s.output_is_one_of(name=name, o=o, outputs=OUTPUTS))
         self.outputs = list(outputs)
         self.width = crc.width
 
@@ -128,7 +130,7 @@ class Part:
             return self._out(self.crc.compute_bits(bits))
         bits = np.asarray(bits, dtype=np.uint8).reshape(-1)
         if len(bits) % 8:
-            raise ValueError(f"{len(bits)} bits: a part with byte transforms or \"previous\" needs whole bytes")
+            raise ValueError(_s.bits_a_part_with_byte_transforms(len_bits=len(bits)))
         # The bytes as the CRC reads them: compute(data) == compute_bits(unpackbits(data, little if refin else big))
         data = np.packbits(bits, bitorder="little" if self.crc.refin else "big")
         return self.compute(data.tobytes(), earlier)
@@ -139,26 +141,25 @@ class composite(CodeType):
     def __init__(self, log, parts, combine="concat", check=None, name="composite"):
         super().__init__(log, None, 1, 1)
         if not parts:
-            raise ConfigError(f"{name}: a composite check needs parts")
+            raise ConfigError(_s.a_composite_check_needs_parts(name=name))
         if combine not in ("concat", "xor"):
-            raise ConfigError(f"{name}: combine is concat or xor, not {combine!r}")
+            raise ConfigError(_s.one_of(what=f"{name}: combine", choices=('concat', 'xor'), got=combine))
         if combine == "xor" and len({p.width for p in parts}) > 1:
-            raise ConfigError(f"{name}: xor combines parts of one width, have {[p.width for p in parts]}")
+            raise ConfigError(_s.xor_combines_parts_of_one_width(name=name, p_width_for=[p.width for p in parts]))
         if parts[0].previous:
-            raise ConfigError(f"{name}: \"previous\" covers earlier fields: the first part has none")
+            raise ConfigError(_s.previous_covers_earlier_fields_the_first(name=name))
         for i, p in enumerate(parts):
             if p.previous and combine != "concat":
-                raise ConfigError(f"{name}: \"previous\" covers fields as sent, which only concat has, not {combine}")
+                raise ConfigError(_s.previous_covers_fields_as_sent_which(name=name, combine=combine))
             if p.previous and any(q.width % 8 for q in parts[:i]):
-                raise ConfigError(f"{name}: \"previous\" covers earlier fields in whole bytes, not widths "
-                                  f"{[q.width for q in parts[:i]]}")
+                raise ConfigError(_s.previous_covers_earlier_fields_in_whole(name=name, q_width_for=[q.width for q in parts[:i]]))
         self.parts, self.combine = parts, combine
         self.refin = bool(getattr(parts[0].crc, "refin", False)) # (the first part's: the bytes a message's bits are read as)
         self.width = sum(p.width for p in parts) if combine == "concat" else parts[0].width
         self.mask = (1 << self.width) - 1
         self.check = check
         if check is not None and self.compute(b"123456789") != check:
-            raise ValueError(f"{name}: composite check fails its check value: {self.compute(b'123456789'):#x} != {check:#x}")
+            raise ValueError(_s.composite_check_fails_its_check_value(name=name, compute_b=self.compute(b'123456789'), check=check))
 
     def _join(self, values):
         if self.combine == "xor":
@@ -217,7 +218,7 @@ class composite(CodeType):
     def _cut(self, bits):
         bits = np.asarray(bits).astype(np.uint8).reshape(-1)
         if len(bits) < self.width:
-            raise ValueError(f"{len(bits)} bits: shorter than the {self.width}-bit check")
+            raise ValueError(_s.bits_shorter_than_the_bit_check(len_bits=len(bits), width=self.width))
         return bits[:-self.width], bits[-self.width:]
 
     def field(self, bits, mask=0):

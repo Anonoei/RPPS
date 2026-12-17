@@ -6,6 +6,8 @@ from pysdrlib import units
 from ..framing import frames
 from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
 from .plan import learn_plan
+from ... import _strings
+_s = _strings.of(__name__)
 
 class BurstResult:
     """One burst: start (sample of its preamble's first symbol, fractional), symbols, bits, llr (per bit, log(P0/P1), the
@@ -225,12 +227,12 @@ def demodulate(x, Fs, mod=None, baud=None, beta=None, preamble=None, offset=0, f
     acq = [b for b in B if b.det is not None]
     if mod is None:
         if not acq:
-            raise ValueError("no burst long enough to tell the modulation: give mod")
+            raise ValueError(_s.no_burst_long_enough_to_tell())
         mods = [b.det.mod for b in acq]
         mod = max(set(mods), key=mods.count)
     if baud is None:
         if not acq:
-            raise ValueError("no burst long enough to measure the rate: give baud")
+            raise ValueError(_s.no_burst_long_enough_to_measure())
         baud = float(np.median([b.det.baud for b in acq]))
     if beta is None:
         beta = float(np.median([b.det.beta for b in acq])) if acq else 0.35
@@ -293,8 +295,8 @@ def demodulate(x, Fs, mod=None, baud=None, beta=None, preamble=None, offset=0, f
         # The burst's first symbol: `o` before the known run, or (a postamble) wherever the gate opened
         oe = o if o is not None and o >= 0 else max(0, int(round((t0 - (b.start - a2))/sps)))
         oe = min(oe, int((t0 - 8*sps - 5)//sps)) # (the matched filter's span before it)
-        from ...sync.time.mat import centres_in, fits
-        c = centres_in(len(seg), t0 - oe*sps, sps, 8)
+        from ...sync.time.mat import centers_in, fits
+        c = centers_in(len(seg), t0 - oe*sps, sps, 8)
         c = c[c <= b.stop - a2 + sps] # to the end of the gate
         n = len(pre)
         c, clock = retime(seg, c, sps, beta, anchor=oe + n/2, skip=(oe, oe + n), offset=o is None)

@@ -46,12 +46,14 @@ from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
 from ..base.control import emit, anchor
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 KEYS = {"fixed": ("bits", "codes", "shifts", "start", "fold"), "prefix": ("separator", "gap", "codes", "fold")}
 
 def _bits(code, where):
     if not isinstance(code, str) or not code or set(code) - {"0", "1"}:
-        raise ConfigError(f"{where}: a code is a string of 0 and 1, not {code!r}")
+        raise ConfigError(_s.a_code_is_a_string_of(where=where, code=code))
     return code
 
 class Alphabet:
@@ -61,13 +63,13 @@ class Alphabet:
         where = f"alphabet {name}"
         self.type = obj.get("type")
         if self.type not in KEYS:
-            raise ConfigError(f"{where}: type is fixed or prefix, not {self.type!r}")
+            raise ConfigError(_s.one_of(what=f"{where}: type", choices=('fixed', 'prefix'), got=self.type))
         codes = obj.get("codes")
         if not codes:
-            raise ConfigError(f"{where}: needs \"codes\"")
+            raise ConfigError(_s.needs_codes(where=where))
         self.fold = obj.get("fold")
         if self.fold not in (None, "upper", "lower"):
-            raise ConfigError(f"{where}: fold is upper or lower")
+            raise ConfigError(_s.fold_is_upper_or_lower(where=where))
         self.shifts, self.shift_codes, self.width = [None], {}, None
         self.separator, self.gap = 0, None
         if self.type == "fixed":
@@ -78,7 +80,7 @@ class Alphabet:
                 self.shift_codes = {_bits(c, where): i for i, (_, c) in enumerate(shifts.items())}
             start = obj.get("start", self.shifts[0])
             if start not in self.shifts:
-                raise ConfigError(f"{where}: start is one of the shifts {self.shifts}")
+                raise ConfigError(_s.start_is_one_of_the_shifts(where=where, shifts=self.shifts))
             self.start = self.shifts.index(start)
         else:
             self.start = 0
@@ -86,7 +88,7 @@ class Alphabet:
             gap = obj.get("gap")
             if gap:
                 if not self.separator or set(gap) - {"zeros", "min", "text"} or "zeros" not in gap:
-                    raise ConfigError(f"{where}: gap is {{\"zeros\", \"min\", \"text\"}}, of a code with a separator")
+                    raise ConfigError(_s.gap_is_of_a_code_with(where=where))
                 self.gap = (int(gap["zeros"]), int(gap.get("min", gap["zeros"])), gap.get("text", " "))
         n = len(self.shifts)
         self.codes, self.send = {}, {}
@@ -94,14 +96,13 @@ class Alphabet:
             _bits(code, where)
             texts = list(text) if isinstance(text, list) else [text]*n
             if len(texts) != n or not all(isinstance(t, str) for t in texts):
-                raise ConfigError(f"{where}: {code}: a text, or one per shift ({n})")
+                raise ConfigError(_s.a_text_or_one_per_shift(where=where, code=code, n=n))
             if self.width is not None and len(code) != self.width:
-                raise ConfigError(f"{where}: {code} is not {self.width} bits")
+                raise ConfigError(_s.is_not_bits(where=where, code=code, width=self.width))
             if code in self.shift_codes:
-                raise ConfigError(f"{where}: {code} is a shift code")
+                raise ConfigError(_s.is_a_shift_code(where=where, code=code))
             if self.separator and (code[0] == "0" or code[-1] == "0" or "0"*self.separator in code):
-                raise ConfigError(f"{where}: {code}: with a separator a code starts and ends with 1 and holds no "
-                                  f"{self.separator} zeros in a row")
+                raise ConfigError(_s.with_a_separator_a_code_starts(where=where, code=code, separator=self.separator))
             self.codes[code] = texts
             for i, t in enumerate(texts):
                 if t:
@@ -109,7 +110,7 @@ class Alphabet:
         if self.type == "prefix" and not self.separator:
             ordered = sorted(self.codes)
             if any(b.startswith(a) for a, b in zip(ordered, ordered[1:])):
-                raise ConfigError(f"{where}: without a separator no code may start another")
+                raise ConfigError(_s.without_a_separator_no_code_may(where=where))
         self.longest = max(len(c) for c in self.codes)
 
     @staticmethod
@@ -140,7 +141,7 @@ class Text(Pipe):
         self.end, self.max, self.error, self.unshift = end, int(max), error, unshift
         self.lead, self.tail, self.name = int(lead), int(tail), name
         if self.max < 1:
-            raise ConfigError("text: max is 1 or more characters")
+            raise ConfigError(_s.text_max_is_1_or_more())
 
     def __str__(self):
         return f"Text({self.alphabet.name})"
@@ -297,7 +298,7 @@ class Text(Pipe):
                 continue
             by_shift = a.send.get(c)
             if by_shift is None:
-                raise ValueError(f"text {a.name}: no code for {c!r}")
+                raise ValueError(_s.text_no_code_for(a_name=a.name, c=c))
             if len(a.shifts) > 1:
                 every = len(by_shift) == len(a.shifts) and len(set(by_shift.values())) == 1
                 if not every and st["shift"] not in by_shift:

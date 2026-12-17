@@ -11,13 +11,15 @@ from collections import deque
 import numpy as np
 
 from .source import Device
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Latest:
     """The newest `count` samples of `source`, read in a thread of its own from the start (see the module). ended: the
     source gave its last (a recording's end, a radio lost: `source.lost`, or `error`, what it raised)"""
     def __init__(self, source, count, block=1 << 14):
         if count < 1:
-            raise ValueError(f"Latest: 1 sample or more, not {count}")
+            raise ValueError(_s.latest_1_sample_or_more_not(count=count))
         self.source, self.count, self.block = source, int(count), int(block)
         self.position = 0 # samples read so far
         self.ended, self.error = False, None

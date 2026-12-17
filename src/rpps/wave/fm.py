@@ -8,6 +8,8 @@ from ..base import settings
 from ..base.device import DeviceForm, SAMPLES
 from ..base.pieces import in_pieces
 from ..base.rows import Rows
+from .. import _strings
+_s = _strings.of(__name__)
 
 class FM(Stage):
     """Frequency modulator: a shaped level signal becomes a constant-envelope signal whose frequency follows it. The phase is
@@ -37,7 +39,7 @@ class FM(Stage):
             inc = 2*np.pi*self.deviation/meta.Fs*x.astype(np.float64)
         else:
             if meta.sps < 1:
-                raise ValueError(f"FM needs samples per symbol >= 1, got {meta.sps}: set sps on the stream or upsample first")
+                raise ValueError(_s.fm_needs_samples_per_symbol(meta_sps=meta.sps))
             inc = 2*np.pi*self.h/(self.level_step*meta.sps)*x.astype(np.float64)
         ph = st.phase + np.cumsum(inc)
         if len(ph):

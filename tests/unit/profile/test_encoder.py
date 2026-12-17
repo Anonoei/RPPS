@@ -31,7 +31,7 @@ def test_ble_packets_round_trip():
     assert [m.fields["type.name"] for m in again] == ["ADV_NONCONN_IND"]*2 and [m.payload for m in again] == adv
 
 def test_a_packets_header_gives_the_frames_fields():
-    p = rp.profile.load("aprs/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("aprs/afsk1200", center=0, sps=10)
     enc = rp.profile.Encoder(p, rate=1200.0, gap=0.02)
     assert enc.kind is None and enc.rule()[0].include == ["header", "payload"] and enc.kind == "aprs"
     call = lambda c: bytes(ord(x) << 1 for x in c.ljust(6))
@@ -122,7 +122,7 @@ def test_device_sink_with_pysdrlib_sim():
     """pysdrlib's simulated device, made to transmit, keeps what it was given"""
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", transmit=True, realtime=False)
-    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, centre=0, sps=10)
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, center=0, sps=10)
     o = enc.packet(b"\x82\xa0\xa4\xa6@@`\x9c`\x86\x82\x98\x98a\x03\xf0hi")
     with rp.source.DeviceSink(sdr, cf=144.39e6, Fs=o.meta.Fs) as sink:
         o >> sink
@@ -137,7 +137,7 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
     import threading
     from pysdrlib.sim import Sim
     from pysdrlib.air import Air
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + t for t in (b">over the air", b">and again")]
     air = Air("rpps", directory=str(tmp_path))
@@ -148,7 +148,7 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             for w in waves:
                 w >> radio
     rx, src = p.rx(), rp.source.Device(Sim(air=air, block_samples=1200), cf=144.39e6 + 1e3, Fs=24e3, sps=20)
-    p = rp.profile.load("ax25/afsk1200", centre=-1e3, sps=20) # (tuned 1 kHz above, at twice the rate: the tones 1 kHz down)
+    p = rp.profile.load("ax25/afsk1200", center=-1e3, sps=20) # (tuned 1 kHz above, at twice the rate: the tones 1 kHz down)
     rx = p.rx()
     sender, got = threading.Thread(target=transmit), 0
     for block in src(2400):

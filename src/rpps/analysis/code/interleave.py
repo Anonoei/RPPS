@@ -36,6 +36,8 @@ from ...code.types.interleave import rowcol
 from ...code.types.permutation import permutation
 from .. import settings
 from ... import _config
+from ... import _strings
+_s = _strings.of(__name__)
 
 def recurrence_z(bits, max_degree=14, n=200000):
     """How much linear code structure bits have: the z of their strongest recurrence of degree up to max_degree (0: none)"""
@@ -167,12 +169,12 @@ def column_delays(bits, rows, cols, max_delay=2, offset=0, **kw):
     kw.setdefault("w_max", rows) # a short column code's checks can be heavy (Hamming (15, 11): all weight 8)
     H, _ = sparse_checks(vecs, **kw)
     if not len(H):
-        raise ValueError("no checks over the columns: not a column code at this rows x cols")
+        raise ValueError(_s.no_checks_over_the_columns_not())
     delays = np.zeros(cols, dtype=int)
     held = np.zeros(cols)
     fs = np.arange(1, F - 1) # frames whose rows +- max_delay are all held
     if len(fs) < 4:
-        raise ValueError("too few frames")
+        raise ValueError(_s.too_few_frames())
     for c in range(cols):
         best = (-1.0, 0)
         for d in range(-max_delay, max_delay + 1):

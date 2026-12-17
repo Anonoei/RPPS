@@ -48,6 +48,8 @@ from .. import _config, _memory
 from ..errors import OutOfMemory
 from . import settings
 from .ring import InPieces, Reader, Ring
+from .. import _strings
+_s = _strings.of(__name__)
 
 THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
 
@@ -123,7 +125,7 @@ def _work(key, demod, Fs, cf, cut, folder, again, packets, state, effort, nice, 
             from . import shared
             D, rate = cut.D, Fs
             own = shared.Receiving(rate, cut)
-            Fs, cf = Fs/D, None if cf is None else cf + own.centre
+            Fs, cf = Fs/D, None if cf is None else cf + own.center
             demod = demod | {"offset": own.offset}
         dec = rp.profile.Decoder.from_demod(demod, Fs, cf=cf, data=out.bits, gather=settings.receive.BLOCK)
         said, taken, span = 0, 0, 0 # (span: samples fed since it last said)
@@ -248,7 +250,7 @@ class Receiver:
     read first); gpu: True, group what can be on a GPU; "require", and refuse what can't (see the module)"""
     def __init__(self, Fs, cf=None, out=None, packets=False, drop=False, gpu=False):
         if gpu not in (False, True, "require"):
-            raise ValueError(f'gpu: True, False or "require", not {gpu!r}')
+            raise ValueError(_s.gpu_true_false_or_require_not(gpu=gpu))
         self.Fs, self.cf, self.packets, self.drop = float(Fs), cf, bool(packets), bool(drop)
         self.gpu = gpu
         self._groups, self._numbers = [], 0
@@ -306,13 +308,12 @@ class Receiver:
         if key in self._closing: # (its files are still being written)
             self._wait(key)
         if key in self._signals:
-            raise ValueError(f"signal {key} is being received: remove it first")
+            raise ValueError(_s.signal_is_being_received_remove_it(v_key=key))
         plan = self._plan(demod)
         if isinstance(plan, str) and self.gpu == "require":
-            raise ValueError(f"signal {key} can't be received on a GPU: {plan}")
+            raise ValueError(_s.signal_can_t_be_received_on(v_key=key, plan=plan))
         if self._joins(plan) is None and not self._fits_process():
-            raise OutOfMemory(f"signal {key}: memory holds no more than the {len(self._signals)} received; remove one, "
-                              "or see RPPS_MAX_MEMORY")
+            raise OutOfMemory(_s.signal_memory_holds_no_more_than(v_key=key, len_signals=len(self._signals)))
         folder = None if self.out is None else str(self.out/folder_name(key, demod, self.cf))
         again = folder in self._folders
         self._folders.add(folder)

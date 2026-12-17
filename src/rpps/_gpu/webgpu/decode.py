@@ -5,6 +5,8 @@ from .. import settings
 from ...math import settings as math_settings
 from .core import DeviceArray, operation
 from .stage import Rows_
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 class Decode:
@@ -61,7 +63,7 @@ class Decode:
         rows, cap = x.shape
         P, bps = labels.shape
         if rows > self.max_groups or 4*rows*cap*bps > self.max_binding:
-            raise ValueError(f"demap_rows: {rows} rows of {cap} symbols are more than this device binds")
+            raise ValueError(_s.demap_rows_rows_of_symbols_are(rows=rows, cap=cap))
         pts = np.ascontiguousarray(points, np.complex64)
         bits = (labels.astype(np.int64) @ (1 << np.arange(bps - 1, -1, -1))).astype(np.uint32)
         key = (pts.tobytes(), bits.tobytes())
@@ -297,7 +299,7 @@ class Decode:
         words = np.ascontiguousarray(words, np.uint32)
         W, n = words.shape
         if not (0 < nroots <= 64 and nroots < n <= 255):
-            raise ValueError(f"rs_decode: words of {n} symbols with {nroots} parity are not for this kernel")
+            raise ValueError(_s.rs_decode_words_of_symbols_with(n=n, nroots=nroots))
         out, errors = np.empty((W, n), np.uint8), np.empty(W, np.int64)
         e, l = self.rs_tables(exp, log)
         eb = self.constant(("rs_exp", e.tobytes()), lambda: e)

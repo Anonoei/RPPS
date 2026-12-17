@@ -10,6 +10,8 @@ from ..spread import despread_power
 from ... import _accel, _effort
 from ...math import interp
 from ...base.device import gpu_only
+from ... import _strings
+_s = _strings.of(__name__)
 
 R = interp.REACH # Samples the symbol interpolation reads on each side (any effort level's: one may change mid-stream)
 
@@ -59,7 +61,7 @@ class OerderMeyr(Stage):
     def __init__(self, sps=None, window=1e-3, min_symbols=2048, bw=0.25, gate=2.0, name="timing", clock=True,
                  gpu=False, code=None, out=1):
         if int(out) != out or out < 1:
-            raise ValueError(f"OerderMeyr: out is the samples given a symbol, a whole number from 1, not {out!r}")
+            raise ValueError(_s.oerdermeyr_out_is_the_samples_given(out=out))
         self.out = int(out)
         if isinstance(code, str):
             from ...sequence import load
@@ -124,9 +126,9 @@ class OerderMeyr(Stage):
     def step(self, x, st, meta):
         sps = float(self.sps or meta.sps)
         if sps < 1:
-            raise ValueError(f"OerderMeyr needs a sample a symbol or more, got {sps}")
+            raise ValueError(_s.oerdermeyr_needs_a_sample_a_symbol(sps=sps))
         if self.code is not None and sps != int(sps):
-            raise ValueError(f"OerderMeyr with a code needs a whole number of samples a chip, got {sps}")
+            raise ValueError(_s.oerdermeyr_with_a_code_needs_a(sps=sps))
         W = max(int(round(self.window*meta.Fs)), int(np.ceil(self.min_symbols*sps)))
         if st.begin is None:
             st.begin = meta.pos

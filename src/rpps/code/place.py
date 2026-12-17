@@ -14,6 +14,8 @@ from ..base import Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..errors import ConfigError, StreamError
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class Place(Pipe):
@@ -23,9 +25,9 @@ class Place(Pipe):
         self.length, self.offset = int(length), int(offset)
         self.part = None if part is None else int(part)
         if self.part is not None and not 0 < self.part <= self.length:
-            raise ConfigError(f"code Place: a part of 1 to {self.length} items, not {part}")
+            raise ConfigError(_s.code_place_a_part_of(length=self.length, part=part))
         if self.length < 1 or not 0 <= self.offset < self.length:
-            raise ConfigError(f"code Place: a word of 1 item or more and an offset inside it, not {length}, {offset}")
+            raise ConfigError(_s.code_place_a_word_of(length=length, offset=offset))
 
     def __str__(self):
         return f"Place:{self.offset}/{self.length}"
@@ -47,10 +49,10 @@ class Place(Pipe):
 
     def encode(self, data):
         if self.part is None:
-            raise ConfigError("code Place only receives, unless it is given the \"part\" of the word that is sent")
+            raise ConfigError(_s.code_place_only_receives_unless_it())
         x = np.asarray(data.data)
         if len(x) % self.length or self.offset + self.part > self.length:
-            raise StreamError(f"{self}: {self.part} items from {self.offset} of whole words, given {len(x)}")
+            raise StreamError(_s.items_from_of_whole_words_given(value=self, part=self.part, offset=self.offset, len_x=len(x)))
         words = x.reshape(-1, self.length)
         ctx = dict(data.ctx)
         sent = ctx.get((self, "tx"), 0)
@@ -64,7 +66,7 @@ class Place(Pipe):
     def decode(self, data):
         x = np.asarray(data.data, np.float32)
         if self.offset + len(x) > self.length:
-            raise StreamError(f"{self}: {len(x)} soft bits do not fit a word of {self.length} from {self.offset}")
+            raise StreamError(_s.soft_bits_do_not_fit_a(value=self, len_x=len(x), length=self.length, offset=self.offset))
         out = np.zeros(self.length, np.float32)
         out[self.offset:self.offset + len(x)] = x
         return data.derive(out, Category.CODE, dtype.LLR, Mod, dict(data.ctx), rep=Rep.CHANNEL)

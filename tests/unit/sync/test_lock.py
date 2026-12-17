@@ -32,7 +32,7 @@ def test_lock_finds_then_follows_disconnected_blocks():
     x = psk(200000, sps, tau=2.0, cfo=1e-3)
     lk = rp.sync.Lock.find(x[:20000], Fs)
     assert lk.det.mod.lower().startswith("qpsk") and abs(lk.det.baud/(Fs/sps) - 1) < 1e-3
-    assert lk.stale is None and lk.quality.esn0_db > 15 and len(lk.symbols) == len(lk.centres) > 1000
+    assert lk.stale is None and lk.quality.esn0_db > 15 and len(lk.symbols) == len(lk.centers) > 1000
     assert abs(lk.det.cfo - 1e-3*Fs) < 30
     # A block much later, not consecutive: no search, the same signal, on its own lattice
     nxt = lk.update(x[150000:160000])
@@ -155,7 +155,7 @@ def test_lock_matched_errors_summary_reference():
     # the noise in the whole sample band (Es/N0 25 dB at 5.3 samples a symbol: about 13% rms)
     r, xr = lk.reference(), lk.derotated()
     from rpps.sync.time.mat import matrix_mf
-    assert np.max(np.abs(matrix_mf(r, lk.centres, lk.det.sps, lk.det.beta, lk.span) - lk.decisions())) < 0.02
+    assert np.max(np.abs(matrix_mf(r, lk.centers, lk.det.sps, lk.det.beta, lk.span) - lk.decisions())) < 0.02
     cut = int(2*lk.span*lk.det.sps)
     err = np.sqrt(np.mean(np.abs(xr[cut:-cut] - r[cut:-cut])**2)/np.mean(np.abs(r[cut:-cut])**2))
     assert 0.08 < err < 0.2
@@ -198,7 +198,7 @@ def test_follow_joins_the_blocks_with_no_slip(sps, n_blk, ppm, cfo):
         blocks = [x[a:a + n_blk] for a in range(n_blk, len(x) - n_blk + 1, n_blk)]
         lk = rp.sync.Lock.find(x[:n_blk], 1.0, baud=1/sps, at=0)
         s, last = _joined(lk, blocks, n_blk)
-        k0 = int(np.argmin(np.abs(t - lk.centres[0]))) # the sent symbol at the first centre
+        k0 = int(np.argmin(np.abs(t - lk.centers[0]))) # the sent symbol at the first centre
         ref = sent[k0:k0 + len(s)]
         d = rp.sync.quality.decide(s, lk.points)
         rot = np.exp(1j*np.angle(np.mean(ref*np.conj(d))))

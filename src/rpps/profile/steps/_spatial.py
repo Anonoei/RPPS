@@ -9,6 +9,8 @@ from ...base.rpps import PerChannel
 from ...base.types import Category, Rep
 from ._core import STAGE, DECODE, ENCODE, register_step, _need, _given, ARGS, MAP, declare_steps
 from ._transform import constellation, _pair
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _port_maps(spec, where, count=None):
     """The resource maps of the transmit ports: one definition with a "port" parameter, loaded for each of "ports" (the
@@ -17,7 +19,7 @@ def _port_maps(spec, where, count=None):
     ref, args = _need(spec, "map", where), spec.get("args") or {}
     n = spec.get("ports", args.get("ports"))
     if n is None:
-        raise ConfigError(f"{where}: needs \"ports\" (or the map's argument \"ports\")")
+        raise ConfigError(_s.needs_ports_or_the_map_s(where=where))
     return [symbol.load_map(ref, **args, port=p) for p in range(int(n) if count is None else min(int(n), count))]
 
 class _Ports(PerChannel):

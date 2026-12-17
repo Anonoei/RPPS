@@ -9,6 +9,8 @@ from ..math import interp
 from . import track
 from . import settings
 from ..math.fft import fft
+from .. import _strings
+_s = _strings.of(__name__)
 
 R = interp.REACH
 
@@ -51,7 +53,7 @@ class CPMSync(Stage):
         self.mod = mod if isinstance(mod, Modulation) else load(mod)
         self.sps, self.ns = sps, int(ns)
         if self.ns < 2:
-            raise ValueError(f"CPMSync: ns of 2 or more, not {ns}")
+            raise ValueError(_s.cpmsync_ns_of_2_or_more(ns=ns))
         self.lines = self.mod.P == 2
         self.window = int(window) if window else (512 if self.lines else 2048)
         self.bw, self.frequency, self.fmax, self.smooth = bw, bool(frequency) and self.lines, float(fmax), float(smooth)
@@ -70,7 +72,7 @@ class CPMSync(Stage):
     def new_state(self, meta):
         sps = float(self.sps or meta.sps)
         if sps < 2:
-            raise ValueError(f"CPMSync needs 2 samples a symbol or more, got {sps:g} (set sps)")
+            raise ValueError(_s.cpmsync_needs_2_samples_a_symbol(sps=sps))
         cut = min(self.bandwidth/sps, 0.45)
         half = int(np.ceil(3*sps))
         n = np.arange(-half, half + 1)

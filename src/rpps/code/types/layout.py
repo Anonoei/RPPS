@@ -45,6 +45,8 @@ from .code_type import CodeType
 from .ldpc import ldpc
 from .permutation import permutation
 from .rs import rs
+from ... import _strings
+_s = _strings.of(__name__)
 
 KNOWN = 1e3 # The LLR of a bit the receiver knows (a shortened 0)
 
@@ -55,10 +57,10 @@ def layout_perm(spec, n):
     """`to` map of a layout spec: codeword bit j goes to sent position perm[j], for an n-bit word"""
     if isinstance(spec, dict):
         if set(spec) - {"message", "parity", "comment"} or not {"message", "parity"} <= set(spec):
-            raise ValueError(f"layout {spec}: give \"message\" and \"parity\" (one of them may be \"rest\")")
+            raise ValueError(_s.layout_give_message_and_parity_one(spec=spec))
         msg, par = spec["message"], spec["parity"]
         if msg == "rest" and par == "rest":
-            raise ValueError("layout: only one of message / parity can be \"rest\"")
+            raise ValueError(_s.layout_only_one_of_message_parity())
         given = [int(p) for p in (par if msg == "rest" else msg)]
         rest = [p for p in range(n) if p not in set(given)]
         perm = rest + given if msg == "rest" else given + ([int(p) for p in par] if par != "rest" else rest)
@@ -66,14 +68,14 @@ def layout_perm(spec, n):
         perm = [int(p) for p in spec]
     perm = np.asarray(perm, dtype=np.int64)
     if len(perm) != n or not np.array_equal(np.sort(perm), np.arange(n)):
-        raise ValueError(f"layout: not a placement of the {n} codeword bits on {n} positions (repeated, missing or out of range)")
+        raise ValueError(_s.layout_not_a_placement_of_the(n=n))
     return perm
 
 def xor_mask(spec, n):
     from ...sequence.word import word_bits
     m = word_bits(spec, n) if not isinstance(spec, (list, tuple)) else np.asarray(spec).astype(bool)
     if len(m) != n:
-        raise ValueError(f"xor: {len(m)} bits for a {n}-bit word")
+        raise ValueError(_s.xor_bits_for_a_bit_word(len_m=len(m), n=n))
     return m
 
 def _from_end(key, spec, n):
@@ -81,11 +83,11 @@ def _from_end(key, spec, n):
     if not isinstance(spec, dict) or not set(spec) & {"head", "tail"}:
         return None
     if set(spec) - {"head", "tail", "comment"} or len(set(spec) & {"head", "tail"}) != 1:
-        raise ValueError(f"{key}: give one of \"head\" and \"tail\" (a count), not {sorted(spec)}")
+        raise ValueError(_s.give_one_of_head_and_tail(v_key=key, sorted_spec=sorted(spec)))
     side = "head" if "head" in spec else "tail"
     c = spec[side]
     if not isinstance(c, (int, np.integer)) or isinstance(c, bool) or not 0 <= c <= n:
-        raise ValueError(f"{key}: {side} is a count of 0..{n} bits, not {c!r}")
+        raise ValueError(_s.is_a_count_of_0_bits(v_key=key, side=side, n=n, c=c))
     return np.arange(c, dtype=np.int64) if side == "head" else np.arange(n - c, n, dtype=np.int64)
 
 def punctured_positions(spec, n):
@@ -95,17 +97,17 @@ def punctured_positions(spec, n):
         return ends
     p = [int(v) for v in ([] if spec is None else spec)]
     if any(not -n <= v < n for v in p):
-        raise ValueError(f"puncture: positions of the {n}-bit codeword ({-n}..{n - 1})")
+        raise ValueError(_s.puncture_positions_of_the_bit_codeword(n=n, n_2=-n, n_3=n - 1))
     out = np.array(sorted(v % n for v in p), dtype=np.int64)
     if len(np.unique(out)) != len(out):
-        raise ValueError("puncture: a position is listed twice")
+        raise ValueError(_s.puncture_a_position_is_listed_twice())
     return out
 
 def repeated_positions(spec, n):
     """The codeword positions of a "repeat" list for an n-bit word, in the order listed (negative from the end)"""
     p = [int(v) for v in ([] if spec is None else spec)]
     if any(not -n <= v < n for v in p):
-        raise ValueError(f"repeat: positions of the {n}-bit codeword ({-n}..{n - 1})")
+        raise ValueError(_s.repeat_positions_of_the_bit_codeword(n=n, n_2=-n, n_3=n - 1))
     return np.array([v % n for v in p], dtype=np.int64)
 
 def sent_order(spec):
@@ -113,12 +115,12 @@ def sent_order(spec):
     if not isinstance(spec, dict):
         return np.array([int(v) for v in spec], dtype=np.int64)
     if set(spec) - {"of", "keep", "every", "comment"} or "of" not in spec or ("keep" in spec) != ("every" in spec):
-        raise ValueError(f"send {sorted(spec)}: a list, or {{\"of\": a permutation, \"keep\": a, \"every\": b}}")
+        raise ValueError(_s.send_a_list_or(sorted_spec=sorted(spec)))
     order = permutation(spec["of"])
     if "every" in spec:
         keep, every = int(spec["keep"]), int(spec["every"])
         if not 0 < keep <= every:
-            raise ValueError(f"send: keep {keep} of every {every}")
+            raise ValueError(_s.send_keep_of_every(keep=keep, every=every))
         order = order[np.arange(len(order)) % every < keep]
     return order
 
@@ -129,30 +131,29 @@ def shortened_bits(spec, k):
     ends = _from_end("shorten", spec, k)
     if ends is not None:
         if len(ends) >= k:
-            raise ValueError(f"shorten: {len(ends)} of {k} message bits")
+            raise ValueError(_s.shorten_of_message_bits(len_ends=len(ends), k=k))
         return ends
     if isinstance(spec, (int, np.integer)):
         if not 0 <= spec < k:
-            raise ValueError(f"shorten: {spec} of {k} message bits")
+            raise ValueError(_s.layout_shorten_of_message_bits(spec=spec, k=k))
         return np.arange(spec, dtype=np.int64)
     out = np.array(sorted(int(v) for v in spec), dtype=np.int64)
     if len(out) >= k or (len(out) and (out[0] < 0 or out[-1] >= k)) or len(np.unique(out)) != len(out):
-        raise ValueError(f"shorten: distinct message bits 0..{k - 1}, not all of them")
+        raise ValueError(_s.shorten_distinct_message_bits_0_not(k=k - 1))
     return out
 
 def message_positions(code):
     """The codeword position of each message bit of a systematic block code: an LDPC code's own, else the first k
     (checked by encoding random messages)"""
     if isinstance(code, rs):
-        raise ValueError("shorten: a Reed-Solomon code is shortened in symbols, by its \"n\" and \"k\"")
+        raise ValueError(_s.shorten_a_reed_solomon_code_is())
     if isinstance(code, ldpc) and len(code.info) == code.num:
         return np.asarray(code.info, dtype=np.int64)
     k, n = code.num, code.den
     u = np.random.default_rng(0).integers(0, 2, (16, k)).astype(bool)
     c = np.asarray(code.encode(u.reshape(-1))).astype(bool)
     if len(c) != 16*n or not np.array_equal(c.reshape(16, n)[:, :k], u):
-        raise ValueError(f"shorten: {type(code).__name__} does not send its message as the first {k} bits of its codeword, "
-                         "so a message bit cannot be left out")
+        raise ValueError(_s.shorten_does_not_send_its_message(type_code_name=type(code).__name__, k=k))
     return np.arange(k, dtype=np.int64)
 
 class arranged(CodeType):
@@ -167,7 +168,7 @@ class arranged(CodeType):
         n0, k0 = inner.den*inner.unit, inner.num*inner.unit # In bits
         for j, e in enumerate(eqs):
             if len(e) == 0 or e.min() < 0 or e.max() >= n0 + j:
-                raise ValueError(f"append {j}: codeword bits 0..{n0 + j - 1}, not {e.tolist()}")
+                raise ValueError(_s.append_codeword_bits_0_not(j=j, n0_j=n0 + j - 1, e_tolist=e.tolist()))
         if extend: # Overall parity: of every bit before it
             eqs.append(np.arange(n0 + len(eqs)))
         full = n0 + len(eqs)
@@ -175,33 +176,33 @@ class arranged(CodeType):
         short = shortened_bits(shorten, k0)
         known = np.sort(message_positions(inner)[short]) if len(short) else short
         if len(np.intersect1d(punct, known)):
-            raise ValueError("puncture: a shortened bit is not sent already")
+            raise ValueError(_s.puncture_a_shortened_bit_is_not())
         if send is None:
             kept = np.setdiff1d(np.arange(full), np.concatenate((punct, known)))
             again = repeated_positions(repeat, full)
             if not np.isin(again, kept).all():
-                raise ValueError("repeat: only bits that are sent (not punctured or shortened ones)")
+                raise ValueError(_s.repeat_only_bits_that_are_sent())
             word = np.concatenate((kept, again)) # Codeword bit of each bit sent, in codeword order
         else:
             if puncture is not None or repeat is not None or layout is not None:
-                raise ValueError("send: it says which bits are sent and where, so no \"puncture\", \"repeat\" or \"layout\"")
+                raise ValueError(_s.send_it_says_which_bits_are())
             word = sent_order(send)
             if len(word) and (word.min() < 0 or word.max() >= full):
-                raise ValueError(f"send: positions of the {full}-bit codeword (0..{full - 1})")
+                raise ValueError(_s.send_positions_of_the_bit_codeword(full=full, full_2=full - 1))
             if np.isin(word, known).any():
-                raise ValueError("send: a shortened bit is not sent")
+                raise ValueError(_s.send_a_shortened_bit_is_not())
             punct = np.setdiff1d(np.arange(full), np.concatenate((word, known)))
             again = np.delete(word, np.unique(word, return_index=True)[1])
         n = len(word)
         if not n:
-            raise ValueError("puncture: nothing is sent")
+            raise ValueError(_s.puncture_nothing_is_sent())
         value = 0
         if isinstance(pad, dict): # (ones: {"bits": 8, "value": 1}, GSM's stealing flags on a control channel)
             if set(pad) - {"bits", "value", "comment"} or pad.get("value", 0) not in (0, 1):
-                raise ValueError(f"pad: a count of bits, or {{\"bits\": n, \"value\": 0 or 1}}, not {pad}")
+                raise ValueError(_s.pad_a_count_of_bits_or(pad=pad))
             pad, value = pad.get("bits", 0), pad.get("value", 0)
         if int(pad) < 0:
-            raise ValueError(f"pad: a count of bits, not {pad}")
+            raise ValueError(_s.pad_a_count_of_bits_not(pad=pad))
         super().__init__(log, getattr(inner, "name", None), k0 - len(short), n + int(pad))
         self.pad, self.pad_value = int(pad), bool(value)
         self.inner, self.eqs = inner, eqs

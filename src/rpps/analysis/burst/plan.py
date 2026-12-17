@@ -3,6 +3,8 @@
 import numpy as np
 
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Units:
     """`units`: unit (symbols), err (its standard error: the lengths are known to a few symbols, so a unit is often
@@ -106,7 +108,7 @@ def learn_plan(bursts, quantum=None, max_btus=4096, clock=27e6, purity=0.95, tol
     from ...plan import Plan, TxType, FrameType, Sequence, Frame, Hop
     rec = _records(bursts)
     if len(rec) < 4:
-        raise ValueError("learn_plan: a few bursts at least")
+        raise ValueError(_s.learn_plan_a_few_bursts_at())
     starts = np.array([r["start"] for r in rec])
     # Kinds: given, else clusters of length per carrier (a new one where the sorted lengths jump by more than 10%)
     for fr in {r["freq"] for r in rec if r["kind"] is None}:
@@ -352,7 +354,7 @@ def _quantum(starts, tol, chunk=1024, most=1 << 21, on_grid=0.9, peaks=32):
     d = np.concatenate([s[i + 1:i + 9] - s[i] for i in range(len(s))])
     d = d[d > 0]
     if not len(d):
-        raise ValueError("learn_plan: the bursts start together")
+        raise ValueError(_s.learn_plan_the_bursts_start_together())
     if len(d) > 8192: # (a spread sample: the score is a mean)
         d = np.sort(d)[np.linspace(0, len(d) - 1, 8192).astype(int)]
     lo = max(np.min(d)/64, 1e-7)
@@ -384,7 +386,7 @@ def _quantum(starts, tol, chunk=1024, most=1 << 21, on_grid=0.9, peaks=32):
             if failed >= peaks:
                 break
         f = max(fr[-1] + df, skip)
-    raise ValueError("learn_plan: the bursts' starts sit on no grid (give `quantum`)")
+    raise ValueError(_s.learn_plan_the_bursts_starts_sit())
 
 # ---- how well a plan explains the bursts
 
@@ -454,7 +456,7 @@ def check_plan(plan, bursts, origin=None, rate=0.0, cf=0.0, tol=None, fit=True, 
     from ...sync import track
     rec = _records(bursts)
     if not rec:
-        raise ValueError("check_plan: no bursts")
+        raise ValueError(_s.check_plan_no_bursts())
     clock = plan.clock
     if tol is None:
         tol = 0.5*min(ft.btu_duration for ft in plan.frame_types.values())/clock

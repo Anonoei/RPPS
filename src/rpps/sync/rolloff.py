@@ -13,7 +13,7 @@ import numpy as np
 from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
 from .acquire import candidates, correct, symmetry, track_timing
-from .time.mat import centres_in, matrix_mf
+from .time.mat import centers_in, matrix_mf
 from .quality import decide
 from . import settings
 
@@ -52,7 +52,7 @@ def _left(x, sps, pts, betas, beta0, span):
     """What each of `betas` leaves of x unexplained, its symbols taken `sps` samples apart"""
     for derotate in (True, False): # A first pass for the carrier's offset: the matched filter then sits on the signal
         tau = track_timing(x, sps, beta0, span, rounds=0)[1]
-        c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
+        c = centers_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
         y = matrix_mf(x, c, sps, beta0, span)
         y = y/np.sqrt(np.mean(np.abs(y)**2))
         if derotate:

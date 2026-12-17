@@ -24,6 +24,8 @@ from ..errors import ConfigError
 from .recurrence import _Component
 from .waveforms import Waveforms, options
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Code(Waveforms):
     """A set of spreading sequences, a Waveforms of +/-1. `chips` is (count, length); `rate` the chip rate in chips/s if the
@@ -31,7 +33,7 @@ class Code(Waveforms):
     def __init__(self, name, chips, rate=None, **kw):
         chips = np.atleast_2d(np.asarray(chips, dtype=np.float64))
         if chips.ndim != 2 or chips.shape[1] == 0 or not np.all(np.abs(chips) == 1):
-            raise ValueError("chips must be rows of +1/-1")
+            raise ValueError(_s.chips_must_be_rows_of())
         super().__init__(name, chips, rate, **kw)
 
     @property
@@ -71,7 +73,7 @@ def _to_chips(bits, one):
 def _chip_str(s, one):
     s = "".join(str(s).split())
     if set(s) - {"0", "1"}:
-        raise ConfigError(f"chip string {s!r}: only 0 and 1")
+        raise ConfigError(_s.chip_string_only_0_and(s=s))
     return _to_chips([int(c) for c in s], one)
 
 def _fixed(name, obj):
@@ -81,14 +83,14 @@ def _fixed(name, obj):
     elif "bits" in obj:
         chips = _chip_str(obj["bits"], one)
     else:
-        raise ConfigError(f"{name}: a chips code needs 'chips' or 'bits'")
+        raise ConfigError(_s.a_chips_code_needs_chips_or(name=name))
     return Code(name, chips, **options(obj))
 
 def _pnset(name, obj):
     one = int(obj.get("one", -1))
     rows = [_chip_str(s, one) for s in obj["sequences"]]
     if len({len(r) for r in rows}) != 1:
-        raise ConfigError(f"{name}: sequences of different lengths")
+        raise ConfigError(_s.sequences_of_different_lengths(name=name))
     return Code(name, np.array(rows), **options(obj))
 
 def _gold(name, obj):
@@ -103,11 +105,11 @@ def _gold(name, obj):
             key = str(sel["stages"])
             table = sel["table"]
             if key not in table:
-                raise ConfigError(f"{name}: {key!r} is not in the table, have {sorted(table, key=lambda s: int(s) if s.isdigit() else s)}")
+                raise ConfigError(_s.is_not_in_the_table_have(name=name, v_key=key, sorted_table_key=sorted(table, key=lambda s: int(s) if s.isdigit() else s)))
             offsets = [c.L - int(s) for s in table[key]]
         for o in offsets:
             if not 0 <= o < c.L:
-                raise ConfigError(f"{name}: stage out of range for a {c.L}-stage register")
+                raise ConfigError(_s.stage_out_of_range_for_a(name=name, c_l=c.L))
             cycle = obj["sequences"][k].get("cycle")
             if cycle: # (short cycled: its first `cycle` outputs again and again: GPS L5's XA)
                 bits ^= np.resize(c.first(int(cycle) + o)[o:o + int(cycle)], n)
@@ -120,9 +122,9 @@ def ovsf(sf, k):
     C(2n, 2j + 1) = (C(n, j), -C(n, j)) (3GPP TS 25.213 4.3.1.1)"""
     sf, k = int(sf), int(k)
     if sf < 1 or sf & (sf - 1):
-        raise ValueError(f"ovsf: the spreading factor is a power of two, not {sf}")
+        raise ValueError(_s.ovsf_the_spreading_factor_is_a(sf=sf))
     if not 0 <= k < sf:
-        raise ValueError(f"ovsf: code numbers 0..{sf - 1} at spreading factor {sf}, not {k}")
+        raise ValueError(_s.ovsf_code_numbers_0_at_spreading(sf=sf - 1, sf_2=sf, k=k))
     c = np.ones(1)
     for level in range(sf.bit_length() - 1): # the tree from its root down: k's bits from the most significant
         c = np.concatenate((c, -c if (k >> (sf.bit_length() - 2 - level)) & 1 else c))
@@ -135,7 +137,7 @@ def legendre(prime):
     """The Legendre sequence of a prime length: 1 where t is a nonzero square modulo the prime, else 0 (0 at t = 0)"""
     prime = int(prime)
     if prime < 3 or any(prime % d == 0 for d in range(2, int(prime ** 0.5) + 1)):
-        raise ValueError(f"legendre: {prime} is not an odd prime")
+        raise ValueError(_s.legendre_is_not_an_odd_prime(prime=prime))
     out = np.zeros(prime, dtype=np.uint8)
     out[(np.arange(1, prime, dtype=np.int64) ** 2) % prime] = 1
     return out
@@ -150,7 +152,7 @@ def weil(prime, w, p, expansion=""):
     ins = np.array([int(c) for c in expansion], dtype=np.uint8)
     p = int(p)
     if not 1 <= p <= len(code):
-        raise ValueError(f"weil: insertion index {p} is not in 1..{len(code)}")
+        raise ValueError(_s.weil_insertion_index_is_not_in(p=p, len_code=len(code)))
     return np.concatenate((code[:p - 1], ins, code[p - 1:]))
 
 def _weil(name, obj):
@@ -158,7 +160,7 @@ def _weil(name, obj):
     key = str(sel["stages"])
     table = sel["table"]
     if key not in table:
-        raise ConfigError(f"{name}: {key!r} is not in the table, have {sorted(table, key=lambda s: int(s) if s.isdigit() else s)}")
+        raise ConfigError(_s.is_not_in_the_table_have(name=name, v_key=key, sorted_table_key=sorted(table, key=lambda s: int(s) if s.isdigit() else s)))
     w, p = table[key]
     bits = weil(obj["prime"], w, p, obj.get("expansion", ""))
     return Code(name, _to_chips(bits, int(obj.get("one", -1))), **options(obj))

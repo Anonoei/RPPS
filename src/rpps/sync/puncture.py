@@ -6,6 +6,8 @@ from ..base import BitStage
 from ..base.device import DeviceIn, streamed, SOFT
 from ..code.coding import puncture_period, mismatch
 from ..base.device import gpu_only
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Puncture(BitStage):
     """Find where a punctured convolutional code's puncture pattern starts, and start the stream there
@@ -41,7 +43,7 @@ class Puncture(BitStage):
         self.rails = (None, 0, 1) if rails else (None,)
         if rails:
             if self.k not in (1, 2):
-                raise ValueError(f"Puncture: rails are the two bits a symbol of offset QPSK, not {self.k}")
+                raise ValueError(_s.puncture_rails_are_the_two_bits(k=self.k))
             self.k = 2
 
     def __str__(self):

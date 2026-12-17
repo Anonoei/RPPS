@@ -31,6 +31,8 @@ from ..base.control import anchor, publish
 from ..errors import ConfigError
 from . import settings
 from ..math.fft import fft
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def _geo(spec, nfft, mu):
@@ -49,7 +51,7 @@ def _geo(spec, nfft, mu):
 def _mu(spec, scs):
     mu = int(round(np.log2(float(scs)/spec.slot["scs"])))
     if abs(spec.slot["scs"]*(1 << mu) - scs) > 1 or not 0 <= mu < len(spec.slot["long_every"]):
-        raise ConfigError(f"beacon {spec.name}: subcarrier spacing {units.format(scs, 'Hz')}")
+        raise ConfigError(_s.beacon_subcarrier_spacing(spec_name=spec.name, units_format_scs=units.format(scs, 'Hz')))
     return mu
 
 def pattern_of(spec, name, mu):
@@ -57,7 +59,7 @@ def pattern_of(spec, name, mu):
     if name == "auto":
         name = spec.auto[str(mu)]
     if spec.patterns.get(name, {}).get("mu") != mu:
-        raise ConfigError(f"beacon {spec.name}: pattern {name!r} at {units.format(spec.scs, 'Hz')} (have {list(spec.patterns)})")
+        raise ConfigError(_s.beacon_pattern_at_have(spec_name=spec.name, name=name, units_format_spec=units.format(spec.scs, 'Hz'), list_spec_patterns=list(spec.patterns)))
     return name
 
 def place(spec, pattern, index):

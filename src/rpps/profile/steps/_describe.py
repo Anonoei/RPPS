@@ -1,5 +1,7 @@
 """The step kinds and their keys as text (`python -m rpps steps sync timing`) and as Markdown (the reference page)"""
 from ._core import REGISTRY, METHODS, KEYS, METHOD_KEYS
+from ... import _strings
+_s = _strings.of(__name__)
 
 COMMON_HELP = ('Every step also takes "id" (what controls call it; its kind otherwise), "comment", "per_channel" (run on '
                'each antenna\'s channel), "message" (cut its output into messages) and, in a definition, "when".')
@@ -62,7 +64,7 @@ def sections(category, kind=None, method=None):
     from ...errors import ConfigError
     def need(name, have, what):
         if name not in have:
-            raise ConfigError(f"no {what} {name!r}{_config.suggest(name, have)} (have {', '.join(sorted(have))})")
+            raise ConfigError(_s.no_have(what=what, name=name, config_suggest_name=_config.suggest(name, have), join_sorted_have=', '.join(sorted(have))))
     need(category, REGISTRY, "step category")
     if kind is not None:
         need(kind, REGISTRY[category], f"{category} step")

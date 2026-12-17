@@ -2,6 +2,8 @@
 import numpy as np
 
 from ... import _config
+from ... import _strings
+_s = _strings.of(__name__)
 
 LSB = [7, 6, 5, 4, 3, 2, 1, 0] # A byte's bits, last first
 
@@ -22,7 +24,7 @@ def save(layers, name, dest=None, mod=None, overwrite=False, frames=None):
         files.append(_config.save(domain, category, ref, obj, dest, overwrite))
     if frames is not None:
         if mod is None:
-            raise ValueError("save: frames among symbols need the constellation (mod)")
+            raise ValueError(_s.save_frames_among_symbols_need_the())
         word, period = np.asarray(frames[0], np.complex128), int(frames[1])
         define["word"] = {"data": period - len(word),
                           "runs": [{"at": 0, "values": [[round(float(v.real), 4), round(float(v.imag), 4)] for v in word]}]}

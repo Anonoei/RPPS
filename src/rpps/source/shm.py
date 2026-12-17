@@ -16,6 +16,8 @@ over, and the end of the publisher ending the blocks.
 import numpy as np
 
 from .. import base
+from .. import _strings
+_s = _strings.of(__name__)
 
 class ShmSink:
     """Publish blocks to shared memory, for other processes: `block >> sink`, `blocks >> sink`
@@ -39,11 +41,11 @@ class ShmSink:
 
     def write(self, data):
         if not isinstance(data, base.data.DataBlock):
-            raise TypeError("ShmSink publishes blocks (rp.Data): their rate, frequency and position go with them")
+            raise TypeError(_s.shmsink_publishes_blocks_rp_data_their())
         x, m = np.asarray(data.data), data.meta
         cols = x.reshape(len(x), -1) if x.ndim > 1 else x[:, None]
         if cols.shape[1] != len(self.names):
-            raise ValueError(f"{cols.shape[1]} channel(s) in the block, {len(self.names)} name(s)")
+            raise ValueError(_s.channel_s_in_the_block_name(cols_shape=cols.shape[1], len_names=len(self.names)))
         M, Fs, cf = cols.shape[1], float(m.Fs), float(m.cf)
         parent = {"Fs": Fs*M, "cf": cf} if x.ndim > 1 else None
         for k, n in enumerate(self.names):

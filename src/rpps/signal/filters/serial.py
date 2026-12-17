@@ -45,6 +45,8 @@ from .impl.remez import remez
 from .impl import window as _windows
 from . import shaping as _shaping
 from . import iir as _iir
+from ... import _strings
+_s = _strings.of(__name__)
 
 FIR_TYPES = ("taps", "windowed", "remez")
 SHAPING_TYPES = ("rrc", "rc", "sinc", "rect", "biphase", "halfsine", "gaussian", "lrc", "wsrc")
@@ -59,7 +61,7 @@ class Designed(FIR):
 
     def make_taps(self, meta):
         if self.fs and abs(meta.Fs - self.fs) > 1e-9*self.fs:
-            warnings.warn(f"{self.name} was designed for Fs={self.fs} but the stream has Fs={meta.Fs}")
+            warnings.warn(_s.was_designed_for_fs_but_the(name=self.name, fs=self.fs, meta_fs=meta.Fs))
         return self.build(meta)
 
     def taps(self, Fs=None, sps=None):
@@ -75,7 +77,7 @@ class Designed(FIR):
 def builtin(name):
     """A window function of the code, by name (see `Window.s()`)"""
     if name not in _windows.s:
-        raise ConfigError(f"No window {name!r}: not a preset ({sorted(_config.ls('filter').get('window', []))}) and not built in ({_windows.s})")
+        raise ConfigError(_s.no_window_not_a_preset_and(name=name, sorted_config_ls=sorted(_config.ls('filter').get('window', [])), windows_s=_windows.s))
     return _windows.get(name)
 
 def _window_def(name, obj):
@@ -112,7 +114,7 @@ def _freq(obj, key, Fs):
     v = np.asarray(obj[key], dtype=float)
     if obj.get("units", "fs") == "hz":
         if not (np.isfinite(Fs) and Fs > 0):
-            raise ConfigError(f"{key} is in Hz: the sample rate is needed (taps(Fs=...), or run it on a stream)")
+            raise ConfigError(_s.is_in_hz_the_sample_rate(v_key=key))
         v = v / Fs
     return v
 
@@ -126,11 +128,11 @@ def _post(h, obj):
 def _taps(name, obj):
     h = np.asarray(obj["taps"], dtype=float)
     if h.ndim != 1 or h.size == 0:
-        raise ConfigError(f"{name}: taps must be a list of numbers")
+        raise ConfigError(_s.taps_must_be_a_list_of(name=name))
     if "taps_imag" in obj:
         im = np.asarray(obj["taps_imag"], dtype=float)
         if im.shape != h.shape:
-            raise ConfigError(f"{name}: taps_imag has {im.size} values for {h.size} taps")
+            raise ConfigError(_s.taps_imag_has_values_for_taps(name=name, im_size=im.size, h_size=h.size))
         h = h + 1j*im
     h = _post(h, obj)
     return lambda meta: h
@@ -141,9 +143,9 @@ def windowed_taps(name, obj):
     obj = _take(obj, ("pass", "cutoff", "taps", "window", "transition", "atten_db") + _POST)
     kind = obj.get("pass")
     if kind not in PASSES:
-        raise ConfigError(f"{name}: pass must be one of {sorted(PASSES)}, not {kind!r}")
+        raise ConfigError(_s.one_of(what=f"{name}: pass", choices=sorted(PASSES), got=kind))
     if "taps" not in obj and not ("transition" in obj and "atten_db" in obj):
-        raise ConfigError(f"{name}: needs `taps` (with an optional window), or `transition` and `atten_db` (Kaiser window)")
+        raise ConfigError(_s.needs_taps_with_an_optional_window(name=name))
     win = (window(obj["window"]) if "window" in obj else np.hamming) if "taps" in obj else None # np.hamming, as rp.signal.filters.low_pass
     def build(meta):
         cut = _freq(obj, "cutoff", meta.Fs)
@@ -153,7 +155,7 @@ def windowed_taps(name, obj):
             n, beta = kaiser_params(obj["atten_db"], float(_freq(obj, "transition", meta.Fs)))
             w = kaiser_window(beta)
         if n % 2 == 0 and kind in ("highpass", "bandstop"):
-            raise ConfigError(f"{name}: a {kind} needs an odd number of taps, not {n}")
+            raise ConfigError(_s.a_needs_an_odd_number_of(name=name, kind=kind, n=n))
         return _post(designer(n, cut, window=w, pass_zero=PASSES[kind], fs=1.0), obj)
     return build
 
@@ -161,7 +163,7 @@ def _remez(name, obj):
     obj = _take(obj, ("taps", "bands", "desired", "weight", "response") + _POST)
     for k in ("taps", "bands", "desired"):
         if k not in obj:
-            raise ConfigError(f"{name}: a remez design needs `{k}`")
+            raise ConfigError(_s.a_remez_design_needs(name=name, k=k))
     def build(meta):
         h = remez(int(obj["taps"]), _freq(obj, "bands", meta.Fs), obj["desired"], weight=obj.get("weight"), fs=1.0, type=obj.get("response", "bandpass"))
         return _post(h, obj)
@@ -169,11 +171,11 @@ def _remez(name, obj):
 
 def _fir(name, obj):
     if obj.get("units", "fs") not in ("fs", "hz"):
-        raise ConfigError(f"{name}: units must be fs (fractions of the sample rate) or hz")
+        raise ConfigError(_s.units_must_be_fs_fractions_of(name=name))
     t = obj.get("type", "taps")
     makers = {"taps": _taps, "windowed": windowed_taps, "remez": _remez}
     if t not in makers:
-        raise ConfigError(f"{name}: unknown fir type {t!r}, have {list(FIR_TYPES)}")
+        raise ConfigError(_s.unknown_fir_type_have(name=name, t=t, list_fir_types=list(FIR_TYPES)))
     return Designed(name, makers[t](name, obj), obj.get("fs"))
 
 # ---- IIR
@@ -186,7 +188,7 @@ def _complex(values, name, key):
     for v in values:
         if isinstance(v, (list, tuple)):
             if len(v) != 2:
-                raise ConfigError(f"{name}: each {key} is a number or a [re, im] pair")
+                raise ConfigError(_s.each_is_a_number_or_a(name=name, v_key=key))
             out.append(complex(v[0], v[1]))
         else:
             out.append(complex(v))
@@ -196,13 +198,13 @@ def _iir_sections(name, obj):
     """build(meta) -> the sections of an IIR definition"""
     t = obj.get("type")
     if t not in IIR_TYPES:
-        raise ConfigError(f"{name}: unknown iir type {t!r}, have {list(IIR_TYPES)}")
+        raise ConfigError(_s.unknown_iir_type_have(name=name, t=t, list_iir_types=list(IIR_TYPES)))
     obj = _take(obj, {"sos": ("sos",), "ba": ("b", "a"), "zpk": ("z", "p", "k"), "single_pole": ("alpha",),
                       "biquad": ("shape", "f0", "q", "gain_db", "units")}.get(t, ("order", "pass", "cutoff", "ripple_db", "atten_db", "units")))
     def need(*keys):
         for k in keys:
             if k not in obj:
-                raise ConfigError(f"{name}: a {t} definition needs `{k}`")
+                raise ConfigError(_s.a_definition_needs(name=name, t=t, k=k))
     if t == "sos":
         need("sos")
         return lambda meta: obj["sos"]
@@ -243,7 +245,7 @@ class DesignedIIR(Filter):
 
     def new_state(self, meta):
         if self.fs and abs(meta.Fs - self.fs) > 1e-9*self.fs:
-            warnings.warn(f"{self.name} was designed for Fs={self.fs} but the stream has Fs={meta.Fs}")
+            warnings.warn(_s.was_designed_for_fs_but_the(name=self.name, fs=self.fs, meta_fs=meta.Fs))
         stage = self._stage(meta.Fs)
         return SimpleNamespace(stage=stage, inner=stage.new_state(meta))
 
@@ -264,7 +266,7 @@ class DesignedIIR(Filter):
 
 def _iir_def(name, obj):
     if obj.get("units", "fs") not in ("fs", "hz"):
-        raise ConfigError(f"{name}: units must be fs (fractions of the sample rate) or hz")
+        raise ConfigError(_s.units_must_be_fs_fractions_of(name=name))
     build = _iir_sections(name, obj)
     stage = DesignedIIR(name, build, obj.get("gain", 1.0), obj.get("fs"))
     if obj.get("units", "fs") == "fs":
@@ -277,21 +279,21 @@ def _shaping_def(name, obj):
     t = obj.get("type")
     if t not in SHAPING_TYPES:
         what = "needs 'type'" if t is None else f"unknown shaping type {t!r}"
-        raise ConfigError(f"{name}: {what}, one of {list(SHAPING_TYPES)}")
+        raise ConfigError(_s.shaping_one_of(name=name, what=what, list_shaping_types=list(SHAPING_TYPES)))
     obj.get("kind") # (whether it shapes symbols or a frequency: the profile's shape step reads it from the file)
     gain, beta = obj.get("gain", 1.0), obj.get("beta", 0.35)
     obj = {"type": t, **_take(obj, ("sps", "bt", "span", "taps", "rho", "b", "t1", "t2", "inverse_sinc"))}
     if "inverse_sinc" in obj and t not in ("rrc", "rc"):
-        raise ConfigError(f"{name}: inverse_sinc is for an rrc or rc pulse")
+        raise ConfigError(_s.inverse_sinc_is_for_an_rrc(name=name))
     for k in {"lrc": ("span",), "wsrc": ("rho", "b", "t1", "t2")}.get(t, ()):
         if k not in obj:
-            raise ConfigError(f"{name}: a {t} pulse needs `{k}`")
+            raise ConfigError(_s.a_pulse_needs(name=name, t=t, k=k))
     if t == "biphase":
         return _shaping.ShapingBiphase(gain)
     def build(meta):
         sps = obj.get("sps") or meta.sps
         if not sps:
-            raise ConfigError(f"{name}: needs the samples per symbol (`sps` in the definition, or a stream that has it)")
+            raise ConfigError(_s.needs_the_samples_per_symbol_sps(name=name))
         if t == "halfsine":
             return _shaping.ShapingHalfSine(sps, gain).pulse
         if t == "gaussian":
@@ -345,7 +347,7 @@ def load(ref: str, path=None, **params):
     params: values of the definition's "params" (see rp._config.resolve)"""
     kind, _, rest = str(ref).strip("/").partition("/")
     if kind not in KINDS or not rest:
-        raise ConfigError(f"{ref}: give <kind>/<family>/<name>, kind one of {KINDS}")
+        raise ConfigError(_s.give_kind_family_name_kind_one(ref=ref, kinds=KINDS))
     if kind == "pulse":
         return _config.load("pulse", rest, None, path, params=params)
     return _config.load("filter", rest, kind, path, params=params)

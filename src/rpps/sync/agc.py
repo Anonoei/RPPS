@@ -8,6 +8,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from ..base import Stage
+from .. import _strings
+_s = _strings.of(__name__)
 
 class PeakAGC(Stage):
     """Gain from the peak: |x| is followed instantly upward and decays by `decay` per sample, and the signal is scaled so
@@ -21,7 +23,7 @@ class PeakAGC(Stage):
 
     def __init__(self, target=1.0, decay=0.999, floor=1e-6):
         if not 0 < decay <= 1:
-            raise ValueError(f"PeakAGC: decay in (0, 1], not {decay}")
+            raise ValueError(_s.peakagc_decay_in_0_1_not(decay=decay))
         self.target, self.decay, self.floor = float(target), float(decay), float(floor)
 
     def new_state(self, meta):

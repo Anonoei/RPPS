@@ -14,12 +14,14 @@ As a definition (a preamble a profile's `sync find_word` step names): {"base": "
 from math import gcd
 
 import numpy as np
+from .. import _strings
+_s = _strings.of(__name__)
 
 def zadoff_chu(u, N, shift=0):
     """Root u of length N (u coprime to N, 0 < u < N), cyclically advanced by `shift`: x[(n + shift) mod N]"""
     u, N = int(u), int(N)
     if N < 1 or not 0 < u < N or gcd(u, N) != 1:
-        raise ValueError(f"Zadoff-Chu root {u} of length {N}: the root must be in 1..N-1 and coprime to N")
+        raise ValueError(_s.zadoff_chu_root_of_length_the(u=u, n=N))
     n = (np.arange(N) + int(shift)) % N
     return np.exp(-1j*np.pi*u*n*(n + N % 2)/N)
 
@@ -43,8 +45,8 @@ class ZadoffChu:
         from ..errors import ConfigError
         for k in ("root", "length"):
             if k not in obj:
-                raise ConfigError(f"sequence {name}: a zc sequence needs {k!r}")
+                raise ConfigError(_s.sequence_a_zc_sequence_needs(name=name, k=k))
         try:
             return ZadoffChu(name, obj["root"], obj["length"], obj.get("shift", 0), obj.get("drop"))
         except ValueError as e:
-            raise ConfigError(f"sequence {name}: {e}") from None
+            raise ConfigError(_s.sequence(name=name, e=e)) from None

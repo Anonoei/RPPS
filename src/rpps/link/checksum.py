@@ -43,6 +43,8 @@ import numpy as np
 
 from ..code.types.code_type import CodeType
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 ALGORITHMS = ("sum", "internet", "fletcher", "adler", "xor", "parity", "lfsr")
 
@@ -65,52 +67,51 @@ class checksum(CodeType):
                  digits=None):
         super().__init__(log, None, 1, 1)
         if (algorithm == "parity") != (taps is not None):
-            raise ConfigError(f"{name}: taps go with the parity algorithm, and only with it")
+            raise ConfigError(_s.taps_go_with_the_parity_algorithm(name=name))
         if algorithm == "parity":
             taps = [[int(i) for i in t] for t in taps]
             if not taps or any(i < 0 for t in taps for i in t):
-                raise ConfigError(f"{name}: parity taps are lists of message bit positions, one per check bit")
+                raise ConfigError(_s.parity_taps_are_lists_of_message(name=name))
             width = len(taps)
         if algorithm not in ALGORITHMS:
-            raise ConfigError(f"{name}: algorithm is one of {ALGORITHMS}, not {algorithm!r}")
+            raise ConfigError(_s.one_of(what=f"{name}: algorithm", choices=ALGORITHMS, got=algorithm))
         if (algorithm == "lfsr") != (poly is not None and key is not None):
-            raise ConfigError(f"{name}: poly and key go with the lfsr algorithm, which needs both")
+            raise ConfigError(_s.poly_and_key_go_with_the(name=name))
         if algorithm == "lfsr" and (not 1 <= width <= 32 or shift not in ("right", "left")):
-            raise ConfigError(f"{name}: an lfsr digest is 1 to 32 bits wide, shifting right or left")
+            raise ConfigError(_s.an_lfsr_digest_is_1_to(name=name))
         self.poly, self.key, self.shift = poly, key, shift
         if algorithm == "internet":
             width, word = 16, 16
         elif algorithm == "adler":
             width = 32
         elif algorithm == "fletcher" and width not in (16, 32):
-            raise ConfigError(f"{name}: Fletcher is 16 or 32 bits wide, not {width}")
+            raise ConfigError(_s.fletcher_is_16_or_32_bits(name=name, width=width))
         narrow = algorithm == "sum" and modulus is not None and 1 <= width <= 32 # (a field of any width)
         if algorithm in ("sum", "xor") and (width not in (8, 16, 32) and not narrow or word not in (8, 16, 32)):
-            raise ConfigError(f"{name}: width and word are 8, 16 or 32 bits")
+            raise ConfigError(_s.width_and_word_are_8(name=name))
         if endian not in ("big", "little") or order not in ("big", "little"):
-            raise ConfigError(f"{name}: endian and order are big or little")
+            raise ConfigError(_s.endian_and_order_are_big_or(name=name))
         top = 1 << (width//2 if algorithm == "fletcher" else width) # (what a sum can hold)
         if modulus is None:
             modulus = top - 1 if algorithm == "fletcher" else top
         elif algorithm not in ("sum", "fletcher"):
-            raise ConfigError(f"{name}: a modulus goes with sum or fletcher, not {algorithm}")
+            raise ConfigError(_s.a_modulus_goes_with_sum_or(name=name, algorithm=algorithm))
         elif not 2 <= modulus <= top:
-            raise ConfigError(f"{name}: the modulus is 2 to {top}, not {modulus}")
+            raise ConfigError(_s.the_modulus_is_2_to_not(name=name, top=top, modulus=modulus))
         self.modulus = modulus
         self.algorithm, self.width, self.word, self.endian, self.negate = algorithm, width, word, endian, negate
         self.xorout, self.refin, self.order = xorout, refin, order
         self.taps = taps
         self.mask = (1 << width) - 1
         if digits is not None and (digits != "hex" or width % 8 or algorithm in ("parity", "lfsr")):
-            raise ConfigError(f"{name}: digits is \"hex\", for a checksum of whole bytes, not {digits!r} with "
-                              f"{algorithm} of {width} bits")
+            raise ConfigError(_s.digits_is_hex_for_a_checksum(name=name, digits=digits, algorithm=algorithm, width=width))
         self.digits = digits
         self.value_width = width
         if digits:
             self.width = 2*width # (as sent: what a frame or header leaves for it)
         self.check = check
         if check is not None and self.compute(b"123456789") != check:
-            raise ValueError(f"{name}: checksum fails its check value: {self.compute(b'123456789'):#x} != {check:#x}")
+            raise ValueError(_s.checksum_fails_its_check_value(name=name, compute_b=self.compute(b'123456789'), check=check))
 
     def _words(self, data, bits):
         n = bits//8
@@ -170,7 +171,7 @@ class checksum(CodeType):
             v = int(np.bitwise_xor.reduce(keys[bits.astype(bool)])) if bits.any() else 0
             return (v ^ self.xorout) & self.mask
         if len(bits) % 8:
-            raise ValueError(f"{len(bits)} bits: a checksum is over whole bytes")
+            raise ValueError(_s.bits_a_checksum_is_over_whole(len_bits=len(bits)))
         return self.compute(np.packbits(bits, bitorder="little" if self.refin else "big").tobytes())
 
     def to_bytes(self, value):
@@ -197,7 +198,7 @@ class checksum(CodeType):
     def _cut(self, bits):
         bits = np.asarray(bits).astype(np.uint8).reshape(-1)
         if len(bits) < self.width:
-            raise ValueError(f"{len(bits)} bits: shorter than the {self.width}-bit checksum")
+            raise ValueError(_s.bits_shorter_than_the_bit_checksum(len_bits=len(bits), width=self.width))
         return bits[:-self.width], bits[-self.width:]
 
     def field(self, bits, mask=0):

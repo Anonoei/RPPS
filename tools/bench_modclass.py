@@ -160,7 +160,7 @@ class Trials:
     def symbols(self, y, tau):
         """The matched filter's symbols at the known timing"""
         from rpps.sync import acquire
-        c = acquire.centres_in(len(y), tau*SPS + np.ceil((SPAN*SPS + 5 - tau*SPS)/SPS)*SPS, SPS, SPAN)
+        c = acquire.centers_in(len(y), tau*SPS + np.ceil((SPAN*SPS + 5 - tau*SPS)/SPS)*SPS, SPS, SPAN)
         return acquire.matrix_mf(y, c, SPS, BETA, SPAN)
 
     def named(self, i, esn0):

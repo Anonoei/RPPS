@@ -9,6 +9,8 @@ from ..signal.filters.filter import FIR
 from ..signal.filters.impl.designer import designer
 from ..signal.filters.iir import RunningMean
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Squelch(Stage):
     """Silence the signal while it is quieter than `threshold_db` (power, dB re 1.0), with hysteresis
@@ -114,10 +116,10 @@ class NoiseSquelch(Stage):
 
     def new_state(self, meta):
         if not meta.sps:
-            raise ValueError("NoiseSquelch needs the symbol rate: the stream's sps")
+            raise ValueError(_s.noisesquelch_needs_the_symbol_rate_the())
         cutoff = self.cutoff if self.cutoff is not None else settings.squelch.CUTOFF*meta.Fs/meta.sps
         if not 0 < cutoff < meta.Fs/2:
-            raise ValueError(f"NoiseSquelch: the cutoff {cutoff:g} Hz is not between 0 and half the sample rate {meta.Fs:g}")
+            raise ValueError(_s.noisesquelch_the_cutoff_hz_is_not(cutoff=cutoff, meta_fs=meta.Fs))
         n = settings.squelch.TAPS
         high = designer(n, cutoff/meta.Fs, pass_zero=False, fs=1.0)
         span = settings.squelch.SPAN if self.span is None else float(self.span)
@@ -136,7 +138,7 @@ class NoiseSquelch(Stage):
     def step(self, samples, st, meta):
         x = np.asarray(samples)
         if np.iscomplexobj(x):
-            raise ValueError("NoiseSquelch takes a discriminator's real output, not complex samples")
+            raise ValueError(_s.noisesquelch_takes_a_discriminator_s_real())
         given = len(x)
         if meta.flush: # (the delay comes out at the end)
             x = np.concatenate((x, np.zeros(st.delay, x.dtype)))

@@ -10,6 +10,8 @@ import numpy as np
 
 from ... import _accel
 from ...base import Stage
+from ... import _strings
+_s = _strings.of(__name__)
 
 class _Equalizer(Stage):
     __slots__ = ("taps", "mu", "sps")
@@ -17,7 +19,7 @@ class _Equalizer(Stage):
         """taps: filter length. mu: step size (smaller is steadier, larger tracks faster).
         sps: input samples per symbol (None: what the data says, rounded)"""
         if taps < 1:
-            raise ValueError("taps must be at least 1")
+            raise ValueError(_s.at_least(what="taps", least=1, got=taps))
         self.taps, self.mu, self.sps = int(taps), mu, sps
 
     def new_state(self, meta):

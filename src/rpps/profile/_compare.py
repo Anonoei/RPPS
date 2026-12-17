@@ -10,6 +10,8 @@ differs is taken apart into the OFDM symbols and subcarriers that do."""
 import numpy as np
 from . import settings
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _lag(x, ref, max_lag):
     """Samples `x` is late against `ref`"""
@@ -75,7 +77,7 @@ class Comparison:
         """Where frame k differs: [(OFDM symbol, [subcarriers, 0 the carrier's], subcarriers either side sends)]"""
         op = self._op
         if op is None:
-            raise ValueError("Comparison.symbols: no profile with an OFDM step was given")
+            raise ValueError(_s.comparison_symbols_no_profile_with_an())
         N = op.n_fft
         x, ref = (v[k*self.frame:(k + 1)*self.frame] for v in (self._x, self._ref))
         out, at, l = [], 0, 0
@@ -125,15 +127,15 @@ def compare(x, ref, *, profile=None, frame=None, tol=None, max_lag=None, **param
     if profile is not None:
         op = _ofdm(profile, params)
         if op is None and frame is None:
-            raise ConfigError(f"compare: {profile} has no OFDM step that says how long a frame is: give frame")
+            raise ConfigError(_s.compare_has_no_ofdm_step_that(profile=profile))
     elif params:
-        raise ValueError(f"compare: {sorted(params)} are a profile's parameters, and no profile was given")
+        raise ValueError(_s.compare_are_a_profile_s_parameters(sorted_params=sorted(params)))
     if frame is None:
         frame = sum(op.cp_of(l) + op.n_fft for l in range(op.frame or 1)) if op is not None \
             else max(1, -(-min(len(x), len(ref))//settings.compare.PIECES))
     frame = int(frame)
     if not len(x) or not len(ref):
-        raise ValueError(f"compare: {'the transmission' if not len(x) else 'the reference'} has no samples")
+        raise ValueError(_s.compare_has_no_samples(the_transmission_if='the transmission' if not len(x) else 'the reference'))
     most = min(len(x), len(ref)) - 1
     lag = _lag(x, ref, min(frame if max_lag is None else int(max_lag), most))
     x, ref = x[max(lag, 0):], ref[max(-lag, 0):]

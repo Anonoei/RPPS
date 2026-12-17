@@ -4,6 +4,8 @@ rotation, pi h a symbol, for a linear receiver after it: GSM's equalizers read G
 from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, register_step, _need, _given, SPS, WINDOW, BW, GATE, declare_steps
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _modulation(spec, where):
     from ... import wave
@@ -22,17 +24,17 @@ def _wave_cpm(kind, spec, rep, ctx):
     mod = _modulation(spec, "wave cpm")
     sps = spec.get("sps", ctx["params"].get("sps"))
     if sps is None:
-        raise ConfigError("wave cpm: needs 'sps' (the step's or the profile's): the transmitter's samples a symbol")
+        raise ConfigError(_s.wave_cpm_needs_sps_the_step())
     tx = [(STAGE, wave.CPM(mod, int(sps)))]
     how = spec.get("receive", "trellis")
     if how == "laurent": # Read as a linear modulation after the rotation of pi h a symbol is taken off (GMSK as BPSK)
         from ... import signal
         if mod.bits_per_symbol != 1 or len(mod.h) != 1:
-            raise ConfigError(f"wave cpm: \"receive\": \"laurent\" reads a binary modulation of one index, not {mod.name}")
+            raise ConfigError(_s.wave_cpm_receive_laurent_reads_a(mod_name=mod.name))
         turn = -float(mod.h[0])/(2*int(sps))
         return [(STAGE, signal.filters.ShiftFreqIdx(turn, 0.0))], tx, rep
     if how != "trellis":
-        raise ConfigError(f"wave cpm: \"receive\" is \"trellis\" or \"laurent\", not {how!r}")
+        raise ConfigError(_s.one_of(what='wave cpm: "receive"', choices=('trellis', 'laurent'), got=how))
     keys = ("reduce", "window_s:window", "min_symbols", "max_symbols", "tail", "phase", "offset_symbols:offset", "bw", "fmax", "gate", "misses:relock",
             "maxlog")
     rx = wave.CPMDemod(mod, **_given(spec, keys), name=spec.get("id", "cpm"))

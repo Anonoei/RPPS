@@ -94,7 +94,7 @@ def test_cli_rx_to_pcap_and_back_out(tmp_path, capsys):
     """rpps tx the data, rpps rx it to a pcapng, rpps tx --from-pcap the packets, rpps rx them again: the same packets"""
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     (tmp_path/"in.bin").write_bytes(call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-")
-    prm = ["--param", "centre=0", "--param", "sps=10"]
+    prm = ["--param", "center=0", "--param", "sps=10"]
     assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
     rx = ["--fs", "12000", "--sps", "10"] + prm
     assert cli.main(["rx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--pcap", str(tmp_path/"a.pcapng")] + rx) == 0

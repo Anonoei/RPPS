@@ -20,6 +20,8 @@ import numpy as np
 
 from .. import _config
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class ComposedBits:
@@ -53,7 +55,7 @@ class Composed:
         from . import load
         for k in ("length",) if "bits" in obj else ("length", "symbols"):
             if k not in obj:
-                raise ConfigError(f"sequence {name}: a compose sequence needs {k!r}")
+                raise ConfigError(_s.sequence_a_compose_sequence_needs(name=name, k=k))
         n = int(obj["length"])
         env = {"n": np.arange(n), **{k: v for k, v in obj.get("values", {}).items()}}
         for k, spec in obj.get("parts", {}).items():
@@ -65,11 +67,11 @@ class Composed:
         if "bits" in obj:
             values = np.asarray(_config.evaluate(obj["bits"], env, f"sequence {name}"))
             if values.shape != (n,) or not np.isin(values, (0, 1)).all():
-                raise ConfigError(f"sequence {name}: the expression gives {n} bits, each 0 or 1")
+                raise ConfigError(_s.sequence_the_expression_gives_bits_each(name=name, n=n))
             return ComposedBits(name, values.astype(np.uint8))
         symbols = np.asarray(_config.evaluate(obj["symbols"], env, f"sequence {name}"), dtype=np.complex128)
         if "imag" in obj: # (the quadrature part's own expression: a definition has no imaginary constant)
             symbols = symbols + 1j*np.asarray(_config.evaluate(obj["imag"], env, f"sequence {name}: imag"), dtype=np.float64)
         if symbols.shape != (n,):
-            raise ConfigError(f"sequence {name}: the expression gives {symbols.shape}, not {n} symbols")
+            raise ConfigError(_s.sequence_the_expression_gives_not_symbols(name=name, symbols_shape=symbols.shape, n=n))
         return Composed(name, symbols, {k: obj["values"][k] for k in obj.get("values", {})})

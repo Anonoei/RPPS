@@ -113,6 +113,12 @@ def _find(bits, marker, max_errors=SENTINEL, min_frames=4):
                 best = (int(period), first, int(count), inverted)
     return best
 
+def _two_by_chance(n, L):
+    """About the chance that a marker of L bits is found twice in n random bits, either way up, within the errors allowed"""
+    near = sum(math.comb(L, k) for k in range(int(settings.marked.MAX_ERRORS) + 1))
+    hits = 2*n*near/2.0**L
+    return 1 - math.exp(-hits)*(1 + hits)
+
 def _bodies(bits, period, first, L, inverted, count=None):
     """(F, period - L) the frames' bodies (after the marker), in the polarity the marker says"""
     x = np.asarray(bits, dtype=np.uint8)[first:]
@@ -233,8 +239,8 @@ def layer_info(bits, min_frames=4, z=None, min_len=24, behind=True):
             continue
         if f[2] >= min_frames:
             found.append((f[2], ref, f))
-        elif len(m) >= min_len:
-            short = True
+        elif len(m) >= min_len and (f[2] >= 3 or _two_by_chance(len(bits), len(m)) < settings.marked.SHORT_CHANCE):
+            short = True # (two hits are always at one spacing: they say something only where two by chance are rare)
     bare = None
     for _, ref, at in sorted(found, key=lambda t: -t[0]) if behind else (): # (stable: equal counts in the markers' order)
         out = _behind(bits, ref, at, z)

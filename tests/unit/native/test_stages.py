@@ -75,11 +75,11 @@ def test_agc_loop_matches_python(log, kind):
 @pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
 def test_matrix_mf_matches_python(sps, beta, dtype):
     """Fractional and whole sps; beta 0 (a sinc); (4.0, 0.25) and (2.0, 0.5) put lags on the |t| = 1/(4 beta) limit"""
-    from rpps.sync.time.mat import matrix_mf, centres_in
+    from rpps.sync.time.mat import matrix_mf, centers_in
     rng = np.random.default_rng(int(sps*10))
     x = (rng.standard_normal(20000) + 1j*rng.standard_normal(20000)).astype(dtype)
     for t0 in (8*sps + 2, 8*sps + 2.3, 8*sps + 2.5):
-        c = centres_in(len(x), t0, sps)
+        c = centers_in(len(x), t0, sps)
         with kernels(False):
             ref = matrix_mf(x, c, sps, beta)
         got = matrix_mf(x, c, sps, beta)

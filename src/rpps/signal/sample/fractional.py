@@ -6,6 +6,8 @@ import numpy as np
 from ... import _accel
 from .sample import Sample
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 _NATIVE = (np.float32, np.complex64) # What rpps._native.polyphase_read takes
 
@@ -15,9 +17,9 @@ def design_bank(taps, phases, cutoff, beta=7.0):
     taps: even length (the kernel spans taps/2 samples either side of the read position). cutoff: [cycles per input sample] 0..0.5.
     Kaiser window, every row normalised to unit gain at DC so a constant keeps its level wherever it is read"""
     if taps < 2 or taps % 2:
-        raise ValueError("taps must be even and at least 2")
+        raise ValueError(_s.taps_must_be_even_and_at())
     if not 0 < cutoff <= 0.5:
-        raise ValueError("cutoff must be in (0, 0.5] cycles per input sample")
+        raise ValueError(_s.cutoff_must_be_in_0())
     half = taps//2
     f = np.arange(phases + 1)/phases
     d = f[:, None] - np.arange(-half + 1, half + 1)[None, :] # distance from the read position to each tap's sample
@@ -57,7 +59,7 @@ class FractionalPolyphase(Sample):
     __slots__ = ("ratio", "cutoff", "taps", "phases", "beta", "shift")
     def __init__(self, ratio, cutoff=None, taps=32, phases=512, beta=7.0, shift=0.0):
         if not ratio > 0:
-            raise ValueError("ratio must be positive")
+            raise ValueError(_s.ratio_must_be_positive())
         design_bank(taps, 1, 0.25, beta) # Check the settings now
         self.ratio, self.cutoff, self.taps, self.phases, self.beta, self.shift = float(ratio), cutoff, int(taps), int(phases), float(beta), float(shift)
 

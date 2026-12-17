@@ -36,6 +36,8 @@ from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..base.meta import Stream
 from ..base.data import Data
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def _powers(x, windows):
@@ -67,14 +69,14 @@ class Burst(Pipe):
     def __init__(self, factor=6.0, win=100, min_s=0.0, max_s=None, percentile=20, history=1 << 17, settle=512, quiet=3.0,
                  tail=0, lead=0):
         if win < 1 or factor <= 0 or quiet <= 2:
-            raise ValueError("Burst: win is at least 1 sample, factor positive, quiet above 2 (below it the floor sinks to 0)")
+            raise ValueError(_s.burst_win_is_at_least())
         self.factor, self.win, self.min_s, self.max_s = float(factor), int(win), float(min_s), max_s
         self.percentile, self.history, self.settle, self.quiet = percentile, int(history), int(settle), float(quiet)
         if not 0 <= int(tail) <= self.win:
-            raise ValueError("Burst: tail is within a window, 0..win")
+            raise ValueError(_s.burst_tail_is_within_a_window())
         self.tail = int(tail)
         if int(lead) < 0:
-            raise ValueError("Burst: lead is not negative")
+            raise ValueError(_s.burst_lead_is_not_negative())
         self.lead = int(lead)
 
     def __str__(self):
@@ -229,13 +231,13 @@ class BurstTx(Pipe):
 
     def __init__(self, Fs=None, gap_s=0.0, ramp_s=0.0, hop=None):
         if gap_s < 0 or ramp_s < 0:
-            raise ValueError("BurstTx: gap_s and ramp_s are not negative")
+            raise ValueError(_s.bursttx_gap_s_and_ramp_s())
         if Fs is not None and Fs <= 0:
-            raise ValueError("BurstTx: Fs is positive")
+            raise ValueError(_s.bursttx_fs_is_positive())
         self.Fs, self.gap_s, self.ramp_s = Fs, float(gap_s), float(ramp_s)
         self.hop = None if hop is None else [float(f) for f in hop]
         if self.hop is not None and not self.hop:
-            raise ValueError("BurstTx: hop is a list of offsets [Hz], not empty")
+            raise ValueError(_s.bursttx_hop_is_a_list_of())
         self.reset()
 
     def __str__(self):
@@ -267,15 +269,15 @@ class BurstTx(Pipe):
         if freq is None:
             freq = self.hop[len(self.sent) % len(self.hop)] if self.hop else 0.0
         if abs(freq) >= Fs/2:
-            raise ValueError(f"BurstTx: {freq:g} Hz is outside the stream ({Fs:g} Hz)")
+            raise ValueError(_s.bursttx_hz_is_outside_the_stream(freq=freq, fs=Fs))
         x = self._resample(self._ramp(x, Fs_in), Fs_in, Fs)
         start = int(round(at*Fs)) if at is not None else (self._end if self.sent else 0) + int(round(self.gap_s*Fs))
         if at is not None and at < 0:
-            raise ValueError("BurstTx: at is from the stream's start, not before it")
+            raise ValueError(_s.bursttx_at_is_from_the_stream())
         if self._start is not None and start < self._start - self._lag_samples():
-            raise ValueError(f"BurstTx: bursts come in the order of their starts ({start} is before {self._start})")
+            raise ValueError(_s.bursttx_bursts_come_in_the_order(start=start, start_2=self._start))
         if start < self._base:
-            raise ValueError(f"BurstTx: sample {start} was handed out already (the stream is out to {self._base})")
+            raise ValueError(_s.bursttx_sample_was_handed_out_already(start=start, base=self._base))
         if freq:
             x = x*np.exp(2j*np.pi*freq/Fs*(start + np.arange(len(x))))
         need = start + len(x) - self._base
@@ -291,7 +293,7 @@ class BurstTx(Pipe):
         stream; flush: all of them and the gap after the last burst, ending the stream"""
         from ..base.data import Data
         if self._Fs is None:
-            raise ValueError("BurstTx: no burst added yet")
+            raise ValueError(_s.bursttx_no_burst_added_yet())
         if flush:
             end = max(self._end + int(round(self.gap_s*self._Fs)), self._base)
             if end - self._base > len(self._buf):
@@ -328,7 +330,7 @@ class BurstTx(Pipe):
         from fractions import Fraction
         r = Fraction(Fs/Fs_in).limit_denominator(1000)
         if abs(float(r) - Fs/Fs_in) > 1e-9*Fs/Fs_in:
-            raise ValueError(f"BurstTx: {Fs:g} Hz is not a ratio of small integers of the bursts' {Fs_in:g} Hz")
+            raise ValueError(_s.bursttx_hz_is_not_a_ratio(fs=Fs, fs_in=Fs_in))
         from ..signal.sample.re import Polyphase
         f = Polyphase(r.numerator, r.denominator)
         L = len(f.taps)

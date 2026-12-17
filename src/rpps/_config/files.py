@@ -12,6 +12,8 @@ from .paths import roots
 from .disk import _fingerprint, _isdir, _pmap, _snap, _walk
 from .reading import _exists, _head, _prefetch
 from .selection import state
+from .. import _strings
+_s = _strings.of(__name__)
 
 def layers(kind):
     """Directories holding definitions of a kind ("constellation", "fec", ...), highest priority first"""
@@ -106,7 +108,7 @@ def _lookup(domain, ref, ref_l, base, fresh):
     if hit is None and "/" not in ref_l:
         same = idx["names"].get(ref_l, [])
         if len(same) > 1:
-            raise ConfigError(f"{domain}/{ref} is ambiguous, use one of {sorted(f.relative_to(base).with_suffix('').as_posix() for f in same)}")
+            raise ConfigError(_s.is_ambiguous_use_one_of(domain=domain, ref=ref, sorted_f_relative_to=sorted((f.relative_to(base).with_suffix('').as_posix() for f in same))))
         hit = same[0] if same else None
     return hit
 

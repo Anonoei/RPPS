@@ -114,6 +114,8 @@ from ..base.rpps import Pipe, FRAME, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..base.control import publish, anchor, emit
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Mode(Enum):
     """Where a stream is in a frame: HEADER (reading it), PAYLOAD (a counted length), UNITS (ended by a unit), FCS (the check),
@@ -133,7 +135,7 @@ class Header(Pipe):
         from .fields import Schema
         self.name = name
         if payload_order not in ("msb", "lsb"):
-            raise ConfigError(f"header {name}: payload_order is msb or lsb, not {payload_order!r}")
+            raise ConfigError(_s.one_of(what=f"header {name}: payload_order", choices=('msb', 'lsb'), got=payload_order))
         self.payload_lsb = payload_order == "lsb"
         self.whiten = None
         if whiten is not None:
@@ -145,7 +147,7 @@ class Header(Pipe):
         self.order = order
         if isinstance(crc, dict): # {"crc": name, "args": {...}}: the definition's params, as the FCS takes them
             if set(crc) - {"crc", "args"} or "crc" not in crc:
-                raise ConfigError(f"header {name}: crc is a crc name or {{\"crc\": ..., \"args\": {{...}}}}, not {crc}")
+                raise ConfigError(_s.header_crc_is_a_crc_name(name=name, crc=crc))
             crc = _crc(crc["crc"], crc.get("args"))
         self.crc = None if crc is None else crc if not isinstance(crc, str) else _crc(crc)
         self.fcs_if = None # An expression over the fields: the frames that carry the FCS (None: all)
@@ -161,32 +163,31 @@ class Header(Pipe):
         mask = None # Bits XORed onto the FCS as sent (a check that says something by it: LTE's PBCH tells its ports so)
         if isinstance(fcs, dict):
             if set(fcs) - {"crc", "args", "if", "over", "skip", "select", "sent", "mask", "free", "valid", "with"} or "crc" not in fcs or fcs.get("over", "frame") not in ("frame", "payload"):
-                raise ConfigError(f"header {name}: fcs is a crc name or {{\"crc\": ..., \"args\": ..., \"if\": ..., "
-                                  f"\"over\": \"frame\" | \"payload\", \"mask\": bits or a number, \"free\": a field name, \"valid\": an expression, \"with\": {name: number it may use}}}, not {fcs}")
+                raise ConfigError(_s.header_fcs_is_a_crc_name(name=name, fcs=fcs))
             fcs_args = fcs.get("args")
             mask = fcs.get("mask")
             free, self.fcs_valid = fcs.get("free"), fcs.get("valid")
             if free is not None and (mask is not None or not isinstance(free, str)):
-                raise ConfigError(f"header {name}: fcs \"free\" names the field the mask is read into (and takes no \"mask\")")
+                raise ConfigError(_s.header_fcs_free_names_the_field(name=name))
             if self.fcs_valid is not None and free is None:
-                raise ConfigError(f"header {name}: fcs \"valid\" says when a free mask is plausible: it needs \"free\"")
+                raise ConfigError(_s.header_fcs_valid_says_when_a(name=name))
             self.fcs_free = free
             self.fcs_with = dict(fcs.get("with") or {})
             self.fcs_header = fcs.get("over", "frame") == "frame"
             self.fcs_skip = int(fcs.get("skip", 0)) # Bits at the start of the payload the check leaves out (a DV packet's voice field)
             self.fcs_sent = bool(fcs.get("sent", False))
             if self.fcs_sent and (self.fcs_header or whiten is None):
-                raise ConfigError(f"header {name}: fcs \"sent\" is a check over a whitened payload alone: it needs \"over\": \"payload\" and `whiten`")
+                raise ConfigError(_s.header_fcs_sent_is_a_check(name=name))
             if fcs.get("select") is not None:
                 if self.fcs_header or self.fcs_skip:
-                    raise ConfigError(f"header {name}: fcs \"select\" picks payload bits: it needs \"over\": \"payload\" and no \"skip\"")
+                    raise ConfigError(_s.header_fcs_select_picks_payload_bits(name=name))
                 self.fcs_select = np.asarray(fcs["select"], np.int64)
                 if self.fcs_select.ndim != 1 or (len(self.fcs_select) and self.fcs_select.min() < 0):
-                    raise ConfigError(f"header {name}: fcs \"select\" is a list of payload bit positions, 0 or more")
+                    raise ConfigError(_s.header_fcs_select_is_a_list(name=name))
             if self.fcs_skip < 0 or (self.fcs_skip and self.fcs_header):
-                raise ConfigError(f"header {name}: fcs \"skip\" is a count of payload bits, for a check \"over\": \"payload\"")
+                raise ConfigError(_s.header_fcs_skip_is_a_count(name=name))
             if framed and fcs.get("if") is not None:
-                raise ConfigError(f"header {name}: a framed header's FCS is on every frame")
+                raise ConfigError(_s.header_a_framed_header_s_fcs(name=name))
             fcs, self.fcs_if = fcs["crc"], fcs.get("if")
         self.fcs = None if fcs is None else _crc(fcs, fcs_args)
         self.fcs_bits = 0 if self.fcs is None else self.fcs.width
@@ -196,26 +197,24 @@ class Header(Pipe):
             w = self.fcs_bits
             bits = [(int(mask) >> (w - 1 - i)) & 1 for i in range(w)] if isinstance(mask, int) else list(mask)
             if len(bits) != w:
-                raise ConfigError(f"header {name}: the fcs mask is {w} bits (as long as the check), not {len(bits)}")
+                raise ConfigError(_s.header_the_fcs_mask_is_bits(name=name, w=w, len_bits=len(bits)))
             self.fcs_mask = np.array(bits, bool)
         self.check_name = fcs or crc # The check behind a message's crc_ok (Message.check)
         self.until = None # A payload of units ended by one (see the module)
         if isinstance(payload, dict):
             if set(payload) - {"until", "unit", "max", "end", "parity"} or not {"until", "max"} <= set(payload) \
                     or payload.get("parity") not in (None, "odd", "even"):
-                raise ConfigError(f"header {name}: a payload ended by a unit is {{\"until\": an expression over c, \"max\": "
-                                  f"units, \"unit\": bits, \"end\": c, \"parity\": \"odd\" | \"even\"}}, not {payload}")
+                raise ConfigError(_s.header_a_payload_ended_by_a(name=name, payload=payload))
             self.until = SimpleNamespace(expr=str(payload["until"]), unit=int(payload.get("unit", 8)), max=int(payload["max"]),
                                          end=payload.get("end"), parity=payload.get("parity"))
             value_bits = self.until.unit - (1 if self.until.parity else 0)
             if not 0 < value_bits <= 16:
-                raise ConfigError(f"header {name}: a payload's units are 1 to 16 bits (a parity bit more), not {self.until.unit}")
+                raise ConfigError(_s.header_a_payload_s_units_are(name=name, until_unit=self.until.unit))
             where = f"header {name} payload until" # (the units that end it, looked up rather than worked out each time)
             self.until.ends = np.array([bool(_config.evaluate(self.until.expr, {"c": c}, where))
                                         for c in range(1 << value_bits)])
             if (self.payload_lsb and self.until.unit != 8) or whiten is not None or framed:
-                raise ConfigError(f"header {name}: a payload ended by a unit is not framed or whitened, its units bytes "
-                                  f"when sent least significant bit first")
+                raise ConfigError(_s.header_header_a_payload_ended_by_a(name=name))
             payload = None
         self.payload = payload
         self.framed = bool(framed)
@@ -224,12 +223,11 @@ class Header(Pipe):
             if not isinstance(blocks, dict) or not {"crc", "bytes"} <= set(blocks) <= {"crc", "bytes", "header"} \
                     or not isinstance(blocks.get("header", False), bool) or not isinstance(blocks["bytes"], list) or not blocks["bytes"] \
                     or not all(isinstance(b, int) and b > 0 for b in blocks["bytes"]):
-                raise ConfigError(f"header {name}: blocks is {{\"crc\": a crc name, \"bytes\": [block sizes], \"header\": bool}}, not {blocks}")
+                raise ConfigError(_s.header_blocks_is_not(name=name, blocks=blocks))
             if blocks.get("header") and crc is not None:
-                raise ConfigError(f"header {name}: blocks \"header\" puts the fields under the first block's CRC: it takes no `crc`")
+                raise ConfigError(_s.header_blocks_header_puts_the_fields(name=name))
             if fcs is not None or whiten is not None or framed or self.until is not None or self.payload_lsb or payload is None:
-                raise ConfigError(f"header {name}: blocks need a `payload` length on the wire, and take no fcs, whiten, framed, "
-                                  f"payload_order or units")
+                raise ConfigError(_s.header_blocks_need_a_payload_length(name=name))
             self.blocks = SimpleNamespace(crc=_crc(blocks["crc"]), sizes=[8*b for b in blocks["bytes"]], header=blocks.get("header", False))
 
         # Transmitting a framed header, its payload takes what `payload` says, unless that names a field worked out from
@@ -281,7 +279,7 @@ class Header(Pipe):
             fields["length"], length = length, None
         unknown = set(fields) - {f["name"] for f in self.fields}
         if unknown:
-            raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
+            raise ConfigError(_s.header_no_field(name=self.name, sorted_unknown=sorted(unknown)))
         if length is not None:
             self.length = int(length)
         if pad_to is not None:
@@ -431,15 +429,14 @@ class Header(Pipe):
 
     def _tx_values(self, nbits):
         if unknown := set(self.override) - {f["name"] for f in self.fields}:
-            raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
+            raise ConfigError(_s.header_no_field(name=self.name, sorted_unknown=sorted(unknown)))
         v = {**self.values, **self.override} # (an override is sent as it is, a worked-out field's too)
         for f in self.fields:
             if "tx" in f and f["name"] not in self.override:
                 v[f["name"]] = int(_config.evaluate(f["tx"], {**v, "bits": nbits}, f"header {self.name}"))
                 w = f.get("bits")
                 if isinstance(w, int) and not 0 <= v[f["name"]] < 1 << w:
-                    raise ValueError(f"header {self.name}: a payload of {nbits} bits makes {f['name']} "
-                                     f"{v[f['name']]}, more than its {w} bits hold")
+                    raise ValueError(_s.header_a_payload_of_bits_makes(name=self.name, nbits=nbits, f_name=f['name'], v_f_name=v[f['name']], w=w))
         return v
 
     # ---- a payload ended by a unit
@@ -468,19 +465,19 @@ class Header(Pipe):
         """Transmitting: the payload's units, `end` after them unless the last ends it, each unit's parity bit set"""
         u = self.until
         if len(x) % u.unit:
-            raise ValueError(f"header {self.name}: a payload of {len(x)} bits is not whole units of {u.unit}")
+            raise ValueError(_s.header_a_payload_of_bits_is(name=self.name, len_x=len(x), u_unit=u.unit))
         units = np.array(x, bool).reshape(-1, u.unit)
         ends = [self._ends(self._unit_value(r)) for r in units]
         if any(ends[:-1]):
-            raise ValueError(f"header {self.name}: a payload ends at its last unit, not before (unit {ends.index(True)})")
+            raise ValueError(_s.header_a_payload_ends_at_its(name=self.name, ends_index_true=ends.index(True)))
         if not ends or not ends[-1]:
             if u.end is None:
-                raise ValueError(f"header {self.name}: a payload ends with a unit `until` holds for (no \"end\" to add)")
+                raise ValueError(_s.header_a_payload_ends_with_a(name=self.name))
             n = u.unit - (1 if u.parity else 0)
             units = np.vstack((units, (int(u.end) >> np.arange(u.unit - 1, -1, -1)) & 1)).astype(bool)
             units[-1, :u.unit - n] = False
         if len(units) > u.max:
-            raise ValueError(f"header {self.name}: a payload of {len(units)} units, more than its {u.max}")
+            raise ValueError(_s.header_a_payload_of_units_more(name=self.name, len_units=len(units), u_max=u.max))
         if u.parity:
             units[:, 0] = (units[:, 1:].sum(axis=1) + (1 if u.parity == "odd" else 0)) % 2 == 1
         return units.reshape(-1)
@@ -523,7 +520,7 @@ class Header(Pipe):
         if self.fcs_select is None:
             return payload[self.fcs_skip:]
         if len(self.fcs_select) and self.fcs_select.max() >= len(payload):
-            raise ValueError(f"header {self.name}: fcs select reaches payload bit {int(self.fcs_select.max())} of {len(payload)}")
+            raise ValueError(_s.header_fcs_select_reaches_payload_bit(name=self.name, int_fcs_select_max=int(self.fcs_select.max()), len_payload=len(payload)))
         return payload[self.fcs_select]
 
     def _fixed_payload(self):
@@ -551,12 +548,12 @@ class Header(Pipe):
         """Publish more while receiving (a profile step's "publish": see the module)"""
         what = frozenset([what] if isinstance(what, str) else what)
         if what - {"failed", "payload"}:
-            raise ConfigError(f"link header {self.name}: publish is \"failed\" and \"payload\", not {sorted(what)}")
+            raise ConfigError(_s.link_header_publish_is_failed_and(name=self.name, sorted_what=sorted(what)))
         if "payload" in what and self.payload_schema is None and self.fcs is None:
-            raise ConfigError(f"link header {self.name}: publish \"payload\" is for a header with payload_fields or an fcs")
+            raise ConfigError(_s.link_header_publish_payload_is_for(name=self.name))
         names = self.schema.top + (self.payload_schema.top if self.payload_schema is not None else [])
         if what and "ok" in names:
-            raise ConfigError(f"link header {self.name}: publish uses the name \"ok\", which is one of its fields")
+            raise ConfigError(_s.link_header_publish_uses_the_name(name=self.name))
         self.publishes = what
 
     def _failed_header(self, meta, st, hb, n_out):
@@ -800,8 +797,7 @@ class Header(Pipe):
             pad = np.zeros(0, bool)
             if self.framed and self.length:
                 if len(payload) > self.length - len(hdr) - self.fcs_bits:
-                    raise ValueError(f"header {self.name}: a frame of {self.length} bits has no room for a payload of "
-                                     f"{len(payload)} (what a header holds itself is its fields)")
+                    raise ValueError(_s.header_a_frame_of_bits_has(name=self.name, length=self.length, len_payload=len(payload)))
                 pad = np.zeros(self.length - len(hdr) - self.fcs_bits - len(payload), bool)
             head = np.concatenate((self.preamble, hdr))
             covered = np.concatenate((hdr, payload)) if self.fcs_header else self._covered(payload)
@@ -851,7 +847,7 @@ class Header(Pipe):
     @staticmethod
     def load(name, obj):
         if "fields" not in obj:
-            raise ConfigError(f"header {name}: needs 'fields'")
+            raise ConfigError(_s.header_needs_fields(name=name))
         h = Header(name, obj["fields"], obj.get("order", "msb"), obj.get("crc"), obj.get("payload"), obj.get("preamble"),
                    obj.get("framed", False), obj.get("fcs"), obj.get("payload_order", "msb"), obj.get("payload_fields"),
                    obj.get("groups"), obj.get("whiten"), obj.get("blocks"))
@@ -859,18 +855,18 @@ class Header(Pipe):
         h.pvalid = obj.get("payload_valid")
         h.trailer = int(obj.get("trailer", 0)) # Transmitting: zeros after the frame (a tail)
         if obj.get("failed", "drop") not in ("drop", "keep"):
-            raise ConfigError(f"header {name}: failed is \"drop\" or \"keep\", not {obj['failed']!r}")
+            raise ConfigError(_s.one_of(what=f"header {name}: failed", choices=('drop', 'keep'), got=obj['failed']))
         h.keep_failed = obj.get("failed") == "keep"
         if h.keep_failed and (h.fcs is not None or h.blocks is not None or h.crc is not None or h.framed or h.payload is None):
-            raise ConfigError(f"header {name}: failed \"keep\" is for a payload of a said length with no check of its own")
+            raise ConfigError(_s.header_failed_keep_is_for_a(name=name))
         if obj.get("postamble"): # Transmitting: known bits after the FCS (ACARS's DEL)
             post = obj["postamble"]
             if set(post) - {"word", "bits"} or not {"word", "bits"} <= set(post):
-                raise ConfigError(f"header {name}: postamble is {{\"word\": ..., \"bits\": n}}, not {post}")
+                raise ConfigError(_s.header_postamble_is_not(name=name, post=post))
             h.postamble = h._value_bits(post["word"], int(post["bits"]))
         if obj.get("length") is not None: # A framed header's frame length until a control says another
             if not h.framed:
-                raise ConfigError(f"header {name}: `length` is the frame length of a framed header (\"framed\": true)")
+                raise ConfigError(_s.header_length_is_the_frame_length(name=name))
             h.length = int(obj["length"])
         return h
 

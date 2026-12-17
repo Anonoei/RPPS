@@ -2,17 +2,17 @@
 
     r = rp.analysis.modulation.fsk.analyze(x, Fs)     # x at baseband (a channel), constant envelope
     print(r)                               # e.g. "2-FSK: 9600.0 Bd, tones 4800.0 Hz apart (h 0.50: MSK), deviation
-                                           #  +-2400.0 Hz, centre +312.0 Hz, Gaussian-like transitions (0.6 symbols)"
+                                           #  +-2400.0 Hz, center +312.0 Hz, Gaussian-like transitions (0.6 symbols)"
     sym = rp.analysis.modulation.fsk.demodulate(x, Fs, r)   # tone index per symbol, 0 = lowest
 
 A constant-envelope signal carries its data in its frequency: the discriminator output f(t) = d/dt arg x / (2 pi) is a
 pulse-amplitude signal whose levels are the tones. So:
   rate    the symbol rate is a line of f^2 / (df)^2 (rpps.math.spectral.lines: significant or not, with a P_fa)
-  timing  transitions (df)^2 pulse once a symbol at the symbol boundaries; the centres are half a symbol later
-  tones   f at the centres clusters at M equally spaced levels: M (2, 4, 8) is the largest whose clusters are well apart
+  timing  transitions (df)^2 pulse once a symbol at the symbol boundaries; the centers are half a symbol later
+  tones   f at the centers clusters at M equally spaced levels: M (2, 4, 8) is the largest whose clusters are well apart
           (spacing over 4 rms widths); spacing / rate is the modulation index h (0.5 MSK, 1 Sunde's FSK)
   pulse   a frequency pulse longer than a symbol (Gaussian: GMSK, GFSK; raised cosine: partial-response CPM) pulls a
-          symbol's frequency toward its neighbours'; rectangular pulses (CPFSK, MSK) do not
+          symbol's frequency toward its neighbors'; rectangular pulses (CPFSK, MSK) do not
 """
 import numpy as np
 
@@ -25,14 +25,16 @@ from ...wave.fm import discriminate
 from .. import settings
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram, bins_for
+from ... import _strings
+_s = _strings.of(__name__)
 
 class FSK:
     """Result of `analyze`. M: tones (None: not FSK). baud (Hz), baud_line (rpps.math.spectral.Line), spacing (Hz between adjacent
-    tones), h (spacing / baud), deviation (Hz, of the outer tones from the centre), centre (Hz: the carrier offset),
-    levels (Hz, the tones), separation (spacing over the clusters' rms width), isi (how far neighbours pull a symbol off its tone, in spacings:
+    tones), h (spacing / baud), deviation (Hz, of the outer tones from the center), center (Hz: the carrier offset),
+    levels (Hz, the tones), separation (spacing over the clusters' rms width), isi (how far neighbors pull a symbol off its tone, in spacings:
     ~0 rectangular, 0.1 and more Gaussian / partial response),
-    tau (first symbol centre, samples), envelope (E|x|^4 / (E|x|^2)^2), why (when M is None)"""
-    __slots__ = ("M", "baud", "baud_line", "spacing", "h", "deviation", "centre", "levels", "separation", "isi",
+    tau (first symbol center, samples), envelope (E|x|^4 / (E|x|^2)^2), why (when M is None)"""
+    __slots__ = ("M", "baud", "baud_line", "spacing", "h", "deviation", "center", "levels", "separation", "isi",
                  "tau", "envelope", "why")
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -48,7 +50,7 @@ class FSK:
 
     @property
     def gaussian(self):
-        """The frequency pulse is longer than a symbol (Gaussian, raised cosine): neighbours pull a symbol off its tone"""
+        """The frequency pulse is longer than a symbol (Gaussian, raised cosine): neighbors pull a symbol off its tone"""
         return self.isi is not None and self.isi > settings.fsk.ISI_GAUSSIAN
 
     def __str__(self):
@@ -56,13 +58,13 @@ class FSK:
             return f"not FSK: {self.why}"
         pulse = "Gaussian / partial-response" if self.gaussian else "rectangular"
         return (f"{self.name}: {self.baud:.1f} Bd, tones {self.spacing:.1f} Hz apart (h {self.h:.2f}), deviation "
-                f"+-{self.deviation:.1f} Hz, centre {self.centre:+.1f} Hz, {pulse} pulse (ISI {self.isi:.2f} "
+                f"+-{self.deviation:.1f} Hz, center {self.center:+.1f} Hz, {pulse} pulse (ISI {self.isi:.2f} "
                 f"spacings), clusters {self.separation:.1f} widths apart, envelope {self.envelope:.2f}")
 
     __repr__ = __str__
 
 def _kmeans1(v, M, iters=30):
-    """1-D k-means from equally spaced quantiles: (sorted centres, labels)"""
+    """1-D k-means from equally spaced quantiles: (sorted centers, labels)"""
     c = np.quantile(v, (np.arange(M) + 0.5)/M)
     for _ in range(iters):
         lab = np.argmin(np.abs(v[:, None] - c[None, :]), axis=1)
@@ -102,35 +104,35 @@ def _repeats(v, lev):
     return float(np.mean(lab[1:] == lab[:-1]))
 
 def _timing(f, sps):
-    """First symbol centre (samples) from the discriminator f: boundaries are where (df)^2 pulses (after smoothing over
-    an eighth of a symbol: f's noise is white), the centres half a symbol later"""
+    """First symbol center (samples) from the discriminator f: boundaries are where (df)^2 pulses (after smoothing over
+    an eighth of a symbol: f's noise is white), the centers half a symbol later"""
     g = np.diff(_smooth(f, sps/8))**2
     n = np.arange(len(g))
     c = np.sum(g*np.exp(-2j*np.pi*n/sps))
     boundary = (-np.angle(c)/(2*np.pi)*sps) % sps + 1.0 # +1: g[n] is between f[n] and f[n+1], f[n] between x[n], x[n+1]
     return (boundary + sps/2) % sps
 
-def _centre_freqs(x, Fs, sps, tau):
-    """(centres, frequency of each symbol, Hz): the phase advance across the middle half of the symbol (for CPFSK the
+def _center_freqs(x, Fs, sps, tau):
+    """(centers, frequency of each symbol, Hz): the phase advance across the middle half of the symbol (for CPFSK the
     phase is a line there, so this is the least noisy estimate), relative to the median discriminator output"""
     off = np.median(discriminate(np.asarray(x, dtype=np.complex128), Fs))
     fmax = np.percentile(np.abs(discriminate(np.asarray(x, dtype=np.complex128), Fs) - off), 99)
     # Half a symbol, but short enough that the outer tones' phase advance stays inside +-pi (0.4 of a cycle)
     L = max(1, min(int(round(sps/2)), int(0.4*Fs/max(fmax, 1e-9))))
-    centres = tau + sps*np.arange(int((len(x) - 1 - L - tau)//sps) + 1)
-    c = np.round(centres).astype(int)
+    centers = tau + sps*np.arange(int((len(x) - 1 - L - tau)//sps) + 1)
+    c = np.round(centers).astype(int)
     ok = (c - L//2 >= 0) & (c - L//2 + L < len(x))
-    c, centres = c[ok], centres[ok]
+    c, centers = c[ok], centers[ok]
     a = c - L//2
     v = np.angle(x[a + L]*np.conj(x[a])*np.exp(-2j*np.pi*off/Fs*L))*Fs/(2*np.pi*L)
-    return centres, v
+    return centers, v
 
 def _levels(v, Ms=(2, 4, 8), min_separation=3.0):
-    """The tones: (M, centres, separation) or (None, ., best separation). M clusters are equally spaced, apart, about
+    """The tones: (M, centers, separation) or (None, ., best separation). M clusters are equally spaced, apart, about
     equally used, and (over the M/2 before) each half the size of one of those: splitting a cluster of one noisy tone in two
     only takes its width to ~0.6, splitting two tones takes it to the noise. Levels and the separation's width come from
-    symbols whose neighbours are the same tone where there are enough: a Gaussian or partial-response pulse moves a
-    symbol's frequency toward its neighbours' (ISI), which a cluster's width should not count"""
+    symbols whose neighbors are the same tone where there are enough: a Gaussian or partial-response pulse moves a
+    symbol's frequency toward its neighbors' (ISI), which a cluster's width should not count"""
     best = (None, None, 0.0)
     prev = None # all-symbol width of the M taken
     for M in Ms:
@@ -200,25 +202,25 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
         return FSK(why="no symbol-rate line in the instantaneous frequency", **out)
     baud, line = comb_rate(lines, Fs, lo)
     tau = _timing(f, Fs/baud)
-    centres, v = _centre_freqs(x, Fs, Fs/baud, tau)
+    centers, v = _center_freqs(x, Fs, Fs/baud, tau)
     M, lev, sep = _levels(v)
     if M is not None and _repeats(v, lev) > 1/M + settings.fsk.REPEAT and baud/2 >= lo:
         # Every tone comes twice: a Gaussian pulse can leave the rate's own line weaker than its second harmonic's
         t2 = _timing(f, 2*Fs/baud)
-        c2, v2 = _centre_freqs(x, Fs, 2*Fs/baud, t2)
+        c2, v2 = _center_freqs(x, Fs, 2*Fs/baud, t2)
         M2, lev2, sep2 = _levels(v2)
         if M2 is not None and _repeats(v2, lev2) <= 1/M2 + settings.fsk.REPEAT:
-            baud, tau, centres, v, M, lev, sep = baud/2, t2, c2, v2, M2, lev2, sep2
-    best = (None, baud, line, tau, centres, v, M, lev, sep)
-    _, baud, line, tau, centres, v, M, lev, sep = best
+            baud, tau, centers, v, M, lev, sep = baud/2, t2, c2, v2, M2, lev2, sep2
+    best = (None, baud, line, tau, centers, v, M, lev, sep)
+    _, baud, line, tau, centers, v, M, lev, sep = best
     off = float(np.median(discriminate(np.asarray(x, dtype=np.complex128), Fs)))
     out.update(baud=baud, baud_line=line, tau=tau, separation=sep)
     if M is None:
-        return FSK(why=f"the frequency at the symbol centres does not fall in equally spaced clusters (best {sep:.1f} widths)",
+        return FSK(why=f"the frequency at the symbol centers does not fall in equally spaced clusters (best {sep:.1f} widths)",
                    **out)
     spacing = float(np.median(np.diff(lev)))
-    centre = float(np.mean(lev)) + off
-    # ISI: how far a symbol's frequency is pulled off its tone (in tone spacings) when both neighbours are other tones,
+    center = float(np.mean(lev)) + off
+    # ISI: how far a symbol's frequency is pulled off its tone (in tone spacings) when both neighbors are other tones,
     # less the same when both are its own (noise alone): about 0 for rectangular pulses (CPFSK, MSK), 0.1-0.3 for a
     # Gaussian pulse (GMSK BT 0.3-0.5) or a raised-cosine one (partial-response CPM)
     lab = np.argmin(np.abs(v[:, None] - lev[None, :]), axis=1)
@@ -228,27 +230,27 @@ def analyze(x, Fs, lo=None, hi=None, pfa=1e-3, mask=True, force=False, max_sampl
     other[1:-1] = (lab[:-2] != lab[1:-1]) & (lab[2:] != lab[1:-1])
     own[1:-1] = (lab[:-2] == lab[1:-1]) & (lab[2:] == lab[1:-1])
     isi = float(np.mean(dev[other]) - np.mean(dev[own])) if other.any() and own.any() else 0.0
-    out.update(M=M, spacing=spacing, h=spacing/baud, deviation=spacing*(M - 1)/2, centre=centre,
+    out.update(M=M, spacing=spacing, h=spacing/baud, deviation=spacing*(M - 1)/2, center=center,
                levels=lev + off, isi=max(isi, 0.0))
     return FSK(**out)
 
 def demodulate(x, Fs, r, mask=True):
-    """Tone index (0 = lowest) of every symbol, at the centres `analyze` found (r: its result; the same x, filtered the
+    """Tone index (0 = lowest) of every symbol, at the centers `analyze` found (r: its result; the same x, filtered the
     same way: mask)"""
     if r.M is None:
-        raise ValueError(f"Not FSK: {r.why}")
+        raise ValueError(_s.not_fsk(r_why=r.why))
     x = np.asarray(x, dtype=np.complex128)
     if len(x) >= 1024 and mask:
         x = _band(x, Fs)
-    _, v = _centre_freqs(x, Fs, Fs/r.baud, r.tau)
-    v = v + np.median(discriminate(np.asarray(x, dtype=np.complex128), Fs)) # _centre_freqs is relative to the median
+    _, v = _center_freqs(x, Fs, Fs/r.baud, r.tau)
+    v = v + np.median(discriminate(np.asarray(x, dtype=np.complex128), Fs)) # _center_freqs is relative to the median
     return np.argmin(np.abs(v[:, None] - np.asarray(r.levels)[None, :]), axis=1)
 
 def cpm_index(x, Fs, baud, tau=None, h_range=(0.05, 2.0), steps=1951, lags=(1, 2, 3, 4)):
     """The modulation index h of a full-response CPM (CPFSK, MSK, M-ary), from the phase lattice: between symbol
     boundaries N apart the phase moves pi h (a sum of N odd levels), whose parity is N's, so exp(j dphi / h) is (-1)^N for
     every pair at the right h, and averages away at a wrong one. A submultiple of h fits too: the largest h scoring near
-    the best is taken. tau: a symbol centre (samples, as `analyze` gives; default from the discriminator).
+    the best is taken. tau: a symbol center (samples, as `analyze` gives; default from the discriminator).
     Returns (h, score 0..1). Partial-response CPM (L > 1, GMSK) leaves pulses straddling the boundaries: lower scores"""
     x = np.asarray(x, dtype=np.complex128)
     sps = Fs/baud

@@ -120,6 +120,8 @@ a layer before, says: it is under "given" and set as a control). Receiving needs
 Shipped: `vj_ppp` and `vj_slip` (RFC 1144, Van Jacobson TCP/IP)."""
 from ..errors import ConfigError
 from .compression import Compression
+from .. import _strings
+_s = _strings.of(__name__)
 
 KEYS = ("contexts", "header", "length", "valid", "codes", "types", "update", "verify", "lost", "lead", "tx")
 TYPE_KEYS = {"if", "full", "flags", "cid", "let", "items", "require", "keep", "gives", "emit"}
@@ -144,7 +146,7 @@ class _Bits:
     def read(self, n):
         v = self.peek(n)
         if v is None:
-            raise _Drop("invalid")
+            raise _Drop(_s.invalid())
         self.at += n
         return v
 
@@ -156,14 +158,14 @@ class HeaderCompression(Compression):
         self._init(name, spec, KEYS)
         for k in ("contexts", "header", "length", "types"):
             if k not in spec:
-                raise ConfigError(f"compression {name}: needs {k!r}")
+                raise ConfigError(_s.compression_needs(name=name, k=k))
         self.contexts = int(spec["contexts"])
         self.header = []
         for f in spec["header"]:
             if set(f) - {"name", "at", "bits", "comment"} or not {"name", "at", "bits"} <= set(f):
-                raise ConfigError(f"compression {name}: a header field takes name, at and bits, not {f}")
+                raise ConfigError(_s.compression_a_header_field_takes_name(name=name, f=f))
             if any(f["name"] == n for n, _, _ in self.header):
-                raise ConfigError(f"compression {name}: two header fields are named {f['name']!r}")
+                raise ConfigError(_s.compression_two_header_fields_are_named(name=name, f_name=f['name']))
             self.header.append((f["name"], f["at"], int(f["bits"])))
         self.width = {n: b for n, _, b in self.header}
         # Only then do positions need the kept variables (a merge of the scope for each look at the header)
@@ -173,31 +175,31 @@ class HeaderCompression(Compression):
         self.types = {k: dict(v) for k, v in spec["types"].items()}
         for k, t in self.types.items():
             if set(t) - TYPE_KEYS or "if" not in t or (("build" in t["full"]) != ("items" in t) if "full" in t else "items" not in t):
-                raise ConfigError(f"compression {name}: type {k!r} takes if, and full or items (with {sorted(TYPE_KEYS)})")
+                raise ConfigError(_s.compression_type_takes_if_and_full(name=name, k=k, sorted_type_keys=sorted(TYPE_KEYS)))
             if "full" in t:
                 pre = t["full"].get("prefix", ())
                 if set(t["full"]) - FULL_KEYS or "cid" not in t["full"]:
-                    raise ConfigError(f"compression {name}: type {k!r}: full takes cid, and {sorted(FULL_KEYS - {'cid'})}")
+                    raise ConfigError(_s.compression_type_full_takes_cid_and(name=name, k=k, sorted_full_keys_cid=sorted(FULL_KEYS - {'cid'})))
                 if any(set(f) - {"name", "bits", "tx", "comment"} or not {"name", "bits"} <= set(f) for f in pre) \
                         or sum(int(f["bits"]) for f in pre) % 8:
-                    raise ConfigError(f"compression {name}: type {k!r}: a prefix is fields of name, bits and tx, whole bytes together")
+                    raise ConfigError(_s.compression_type_a_prefix_is_fields(name=name, k=k))
             c = t.get("cid")
             if c is not None and (set(c) - {"if", "bits", "value"} or ("bits" in c) == ("value" in c)):
-                raise ConfigError(f"compression {name}: type {k!r}: cid takes bits (read from the packet) or a value (given)")
+                raise ConfigError(_s.compression_type_cid_takes_bits_read(name=name, k=k))
             for item in t.get("items", ()):
                 if "bytes" in item and "full" in t:
-                    raise ConfigError(f"compression {name}: type {k!r}: a built header has a fixed length: no bytes items")
+                    raise ConfigError(_s.compression_type_a_built_header_has(name=name, k=k))
                 if "bytes" in item:
                     if set(item) - {"bytes", "size", "if"} or "size" not in item or len(item["bytes"]) != 2:
-                        raise ConfigError(f"compression {name}: bad item {item}: bytes takes [from, to], size and if")
+                        raise ConfigError(_s.compression_bad_item_bytes_takes_from(name=name, item=item))
                     continue
                 if ("field" in item) == ("var" in item) or item.get("op", "set") not in ("set", "add") \
                         or set(item) - {"field", "var", "op", "code", "bits", "value", "if", "else"}:
-                    raise ConfigError(f"compression {name}: bad item {item}")
+                    raise ConfigError(_s.compression_bad_item(name=name, item=item))
                 if "field" in item and item["field"] not in self.width:
-                    raise ConfigError(f"compression {name}: item {item}: no header field {item['field']!r}")
+                    raise ConfigError(_s.compression_item_no_header_field(name=name, item=item, item_field=item['field']))
                 if "code" in item and item["code"] not in self.codes:
-                    raise ConfigError(f"compression {name}: item {item}: no code {item['code']!r}")
+                    raise ConfigError(_s.compression_item_no_code(name=name, item=item, item_code=item['code']))
         self.update, self.verify = list(spec.get("update", [])), list(spec.get("verify", []))
         self._update_text = str(self.update)
         self.shaped = self.shaped or "kept_" in self._update_text
@@ -206,23 +208,23 @@ class HeaderCompression(Compression):
         self.check_name = self.verify[0]["check"] if self.verify else None
         self.on_loss = spec.get("lost", "all")
         if self.on_loss not in ("toss", "all", "keep"):
-            raise ConfigError(f"compression {name}: lost is toss, all or keep, not {self.on_loss!r}")
+            raise ConfigError(_s.one_of(what=f"compression {name}: lost", choices=('toss', 'all', 'keep'), got=self.on_loss))
         self.lead = spec.get("lead")
         if self.lead is not None and (set(self.lead) - {"name", "if", "bits", "tx", "tx_if", "comment"}
                                       or not {"name", "if", "bits"} <= set(self.lead) or int(self.lead["bits"]) % 8):
-            raise ConfigError(f"compression {name}: lead takes name, if, bits (whole bytes), tx and tx_if")
+            raise ConfigError(_s.compression_lead_takes_name_if_bits(name=name))
         self.tx = spec.get("tx")
         self._check_names(spec)
         if self.tx is not None:
             for k in ("flow", "full", "compressed"):
                 if k not in self.tx:
-                    raise ConfigError(f"compression {name}: tx needs {k!r}")
+                    raise ConfigError(_s.compression_tx_needs(name=name, k=k))
             self._check_refresh(name)
             c = self.tx["compressed"]
             self.tx_types = [c] if isinstance(c, str) else list(c)
             if "full" not in self.types.get(self.tx["full"], {}) or not self.tx_types \
                     or any("full" in self.types.get(k, {"full": 0}) for k in self.tx_types):
-                raise ConfigError(f"compression {name}: tx names a full type and a compressed type")
+                raise ConfigError(_s.compression_tx_names_a_full_type(name=name))
 
     def _check_refresh(self, name):
         r = self.tx.get("refresh")
@@ -230,12 +232,12 @@ class HeaderCompression(Compression):
             return
         where = f"compression {name}: tx refresh"
         if not isinstance(r, dict) or not r or set(r) - {"packets", "clock", "after", "comment"} or ("clock" in r) != ("after" in r):
-            raise ConfigError(f"{where}: takes \"packets\", and \"clock\" with \"after\", not {r!r}")
+            raise ConfigError(_s.takes_packets_and_clock_with_after(where=where, r=r))
         for k in ("packets", "after"):
             if k in r and int(r[k]) < 1:
-                raise ConfigError(f"{where}: {k} is 1 or more, not {r[k]!r}")
+                raise ConfigError(_s.at_least(what=f"{where}: {k}", least=1, got=r[k]))
         if "clock" in r and r["clock"] not in self.values:
-            raise ConfigError(f"{where}: clock {r['clock']!r} is a value under \"given\" ({sorted(self.values)})")
+            raise ConfigError(_s.clock_is_a_value_under_given(where=where, r_clock=r['clock'], sorted_values=sorted(self.values)))
 
     def _check_names(self, spec):
         """A header field shares the expressions' names with what else they see: one of those would hide it"""
@@ -258,11 +260,9 @@ class HeaderCompression(Compression):
             others.setdefault(k, "a tx variable")
         for n in self.width:
             if n in RESERVED or n.startswith(RESERVED_STARTS):
-                raise ConfigError(f"compression {self.name}: header field {n!r}: expressions already have {n!r} "
-                                  f"({', '.join(sorted(RESERVED))}, and names starting {', '.join(RESERVED_STARTS)}); rename the field")
+                raise ConfigError(_s.compression_header_field_expressions_already_have(name=self.name, n=n, join_sorted_reserved=', '.join(sorted(RESERVED)), join_reserved_starts=', '.join(RESERVED_STARTS)))
             if n in others:
-                raise ConfigError(f"compression {self.name}: header field {n!r} is also {others[n]}: expressions would see "
-                                  f"that and not the field; rename one")
+                raise ConfigError(_s.compression_header_field_is_also_expressions(name=self.name, n=n, others_n=others[n]))
 
     # ---- the header
 
@@ -294,7 +294,7 @@ class HeaderCompression(Compression):
         """Set a field in `header` (a bytearray)"""
         a = self._at(header, name, self._fields(header, env), env)
         if a is None:
-            raise _Drop("invalid")
+            raise _Drop(_s.invalid())
         bits = self.width[name]
         first, last = a >> 3, (a + bits + 7) >> 3
         shift = 8*last - a - bits
@@ -331,7 +331,7 @@ class HeaderCompression(Compression):
             else:
                 v = self._ev(u["value"], {**env, **self._fields(header, env), **more})
                 if not 0 <= v < 1 << self.width[u["field"]]:
-                    raise _Drop("invalid")
+                    raise _Drop(_s.invalid())
                 self._set(header, u["field"], v, env)
 
     def _check_value(self, v, packet, s, raw):
@@ -355,8 +355,8 @@ class HeaderCompression(Compression):
                 continue
             if self._check_value(v, packet, s, raw) != self._ev(v.get("equals", 0), s):
                 if v.get("distrust", True):
-                    raise _Drop("check", cid, True, True)
-                raise _Drop("check")
+                    raise _Drop(_s.check(), cid, True, True)
+                raise _Drop(_s.check())
             ran = True
         return ran
 
@@ -372,7 +372,7 @@ class HeaderCompression(Compression):
             elif (r.peek(form["bits"]) or 0) < form.get("min", 0):
                 continue
             return r.read(form["bits"]) + form.get("offset", 0)
-        raise _Drop("invalid")
+        raise _Drop(_s.invalid())
 
     def _encode_number(self, v, code):
         """The shortest bits (a string) that read back as v, or None"""
@@ -466,7 +466,7 @@ class HeaderCompression(Compression):
                     where = {**self._scope(scope, header), "length": len(header)}
                     a, b, n = (self._ev(e, where) for e in (*item["bytes"], item["size"]))
                     if r.at % 8 or not 0 <= a <= b <= len(header) or n < 0 or r.at + 8*n > r.n:
-                        raise _Drop("invalid")
+                        raise _Drop(_s.invalid())
                     header[a:b] = packet[r.at//8:r.at//8 + n]
                     r.at += 8*n
                 continue
@@ -522,7 +522,7 @@ class HeaderCompression(Compression):
             if n is None or not 0 <= cid < self.contexts:
                 raise _Drop("invalid" if n is None else "context id")
             if not self._ev(self.valid, {**env, **self._fields(header, env), **scope}):
-                raise _Drop("invalid")
+                raise _Drop(_s.invalid())
             data = bytes(header[n:])
             header = header[:n]
             fields = {**self._fields(header, env), **scope, **env, "cid": cid}
@@ -534,7 +534,7 @@ class HeaderCompression(Compression):
         except ConfigError:
             if len(got) == len(self.header): # (not a short packet: the definition is wrong)
                 raise
-            raise _Drop("invalid") from None
+            raise _Drop(_s.invalid()) from None
         return bytes(header) + data, cid, (held, len(data), kept), checked
 
     def _compressed(self, t, packet, scope, s, raw, check):
@@ -547,14 +547,14 @@ class HeaderCompression(Compression):
         if explicit:
             cid = self._ev(spec["value"], scope) if "value" in spec else r.read(int(spec["bits"]))
             if not 0 <= cid < self.contexts:
-                raise _Drop("context id")
+                raise _Drop(_s.context_id())
         else:
             if s.get("toss"):
-                raise _Drop("tossed")
+                raise _Drop(_s.tossed())
             cid = s["last"]
         entry = None if cid is None else s["ctx"].get(cid)
         if entry is None:
-            raise _Drop("no context", cid, explicit=explicit)
+            raise _Drop(_s.no_context(), cid, explicit=explicit)
         header, old_data, kept = bytearray(entry[0]), entry[1], entry[2]
         scope.update(kept, cid=cid, old_data=old_data)
         try:
@@ -564,12 +564,12 @@ class HeaderCompression(Compression):
             data = packet[(r.at + 7)//8:]
             scope["used"] = len(raw) - len(data)
             if "require" in t and not self._ev(t["require"], self._scope(scope, header)):
-                raise _Drop("sequence", cid, True)
+                raise _Drop(_s.sequence(), cid, True)
             given = len(header)
             if "emit" in t:
                 given = self._ev(t["emit"], self._scope(scope, header))
                 if not 0 <= given <= len(header):
-                    raise _Drop("invalid")
+                    raise _Drop(_s.invalid())
             self._apply_update(header, given + len(data), given, scope)
             kept = {**kept, **{f"kept_{k}": self._ev(e, self._scope(scope, header)) for k, e in (t.get("keep") or {}).items()}}
         except _Drop as e: # The sender's context has moved on: this one is not to be trusted
@@ -582,7 +582,7 @@ class HeaderCompression(Compression):
 
     def _tx(self, st, packet, values, events):
         if self.tx is None:
-            raise ConfigError(f"compression {self.name}: the definition has no \"tx\": it only decompresses")
+            raise ConfigError(_s.compression_the_definition_has_no_tx(name=self.name))
         tx, s = self.tx, st["state"]
         spec = self.types[tx["full"]]["full"]
         env = {}

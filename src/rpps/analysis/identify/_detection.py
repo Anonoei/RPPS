@@ -1,5 +1,7 @@
 """What identify found: CodeDetection (rpps.analysis.identify)"""
 import numpy as np
+from ... import _strings
+_s = _strings.of(__name__)
 
 class CodeDetection:
     """Result of `symbols`: the code a symbol stream carries, and how to decode it. Stored in stream.est["fec"]
@@ -73,7 +75,7 @@ class CodeDetection:
         """The profile that decodes it: the shipped one with the same steps, else one built from `steps`"""
         from ... import profile
         if not self.found:
-            raise ValueError(f"no code found: {self}")
+            raise ValueError(_s.no_code_found(value=self))
         if self.profile_name:
             return profile.load(self.profile_name, **(self.profile_params or {}))
         return profile.Profile("detected", self.definition())
@@ -92,7 +94,7 @@ class CodeDetection:
         `rp.add_config_path`, never the shipped one. Refuses to replace a file unless `overwrite`"""
         from ... import _config
         if not self.found:
-            raise ValueError(f"no code found: {self}")
+            raise ValueError(_s.no_code_found(value=self))
         return _config.save("profile", "profile", f"guess/{name.lower()}", self.definition(), dest, overwrite)
 
     def __str__(self):

@@ -16,6 +16,8 @@ from .. import _config
 from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
 from . import plots, settings, source
+from .. import _strings
+_s = _strings.of(__name__)
 
 TRANSMIT_ONLY = set() # steps that only a transmitter takes (the receiving picker leaves them out)
 FOUND = "found by search" # what the comment of a step a search added begins with
@@ -52,14 +54,14 @@ def _refuse(step):
     def walk(v):
         if isinstance(v, dict):
             if "class" in v or "tx_class" in v or any(v.get(c) == "class" for c in chain_steps.CATEGORIES):
-                raise ValueError('a "class" step runs code of its own: write it into a profile yourself')
+                raise ValueError(_s.a_class_step_runs_code_of())
             for x in v.values():
                 walk(x)
         elif isinstance(v, list):
             for x in v:
                 walk(x)
     if not isinstance(step, dict) or len([c for c in chain_steps.CATEGORIES if c in step]) != 1:
-        raise ValueError(f"a step names one of {', '.join(chain_steps.CATEGORIES)}")
+        raise ValueError(_s.a_step_names_one_of(join_chain_steps_categories=', '.join(chain_steps.CATEGORIES)))
     walk(step)
 
 def _on(category, kind):
@@ -259,12 +261,12 @@ class Workbench(chain.Chain):
         seconds, `seconds` long); every layer is made again"""
         with self.lock, self._whole():
             if self.input.kind == "bits":
-                raise ValueError("bits have no sample rate")
+                raise ValueError(_s.bits_have_no_sample_rate())
             Fs = self.input.Fs if fs is None else float(fs)
             sps_given = sps is not None and self.input.kind != Kind.SYMBOLS
             sps = self.input.sps if sps is None or self.input.kind == Kind.SYMBOLS else float(sps)
             if not 0 < Fs < np.inf or not 0 < sps < np.inf:
-                raise ValueError("the sample rate and the samples a symbol are above 0")
+                raise ValueError(_s.the_sample_rate_and_the_samples())
             self.input.Fs, self.input.sps = Fs, sps
             if sps_given:
                 self._assumed_sps = None
@@ -272,7 +274,7 @@ class Workbench(chain.Chain):
                 first = self.input.start if start is None else max(0, int(round(float(start)*Fs)))
                 count = len(self.input.data) if seconds is None else int(round(float(seconds)*Fs))
                 if first >= self.input.total or count < settings.workbench.SHORTEST:
-                    raise ValueError(f"the file holds {self.input.total/Fs:g} s: take {settings.workbench.SHORTEST} samples or more of it")
+                    raise ValueError(_s.the_file_holds_s_take_samples(input_total_fs=self.input.total / Fs, settings_workbench_shortest=settings.workbench.SHORTEST))
                 was = self.input.start
                 self.look_at((first, count))
                 self.steps = self._follow(self.steps, was)
@@ -286,7 +288,7 @@ class Workbench(chain.Chain):
     def _real(self, layer):
         y = self.layers[layer] if 0 <= layer < len(self.layers) else None
         if y is None or y["rep"] != Kind.SAMPLES:
-            raise ValueError("only samples are sliced")
+            raise ValueError(_s.only_samples_are_sliced())
         return y
 
     def _demod(self, y, mode, sps):
@@ -299,7 +301,7 @@ class Workbench(chain.Chain):
             return {"wave": "am"}
         if mode == "frequency":
             return {"wave": "fm", "sps": round(sps, 6), "h": round(slicer.index(slicer.trace(x, "frequency", y["Fs"]), sps, y["Fs"]), 6)}
-        raise ValueError(f"{mode}: amplitude or frequency (phase is read by a carrier recovery and a demap)")
+        raise ValueError(_s.amplitude_or_frequency_phase_is_read(mode=mode))
 
     @_undoable
     def demodulate(self, layer, mode, sps=None):
@@ -307,7 +309,7 @@ class Workbench(chain.Chain):
         hand: "amplitude" (am) or "frequency" (fm, with the index its two tones give). -> what was done, in words"""
         y = self._real(layer)
         if not np.iscomplexobj(y["data"][:settings.plots.POINTS*8]):
-            raise ValueError("these samples are real already")
+            raise ValueError(_s.these_samples_are_real_already())
         step = self._demod(y, mode, sps)
         self.set_steps([*self.steps[:layer], step])
         return chain_steps.words(step)
@@ -321,13 +323,13 @@ class Workbench(chain.Chain):
         y = self._real(layer)
         sps, offset, threshold = float(sps), float(offset), float(threshold)
         if not sps >= 1:
-            raise ValueError("a bit takes a sample at least")
+            raise ValueError(_s.a_bit_takes_a_sample_at())
         ahead, turn = [], None
         if np.iscomplexobj(y["data"]) and mode == "differential":
             turn = slicer.bias(y["data"][:settings.plots.POINTS*8], sps) # (DPSK: each symbol against the one before, no level)
         elif np.iscomplexobj(y["data"]):
             if mode not in ("amplitude", "frequency"):
-                raise ValueError("choose amplitude, frequency or differential to slice complex samples: the phase itself is read by a carrier recovery and a demap")
+                raise ValueError(_s.choose_amplitude_frequency_or_differential_to())
             ahead = [self._demod(y, mode, sps)]
             # (the threshold is of the trace drawn: the demodulator's output has its own scale, found from the two)
             self.set_steps([*self.steps[:layer], *ahead])
@@ -335,7 +337,7 @@ class Workbench(chain.Chain):
             drawn = slicer.trace(y["data"][:n], mode, y["Fs"])
             m = min(len(drawn), len(got))
             if m < 2 or not np.isrealobj(got):
-                raise ValueError("too few samples to slice")
+                raise ValueError(_s.too_few_samples_to_slice())
             (a, b), *_ = np.linalg.lstsq(np.stack((drawn[:m], np.ones(m)), 1), np.asarray(got[:m], np.float64), rcond=None)
             threshold = float(a*threshold + b)
         # (positions are those of the samples drawn: from the part of the layer the page looked at, which is all of it)
@@ -349,12 +351,12 @@ class Workbench(chain.Chain):
         as the plot leaves the band, or the time, as it is"""
         layer = 0 if whole else int(layer)
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "samples":
-            raise ValueError("only samples are cut out of a waterfall")
+            raise ValueError(_s.only_samples_are_cut_out_of())
         Fs, i = self.layers[layer]["Fs"], self.input
         f_low, f_high = sorted((max(-Fs/2, float(f_low)), min(Fs/2, float(f_high))))
         t_low, t_high = sorted((max(0.0, float(t_low)), min(1.0, float(t_high))))
         if not f_high > f_low or not t_high > t_low:
-            raise ValueError("drag a box with a width and a height")
+            raise ValueError(_s.drag_a_box_with_a_width())
         band = (None, None) if f_high - f_low >= settings.workbench.WHOLE*Fs else (f_low, f_high)
         time = (None, None)
         if t_high - t_low < settings.workbench.WHOLE:
@@ -461,7 +463,7 @@ class Workbench(chain.Chain):
                 Plot.IQ: self._view_iq, Plot.CONSTELLATION: self._view_constellation,
                 Plot.SLICER: self._view_slicer}.get(plot)
         if read is None:
-            raise ValueError(f"no plot {plot!r}")
+            raise ValueError(_s.no_plot(plot=plot))
         takes = plot in (Plot.SLICER, Plot.SPECTRUM, Plot.WATERFALL)
         more, data = read(layer, start, count, mod, **({"opts": opts} if takes else {}))
         return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data

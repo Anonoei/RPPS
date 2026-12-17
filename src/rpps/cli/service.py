@@ -29,6 +29,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from .. import _strings
+_s = _strings.of(__name__)
 
 SYSTEM_UNIT = Path("/etc/systemd/system/rpps.service")
 OWN = ("--install-service", "--user")   # the options that install, not the server's own
@@ -47,18 +49,18 @@ def config_args(path, positional=True):
         with open(path, "rb") as f:
             data = tomllib.load(f)
     except OSError as e:
-        raise ValueError(f"--config {path}: {e.strerror}")
+        raise ValueError(_s.config(path=path, e_strerror=e.strerror))
     except tomllib.TOMLDecodeError as e:
-        raise ValueError(f"--config {path}: {e}")
+        raise ValueError(_s.service_config(path=path, e=e))
     out = []
     for key, value in data.items():
         key = key.replace("_", "-")
         if key in ("config", "install-service", "user", "memory-max"):
-            raise ValueError(f"--config {path}: {key!r} doesn't go in the file")
+            raise ValueError(_s.config_doesn_t_go_in_the(path=path, v_key=key))
         if key == "files" and isinstance(value, list): # (repeatable, as on the command line)
             out += [f"--files={v}" for v in value]
         elif isinstance(value, (dict, list)):
-            raise ValueError(f"--config {path}: {key!r} takes one value")
+            raise ValueError(_s.config_takes_one_value(path=path, v_key=key))
         elif key == "path":
             if positional:
                 out.append(str(value))
@@ -142,7 +144,7 @@ def install(typed, positional=None):
     """`rpps serve ... --install-service [--user]` (typed: what follows `serve`; positional: its folder or file): write
     the unit and say how to start it. A system service, asked for by a user, runs this again through sudo. -> the exit code"""
     if not sys.platform.startswith("linux") or shutil.which("systemctl") is None:
-        print("error: --install-service writes a systemd unit: there is no systemd here", file=sys.stderr)
+        print(_s.error_install_service_writes_a_systemd(), file=sys.stderr)
         return 1
     opts = options(typed, positional)
     user_service = "--user" in typed
@@ -153,18 +155,18 @@ def install(typed, positional=None):
         path = SYSTEM_UNIT
         if os.geteuid() != 0:
             if shutil.which("sudo") is None:
-                print(f"error: writing {path} takes root (or --user for a user service)", file=sys.stderr)
+                print(_s.error_writing_takes_root_or_user(path=path), file=sys.stderr)
                 return 1
             command = [sys.executable, "-m", "rpps", "serve", *typed]
-            print(f"writing {path} takes root: sudo {shlex.join(command)}", flush=True)
+            print(_s.writing_takes_root_sudo(path=path, shlex_join_command=shlex.join(command)), flush=True)
             return subprocess.run(["sudo", *command]).returncode
     owner = os.environ.get("SUDO_USER") or getpass.getuser()
     home = Path(f"~{owner}").expanduser() if owner != "root" else Path.home()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(unit(opts, None if owner == "root" else owner, user_service, home, _memory(typed)))
     print(f"wrote {path}" + ("" if user_service else f" (runs as {owner})"))
-    print(f"start it now and at boot:  {ctl} daemon-reload && {ctl} enable --now rpps")
-    print(f"its log:                   journalctl {'--user-unit' if user_service else '-u'} rpps -f")
+    print(_s.start_it_now_and_at_boot(ctl=ctl))
+    print(_s.its_log_journalctl_rpps_f(user_unit_if='--user-unit' if user_service else '-u'))
     if user_service:
-        print(f"to run without a login:    loginctl enable-linger {owner}")
+        print(_s.to_run_without_a_login_loginctl(owner=owner))
     return 0

@@ -7,6 +7,8 @@ from ...math.interp import REACH
 from ...sync import settings as sync_settings
 from .core import DeviceArray, operation
 from .stage import RowStage, Rows_
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 
@@ -18,14 +20,13 @@ class TimingRows(RowStage):
 
     def __init__(self, core, rows, sps, window, gate, bw, clock, block, mat=None):
         if int(sps) != sps or sps < 4 or window % int(sps):
-            raise ValueError(f"timing_rows: an integer 4 or more samples a symbol, windows of whole symbols, not {sps} "
-                             f"and {window}")
+            raise ValueError(_s.timing_rows_an_integer_4_or(sps=sps, window=window))
         super().__init__(core, rows)
         self.sps, self.W, self.block = int(sps), int(window), int(block)
         self.gate, self.bw, self.clock = float(gate), float(bw), bool(clock)
         self.mat = None if mat is None else (float(mat[0]), int(mat[1]), int(mat[2]), int(mat[3]))
         if self.mat is not None and not 3 <= self.mat[3] <= 64:
-            raise ValueError(f"timing_rows: a grid of 3 to 64 phases, not {self.mat[3]}")
+            raise ValueError(_s.timing_rows_a_grid_of(mat=self.mat[3]))
         self.F = 3*self.W + self.block + 32
         self.K = (self.block + self.W + 32)//self.W + 2
         self.cap = self.K*self.W//self.sps + 8
@@ -139,7 +140,7 @@ class CarrierRows(RowStage):
         self.cap = self.K*self.W
         most = 8*self.rows*max(self.K*self.NF, self.Lb*self.NL, self.F, self.cap)
         if most > core.max_binding:
-            raise ValueError(f"carrier_rows: {self.rows} rows of {self.incap} symbols are more than this device binds")
+            raise ValueError(_s.carrier_rows_rows_of_symbols_are(rows=self.rows, incap=self.incap))
         self.fifo, self.state = self.state_of(8*self.F, pair=True), self.state_of(64)
         self.rec = self.buffer(8*self.rows*self.K)
         self.counts, self.out = self.buffer(4*self.rows), self.buffer(8*self.rows*self.cap)

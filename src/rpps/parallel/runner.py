@@ -35,6 +35,8 @@ from . import settings
 from .frame import Frame, DROPPED
 from .scheduler import Scheduler
 from .worker import PlanWorker
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass
 class Parallel:
@@ -55,14 +57,14 @@ class Parallel:
         self.executor, self.max_batch, self.kw, self.gpu = executor, max_batch, kw, bool(gpu)
         self.block = block
         if gpu and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
-            raise ValueError("a GPU runs in this process: use the inline or thread executor")
+            raise ValueError(_s.a_gpu_runs_in_this_process())
 
 class ParallelRunner(Runner):
     """A Runner whose slots from `region_slot` on run frame by frame on an executor. Same contract as Runner"""
     def __init__(self, slots, name, entries, direction, make_steps, region_first, parallel, profile=None):
         super().__init__(slots, name, entries, direction, profile)
         if direction != "rx":
-            raise ValueError("a parallel region is a receive-side thing")
+            raise ValueError(_s.a_parallel_region_is_a_receive())
         self.stop = next(i for i, s in enumerate(self.slots) if s.step.id == region_first)
         self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.gpu), parallel.max_batch, False,
                                **(parallel.kw or {}))
@@ -193,7 +195,7 @@ class ParallelRunner(Runner):
 
     def _finish(self, D):
         if D.weights is not None:
-            raise StreamError("a parallel region does not carry per-symbol weights (Data.weights): run it without parallel")
+            raise StreamError(_s.a_parallel_region_does_not_carry())
         b, start = self.stop, D.meta.pos
         end = start + len(D)
         if self._in_start is None:

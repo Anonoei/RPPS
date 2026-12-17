@@ -38,7 +38,7 @@ def test_a_signal_comes_out_flat_and_in_place_wherever_it_lies_in_the_channels(m
     for f in np.linspace(mid - 0.65*width, mid + 0.65*width, 9):
         join, y = received(bank, span, tone(f, n))
         y = y[:n//join.D]
-        want = tone(f - join.centre, n)[::join.D]
+        want = tone(f - join.center, n)[::join.D]
         middle = slice(len(y)//4, 3*len(y)//4)
         assert np.max(np.abs(y[middle] - want[middle])) < 4e-3
 

@@ -14,6 +14,8 @@ from dataclasses import dataclass
 import numpy as np
 from . import settings
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass
 class Cancelled:
@@ -45,13 +47,13 @@ def cancel(samples, reference, start=0, search=0, cfo=0.0, cfo_span=0.0, window=
     """
     y = np.asarray(samples)
     if not np.iscomplexobj(y):
-        raise ValueError("cancel: complex samples")
+        raise ValueError(_s.cancel_complex_samples())
     r = np.asarray(reference).astype(np.complex128).reshape(-1)
     y = y.reshape(-1)
     L = len(r)
     total = float(np.vdot(r, r).real)
     if not L or not total > 0:
-        raise ValueError("cancel: an empty reference")
+        raise ValueError(_s.cancel_an_empty_reference())
     start, cfo, search = float(start), float(cfo), int(search)
     if search or cfo_span:
         start, cfo = _coarse(y, r, total, int(round(start)), search, cfo, float(cfo_span))
@@ -67,13 +69,13 @@ def cancel(samples, reference, start=0, search=0, cfo=0.0, cfo_span=0.0, window=
     first = whole - settings.subtract.PAD
     a, b = max(0, first), min(len(y), first + L + 2*settings.subtract.PAD)
     if b - a <= 0:
-        raise ValueError(f"cancel: a reference at {start} lies outside the {len(y)} samples")
+        raise ValueError(_s.cancel_a_reference_at_lies_outside(start=start, len_y=len(y)))
     cut = slice(a - first, b - first)
     seg = y[a:b].astype(np.complex128)
     n = np.arange(a, b) - start # Time from reference[0]
     inside = float(np.sum(np.abs(delayed(frac)[cut])**2))
     if inside < settings.subtract.MIN_OVERLAP*total:
-        raise ValueError(f"cancel: under {settings.subtract.MIN_OVERLAP:.0%} of the reference at {start} lies in the samples")
+        raise ValueError(_s.cancel_under_of_the_reference_at(settings_subtract_min_overlap=settings.subtract.MIN_OVERLAP, start=start))
     if refine:
         mid = n - n.mean()
         d = frac

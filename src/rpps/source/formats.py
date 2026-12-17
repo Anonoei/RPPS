@@ -13,6 +13,8 @@ import re
 from pathlib import Path
 
 from .. import _config, _pysdrlib
+from .. import _strings
+_s = _strings.of(__name__)
 
 _SI = {"k": 1e3, "K": 1e3, "M": 1e6, "G": 1e9}
 
@@ -33,9 +35,9 @@ class Naming:
         try:
             self.match = re.compile(match)
         except re.error as e:
-            raise _config.ConfigError(f"filename {name}: \"match\" is not a regular expression: {e}") from None
+            raise _config.ConfigError(_s.filename_match_is_not_a_regular(name=name, e=e)) from None
         if unknown := set(self.match.groupindex) - {"Fs", "cf", "fmt"}:
-            raise _config.ConfigError(f"filename {name}: \"match\" has groups {sorted(unknown)}: a name says Fs, cf or fmt")
+            raise _config.ConfigError(_s.filename_match_has_groups_a_name(name=name, sorted_unknown=sorted(unknown)))
 
     def read(self, filename):
         """{"Fs", "cf", "fmt"}: what `filename` says by this naming, {} when it is not named this way"""
@@ -53,7 +55,7 @@ class Naming:
             try:
                 x = float(v[:-1] if v[-1:] in _SI else v)*unit*self.scale.get(k, 1.0)
             except ValueError:
-                raise _config.ConfigError(f"filename {self.name}: {k} read {v!r} from {filename!r}, not a number") from None
+                raise _config.ConfigError(_s.filename_read_from_not_a_number(name=self.name, k=k, v=v, filename=filename)) from None
             if x > 0 or k == "cf":
                 out[k] = round(x, 3)
         return out
@@ -108,4 +110,4 @@ def get(fmt):
     try:
         return Formats.get(fmt)
     except KeyError:
-        raise ValueError(f"Unknown format {fmt!r}, have {ls()}") from None
+        raise ValueError(_s.unknown_format_have(fmt=fmt, ls=ls())) from None

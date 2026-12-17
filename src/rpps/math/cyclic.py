@@ -10,6 +10,8 @@ unless noted.
 import numpy as np
 
 from .. import _accel
+from .. import _strings
+_s = _strings.of(__name__)
 
 def berlekamp_massey(gf, S, nroots, gamma=None):
     """Error locator sigma (nroots+1 coefficients, lowest degree first) and its degree L from the syndromes
@@ -97,7 +99,7 @@ def correct(gf, S, N, nroots, t, fcr=0, prim=1, binary=False, erasures=()):
     e = len(erasures)
     if e:
         if binary:
-            raise ValueError("Erasures need a non-binary code (Reed-Solomon)")
+            raise ValueError(_s.erasures_need_a_non_binary_code())
         if e > nroots:
             return None
         sigma, L = berlekamp_massey(gf, S, nroots, erasure_locator(gf, erasures, N, prim))

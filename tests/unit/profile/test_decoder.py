@@ -278,7 +278,7 @@ def test_ax25_from_an_fm_channel():
     for i, f in enumerate(pk):
         d = rp.Data(f, Fs=1200.0, sps=1, stream=s, flush=i == len(pk) - 1)
         s = d.stream
-        o = tx(d) # The tones about 0 Hz (transmit leaves out `centre`)
+        o = tx(d) # The tones about 0 Hz (transmit leaves out `center`)
         audio.append(np.asarray(o.data))
     x = np.concatenate([np.zeros(4800, np.complex64)] + audio + [np.zeros(4800, np.complex64)])
     a = np.real(x*np.exp(2j*np.pi*1700/48e3*np.arange(len(x)))) # The audio: the tones at 1200 and 2200 Hz

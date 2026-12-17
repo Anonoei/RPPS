@@ -7,6 +7,8 @@ anything outside them, and no path of the machine's told
 from pathlib import Path
 
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Folders:
     def __init__(self, folders=()):
@@ -14,7 +16,7 @@ class Folders:
         for f in folders or ():
             path = Path(f).expanduser().resolve()
             if not path.is_dir():
-                raise ValueError(f"--files {f}: no such folder")
+                raise ValueError(_s.files_no_such_folder(f=f))
             self.folders.append(path)
 
     def names(self):
@@ -23,11 +25,11 @@ class Folders:
 
     def _inside(self, root, path):
         if not isinstance(root, int) or not 0 <= root < len(self.folders):
-            raise ValueError("no such folder of the server's (rpps serve --files)")
+            raise ValueError(_s.no_such_folder_of_the_server())
         top = self.folders[root]
         got = (top/str(path or "")).resolve()
         if not got.is_relative_to(top): # (a "..", an absolute path, or a link out of it)
-            raise ValueError(f"{path}: outside the folder")
+            raise ValueError(_s.outside_the_folder(path=path))
         return got
 
     def has(self, path):
@@ -38,7 +40,7 @@ class Folders:
     def list(self, root, path=""):
         folder = self._inside(root, path)
         if not folder.is_dir():
-            raise ValueError(f"{path}: no such folder")
+            raise ValueError(_s.no_such_folder(path=path))
         dirs, files = [], []
         for p in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
             if p.name.startswith(".") or not p.resolve().is_relative_to(self.folders[root]):
@@ -59,7 +61,7 @@ class Folders:
     def file(self, root, path):
         got = self._inside(root, path)
         if not got.is_file():
-            raise ValueError(f"{path}: no such file")
+            raise ValueError(_s.no_such_file(path=path))
         return got
 
 def _size(path):

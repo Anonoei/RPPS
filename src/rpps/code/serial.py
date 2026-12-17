@@ -104,6 +104,8 @@ from ..errors import ConfigError
 from . import coding
 from .words import Words
 from . import types as types
+from .. import _strings
+_s = _strings.of(__name__)
 
 KINDS = ("block", "conv", "interleave", "words")
 _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
@@ -217,7 +219,7 @@ def init(name: str, obj: dict, decoder=None) -> coding.Coding:
     """Initialize coding. decoder: a decoder type to use instead of the definition's (see `coding.Block.load`)"""
     base = str(obj["base"]).lower()
     if base not in _LOADERS:
-        raise ConfigError(f"Unknown coding base {obj.get('base')!r} in {name}: have {sorted(_LOADERS)}")
+        raise ConfigError(_s.unknown_coding_base_in_have(obj_get_base=obj.get('base'), name=name, sorted_loaders=sorted(_LOADERS)))
     return _LOADERS[base].load(name, obj, decoder)
 
 def _find(kind, rest, path):
@@ -238,11 +240,10 @@ def locate(ref: str, path=None):
     else:
         hits = [(f, k, n) for k in KINDS for f, n in [_find(k, ref, path)] if f is not None]
     if len(hits) > 1:
-        raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{n}' for _, k, n in hits]}")
+        raise ConfigError(_s.is_ambiguous(ref=ref, f_k_n=[f'{k}/{n}' for _, k, n in hits]))
     if not hits:
         have = [f"{k}/{n}" for k, names in ls(path).items() for n in names]
-        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}){_config.suggest(ref, have)}"
-                                ", see rp.code.ls()")
+        raise FileNotFoundError(_s.no_code_definition_give_kind_name(ref=ref, kinds=KINDS, config_suggest_ref=_config.suggest(ref, have)))
     return hits[0]
 
 def mother(generator, constraint=None):

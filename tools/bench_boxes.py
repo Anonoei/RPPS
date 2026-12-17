@@ -9,7 +9,7 @@ A scene is white noise with transmissions put in it at known bands: carriers mad
 pulses of every roll-off the library has, BPSK to 16QAM, in-band SNR 3-25 dB), the shipped profiles' own transmitters
 (tools/bench_ident.py's signals: 802.11b, 802.15.4, BLE, Z-Wave, P25, DMR, ADS-B, Sigfox, the CCSDS and DVB ones), bursts
 gated in time, and a receiver's passband (band-edge roll-off, tilt, ripple). The kinds are the ways a survey of
-recordings goes wrong (adjacent carriers: a quarter of its neighbours
+recordings goes wrong (adjacent carriers: a quarter of its neighbors
 touch, half are within 0.3 of their width; rates 15 kBd to 30 MBd, median 0.45):
 
     adjacent   2-7 carriers touching to 0.3 widths apart, levels 0-10 dB apart (one signal split in two, two in one)
@@ -23,8 +23,8 @@ touch, half are within 0.3 of their width; rates 15 kBd to 30 MBd, median 0.45):
     afsk       AX.25 on an FM channel at 8 and 12 dB a symbol, a capture twice its audio rate (the tones of a weak FSK
                signal are one box)
 
-Scoring: a transmission is found when a box is centred within a quarter of its
-band of its centre and 0.5-2 times its width; partial when a box overlaps it; else missed. A box is proven (the
+Scoring: a transmission is found when a box is centered within a quarter of its
+band of its center and 0.5-2 times its width; partial when a box overlaps it; else missed. A box is proven (the
 one that found a truth), partial (overlaps one), or extra (on nothing: false). Per kind and over all: the shares found,
 partial and missed, the extra boxes a scene, and the survey's seconds a scene.
 """
@@ -108,21 +108,21 @@ def passband(f, Fs, rng):
 
 
 class Scene:
-    """Samples, its rate, and the truth: [dict(centre, lo, hi, what)] (Hz from the capture's centre)"""
+    """Samples, its rate, and the truth: [dict(center, lo, hi, what)] (Hz from the capture's center)"""
     def __init__(self, Fs, n=N):
         self.Fs, self.n, self.truth, self.x = Fs, n, [], np.zeros(n, np.complex128)
         self.rng = None
 
-    def add(self, x, centre, snr, band, what, mask=None, truth=True):
-        """x at the scene's rate, unit power while on, moved to `centre` Hz, at in-band SNR `snr` [dB] over the noise in `band` Hz
-        (lo, hi: its occupied band about its centre)"""
+    def add(self, x, center, snr, band, what, mask=None, truth=True):
+        """x at the scene's rate, unit power while on, moved to `center` Hz, at in-band SNR `snr` [dB] over the noise in `band` Hz
+        (lo, hi: its occupied band about its center)"""
         bw = band[1] - band[0]
         P = 10**(snr/10)*bw/self.Fs # (unit noise power over the capture)
-        y = x*np.sqrt(P)*np.exp(2j*np.pi*centre/self.Fs*np.arange(self.n))
+        y = x*np.sqrt(P)*np.exp(2j*np.pi*center/self.Fs*np.arange(self.n))
         self.x += y*mask if mask is not None else y
         if truth:
-            c = centre + 0.5*(band[0] + band[1])
-            self.truth.append(dict(centre=c, lo=c - bw/2, hi=c + bw/2, what=what))
+            c = center + 0.5*(band[0] + band[1])
+            self.truth.append(dict(center=c, lo=c - bw/2, hi=c + bw/2, what=what))
 
     def finish(self, extra=None):
         """Noise, the extra (a hump: power over the floor per bin, f -> linear) and the passband, to complex64"""
@@ -177,8 +177,8 @@ def carriers(sc, rng, count, gap, level=(-2.0, 26.0), steps=None, bursts=0, rate
     return cs
 
 
-def standard(sc, rng, name, centre, snr):
-    """A shipped profile's transmissions at `centre`: resampled to the scene's rate, its band measured from the clean signal"""
+def standard(sc, rng, name, center, snr):
+    """A shipped profile's transmissions at `center`: resampled to the scene's rate, its band measured from the clean signal"""
     import bench_ident as BI
     from rpps.signal.sample import resample_poly
     _, x, Fs0, _, _ = BI.SIGNALS[name](name, rng, sc.n/sc.Fs)
@@ -191,7 +191,7 @@ def standard(sc, rng, name, centre, snr):
         return 0.0
     y = y/np.sqrt(np.mean(np.abs(y[on])**2))
     lo, hi = occupied(y[on][:len(y[on])//4096*4096] if on.sum() >= 4096 else y, sc.Fs)
-    sc.add(y, centre, snr, (lo, hi), name)
+    sc.add(y, center, snr, (lo, hi), name)
     return hi - lo
 
 
@@ -204,7 +204,7 @@ def make(kind, seed):
         _, x, Fs, sps, _ = BI.SIGNALS[name](name, rng, 0.2)
         _, air = BI.on_air(name, None, x, Fs, sps)
         z, Fc, off = BI.place(air, Fs, sps, (8.0, 12.0)[seed % 2], 2, 0.125, int(rng.integers(1 << 30)))
-        return z, Fc, [dict(centre=off, lo=off - 2400, hi=off + 2400, what=name)]
+        return z, Fc, [dict(center=off, lo=off - 2400, hi=off + 2400, what=name)]
     sc = Scene(FS)
     sc.rng = rng
     extra = None
@@ -254,7 +254,7 @@ def score(boxes, truth):
     for i, t in enumerate(truth):
         bw = t["hi"] - t["lo"]
         for j, b in enumerate(boxes):
-            if abs((b["lo"] + b["hi"])/2 - t["centre"]) <= bw/4 and 0.5 <= (b["hi"] - b["lo"])/bw <= 2:
+            if abs((b["lo"] + b["hi"])/2 - t["center"]) <= bw/4 and 0.5 <= (b["hi"] - b["lo"])/bw <= 2:
                 found.setdefault(i, j)
                 break
     ps = ["found" if i in found else "partial" if any(over(b, t) for b in boxes) else "missed" for i, t in enumerate(truth)]

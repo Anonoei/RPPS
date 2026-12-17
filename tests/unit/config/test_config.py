@@ -148,7 +148,7 @@ def test_param_types_and_ranges():
                      ({"sps": 1}, "below its minimum"), ({"sps": 65}, "above its maximum"), ({"name": 3}, "not a str")):
         with pytest.raises(ConfigError, match=msg):
             _config.resolve(obj, bad)
-    with pytest.raises(ConfigError, match="type is one of"):
+    with pytest.raises(ConfigError, match='type must be "bool"'):
         _config.resolve({"params": {"a": {"default": 1, "type": "integer"}}})
 
 def test_expression_functions():

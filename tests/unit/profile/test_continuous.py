@@ -139,7 +139,7 @@ def received(p, x, Fs, sps):
 def test_the_receiver_reads_exactly_the_frames_between_the_fill():
     """The shipped profile, its receiver at its own settings: the frames, in order, with a good FCS, nothing else; idle alone
     is nothing"""
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=40)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=40)
     enc = rp.profile.Encoder(p, rate=1200.0, continuous=True, kind="frame")
     frames = [ax25_frame(i, 5*i) for i in range(5)]
     parts = [enc.fill(units=25)]
@@ -217,7 +217,7 @@ def run_pump(p, items, duration=None, lossless=True, paced=True, **kw):
     return pump, stats, sink
 
 def test_the_pump_puts_packets_into_the_idle_and_the_receiver_reads_them():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     frames = [ax25_frame(i, 2*i) for i in range(6)]
     pump, stats, sink = run_pump(p, iter([(f, None) for f in frames]), paced=False)
     x = np.concatenate(sink["w"])
@@ -226,7 +226,7 @@ def test_the_pump_puts_packets_into_the_idle_and_the_receiver_reads_them():
     assert stats["packets"] == 6 and stats["left"] == 0 and stats["bytes"] == sum(map(len, frames))
 
 def test_a_packet_its_framing_cannot_take_is_left_out_and_counted():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     good = ax25_frame(0)
     pump, stats, sink = run_pump(p, iter([(b"\0"*3, None), (good, None)]), paced=False)
     got = received(p, np.concatenate(sink["w"]), 6000.0, 5)
@@ -234,7 +234,7 @@ def test_a_packet_its_framing_cannot_take_is_left_out_and_counted():
     assert [bytes(m.payload) for m in got] == [good]
 
 def test_idle_alone_runs_for_its_duration_and_the_radio_is_never_left_empty():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     pump, stats, sink = run_pump(p, None, duration=0.4)
     assert 0.4*6000 <= stats["samples"] <= 0.4*6000 + 6000*0.1 and stats["packets"] == 0
     s = sink["s"]
@@ -242,7 +242,7 @@ def test_idle_alone_runs_for_its_duration_and_the_radio_is_never_left_empty():
     assert min(s.log[1:]) > 0 and max(s.log) <= (rp.profile.settings.continuous.AHEAD_S + 0.05)*6000 + 1500
 
 def test_a_live_packet_waits_for_what_the_radio_holds_and_no_more():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     feed, stop = [], threading.Event()
     def live():
         time.sleep(0.6) # (after the key-up: the first idle is TXDELAY flags, which a packet waits for)
@@ -265,7 +265,7 @@ def test_tx_continuous_idle_for_a_duration_and_data_into_the_idle(tmp_path, caps
     from rpps.source import Source
     quiet = tmp_path/"idle.cf32"
     assert cli.main(["tx", "ax25/afsk1200", str(quiet), "--rate", "1200", "--continuous", "--idle", "--duration", "0.5",
-                     "--param", "centre=0", "--param", "sps=5"]) == 0
+                     "--param", "center=0", "--param", "sps=5"]) == 0
     assert "idle" in capsys.readouterr().out
     n = quiet.stat().st_size//8
     assert 0.5*6000 <= n <= 0.5*6000 + 1000
@@ -274,10 +274,10 @@ def test_tx_continuous_idle_for_a_duration_and_data_into_the_idle(tmp_path, caps
     out = tmp_path/"data.cf32"
     size = len(ax25_frame(0, 0))
     assert cli.main(["tx", "ax25/afsk1200", str(out), "--rate", "1200", "--continuous", "--in", str(frames), "--packet", str(size),
-                     "--param", "centre=0", "--param", "sps=5"]) == 0
+                     "--param", "center=0", "--param", "sps=5"]) == 0
     assert "4 packets" in capsys.readouterr().out
     x = np.fromfile(out, np.complex64)
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     assert [bytes(m.payload) for m in received(p, x, 6000.0, 5)] == [ax25_frame(i, 0) for i in range(4)]
 
 def test_tx_continuous_from_an_interface_needs_a_radio(tmp_path, capsys):
@@ -299,7 +299,7 @@ def test_continuous_over_the_air_of_pysdrlib_sims(tmp_path):
     from pysdrlib.sim import Sim
     from pysdrlib.air import Air
     air = Air("rpps", directory=str(tmp_path))
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     frames = [ax25_frame(i, 0) for i in range(3)]
     def live():
         time.sleep(0.6)
@@ -318,7 +318,7 @@ def test_continuous_over_the_air_of_pysdrlib_sims(tmp_path):
         sinks["s"].close()
     sender = threading.Thread(target=go)
     src = rp.source.Device(Sim(air=air, block_samples=1200), cf=144.39e6 + 1e3, Fs=24e3, sps=20)
-    rx, got = rp.profile.load("ax25/afsk1200", centre=-1e3, sps=20).rx(), 0
+    rx, got = rp.profile.load("ax25/afsk1200", center=-1e3, sps=20).rx(), 0
     sender.start()
     for block in src(2400):
         rx(block)
@@ -332,7 +332,7 @@ def test_continuous_over_the_air_of_pysdrlib_sims(tmp_path):
 
 def test_a_radio_that_cannot_count_what_it_holds_is_judged_by_the_clock():
     """pending() None: the pump still keeps only the target ahead, from the samples written against the time"""
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=5)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=5)
     enc = rp.profile.Encoder(p, rate=1200.0, continuous=True, kind="frame")
     log, t0 = [], {}
     class Blind:
@@ -376,14 +376,14 @@ def test_tx_continuous_from_an_interface_out_of_a_radio(monkeypatch, capsys):
     monkeypatch.setattr(rp.source, "DeviceSink", Radio)
     monkeypatch.setattr(streams, "_radio", lambda args: "fake")
     assert cli.main(["tx", "ax25/afsk1200", "--device", "sim", "--cf", "144.39M", "--gain", "0.1", "--rate", "1200",
-                     "--param", "centre=0", "--param", "sps=5", "--from-tap", "rpps0", "--raw-packets",
+                     "--param", "center=0", "--param", "sps=5", "--from-tap", "rpps0", "--raw-packets",
                      "--report", "--timeout", "0.5"]) == 0
     out = capsys.readouterr()
     said = [json.loads(line) for line in out.out.splitlines() if line.startswith("{")]
     assert said[0] == {"ready": True} and len(opened) == 1 and opened[0][4] is False # (a stream, not a burst a packet)
     assert (said[-1]["packets"], said[-1]["left"]) == (3, 1) and said[-1]["idle"] > said[-1]["samples"]/2
     assert "transmitting continuously" in out.err
-    got = received(rp.profile.load("ax25/afsk1200", centre=0, sps=5), np.concatenate(written), 6000.0, 5)
+    got = received(rp.profile.load("ax25/afsk1200", center=0, sps=5), np.concatenate(written), 6000.0, 5)
     assert [bytes(m.payload) for m in got] == frames
 
 
@@ -409,7 +409,7 @@ def test_tx_picks_burst_or_continuous_from_the_profile(monkeypatch, capsys):
     monkeypatch.setattr(rp.source, "DeviceSink", Radio)
     monkeypatch.setattr(streams, "_radio", lambda args: "fake")
     base = ["--device", "sim", "--cf", "144.39M", "--gain", "0.1", "--from-tap", "rpps0", "--raw-packets", "--timeout", "0.2"]
-    ax = ["tx", "ax25/afsk1200", "--rate", "1200", "--param", "centre=0", "--param", "sps=5", *base]
+    ax = ["tx", "ax25/afsk1200", "--rate", "1200", "--param", "center=0", "--param", "sps=5", *base]
     assert cli.main(ax) == 0 and opened == [False]                       # (idle: one stream)
     assert cli.main([*ax, "--no-continuous"]) == 0 and opened == [False, True]   # (asked to key up for each)
     assert cli.main(["tx", "zwave/r2", "--rate", "40k", *base]) == 0 and opened[-1] is True   # (no idle: a burst a packet)
@@ -474,7 +474,7 @@ def test_the_pump_sends_packets_into_a_branch_profile_s_frames():
 # ---- a carrier for idle
 
 def carrier_profile():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=40)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=40)
     p.obj["idle"] = {"carrier": True}
     return p
 
@@ -499,7 +499,7 @@ def test_a_carrier_idle_is_the_bare_carrier_between_transmissions_the_receiver_r
     assert len(out[0]) == int(round(enc.units(0.05)*rp.profile.settings.continuous.CHUNK_S*48000))
 
 def test_a_carrier_idle_takes_nothing_else():
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=40)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=40)
     p.obj["idle"] = {"carrier": True, "unit": {"bits": 8}}
     with pytest.raises(ConfigError, match="carrier"):
         p.tx(continuous=True)

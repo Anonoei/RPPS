@@ -18,6 +18,8 @@ import numpy as np
 from ...base import Stage
 from .. import track
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def decide(y, points):
     """The nearest of `points` to each of y"""
@@ -55,7 +57,7 @@ class DDCarrier(Stage):
         self.points = np.asarray(points, dtype=np.complex128).ravel()
         self.window, self.bw, self.name = int(window), bw, name
         if self.window < 2:
-            raise ValueError("DDCarrier: a window of 2 symbols at least")
+            raise ValueError(_s.ddcarrier_a_window_of_2_symbols())
 
     def __str__(self):
         return "DDCarrier"

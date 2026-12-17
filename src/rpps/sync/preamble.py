@@ -19,6 +19,8 @@ from ..base.rows import Rows
 from ..base.rpps import Stage
 from ..math.fft import fft, ifft, padded_length
 from ..signal.filters.convolve import correlate, fft_pays
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class Preamble(Stage):
@@ -52,7 +54,7 @@ class Preamble(Stage):
     def __init__(self, template=None, repeat=None, window=None, search=None, gate=0.5, offset=0, correct=False, name="preamble",
                  first=0, pending=False, span=None):
         if template is None and not pending and (repeat is None or window is None):
-            raise ValueError("Preamble: a template, or a repetition (repeat=lag, window=samples) to find")
+            raise ValueError(_s.preamble_a_template_or_a_repetition())
         self.repeat, self.search, self.gate, self.offset = repeat, search, float(gate), int(offset)
         self._window = window
         self.correct, self.name = correct, name
@@ -71,7 +73,7 @@ class Preamble(Stage):
         self.first = int(first)
         self.span = len(self.template) if span is None else int(span)
         if not 0 <= self.span <= len(self.template):
-            raise ValueError("Preamble: span is within the template")
+            raise ValueError(_s.preamble_span_is_within_the_template())
         self.window = int(self._window) if self._window is not None else len(self.template)
 
     def attach_tx(self):
@@ -102,7 +104,7 @@ class Preamble(Stage):
     def _locate(self, x):
         """(index, metric) of the preamble in x, or None"""
         if self.template is None and self.repeat is None:
-            raise ValueError(f"{self}: no template yet (a profile makes it: set_template)")
+            raise ValueError(_s.no_template_yet_a_profile_makes(value=self))
         real, x, before = self._prepared(x)
         if self.template is not None:
             t = self.template
@@ -326,7 +328,7 @@ class PreambleTx(Stage):
     def step(self, x, st, meta):
         t, span = self.preamble.template, self.preamble.span
         if t is None:
-            raise ValueError(f"{self}: its Preamble has no template yet (a profile makes it)")
+            raise ValueError(_s.its_preamble_has_no_template_yet(value=self))
         x = np.asarray(x)
         dt = np.result_type(x.dtype, t.dtype)
         if st.rest is None: # The stream's first block: the preamble before it

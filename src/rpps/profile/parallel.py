@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 from ..base.rpps import FRAME
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass
 class Region:
@@ -46,8 +48,7 @@ def plan(marker, steps, controls, where):
         return None
     ids = [s.id for s in steps]
     if ids.count(marker) != 1:
-        raise ConfigError(f"{where}: parallel starts at {marker!r}: "
-                          f"{'no such step' if marker not in ids else 'several steps have that id'} (step ids: {ids})")
+        raise ConfigError(_s.parallel_starts_at_step_ids(where=where, marker=marker, no_such_step='no such step' if marker not in ids else 'several steps have that id', ids=ids))
     first = ids.index(marker)
     region = steps[first:]
     in_region = {s.id for s in region}
@@ -57,20 +58,16 @@ def plan(marker, steps, controls, where):
             if sid in in_region:
                 driven.setdefault(sid, set()).update(params)
         if header in in_region:
-            raise ConfigError(f"{where}: parallel from {marker!r}, but {header!r} publishes fields and is inside it: a "
-                              f"header sits in the serial front, the region takes the fields it resolved")
+            raise ConfigError(_s.parallel_from_but_publishes_fields_and(where=where, marker=marker, header=header))
         for sid, params in entry.drive.items():
             loads = [p for p in params for s in region if s.id == sid and s.is_load_arg(p)]
             if loads:
-                raise ConfigError(f"{where}: {header!r} drives {sid}.{loads[0]}, which builds the step again: not allowed "
-                                  f"in a parallel region")
+                raise ConfigError(_s.drives_which_builds_the_step_again(where=where, header=header, sid=sid, loads=loads[0]))
         for sid in entry.drive:
             if sid in ids and ids.index(sid) < ids.index(header) and ids.index(sid) >= first:
-                raise ConfigError(f"{where}: {header!r} drives {sid!r} after the fact (a late change, which the serial "
-                                  f"runner re-runs): not allowed in a parallel region")
+                raise ConfigError(_s.drives_after_the_fact_a_late(where=where, header=header, sid=sid))
     for st in region:
         s, why = scope_of(st, driven.get(st.id, ()))
         if s != FRAME:
-            raise ConfigError(f"{where}: step {st.id!r} ({st.category}:{st.kind}) is in the parallel region from {marker!r} "
-                              f"but is not frame scoped: {'; '.join(why)}")
+            raise ConfigError(_s.step_is_in_the_parallel_region(where=where, st_id=st.id, st_category=st.category, st_kind=st.kind, marker=marker, join_why='; '.join(why)))
     return Region(first, region, {k: sorted(v) for k, v in driven.items()})

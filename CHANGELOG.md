@@ -13,6 +13,9 @@ what to use instead.
 - New profiles, including GLONASS, VDL2, HFDL, Inmarsat Aero and many ISM sensors and meters
 - Continuous transmit
 - `nr/downlink` transmits a cell's SS/PBCH blocks and MIB
+- Error messages, warnings and CLI help are in one place, `rpps/_strings`, with templates and locales (`RPPS_LANG`)
+- Errors for a value outside its choices, an unknown key and a value too small are worded the same everywhere, and name the choices
+- American spelling, in keys too: the `center` param of `ax25/afsk1200` and `aprs/afsk1200`, `center` in plan definitions, the `*_center_frequency*` fields of the DVB tables, `.center` and `.centers` attributes (all were `centre`), and `labeled`, `unlabeled` in the burst estimate
 - `lte/downlink` transmits with 2 or 4 antenna ports (`tx_ports`), samples `(n, ports)`
 - `OFDMTx` takes several channels `(n, C)`, and a tx branch step's known map takes `"ports"`
 - `nr/downlink` transmits SIB1: its DCI and PDSCH (`sib1_mcs`)

@@ -35,6 +35,8 @@ from ..errors import ConfigError
 from ..logger import Logger
 from .batch import alone
 from .steps._core import STAGE, DECODE
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def _hypotheses(each=None, listed=(), calc=None):
@@ -46,13 +48,13 @@ def _hypotheses(each=None, listed=(), calc=None):
         def values(v):
             if isinstance(v, dict):
                 if set(v) != {"range"}:
-                    raise ConfigError(f"try: an each value is a list or {{\"range\": [first, end, step]}}, not {v}")
+                    raise ConfigError(_s.try_an_each_value_is_a(v=v))
                 return list(range(*map(int, v["range"])))
             return v
         out += [dict(zip(names, combo)) for combo in itertools.product(*(values(each[n]) for n in names))]
     out += [dict(h) for h in listed]
     if not out:
-        raise ConfigError("try: needs hypotheses (\"each\" or \"hypotheses\")")
+        raise ConfigError(_s.try_needs_hypotheses_each_or_hypotheses())
     for h in out:
         for name, expr in (calc or {}).items():
             h[name] = _config.evaluate(expr, dict(h), f"try calc {name}")
@@ -65,7 +67,7 @@ def _substitute(spec, hyp, where="try"):
         if set(dict.keys(spec)) == {"hyp"}:
             name = dict.get(spec, "hyp")
             if name not in hyp:
-                raise ConfigError(f"{where}: no hypothesis value {name!r} (have {sorted(hyp)})")
+                raise ConfigError(_s.no_hypothesis_value_have(where=where, name=name, sorted_hyp=sorted(hyp)))
             return hyp[name]
         if set(dict.keys(spec)) == {"hcalc"}:
             return _config.evaluate(dict.get(spec, "hcalc"), dict(hyp), where)
@@ -88,13 +90,12 @@ class Try(Pipe):
         [(how, operator)]: a chain is made once for steps that are the same, whatever the values that made them"""
         self.hypotheses, self.prepare, self.make, self.frame, self.rep, self.name, self.every = hypotheses, prepare, make, int(frame), rep, name, bool(every)
         if accept not in ("checked", "unfailed"):
-            raise ConfigError(f"try {name}: accept is \"checked\" (a frame whose check passes: the default) or \"unfailed\" (one that was not "
-                              f"failed, for a chain with no check of its own after a code's), not {accept!r}")
+            raise ConfigError(_s.try_accept_is_checked_a_frame(name=name, accept=accept))
         self.accept = accept
         self.partial = bool(partial) # the last, short frame of a stream that ends is read too (hypotheses `slice` what it holds)
         self.span = bool(span) # what it publishes holds for the frame it was read from, then goes back to the defaults
         if self.frame < 1:
-            raise ConfigError(f"try {name}: a frame of 1 item or more")
+            raise ConfigError(_s.try_a_frame_of_1_item(name=name))
         self.CONTROLS = {"frame": "live", **{p: "live" for p in params}}
         self.live, self._chains, self.params = {}, {}, tuple(params)
         # The live parameters a chain or an `only` can read (named in the steps or the hypotheses): what is worked out for
@@ -180,7 +181,7 @@ class Try(Pipe):
         parameters hypotheses may read (`params`)"""
         if frame is not None:
             if int(frame) < 1:
-                raise ConfigError(f"try {self.name}: a frame of 1 item or more, not {frame}")
+                raise ConfigError(_s.search_try_a_frame_of_1_item(name=self.name, frame=frame))
             self.frame = int(frame)
         self.live.update(live)
 

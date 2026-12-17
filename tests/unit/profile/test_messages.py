@@ -134,7 +134,7 @@ KNOWN = {"timing": {"method": "known"}, "carrier": {"method": "none"}}
 
 def test_ax25_frames_are_messages_with_their_fcs():
     rng = np.random.default_rng(13)
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 45, 30)]
     tx, s, waves = p.tx(), None, []
     for i, f in enumerate(pk):

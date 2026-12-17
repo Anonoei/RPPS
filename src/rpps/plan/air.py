@@ -62,6 +62,8 @@ from .. import _config
 from ..errors import ConfigError
 from . import Plan, COUNT_MOD
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 SECTIONS = ("tx_types", "frame_types", "sequences", "assignments")
 _ABSENT = object()
@@ -122,17 +124,17 @@ class Builder:
         t = obj.get("tables") or {}
         for need in ("header", "kind", "id", "ids"):
             if need not in t:
-                raise ConfigError(f"plan builder {name}: tables needs {need!r}")
+                raise ConfigError(_s.plan_builder_tables_needs(name=name, need=need))
         self.table = t
         self.sections = dict(obj.get("sections") or {})
         bad = set(self.sections) - set(SECTIONS)
         if bad:
-            raise ConfigError(f"plan builder {name}: sections are {SECTIONS}, not {sorted(bad)}")
+            raise ConfigError(_s.plan_builder_sections_are_not(name=name, sections=SECTIONS, sorted_bad=sorted(bad)))
         for k, s in self.sections.items():
             if s.get("table") not in t["ids"]:
-                raise ConfigError(f"plan builder {name}: section {k} reads table {s.get('table')!r}, not one of {sorted(t['ids'])}")
+                raise ConfigError(_s.plan_builder_section_reads_table_not(name=name, k=k, s_get_table=s.get('table'), sorted_t_ids=sorted(t['ids'])))
             if k != "assignments" and "each" not in s:
-                raise ConfigError(f"plan builder {name}: section {k} needs 'each' (the table's list of its entries)")
+                raise ConfigError(_s.plan_builder_section_needs_each_the(name=name, k=k))
         self.ref = obj.get("reference")
         self._schema = self._ref_schema = None
         self.tables_in = {}                     # {table: content}, the last of each
@@ -210,7 +212,7 @@ class Builder:
     def ref_schema(self):
         if self._ref_schema is None:
             if self.ref is None:
-                raise ConfigError(f"plan builder {self.name}: no clock reference")
+                raise ConfigError(_s.plan_builder_no_clock_reference(name=self.name))
             self._ref_schema = _header_schema(self.ref["header"])
         return self._ref_schema
 
@@ -269,7 +271,7 @@ class Builder:
             out[key] = {}
             for e in self._rx(s, self.tables_in[s["table"]]):
                 if "id" not in e:
-                    raise ConfigError(f"plan builder {self.name}: section {key}'s rx gives no 'id'")
+                    raise ConfigError(_s.plan_builder_section_s_rx_gives(name=self.name, v_key=key))
                 out[key][str(int(e.pop("id")))] = e
         return out
 
@@ -291,7 +293,7 @@ class Builder:
         if isinstance(t, dict) and "each" in t:
             lst = _lists(item).get(t["each"])
             if lst is None:
-                raise ConfigError(f"plan builder {self.name}: {s['table']} has no list {t['each']!r}")
+                raise ConfigError(_s.plan_builder_has_no_list(name=self.name, s_table=s['table'], t_each=t['each']))
             return [self._template(t["rx"], x, {**s.get("defaults", {}), **_scope(x, sc)}, s) for x in lst]
         if isinstance(t, dict):
             out = {k: self._template(v, item, sc, s, absent) for k, v in t.items()}
@@ -387,7 +389,7 @@ class Builder:
         """(protocol, PDU bytes) of the clock reference packet of a clock value"""
         r = self.ref
         if r is None:
-            raise ConfigError(f"plan builder {self.name}: no clock reference")
+            raise ConfigError(_s.plan_builder_no_clock_reference(name=self.name))
         v = {k: self._eval(e, {"value": int(round(value))}, "reference tx") if isinstance(e, str) else e
              for k, e in r["tx"].items()}
         return int(r.get("protocol", 0)), _bytes(self.ref_schema.build(v))

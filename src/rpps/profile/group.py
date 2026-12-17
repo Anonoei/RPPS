@@ -31,6 +31,8 @@ import numpy as np
 
 from .. import _accel
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass(frozen=True)
 class Plan:
@@ -113,7 +115,7 @@ class Group:
         block = settings.group.BLOCK
         gpu = _accel.gpu()
         if gpu is None:
-            raise RuntimeError("a Group needs a GPU")
+            raise RuntimeError(_s.a_group_needs_a_gpu())
         self._front, Fs_rows = channelize_rows(gpu, [0.0]*self.rows, plan.bw, self.Fs, plan.Fs,
                                                oversample=max(plan.Fs/plan.bw, 1.0), block=int(block*self.Fs/plan.Fs))
         self._take = self._front.block
@@ -144,7 +146,7 @@ class Group:
         got = {}
         if backlog is not None and len(backlog):
             if start is None:
-                raise ValueError("a backlog: with the index of its first sample")
+                raise ValueError(_s.a_backlog_with_the_index_of())
             x = np.asarray(backlog, np.complex64)
             self._caught_up(row, np.conj(x) if self.plan.inverted else x, int(start), got)
         return self._joined(got)

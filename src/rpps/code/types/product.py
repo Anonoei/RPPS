@@ -2,6 +2,8 @@ import numpy as np
 
 from ... import _effort
 from .code_type import CodeType, register
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("product")
 class product(CodeType):
@@ -38,7 +40,7 @@ class product(CodeType):
     def from_config(cls, log, obj):
         axes = obj.get("axes")
         if (axes is None) == ("rows" not in obj) or ("rows" in obj) != ("cols" in obj):
-            raise ValueError("product: \"rows\" and \"cols\", or \"axes\"")
+            raise ValueError(_s.product_rows_and_cols_or_axes())
         rows, cols = (None, None) if axes else (_code_obj(obj["rows"]), _code_obj(obj["cols"]))
         return cls(log, rows, cols, obj.get("reserved", 0), obj.get("lead", 0),
                    obj.get("iters", 4), obj.get("offset"), obj.get("chase"), obj.get("axes"), obj.get("shorten", 0))
@@ -48,13 +50,13 @@ class product(CodeType):
         self.soft = self.chase is not None
         self.axes = [rows, cols] if axes is None else [_code_obj(a) for a in axes] # Coding objects, contiguous axis first
         if len(self.axes) < 2:
-            raise ValueError(f"product: {len(self.axes)} axes, need two or more")
+            raise ValueError(_s.product_axes_need_two_or_more(len_axes=len(self.axes)))
         self.ks = tuple(c.encoder.num for c in reversed(self.axes)) # Shape of the message array, slowest axis first
         self.ns = tuple(c.encoder.den for c in reversed(self.axes)) # ... and of the coded one
         self.reserved, self.lead, self.iters, self.shorten = int(reserved), int(lead), int(iters), int(shorten)
         size = int(np.prod(self.ns))
         if not 0 <= self.shorten < size:
-            raise ValueError(f"product: can't shorten an array of {size} bits by {self.shorten}")
+            raise ValueError(_s.product_can_t_shorten_an_array(size=size, shorten=self.shorten))
         info = np.zeros(self.ns, bool)
         info[tuple(slice(0, k) for k in self.ks)] = True
         info = info.reshape(-1)
@@ -67,7 +69,7 @@ class product(CodeType):
         if self.shorten:
             probe = self._array(np.random.default_rng(0).integers(0, 2, (8, self.num)).astype(np.uint8))
             if probe.reshape(8, -1)[:, :self.shorten].any():
-                raise ValueError(f"product: the first {self.shorten} bits of the array are not all zero, so they can't be left out")
+                raise ValueError(_s.product_the_first_bits_of_the(shorten=self.shorten))
         self.offset = None if offset is None else _bits_of_hex(offset, self.den)
 
     @staticmethod
@@ -248,7 +250,7 @@ def _bits_of_hex(text, n):
     """n bits from a hex string, most significant first (the string may hold a few padding bits at its end)"""
     raw = np.unpackbits(np.frombuffer(bytes.fromhex(text), dtype=np.uint8))
     if len(raw) < n:
-        raise ValueError(f"offset: {len(raw)} bits for a word of {n}")
+        raise ValueError(_s.offset_bits_for_a_word_of(len_raw=len(raw), n=n))
     return raw[:n].astype(np.uint8)
 
 def _code_obj(ref):

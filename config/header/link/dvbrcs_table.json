@@ -1,11 +1,10 @@
 {
   "type": "link",
   "comment": [
-    "DVB-RCS forward link signalling, one private section each:",
-    "the Superframe (0xA0), Frame (0xA1) and Timeslot (0xA2) Composition Tables and the Terminal Burst Time Plan",
-    "(0xA5); table_id_extension is the interactive network id. Frequencies in Hz, times in NCR ticks (27 MHz).",
-    "TBTP channel ids are read in their 4-bit form. Any other section is its header and payload bytes.",
-    "plan/builder/dvbrcs/forward makes a burst time plan of them"
+    "DVB-RCS forward link signaling, one private section each: the Superframe (0xA0), Frame (0xA1) and Timeslot (0xA2)",
+    "Composition Tables and the Terminal Burst Time Plan (0xA5); table_id_extension is the interactive network id.",
+    "Frequencies in Hz, times in NCR ticks (27 MHz). TBTP channel ids are read in their 4-bit form.",
+    "Any other section is its header and payload bytes. plan/builder/dvbrcs/forward makes a burst time plan of them"
   ],
   "ref": "ETSI EN 301 790 V1.5.1 8.5.5.1-8.5.5.4, 8.5.5.7",
   "tags": ["dvb-rcs"],
@@ -41,7 +40,7 @@
             {"name": "reserved_2", "bits": 6, "default": 63},
             {"name": "superframe_start_time_ext", "bits": 9},
             {"name": "superframe_duration", "bits": 32},
-            {"name": "superframe_centre_frequency", "bits": 32, "scale": 100, "comment": "Hz (100 Hz units)"},
+            {"name": "superframe_center_frequency", "bits": 32, "scale": 100, "comment": "Hz (100 Hz units)"},
             {"name": "superframe_counter", "bits": 16},
             {"name": "reserved_3", "bits": 3, "default": 7},
             {"name": "frame_loop_count", "bits": 5, "tx": "len(frames) - 1"},
@@ -52,7 +51,7 @@
                 {"name": "frame_id", "bits": 8},
                 {"name": "frame_start_time", "bits": 32},
                 {
-                  "name": "frame_centre_frequency_offset",
+                  "name": "frame_center_frequency_offset",
                   "bits": 24,
                   "signed": true,
                   "scale": 100,

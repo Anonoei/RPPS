@@ -6,6 +6,8 @@ from . import settings
 from ..base import Stage
 from ..base.device import DeviceForm, SAMPLES
 from ..base.rows import Rows
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Stagger(Stage):
     """Offset one rail of a complex signal by a part of a symbol: the stagger of O-QPSK
@@ -22,7 +24,7 @@ class Stagger(Stage):
     """
     def __init__(self, rail="q", delay=0.5):
         if rail not in ("i", "q"):
-            raise ValueError(f"rail must be 'i' or 'q', not {rail!r}")
+            raise ValueError(_s.one_of(what="rail", choices=('i', 'q'), got=rail))
         self.rail, self.delay = rail, float(delay)
 
     def __str__(self):
@@ -31,7 +33,7 @@ class Stagger(Stage):
     def _samples(self, meta):
         n = self.delay*meta.sps
         if meta.sps < 1 or abs(n - round(n)) > max(1e-6, settings.stagger.ERROR*meta.sps):
-            raise ValueError(f"Stagger of {self.delay} symbol(s) needs close to a whole number of samples (within {settings.stagger.ERROR:g} symbol): {n:g} at {meta.sps:g} samples/symbol")
+            raise ValueError(_s.stagger_of_symbol_s_needs_close(delay=self.delay, settings_stagger_error=settings.stagger.ERROR, n=n, meta_sps=meta.sps))
         return int(round(n))
 
     def new_state(self, meta):
@@ -40,7 +42,7 @@ class Stagger(Stage):
     def step(self, samples, st, meta):
         x = np.asarray(samples)
         if x.dtype.kind != "c":
-            raise ValueError("Stagger needs a complex signal (I and Q)")
+            raise ValueError(_s.stagger_needs_a_complex_signal_i())
         rail = x.imag if self.rail == "q" else x.real
         joined = np.concatenate((st.held, rail.astype(np.float32)))
         late, st.held = joined[:len(x)], joined[len(x):].copy()
@@ -78,7 +80,7 @@ class _StaggerRows:
         if x is None or not x.x.shape[1]:
             return Rows(np.zeros((len(self.held), 0), np.complex64))
         if x.x.dtype.kind != "c":
-            raise ValueError("Stagger needs a complex signal (I and Q)")
+            raise ValueError(_s.stagger_needs_a_complex_signal_i())
         joined = np.concatenate((self.held, (x.x.imag if self.rail == "q" else x.x.real).astype(np.float32)), axis=1)
         late, d = joined[:, :x.x.shape[1]], self.held.shape[1]
         self.held = np.take_along_axis(joined, x.n[:, None] + np.arange(d), axis=1)

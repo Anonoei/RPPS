@@ -26,6 +26,8 @@ from ..base.rpps import Pipe, FLUSH, failed_of
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..base.control import anchor, publish
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Take(Pipe):
     CATEGORY = Category.CODE
@@ -37,14 +39,14 @@ class Take(Pipe):
         self.flag = None
         if flag is not None:
             if set(flag) - {"at", "is"} or "at" not in flag or flag.get("is", 1) not in (0, 1):
-                raise ConfigError(f"code Take: a flag is {{\"at\": an item of the block, \"is\": 0 or 1}}, not {dict(flag)}")
+                raise ConfigError(_s.code_take_a_flag_is_not(dict_flag=dict(flag)))
             self.flag = (int(flag["at"]), bool(flag.get("is", 1)))
             if not 0 <= self.flag[0] < self.every or self.first <= self.flag[0] < self.first + self.count:
-                raise ConfigError(f"code Take: the flag is one of the items of a block that are not taken, not {self.flag[0]}")
+                raise ConfigError(_s.code_take_the_flag_is_one(flag=self.flag[0]))
             if start is not None:
-                raise ConfigError("code Take: `flag` and `start` don't go together")
+                raise ConfigError(_s.code_take_flag_and_start_don())
         if self.first < 0 or self.count < 1 or self.first + self.count > self.every:
-            raise ConfigError(f"code Take: items {self.first} to {self.first + self.count - 1} of every {self.every}")
+            raise ConfigError(_s.code_take_items_to_of_every(first=self.first, first_count=self.first + self.count - 1, every=self.every))
         gap = self.every - self.count
         self.fill = np.zeros(gap, bool)
         if fill is not None and gap:
@@ -53,8 +55,7 @@ class Take(Pipe):
             self.fill = np.asarray((Data(np.zeros(gap, bool), flush=True) * op).data).astype(bool)
         self.start = None if start is None else np.asarray(start, bool).reshape(-1)
         if self.start is not None and (len(self.start) != gap or not self.first):
-            raise ConfigError(f"code Take: `start` is the {gap} items a block does not take, not {len(self.start)}, "
-                              f"some before those taken (they say it receiving)")
+            raise ConfigError(_s.code_take_start_is_the_items(gap=gap, len_start=len(self.start)))
 
     def __str__(self):
         return f"Take:{self.first}+{self.count}/{self.every}"

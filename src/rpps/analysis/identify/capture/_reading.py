@@ -184,7 +184,7 @@ class _Reading:
                                    GUESS, note="boxes " + ", ".join(f"{units.format(m, 'Hz', precision=3, prefix='M', sign=True)} {units.format(w, 'Hz', precision=0, prefix='k')}" for m, w in parts)))
         if getattr(s, "refit", None) and p.steps:
             m0, w0 = s.refit
-            p.steps.insert(1, Step("box", f"fitted to the signal: centre {units.format((s.mid - m0), 'Hz', precision=1, prefix='k', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide "
+            p.steps.insert(1, Step("box", f"fitted to the signal: center {units.format((s.mid - m0), 'Hz', precision=1, prefix='k', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide "
                                           f"(the survey's box {units.format(w0, 'Hz', precision=0, prefix='k')})", GUESS,
                                    note="a fine spectrum of the capture (its 95th percentile over time), edges 10 dB under the top"))
         return p
@@ -223,7 +223,7 @@ class _Reading:
         x, width = ch.samples(), getattr(ch.sig, "width", None)
         if not width or (freq := _tone.find(x, ch.ch.Fs, width)) is None:
             return p
-        what = f"with the tone at {units.format(freq, 'Hz', precision=1, prefix='k', sign=True)} of its centre cancelled"
+        what = f"with the tone at {units.format(freq, 'Hz', precision=1, prefix='k', sign=True)} of its center canceled"
         with events.on(**_about(ch.tag)):
             events.emit("trying", what)
         c = _Chain(ch.sig, self.source.Fs, ch.blind, ch=ch.ch, mods=ch.mods, named=ch.named,

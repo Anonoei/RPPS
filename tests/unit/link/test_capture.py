@@ -199,7 +199,7 @@ def test_wireshark_reads_the_captures(tmp_path):
     # AX.25 UI frame
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
-    a = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    a = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     o = a.tx()(rp.Data(frame, Fs=1200.0, sps=1, flush=True))
     rx = a.rx()
     rx(rp.Data(np.concatenate((np.zeros(400, np.complex64), o.data, np.zeros(400, np.complex64))), Fs=o.Fs, sps=o.sps,

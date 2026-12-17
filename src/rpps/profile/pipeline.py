@@ -40,6 +40,8 @@ from ..base.control import Log
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _since(log, at):
     """(the entries from the stream's entry `at` on, the stream's entries so far): a log forgets its oldest"""
@@ -280,12 +282,12 @@ def _groups(order, workers, built):
     if isinstance(workers, int) and not isinstance(workers, bool):
         n = min(workers, len(built))
         if n < 1:
-            raise ConfigError("rx(workers=): 1 process of branches or more")
+            raise ConfigError(_s.rx_workers_1_process_of_branches())
         cut = [round(i*len(built)/n) for i in range(n + 1)]
         return [built[a:b] for a, b in zip(cut, cut[1:])]
     groups = [list(g) for g in workers]
     if [b for g in groups for b in g] != list(order):
-        raise ConfigError(f"rx(workers=): groups of the branches, each once and in order {list(order)}, not {groups}")
+        raise ConfigError(_s.rx_workers_groups_of_the_branches(list_order=list(order), groups=groups))
     return [g for g in ([b for b in g if b in built] for g in groups) if g]
 
 class PipelineRx:
@@ -294,7 +296,7 @@ class PipelineRx:
         from .branch import BranchRunner
         rx = profile.rx(**how)
         if not isinstance(rx, BranchRunner) or rx.trunk is None:
-            raise ConfigError(f"profile {profile.name}: rx(workers=) takes a receiver with steps and then branches")
+            raise ConfigError(_s.profile_rx_workers_takes_a_receiver(profile_name=profile.name))
         self.rx, self.order = rx, list(rx.order)
         full = profile.rx(**{**how, "kinds": None}).order if how.get("kinds") is not None else rx.order
         self.groups = _groups(full, workers, self.order)
@@ -333,8 +335,7 @@ class PipelineRx:
     def _alive(self):
         for p, g in zip(self._processes, self.groups):
             if not p.is_alive():
-                raise RuntimeError(f"{self!r}: the process of {g} ended (exit code {p.exitcode}; -9: killed, as when "
-                                   f"memory runs out)")
+                raise RuntimeError(_s.the_process_of_ended_exit_code(value=self, g=g, p_exitcode=p.exitcode))
 
     def _take(self, timeout):
         """One packet back from the last process; False when none came"""
@@ -361,7 +362,7 @@ class PipelineRx:
 
     def _send(self, packet):
         if not self._finalizer.alive:
-            raise RuntimeError(f"{self!r} is closed")
+            raise RuntimeError(_s.is_closed(value=self))
         self._links[0].put(packet, self._waiting)
         self._sent += 1
 
@@ -372,7 +373,7 @@ class PipelineRx:
 
     def __call__(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.rx.name}: fields are for transmitting")
+            raise ConfigError(_s.pipeline_fields_are_for_transmitting(rx_name=self.rx.name))
         flush = data.meta.flush
         if self.rx.gap(data):
             self._start_over(data.meta.stream)

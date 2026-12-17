@@ -107,14 +107,14 @@ def test_a_tone_is_no_signal():
     assert len(sv) == 0 # (a line holds no symbols: nothing to process)
     assert [round(g.mid/1e3) for g in sv.lines] == [123] # (seen, marked)
 
-@pytest.mark.parametrize("centred", [True, False])
-def test_a_carriers_own_lines_are_not_signals(centred):
-    """Lines on a carrier (periodic sync bytes put them at its centre: DVB-S), centred or not, are no signals: lines
+@pytest.mark.parametrize("centered", [True, False])
+def test_a_carriers_own_lines_are_not_signals(centered):
+    """Lines on a carrier (periodic sync bytes put them at its centre: DVB-S), centered or not, are no signals: lines
     hold no symbols"""
     rng = np.random.default_rng(12)
     Fs, N, baud, g = 8e6, 1 << 20, 1e6, 15.625e3
     x = psd_noise(rng, N, Fs, lambda f: 1 + 20*rc(f - 1.7e6, baud))
-    at = 1.7e6 + (0 if centred else 0.25e6)
+    at = 1.7e6 + (0 if centered else 0.25e6)
     n = np.arange(N)
     for k in range(-2, 3):
         x = x + (0.6 if k == 0 else 0.4)*np.exp(2j*np.pi*(at + k*g)/Fs*n).astype(np.complex64)

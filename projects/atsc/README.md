@@ -37,7 +37,7 @@ Remote radio notes: after a retune the pipeline holds ~0.25 s of the old frequen
 
 Finds the pilot (and so the carrier and clock offset), locks to it, recovers the symbol clock from the segment syncs,
 slices the eight levels, finds the field syncs, and trains an equalizer on them. Reports MER before and after the equalizer
-and the slicer error rate. Tune so the radio's DC spike is outside the 6 MHz channel (it is at the capture's centre).
+and the slicer error rate. Tune so the radio's DC spike is outside the 6 MHz channel (it is at the capture's center).
 
 ## atsc_decode.py / atsc_diag.py: ATSC to a transport stream, and its diagnostics
 
@@ -64,5 +64,5 @@ Per channel it tries a few gains with a short capture, keeps the one with the be
 
     python projects/atsc/ts_info.py ch35.ts      # programs (PAT / PMT), their streams, and the PSIP channel names (virtual channel table)
 
-Capture note: put the tune centre outside the 6 MHz channel (the radio's DC spike), and check the channel's lower edge with the sweep (channel n spans 470 + 6 x (n - 14) MHz, so 596-602 MHz is channel 35).
+Capture note: put the tune center outside the 6 MHz channel (the radio's DC spike), and check the channel's lower edge with the sweep (channel n spans 470 + 6 x (n - 14) MHz, so 596-602 MHz is channel 35).
 A few seconds are needed for a video frame (`ffmpeg -i ch35.ts -map 0:v:0 -frames:v 1 frame.png`): MPEG-2 sequence headers come once per GOP.

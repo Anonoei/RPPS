@@ -42,7 +42,7 @@ import ts_info
 
 FS = 20e6
 BLOCK = 2**17 # samples a read of the running stream takes (6.6 ms at FS)
-CF_OFFSET = 8.0 # tune centre above the channel's lower edge [MHz]: the DC spike is 2 MHz outside the channel, the whole channel inside the HackRF's filter
+CF_OFFSET = 8.0 # tune center above the channel's lower edge [MHz]: the DC spike is 2 MHz outside the channel, the whole channel inside the HackRF's filter
 PILOT_MIN = 10.0 # dB over the data around the pilot to call a channel a station
 FIELD_S = ap.FIELD*ap.SEG/ap.SYMBOL_RATE # one field: 24.2 ms
 CW_S = FIELD_S/ad.FIELD_DATA # one transport packet (one Reed-Solomon codeword)
@@ -64,7 +64,7 @@ def lower_edge(ch):
     return {2: 54.0, 3: 60.0, 4: 66.0, 5: 76.0, 6: 82.0}[ch]
 
 
-def centre(ch):
+def center(ch):
     return (lower_edge(ch) + CF_OFFSET)*1e6
 
 # ------------------------------------------------------------------------------------------------ radios
@@ -74,7 +74,7 @@ class Radio:
 
     def __init__(self, remote=None, driver=None, channels=None, serial=None, label=None, program="RPPS atsc"):
         """channels: the TV channels this will tune across: a remote server is told the span and the sample rate it needs, so it hands out a radio that can (and not, say, an HF-only one)"""
-        cfs = [centre(c) for c in channels or CHANNELS]
+        cfs = [center(c) for c in channels or CHANNELS]
         self.sdr = radio_io.open_radio(cf=500e6, fs=FS, remote=remote, driver=driver, program=program, serial=serial, label=label,
                                        need=dict(freq=(min(cfs), max(cfs)), rate=FS), want=dict(freq=cfs[0], rate=FS))
         self.sdr.start_rx()
@@ -153,7 +153,7 @@ class ReplayRadio:
 
 def pilot_level(radio, ch, gain=None):
     """Tune to `ch`, return (pilot dB over the data around it, clipped fraction, samples)"""
-    cf = centre(ch)
+    cf = center(ch)
     radio.tune(cf, DEFAULT_GAIN if gain is None else gain)
     x = radio.grab(0.2).astype(np.complex64)
     clip = radio_io.clipped(x)
@@ -181,7 +181,7 @@ def pick_gain(radio, ch, log=None):
     No gain that locks: DEFAULT_GAIN. `log(text)` gets each trial"""
     if not getattr(radio, "gain_matters", True):
         return DEFAULT_GAIN
-    cf = centre(ch); tried = {}
+    cf = center(ch); tried = {}
     def trial(g):
         g = round(min(max(g, GAIN_RANGE[0]), GAIN_RANGE[1]), 3)
         if g not in tried:
@@ -373,7 +373,7 @@ class Monitor(threading.Thread):
     def _probe(self, st):
         """Capture on this channel (the radio is ours) and hand the capture to a worker"""
         st.gain = st.gain or pick_gain(self.radio, st.ch)
-        cf = centre(st.ch)
+        cf = center(st.ch)
         self.radio.tune(cf, st.gain)
         x = self.radio.grab(self.probe_seconds).astype(np.complex64)
         if radio_io.clipped(x) > 2e-4:
@@ -458,7 +458,7 @@ class Watcher:
     def _capture(self):
         with self.radio.lock:
             st_gain = self.gain or pick_gain(self.radio, self.ch)
-            self.radio.tune(centre(self.ch), st_gain)
+            self.radio.tune(center(self.ch), st_gain)
             n_chunk = int(FS*self.chunk); n_over = int(FS*OVERLAP_FIELDS*FIELD_S)
             buf = []; have = 0; start = 0; d0 = self.radio.dropped; self.stats.state = "capturing"
             for b in self.radio.blocks(BLOCK, self.stop_flag):
@@ -471,7 +471,7 @@ class Watcher:
                     if len(self.pending) >= self.max_pending:
                         self.stats.skipped += 1 # the pool cannot keep up: this chunk of air is lost (a gap in the stream)
                     else:
-                        fut = self.pool.submit(decode_capture, chunk, FS, centre(self.ch), lower_edge(self.ch)*1e6, self.psi is None)
+                        fut = self.pool.submit(decode_capture, chunk, FS, center(self.ch), lower_edge(self.ch)*1e6, self.psi is None)
                         self.pending.append((fut, start/FS, time.time()))
                     start += n_chunk; buf = [rest]; have = len(rest)
 
@@ -596,9 +596,9 @@ def cmd_scan(a):
 def probe_blocking(radio, pool, ch, seconds):
     with radio.lock:
         g = pick_gain(radio, ch)
-        radio.tune(centre(ch), g)
+        radio.tune(center(ch), g)
         x = radio.grab(seconds).astype(np.complex64)
-    return pool.submit(probe_capture, x, FS, centre(ch), lower_edge(ch)*1e6).result(), g
+    return pool.submit(probe_capture, x, FS, center(ch), lower_edge(ch)*1e6).result(), g
 
 
 def cmd_list(a):
@@ -784,7 +784,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     radio_io.add_radio_args(p)
     p.add_argument("--replay", metavar="CF64", help="use a capture file as the air instead of a radio (complex64, 20 MS/s)")
-    p.add_argument("--replay-channel", type=int, default=35); p.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's centre [Hz, as 409M]")
+    p.add_argument("--replay-channel", type=int, default=35); p.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's center [Hz, as 409M]")
     p.add_argument("--replay-speed", type=float, default=1.0, help="x real time (0: as fast as it is asked for)")
     p.add_argument("--workers", type=int, help="decoder processes (default: cores - 2, at most 12)")
     p.add_argument("--channels", type=int, nargs="+", help="channels to sweep (default: VHF 7-13 and UHF 14-36)")

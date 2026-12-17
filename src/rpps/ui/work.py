@@ -24,6 +24,8 @@ from pathlib import Path
 
 from . import settings
 from ._log import log
+from .. import _strings
+_s = _strings.of(__name__)
 
 class From(StrEnum):
     """What a run is made on"""
@@ -42,7 +44,7 @@ def number(v, what, above=None):
     try:
         v = float(v)
     except (TypeError, ValueError):
-        raise ValueError(f"{what}: a number") from None
+        raise ValueError(_s.a_number(what=what)) from None
     if v != v or v in (float("inf"), float("-inf")) or (above is not None and not v > above):
         raise ValueError(f"{what}: a number" + ("" if above is None else f" above {above:g}"))
     return v
@@ -69,7 +71,7 @@ def frequency(v):
     if hz is None:
         return None
     if hz < settings.work.LOWEST: # ("433.92" is hardly meant as that many hertz)
-        raise ValueError(f"frequency: {str(v).strip()} is {units.format(hz, 'Hz')}; write it with its unit, as 433.92M")
+        raise ValueError(_s.frequency_is_write_it_with_its(str_v_strip=str(v).strip(), units_format_hz=units.format(hz, 'Hz')))
     return hz
 
 def rate(v):
@@ -77,14 +79,14 @@ def rate(v):
     units = _units()
     fs = _said(v, "sample rate", units.Quantity("a sample rate such as 2.4M", unit="S/s", minimum=0))
     if fs == 0:
-        raise ValueError("sample rate: above 0")
+        raise ValueError(_s.sample_rate_above())
     return fs
 
 def seconds(v, otherwise):
     """A browser's length of time [s]: "2", "500ms"; `otherwise`: none said"""
     t = _said(v, "seconds", _units().parse_time)
     if t == 0:
-        raise ValueError("seconds: above 0")
+        raise ValueError(_s.seconds_above())
     return otherwise if t is None else t
 
 def _not_a_server(device):
@@ -94,8 +96,7 @@ def _not_a_server(device):
     formats.pysdrlib()
     from pysdrlib import targets
     if targets.is_server_address(device) and not targets.is_target(device): # (a `tcp://HOST` is a target: the server chooses)
-        raise ValueError(f"{device} is a server, not a radio: enter it under Server, and leave Device empty to let it choose the radio "
-                         "nearest the frequency and sample rate")
+        raise ValueError(_s.is_a_server_not_a_radio(device=device))
 
 def _chosen_by(servers):
     """The target that lets the servers of the form's Server choose the radio, nearest the frequency and rate (pysdrlib
@@ -105,7 +106,7 @@ def _chosen_by(servers):
     from pysdrlib import targets
     named = targets.servers(str(servers))
     if not named:
-        raise ValueError("server: host or host:port")
+        raise ValueError(_s.server_host_or_host_port())
     return ",".join(targets.short(a) for a in named) + "/"
 
 def _radio(m):
@@ -113,13 +114,13 @@ def _radio(m):
     if not device and str(m.get("servers") or "").strip():
         device = _chosen_by(m["servers"])
     if not device or device.startswith("-"):
-        raise ValueError("a device: pick a radio below, or name a server to choose one")
+        raise ValueError(_s.a_device_pick_a_radio_below())
     _not_a_server(device)
     gain = str(m.get("gain") or "").strip()
     _said(gain, "gain", _units().parse_gain) # (checked: the device and `rpps monitor` take the text)
     lo = str(m.get("lo") or "").strip()
     if lo not in ("", "auto"):
-        raise ValueError("DC leakage: auto, or left where it is")
+        raise ValueError(_s.dc_leakage_auto_or_left_where())
     return {"device": device, "fs": rate(m.get("fs")), "cf": frequency(m.get("cf")),
             "gain": gain or None, "lo_offset": lo or None, "fmt": None}
 
@@ -135,9 +136,9 @@ def _raw(scheme):
         targets.parse_stream(device)
         fmt = str(m.get("fmt") or "cf32")
         if fmt not in tcpiq.FORMATS:
-            raise ValueError(f"samples: one of {', '.join(tcpiq.FORMATS)}")
+            raise ValueError(_s.samples_one_of(join_tcpiq_formats=', '.join(tcpiq.FORMATS)))
         if (fs := rate(m.get("fs"))) is None:
-            raise ValueError("sample rate: the sender's, which raw I/Q does not say")
+            raise ValueError(_s.sample_rate_the_sender_s_which())
         return {"device": device, "fs": fs, "cf": frequency(m.get("cf")), "gain": None, "lo_offset": None, "fmt": fmt}
     return of
 
@@ -191,7 +192,7 @@ class Finder:
         from pysdrlib import targets
         asked = targets.servers(str(servers) if servers else None)
         if servers and any(not a.startswith("tcp://") for a in asked): # (an ipc one is a path of this machine's)
-            raise ValueError("a server: host or host:port")
+            raise ValueError(_s.a_server_host_or_host_port())
         with self._lock:
             if self._browser is None:
                 self._browser = pysdrlib.RadioBrowser(on_change=self._changed, on_error=self._changed, servers=asked,
@@ -272,7 +273,7 @@ class Work:
 
     def capture(self, name):
         if name not in self.captures():
-            raise ValueError(f"no recording {name!r}")
+            raise ValueError(_s.work_no_recording(name=name))
         return self.path/"captures"/name
 
     def runs(self):
@@ -287,7 +288,7 @@ class Work:
 
     def run(self, name):
         if name not in self.runs() and name not in self.unread():
-            raise ValueError(f"no run {name!r}")
+            raise ValueError(_s.no_run(name=name))
         return self.path/"runs"/name
 
     def about(self, name):
@@ -346,7 +347,7 @@ class Work:
         """Take run `name` and all it holds away. ValueError: there is none, or it is going"""
         self.poll()
         if name == self.running:
-            raise ValueError(f"{name} is running: stop it first")
+            raise ValueError(_s.work_is_running_stop_it_first(name=name))
         shutil.rmtree(self.run(name))
         self._about.pop(name, None)
         self._summaries.pop(name, None)
@@ -359,7 +360,7 @@ class Work:
         started, file: kept with it (`about`). -> the run's name. ValueError: one is running"""
         self.poll()
         if self._process is not None:
-            raise ValueError(f"{self.running} is running: stop it first")
+            raise ValueError(_s.work_is_running_stop_it_first_2(running=self.running))
         out = self._new("runs", name)
         out.mkdir()
         self._keep(out, {"settings": started or {}, "label": "", **({"file": file} if file else {})})
@@ -375,7 +376,7 @@ class Work:
         """A command to the run (`rpps monitor --control`). ValueError: none is running"""
         self.poll()
         if self._process is None:
-            raise ValueError("no run is going")
+            raise ValueError(_s.no_run_is_going())
         with contextlib.suppress(OSError): # (it is ending: `poll` says so)
             self._process.stdin.write((json.dumps(said) + "\n").encode())
             self._process.stdin.flush()

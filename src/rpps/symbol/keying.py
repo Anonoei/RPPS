@@ -8,6 +8,8 @@ from ..base.rpps import align, FRAME
 from .modulation import Modulation
 from ..sequence.waveforms import Waveforms
 from .despread import correlate
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Keying(Modulation):
     STREAM_FLAGS = ("_restart",)
@@ -62,7 +64,7 @@ class Keying(Modulation):
     def __init__(self, waveforms: Waveforms, phase=None, coherent=False, noise=None, pair=False, method=None):
         super().__init__()
         if noise is not None and noise != "estimate" and not (np.isscalar(noise) and not isinstance(noise, str) and noise > 0):
-            raise ValueError(f"noise is None, \"estimate\" or a variance above 0, not {noise!r}")
+            raise ValueError(_s.noise_is_none_estimate_or_a(noise=noise))
         self.coherent, self.noise, self.pair, self.method = bool(coherent), noise, bool(pair), method
         self._restart = False
         self._loaded = {} # {(kind, name): definition}: a header names the same few again and again
@@ -72,16 +74,16 @@ class Keying(Modulation):
         """Take a set and a phase constellation, checked together"""
         k = int(s.count).bit_length() - 1
         if 2**k != s.count:
-            raise ValueError(f"A set of {s.count} waveforms is not a power of two")
+            raise ValueError(_s.a_set_of_waveforms_is_not(s_count=s.count))
         if k == 0 and phase is None:
-            raise ValueError(f"{s.name} is one waveform: it carries bits on its phase only (`phase`), else use Spread")
+            raise ValueError(_s.is_one_waveform_it_carries_bits(s_name=s.name))
         if self.pair:
             if np.iscomplexobj(s.waveforms) or s.length % 2:
-                raise ValueError("pair needs real waveforms of an even number of chips")
+                raise ValueError(_s.pair_needs_real_waveforms_of_an())
             if phase is not None:
-                raise ValueError("pair puts the chips on two rails: there is no phase to carry bits")
+                raise ValueError(_s.pair_puts_the_chips_on_two())
         if self.noise == "estimate" and k and s.length < 2:
-            raise ValueError("a noise estimate needs waveforms of 2 or more samples")
+            raise ValueError(_s.a_noise_estimate_needs_waveforms_of())
         shifts = k - 1 - np.arange(k) if s.bit_order == "msb" else np.arange(k) # Of each bit sent, in the value
         self.waveforms, self.phase = s, phase
         entry_of = np.empty(s.count, dtype=np.int64)

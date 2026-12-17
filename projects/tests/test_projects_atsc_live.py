@@ -96,7 +96,7 @@ def test_viterbi_recovers_a_noisy_trellis_path():
 
 def test_channel_plan():
     assert atsc_live.lower_edge(14) == 470 and atsc_live.lower_edge(35) == 596 and atsc_live.lower_edge(7) == 174 and atsc_live.lower_edge(11) == 198
-    assert atsc_live.centre(35) == 604e6
+    assert atsc_live.center(35) == 604e6
     assert abs(atsc_live.FIELD_S - 0.0241980) < 1e-6 and atsc_live.FIELD_CW == 312
 
 
@@ -151,7 +151,7 @@ def test_front_continuity():
 
 def test_front_moves_a_tone_to_the_symbol_rate_baseband():
     fs = 20e6; n = 2_000_000
-    x = np.exp(2j*np.pi*(604.3e6 - 604e6)*np.arange(n)/fs).astype(np.complex64) # a tone 0.3 MHz above the centre
+    x = np.exp(2j*np.pi*(604.3e6 - 604e6)*np.arange(n)/fs).astype(np.complex64) # a tone 0.3 MHz above the center
     z = atsc_rx.Front(604e6, 604.3e6, fs/atsc_rx.SR).process(x) # centred on it: DC
     assert abs(np.mean(z[1000:])) > 0.95 and np.std(z[1000:]) < 0.02
 

@@ -5,6 +5,8 @@ import numpy as np
 from ..analysis import burst, settings as analysis_settings
 from . import settings
 from .folder import plain
+from .. import _strings
+_s = _strings.of(__name__)
 
 class _File:
     """The workbench's file as `trial` reads a source again"""
@@ -30,7 +32,7 @@ class Finding:
 
     def _group(self, k):
         if not 0 <= k < len(self.groups):
-            raise ValueError("no such system")
+            raise ValueError(_s.no_such_system())
         return self.groups[k]
 
     def state(self):
@@ -52,8 +54,9 @@ class Finding:
         check = burst.check_plan(guess.plan, records)
         p = guess.plan
         s = next(iter(p.sequences.values()))
-        frame = s.duration/p.clock
-        slots = sorted(((w.burst - s.start)/p.clock, w.length/p.clock, w.freq) for w in p.windows(s.start, s.start + s.duration)
+        cycle = s.duration*(1 if s.hop is None else len(s.hop.channels)) # (a hop: the dwell on each carrier in turn)
+        frame = cycle/p.clock
+        slots = sorted(((w.burst - s.start)/p.clock, w.length/p.clock, w.freq) for w in p.windows(s.start, s.start + cycle)
                        if w.tx_type)
         return {"group": k, "btu": guess.scores["btu"], "frame": frame, "origin": float(check.time(s.start)) % frame,
                 "slots": [{"start": a, "length": b, "freq": float(f)} for a, b, f in slots],
@@ -72,7 +75,7 @@ class Finding:
 
     def save(self, k, name, dest):
         if k not in self.plans:
-            raise ValueError("learn the system's time plan first")
+            raise ValueError(_s.learn_the_system_s_time_plan())
         return self.plans[k].save(name, dest)
 
     def _shown(self):
@@ -83,7 +86,7 @@ class Finding:
         """The box of the i-th burst told, with room round it, as Workbench.select takes a box of the whole file"""
         v, d, shown = self.inventory, self.data, self._shown()
         if not 0 <= i < len(shown):
-            raise ValueError("no such burst")
+            raise ValueError(_s.no_such_burst())
         i = int(shown[i])
         length, width = v.t1[i] - v.t0[i], max(v.width[i], v.Fs/v.nfft) # (a bin at least; the box twice as wide)
         total = d.total/d.Fs

@@ -10,6 +10,8 @@ from .._sentinel import SENTINEL
 from ..base import Stage
 from ..math.spectral import lines
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class CancelTones(Stage):
     """Estimate the strongest tones of each window of `win` samples and subtract them
@@ -33,7 +35,7 @@ class CancelTones(Stage):
         self.strength = S.STRENGTH if strength is SENTINEL else float(strength)
         self.band, self.name = None if band is None else (float(band[0]), float(band[1])), name
         if self.count < 1 or self.win < 64:
-            raise ValueError("CancelTones: count is 1 or more, win 64 samples or more")
+            raise ValueError(_s.canceltones_count_is_1_or_more())
 
     def __str__(self):
         return f"CancelTones({self.count} of each {self.win})"

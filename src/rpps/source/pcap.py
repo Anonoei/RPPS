@@ -28,6 +28,8 @@ import time as _time
 from pathlib import Path
 from pysdrlib import units
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 # pcapng blocks
 SHB, IDB, EPB = 0x0A0D0D0A, 0x00000001, 0x00000006
@@ -98,7 +100,7 @@ class PcapSink:
     count: packets written; per: {interface name: packets}"""
     def __init__(self, target, rpps=False, clock="message"):
         if clock not in ("message", "wall"):
-            raise ValueError(f"PcapSink: clock is \"message\" or \"wall\", not {clock!r}")
+            raise ValueError(_s.one_of(what="PcapSink: clock", choices=('message', 'wall'), got=clock))
         self.rpps, self.clock = bool(rpps), clock
         self._own = True
         if hasattr(target, "write"):
@@ -176,7 +178,7 @@ class PcapSink:
 def _windows_pipe(name):
     """A Windows named pipe server, \\\\.\\pipe\\<name>, connected (this waits for a reader: Wireshark)"""
     if sys.platform != "win32":
-        raise OSError(f"pipe:{name}: named pipes are Windows'; on Linux and macOS make a FIFO (mkfifo) or write to \"-\"")
+        raise OSError(_s.pipe_named_pipes_are_windows_on(name=name))
     import ctypes
     import msvcrt
     from ctypes import wintypes
@@ -233,7 +235,7 @@ class Pcap:
             elif magic in (0xA1B2C3D4, 0xD4C3B2A1, 0xA1B23C4D, 0x4D3CB2A1):
                 yield from self._pcap(f, head)
             else:
-                raise ValueError(f"Pcap: not a pcap or pcapng capture (starts {head.hex()})")
+                raise ValueError(_s.pcap_not_a_pcap_or_pcapng(head_hex=head.hex()))
         except _Cut:
             from ..logger import Logger
             Logger().Child("Pcap").warn("the capture is cut short: what follows its last whole packet is dropped")
@@ -315,7 +317,7 @@ class _Cut(Exception):
 
 def _need(ok, what):
     if not ok:
-        raise ValueError(f"Pcap: damaged capture: {what}")
+        raise ValueError(_s.pcap_damaged_capture(what=what))
 
 def _whole(f, n):
     """n bytes of a packet or block already begun"""

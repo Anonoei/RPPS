@@ -2,6 +2,8 @@ import numpy as np
 
 from ..code.types.code_type import CodeType
 from ._flagged import FlaggedStream
+from .. import _strings
+_s = _strings.of(__name__)
 
 class bytestuff(CodeType, FlaggedStream):
     """Byte-stuffed framing (SLIP, KISS, asynchronous PPP): a flag byte between frames, and an escape byte before any
@@ -27,7 +29,7 @@ class bytestuff(CodeType, FlaggedStream):
             self.escapes = {int(k): int(v) for k, v in (escapes or {flag: flag ^ 0x20, escape: escape ^ 0x20}).items()}
         self.unescape = {v: k for k, v in self.escapes.items()}
         if self.flag not in self.escapes or self.escape not in self.escapes:
-            raise ValueError("byte stuffing: the flag and the escape byte must both be escaped")
+            raise ValueError(_s.byte_stuffing_the_flag_and_the())
 
     def _bits(self, data):
         return np.unpackbits(np.frombuffer(bytes(data), np.uint8), bitorder="little" if self.refin else "big")

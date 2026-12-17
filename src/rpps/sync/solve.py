@@ -13,6 +13,8 @@ import numpy as np
 
 from . import settings
 from ..math.prob import log_binom_half_cdf
+from .. import _strings
+_s = _strings.of(__name__)
 
 @dataclass(frozen=True)
 class WordRule:
@@ -99,7 +101,7 @@ def _channel(ber, burst):
     stay = 1 - 1/burst
     start = ber*(1 - stay)/(1 - ber)
     if start > 1:
-        raise ValueError(f"solve_word: no errors at BER {ber:g} come in bursts as short as {burst:g}")
+        raise ValueError(_s.solve_word_no_errors_at_ber(ber=ber, burst=burst))
     return ber, start, stay
 
 def _too_many_errors(n, first, after_right, after_wrong):
@@ -186,11 +188,11 @@ def solve_word(bits, ber=0.01, positions=1, false_alarm=1e-3, polarity=False, bu
     together are solved for words of up to settings.solve.JOINT_BITS bits (a longer word needs no help)"""
     n = int(bits) if isinstance(bits, (int, np.integer)) else len(bits)
     if n < 1:
-        raise ValueError(f"solve_word: a word of 1 bit or more, not {n}")
+        raise ValueError(_s.solve_word_a_word_of(n=n))
     if not 0 <= ber < 0.5:
-        raise ValueError(f"solve_word: a BER from 0 to under 0.5, not {ber:g}")
+        raise ValueError(_s.solve_word_a_ber_from(ber=ber))
     if burst < 1:
-        raise ValueError(f"solve_word: a burst is 1 bit or more, not {burst:g}")
+        raise ValueError(_s.solve_word_a_burst_is(burst=burst))
     places = max(1, int(positions))*(2 if polarity else 1)
     ch = _channel(float(ber), float(burst))
     noise = np.exp(np.atleast_1d(log_binom_half_cdf(n, np.arange(n + 1))))

@@ -25,6 +25,8 @@ from ... import _config
 from ...errors import ConfigError
 
 from . import scrambler
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _load(name, obj):
     t = obj.get("type")
@@ -32,7 +34,7 @@ def _load(name, obj):
         return scrambler.Additive.load(name, obj)
     if t == "feedthrough":
         return scrambler.Feedthrough.load(name, obj)
-    raise ConfigError(f"scramble {name}: no type {t!r} (have additive, feedthrough)")
+    raise ConfigError(_s.scramble_no_type_have_additive_feedthrough(name=name, t=t))
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 

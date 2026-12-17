@@ -58,6 +58,8 @@ import numpy as np
 from ..base.data import Data, DataBlock
 from ..base.meta import Meta
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 CARRIER_KEYS = {"carrier", "comment"}
 KEYS = {"unit", "payload", "zeros", "random", "seed", "fields", "warm", "tail", "frame", "at", "comment"}
@@ -70,24 +72,24 @@ def unit(spec, name):
     from ..link.packets import filler
     given = [k for k in CONTENT if spec.get(k) is not None]
     if len(given) != 1:
-        raise ConfigError(f"{name}: \"idle\" gives its filler as one of {list(CONTENT)}, not {given or 'none of them'}")
+        raise ConfigError(_s.idle_gives_its_filler_as_one(name=name, list_content=list(CONTENT), given_or_none=given or 'none of them'))
     k = given[0]
     if k == "unit":
         u = dict(spec["unit"])
         if set(u) - {"bits", "head", "fill"} or "bits" not in u:
-            raise ConfigError(f"{name}: \"idle\" \"unit\" takes bits, head and fill (needs bits), not {sorted(u)}")
+            raise ConfigError(_s.idle_unit_takes_bits_head_and(name=name, sorted_u=sorted(u)))
         return filler(int(u["bits"]), u.get("head", "0x"), u.get("fill", 0))
     if k == "payload":
         text = str(spec["payload"])
         if not text.lower().startswith("0x") or len(text) < 3:
-            raise ConfigError(f"{name}: \"idle\" \"payload\" is hexadecimal (\"0x1FFF\"), not {text!r}")
+            raise ConfigError(_s.idle_payload_is_hexadecimal_0x1fff_not(name=name, text=text))
         digits = text[2:]
         if len(digits) % 2:
-            raise ConfigError(f"{name}: \"idle\" \"payload\" is whole bytes (an even number of hexadecimal digits), not {text!r}")
+            raise ConfigError(_s.idle_payload_is_whole_bytes_an(name=name, text=text))
         return np.unpackbits(np.frombuffer(bytes.fromhex(digits), np.uint8)).astype(bool)
     n = int(spec[k])
     if n < 1:
-        raise ConfigError(f"{name}: \"idle\" {k!r} is 1 or more bits, not {n}")
+        raise ConfigError(_s.at_least(what=f'{name}: "idle" {k!r}', least=1, got=n))
     if k == "zeros":
         return np.zeros(n, bool)
     return np.random.default_rng(int(spec.get("seed", 0))).integers(0, 2, n).astype(bool)
@@ -99,13 +101,11 @@ def branches(spec, name):
     of the item drawn before it"""
     spec = dict(spec)
     if set(spec) - {"branches", "comment"} or not isinstance(spec.get("branches"), dict) or not spec["branches"]:
-        raise ConfigError(f"{name}: a branch profile's \"idle\" is {{\"branches\": {{branch: feed}}}}, one feed for each branch "
-                          f"that draws items, not {sorted(spec)}")
+        raise ConfigError(_s.a_branch_profile_s_idle_is(name=name, sorted_spec=sorted(spec)))
     out, fields = {}, {}
     for b, feed in spec["branches"].items():
         if not isinstance(feed, dict) or set(feed) - BRANCH_KEYS:
-            raise ConfigError(f"{name}: \"idle\" branch {b!r} takes {sorted(BRANCH_KEYS)}, not "
-                              f"{sorted(set(feed) - BRANCH_KEYS) if isinstance(feed, dict) else feed!r}")
+            raise ConfigError(_s.idle_branch_takes_not(name=name, b=b, sorted_branch_keys=sorted(BRANCH_KEYS), sorted_set_feed=sorted(set(feed) - BRANCH_KEYS) if isinstance(feed, dict) else feed))
         out[b] = unit(feed, f"{name}: branch {b!r}")
         if feed.get("fields"):
             fields[b] = dict(feed["fields"])
@@ -119,13 +119,13 @@ class IdleTxRunner:
         """units: the runner of the steps that make the units of the data (`at`), else None"""
         spec = dict(spec)
         if set(spec) - KEYS:
-            raise ConfigError(f"{name}: \"idle\" takes {sorted(KEYS)}, not {sorted(set(spec) - KEYS)}")
+            raise ConfigError(_s.idle_takes_not(name=name, sorted_keys=sorted(KEYS), sorted_set_spec=sorted(set(spec) - KEYS)))
         self.runner, self.name, self.units, self.upstream = runner, name, units, None
         self.unit = unit(spec, name)
         self.fields = spec.get("fields")
         self.warm, self.tail, self.frame = (int(spec.get(k, d)) for k, d in (("warm", 0), ("tail", 0), ("frame", 1)))
         if min(self.warm, self.tail) < 0 or self.frame < 1:
-            raise ConfigError(f"{name}: \"idle\" warm and tail are 0 or more units, frame 1 or more")
+            raise ConfigError(_s.idle_warm_and_tail_are(name=name))
         self.stream, self.meta, self.given, self.cut = None, None, 0, 0
 
     @property
@@ -177,9 +177,9 @@ class IdleTxRunner:
     def __call__(self, data=None, fields=None, flush=False):
         """data: a block of whole units' bits or bytes (None: none); flush: the tail, and the stream ends"""
         if data is None and not flush:
-            raise ValueError(f"{self.name}: give data, or flush=True")
+            raise ValueError(_s.give_data_or_flush_true(name=self.name))
         if data is not None and not isinstance(data, DataBlock):
-            raise TypeError(f"{self.name}: data is a Data block (rp.Data(bytes, Fs=..., sps=1)), not {type(data).__name__}")
+            raise TypeError(_s.data_is_a_data_block_rp(name=self.name, type_data_name=type(data).__name__))
         if data is None and self.stream is None:
             return None
         flush = flush or bool(data is not None and data.flush)
@@ -196,8 +196,7 @@ class IdleTxRunner:
         self.given += len(bits)
         if flush:
             if self.given % len(self.unit):
-                raise ValueError(f"{self.name}: the data ends part way through a unit ({self.given} bits, units of "
-                                 f"{len(self.unit)}): a continuous transmitter's data is whole units")
+                raise ValueError(_s.the_data_ends_part_way_through(name=self.name, given=self.given, len_unit=len(self.unit)))
             units = self.warm + self.given//len(self.unit) + self.tail
             bits = np.concatenate((bits, self._units(self.tail + (-units) % self.frame)))
         out = self._rebase(self._send(bits, flush, fields))
@@ -210,16 +209,14 @@ class IdleTxRunner:
         return max(1, int(np.ceil(float(seconds)*rate/len(self.unit))))
 
     def queue(self, *args, **kw):
-        raise ConfigError(f"{self.name}: packets go through the call (a unit stream's data is whole units): queue() is for a "
-                          f"branch transmitter's frames")
+        raise ConfigError(_s.packets_go_through_the_call_a(name=self.name))
 
     def fill(self, n, rate=None):
         """n filler units (the transmitter with no data for a while). The first call of a stream (rate: the data's rate at
         the transmitter's first step, a second) starts it, as its first data does: the warm-up first"""
         if self.stream is None:
             if rate is None:
-                raise ValueError(f"{self.name}: idle units go on a stream that has started (send its first data first, or "
-                                 f"give `rate`)")
+                raise ValueError(_s.idle_units_go_on_a_stream(name=self.name))
             self._start(Data(np.zeros(0, bool), Fs=rate, sps=1))
         self.given += n*len(self.unit)
         return self._rebase(self._send(self._units(n), False, self.fields))
@@ -237,10 +234,9 @@ class FlagTxRunner(IdleTxRunner):
         """units: the runner of the steps from the frame step on (it makes the frames); frame: its Frame operator"""
         spec = dict(spec)
         if set(spec) - {"fill", "at", "comment"} or spec.get("fill") != "flag" or "at" not in spec:
-            raise ConfigError(f"{name}: a flag \"idle\" is {{\"fill\": \"flag\", \"at\": the frame step}}, not {spec}")
+            raise ConfigError(_s.a_flag_idle_is_not(name=name, spec=spec))
         if getattr(frame.encoder, "nrzi", False):
-            raise ConfigError(f"{name}: the frame definition does its own NRZI, which the filler can't go through: use a "
-                              f"{{\"code\": \"line\", \"name\": \"nrzi\"}} step")
+            raise ConfigError(_s.the_frame_definition_does_its_own(name=name))
         self.runner, self.name, self.units, self.upstream, self.frame = runner, name, units, None, frame
         frame.bare = True
         self.unit = frame.fill(1)
@@ -259,9 +255,9 @@ class FlagTxRunner(IdleTxRunner):
     def __call__(self, data=None, fields=None, flush=False):
         """data: a block of a frame's bits or bytes (None: none); flush: the transmission ends (its end flags, then the stream)"""
         if data is None and not flush:
-            raise ValueError(f"{self.name}: give data, or flush=True")
+            raise ValueError(_s.give_data_or_flush_true(name=self.name))
         if data is not None and not isinstance(data, DataBlock):
-            raise TypeError(f"{self.name}: data is a Data block (rp.Data(bytes, Fs=..., sps=1)), not {type(data).__name__}")
+            raise TypeError(_s.data_is_a_data_block_rp(name=self.name, type_data_name=type(data).__name__))
         if data is None and self.stream is None:
             return None
         flush = flush or bool(data is not None and data.flush)
@@ -298,7 +294,7 @@ class FlagTxRunner(IdleTxRunner):
         parts = []
         if self.stream is None:
             if rate is None:
-                raise ValueError(f"{self.name}: the first idle flags of a transmission need `rate`")
+                raise ValueError(_s.the_first_idle_flags_of_a(name=self.name))
             self._meta(None, rate)
             parts.append(self.frame.start_bits())
         parts.append(self.frame.fill(n))
@@ -315,7 +311,7 @@ class CarrierTxRunner:
         """make: builds another runner of the same chain (probed once, for the sample rate and level it sends)"""
         spec = dict(spec)
         if set(spec) - CARRIER_KEYS or spec.get("carrier") is not True:
-            raise ConfigError(f"{name}: a carrier \"idle\" is {{\"carrier\": true}}, not {spec}")
+            raise ConfigError(_s.a_carrier_idle_is_not(name=name, spec=spec))
         self.runner, self.make, self.name = runner, make, name
         self.level, self.Fs, self.phase, self.rate = None, None, 0.0, None
 
@@ -336,8 +332,7 @@ class CarrierTxRunner:
         try:
             out = self.make()(Data(bits, Fs=rate, sps=1, flush=True))
         except (ValueError, ConfigError) as e:
-            raise ConfigError(f"{self.name}: the carrier idle's level is found by sending {settings.continuous.PROBE_BITS} bits "
-                              f"through the chain, which refused them: {e}") from e
+            raise ConfigError(_s.the_carrier_idle_s_level_is(name=self.name, settings_continuous_probe_bits=settings.continuous.PROBE_BITS, e=e)) from e
         x = np.asarray(out.data)
         self.rate, self.Fs, self.level = rate, float(out.Fs), float(np.sqrt(np.mean(np.abs(x)**2)))
 
@@ -346,14 +341,14 @@ class CarrierTxRunner:
         return max(1, int(np.ceil(float(seconds)/settings.continuous.CHUNK_S)))
 
     def queue(self, *args, **kw):
-        raise ConfigError(f"{self.name}: packets go through the call: queue() is for a branch transmitter's frames")
+        raise ConfigError(_s.packets_go_through_the_call_queue(name=self.name))
 
     def __call__(self, data=None, fields=None, flush=False):
         """data: a transmission's bits (one call, one transmission: it ends with the call)"""
         if data is None:
             return None
         if not isinstance(data, DataBlock):
-            raise TypeError(f"{self.name}: data is a Data block (rp.Data(bytes, Fs=..., sps=1)), not {type(data).__name__}")
+            raise TypeError(_s.data_is_a_data_block_rp(name=self.name, type_data_name=type(data).__name__))
         self._probe(float(data.Fs))
         out = self.runner(Data(np.asarray(data.data), Fs=data.Fs, sps=data.sps, flush=True),
                           **({"fields": fields} if fields is not None else {}))
@@ -365,7 +360,7 @@ class CarrierTxRunner:
         """n chunks of the carrier (the first call needs `rate`, the data's, bits a second)"""
         from . import settings
         if rate is None and self.rate is None:
-            raise ValueError(f"{self.name}: the first idle carrier of a transmission needs `rate`")
+            raise ValueError(_s.the_first_idle_carrier_of_a(name=self.name))
         self._probe(float(rate if rate is not None else self.rate))
         count = int(round(n*settings.continuous.CHUNK_S*self.Fs))
         return Data((self.level*np.exp(1j*self.phase)*np.ones(count)).astype(np.complex64), Fs=self.Fs, sps=1)

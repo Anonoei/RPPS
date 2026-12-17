@@ -7,6 +7,8 @@ import warnings
 from .. import _env
 from ..errors import ConfigError, ConfigWarning
 from .common import BUILTIN, KEEP, _NAME
+from .. import _strings
+_s = _strings.of(__name__)
 
 _NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)
 
@@ -19,13 +21,13 @@ def _env_paths(text):
             _NAMES[str(Path(rest))] = _check_name(name)
             entry = rest
         if not Path(entry).is_dir(): # (a misspelling finds nothing, and with the shipped ones left out says nothing else)
-            warnings.warn(f"$RPPS_CONFIG: {entry} is not a folder: there are no definitions to read in it", ConfigWarning)
+            warnings.warn(_s.rpps_config_is_not_a_folder(entry=entry), ConfigWarning)
         out.append(Path(entry))
     return out
 
 def _check_name(name):
     if not _NAME.fullmatch(str(name)) or str(name) == BUILTIN:
-        raise ConfigError(f"{name!r} is not a config path's name (letters, digits, _ - .; {BUILTIN!r} is the shipped one's)")
+        raise ConfigError(_s.is_not_a_config_path_s(name=name, builtin=BUILTIN))
     return str(name)
 _EXTRA: list = _env_paths(_env.get("RPPS_CONFIG", ""))
 _SHIPPED = _env.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")

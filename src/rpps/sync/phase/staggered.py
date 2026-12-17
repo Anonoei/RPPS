@@ -4,6 +4,8 @@ import numpy as np
 
 from ...base import Stage
 from .. import settings, track
+from ... import _strings
+_s = _strings.of(__name__)
 
 class StaggeredCarrier(Stage):
     """Carrier phase of half-sine offset QPSK (MSK) from its staggered samples, taken off before the rails are realigned
@@ -36,7 +38,7 @@ class StaggeredCarrier(Stage):
         if not np.iscomplexobj(c):
             c = np.asarray(c, float)
             if len(c) % 2:
-                raise ValueError("StaggeredCarrier: chips are pairs, an even number")
+                raise ValueError(_s.staggeredcarrier_chips_are_pairs_an_even())
             c = c[0::2] + 1j*c[1::2]
         self.chips, self.sps, self.name = c.astype(np.complex128), sps, name
         self.gate = float(settings.staggered.GATE if gate is None else gate)
@@ -47,7 +49,7 @@ class StaggeredCarrier(Stage):
     def _sps(self, meta):
         sps = int(round(meta.sps if self.sps is None else self.sps))
         if sps < 2 or sps % 2:
-            raise ValueError(f"StaggeredCarrier needs an even number of samples a chip pair: {sps}")
+            raise ValueError(_s.staggeredcarrier_needs_an_even_number_of(sps=sps))
         return sps
 
     def _template(self, sps):
@@ -182,7 +184,7 @@ class StaggeredWordCarrier(Stage):
     def new_state(self, meta):
         sps = int(round(meta.sps if self.sps is None else self.sps))
         if sps < 4 or sps % 2:
-            raise ValueError(f"StaggeredWordCarrier needs an even number of samples a symbol, 4 or more: {sps}")
+            raise ValueError(_s.staggeredwordcarrier_needs_an_even_number_of(sps=sps))
         t = np.zeros((len(self.word) - 1)*sps + 1)
         t[::sps] = self.word
         z = np.zeros(0, np.complex64)

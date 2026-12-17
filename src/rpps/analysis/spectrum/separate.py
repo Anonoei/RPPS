@@ -33,6 +33,8 @@ coincide in timing and phase as well is genuinely ambiguous. Signal 0 is the low
 import numpy as np
 from ...math.fft import fft
 from ...math.interp import parabolic_offset
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Params:
     """One signal's: cfo (Hz), tau (s: a symbol centre), gain (complex), line (its x^M line over the spectrum's median)"""
@@ -110,7 +112,7 @@ def estimate(x, Fs, baud, mod="qpsk", beta=0.35, search=None):
         if len(peaks) == 2:
             break
     if len(peaks) < 2:
-        raise ValueError("fewer than two carrier lines in x^M")
+        raise ValueError(_s.fewer_than_two_carrier_lines_in())
     t = np.arange(n)/Fs
     out = []
     for i in sorted(peaks, key=lambda j: f[j]):

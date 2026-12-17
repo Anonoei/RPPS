@@ -55,6 +55,8 @@ from ..base.control import of
 from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 _KEYS = {"params", "try", "window", "rank", "accept", "until", "learn", "lost", "comment"}
 _BAD = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
@@ -75,11 +77,11 @@ class Detect:
         self.params = list(obj["params"])
         for p in self.params:
             if p not in decl or not isinstance(decl[p], dict) or not decl[p].get("choices"):
-                raise ConfigError(f"{where}: {p!r} is not a param with \"choices\"")
+                raise ConfigError(_s.is_not_a_param_with_choices(where=where, p=p))
         tries = obj.get("try") or {}
         if not isinstance(tries, dict) or not all(k in decl and isinstance(v, list) and v and k not in self.params
                                                   for k, v in tries.items()):
-            raise ConfigError(f"{where}: \"try\" is {{param: [values]}} of params not among \"params\", not {tries!r}")
+            raise ConfigError(_s.try_is_of_params_not_among(where=where, tries=tries))
         self.tries = dict(tries)
         self.params += list(tries)
         self.window = obj["window"]
@@ -88,25 +90,25 @@ class Detect:
             _only(self.rank, ("n_fft", "n_cp", "keep", "symbols"), ("n_fft", "n_cp"), f"{where} rank")
         self.accept = _only(obj["accept"], ("message", "count", "est", "min", "unchecked"), (), f"{where} accept")
         if "message" not in self.accept and "est" not in self.accept:
-            raise ConfigError(f"{where} accept: a \"message\" kind, an estimate (\"est\"), or both")
+            raise ConfigError(_s.accept_a_message_kind_an_estimate(where=where))
         est = self.accept.get("est", [])
         if "est" in self.accept and (any("." not in e for e in ([est] if isinstance(est, str) else est) or [""]) or "min" not in self.accept):
-            raise ConfigError(f"{where} accept: \"est\" is \"<step id>.<key>\" of stream.est (or a list: any of them), with its \"min\"")
+            raise ConfigError(_s.accept_est_is_step_id_key(where=where))
         learn = obj.get("learn") or []
         self.learn = [dict(r) for r in ([learn] if isinstance(learn, dict) else learn)]
         for r in self.learn:
             _only(r, ("message", "params"), ("message", "params"), f"{where} learn")
             if bad := sorted(set(r["params"]) - set(decl)):
-                raise ConfigError(f"{where} learn: {bad} are not params of the profile")
+                raise ConfigError(_s.learn_are_not_params_of_the(where=where, bad=bad))
         self.lost = obj.get("lost")
         if self.lost is not None:
             _only(self.lost, ("windows", "message", "unchecked", "rewind"), ("windows",), f"{where} lost")
         self.until = obj.get("until")
         if self.until is not None and self.until not in {st.id for st in steps}:
-            raise ConfigError(f"{where}: until {self.until!r}: no such step")
+            raise ConfigError(_s.until_no_such_step(where=where, until=self.until))
         named = [self.accept.get("message"), (self.lost or {}).get("message")] + [r["message"] for r in self.learn]
         if bad := sorted({k for k in named if k is not None} - set(kinds)):
-            raise ConfigError(f"{where}: no message kinds {bad} (the profile gives {sorted(kinds)})")
+            raise ConfigError(_s.no_message_kinds_the_profile_gives(where=where, bad=bad, sorted_kinds=sorted(kinds)))
 
     def searching(self, given):
         """Whether a profile loaded with the params `given` has anything to find"""
@@ -122,7 +124,7 @@ class DetectRunner(Reporting):
         self.kinds = kinds
         self.name = f"{profile.name} rx (detect)"
         if not profile._loaded:
-            raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
+            raise ConfigError(_s.profile_detect_needs_a_profile_loaded(profile_name=profile.name))
         self.candidates, self.window = self._candidates()
         self._profiles, self._ratios, self._probes = {}, {}, {}
         self.reset()
@@ -179,7 +181,7 @@ class DetectRunner(Reporting):
             self._values.append(values)
             windows.append(int(self._calc(spec.window, values, "window")))
         if min(windows) < 1:
-            raise ConfigError(f"{self.name}: a window of at least one sample")
+            raise ConfigError(_s.a_window_of_at_least_one(name=self.name))
         return out, max(windows)
 
     def _calc(self, v, values, what):
@@ -300,7 +302,7 @@ class DetectRunner(Reporting):
 
     def _call(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         x = np.asarray(data.data)
         self._meta = data.meta
         self._type = (type(data), data.CAT, data.DT, data.ctx, data.REP)

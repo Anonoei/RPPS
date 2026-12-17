@@ -293,7 +293,7 @@
               {"name": "next_time_offset", "type": "time", "bits": 16}
             ]
           },
-          {"name": "centre_frequency", "bits": 32, "scale": 10, "comment": "Hz (10 Hz units)", "if": "tag == 90"},
+          {"name": "center_frequency", "bits": 32, "scale": 10, "comment": "Hz (10 Hz units)", "if": "tag == 90"},
           {
             "name": "bandwidth",
             "bits": 3,

@@ -7,6 +7,8 @@ from ..base import Stage
 from ..base.rpps import FRAME
 from ..base.control import anchor
 from ..math.interp import parabolic_offset
+from .. import _strings
+_s = _strings.of(__name__)
 
 _SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)
 
@@ -122,7 +124,7 @@ class PilotEqualizer(Stage):
         T = m.cycle_end
         seen = [m.active[m.symbol(l).pilots] for l in range(T)]
         if not any(len(s) for s in seen):
-            raise ValueError(f"PilotEqualizer: {m.name} holds no pilot or training cells")
+            raise ValueError(_s.pilotequalizer_holds_no_pilot_or_training(m_name=m.name))
         self.carriers = np.unique(np.concatenate(seen)) # (every carrier that is ever known)
         if span is None:
             union = np.unique(np.concatenate([m.active[m.symbol(l).training] for l in range(T)])) if self.training else self.carriers
@@ -355,7 +357,7 @@ class PilotPhase(Stage):
         self.left, self.repeat = float(left), bool(repeat)
         self.search = None if search is None else float(search)
         if self.search is not None and not 0 < self.search < 0.5:
-            raise ValueError(f"PilotPhase({name}): `search` in (0, 0.5) cycles a symbol")
+            raise ValueError(_s.pilotphase_search_in_0_0(name=name))
         self.number = None
         self._start = True
 

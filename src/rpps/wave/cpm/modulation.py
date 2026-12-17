@@ -8,6 +8,8 @@ from ... import _config
 from ...errors import ConfigError
 from ...signal.filters import shaping
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _lcm(a, b):
     return a*b//gcd(a, b)
@@ -29,16 +31,16 @@ class Precoder:
         self.period = 1
         for i, s in enumerate(stages):
             if not isinstance(s, dict) or len(s) != 1 or next(iter(s)) not in ("differential", "map"):
-                raise ConfigError(f"{name}: a stage is {{\"differential\": {{...}}}} or {{\"map\": {{...}}}}, not {s!r}")
+                raise ConfigError(_s.a_stage_is_differential_or_map(name=name, s=s))
             kind, args = next(iter(s.items()))
             extra = sorted(set(args) - ({"lag", "invert"} if kind == "differential" else {"memory", "table"}))
             if extra:
-                raise ConfigError(f"{name}: a {kind} stage takes no {extra}")
+                raise ConfigError(_s.a_stage_takes_no(name=name, kind=kind, extra=extra))
             if kind == "differential":
                 lag = int(args.get("lag", 1))
                 inv = np.asarray(args.get("invert", [0]), dtype=np.int64).reshape(-1)
                 if lag < 1 or not len(inv):
-                    raise ConfigError(f"{name}: differential needs lag >= 1 and a non-empty invert")
+                    raise ConfigError(_s.differential_needs_lag_1_and_a(name=name))
                 self.stages.append((kind, lag, inv))
                 self.period = _lcm(self.period, len(inv))
             else:
@@ -46,16 +48,16 @@ class Precoder:
                 tab = np.asarray(args.get("table"), dtype=np.int64)
                 tab = tab[None] if tab.ndim == 1 else tab
                 if mem < 0 or tab.ndim != 2 or tab.shape[1] != self.M**(mem + 1):
-                    raise ConfigError(f"{name}: a map of memory {mem} has rows of {self.M**(mem + 1)} values")
+                    raise ConfigError(_s.a_map_of_memory_has_rows(name=name, mem=mem, m_mem=self.M ** (mem + 1)))
                 if i != len(stages) - 1 and (tab.min() < 0 or tab.max() >= self.M):
-                    raise ConfigError(f"{name}: a map another stage follows gives symbols 0 .. {self.M - 1}")
+                    raise ConfigError(_s.a_map_another_stage_follows_gives(name=name, m=self.M - 1))
                 self.stages.append((kind, mem, tab))
                 self.period = _lcm(self.period, len(tab))
 
     @classmethod
     def load(cls, name, obj):
         if obj.get("type") != "precoder":
-            raise ConfigError(f"cpm {name}: a precoder's type is \"precoder\"")
+            raise ConfigError(_s.cpm_a_precoder_s_type_is(name=name))
         return cls(obj["stages"], int(obj.get("alphabet", 2)), name)
 
     def __repr__(self):
@@ -107,7 +109,7 @@ def _definition(resource, ref, what):
     """A definition named by `ref` below config/<resource>, as its object"""
     f = _config.find(resource, ref)
     if f is None:
-        raise ConfigError(f"{what}: no {ref!r} in config/{resource}")
+        raise ConfigError(_s.no_in_config(what=what, ref=ref, resource=resource))
     return _config.read(f)
 
 class Modulation:
@@ -122,15 +124,15 @@ class Modulation:
         self.M = int(M)
         k = int(round(np.log2(self.M))) if self.M > 1 else 0
         if self.M < 2 or 1 << k != self.M:
-            raise ConfigError(f"{name}: the alphabet is a power of 2, not {M}")
+            raise ConfigError(_s.the_alphabet_is_a_power_of(name=name, m=M))
         self.bits_per_symbol = k
         hs = h if isinstance(h, (list, tuple)) else [h]
         try:
             self.h = tuple(Fraction(v).limit_denominator(256) for v in hs)
         except (ValueError, TypeError) as exc:
-            raise ConfigError(f"{name}: h is a fraction (\"1/2\", 0.7) or a list of them, not {h!r}") from exc
+            raise ConfigError(_s.h_is_a_fraction_1(name=name, h=h)) from exc
         if not self.h or any(v <= 0 for v in self.h):
-            raise ConfigError(f"{name}: a modulation index is above 0, not {h!r}")
+            raise ConfigError(_s.a_modulation_index_is_above(name=name, h=h))
         self.P = 1
         for v in self.h:
             self.P = _lcm(self.P, v.denominator)
@@ -142,12 +144,11 @@ class Modulation:
             self.pulse_name = pulse.get("type", "pulse")
         self.pulse = {k_: pulse[k_] for k_ in ("type", "bt", "span", "rho", "b", "t1", "t2") if k_ in pulse}
         if self.pulse.get("type") not in shaping.FREQUENCY_TYPES:
-            raise ConfigError(f"{name}: pulse {self.pulse_name} is not a finite frequency pulse "
-                              f"({', '.join(shaping.FREQUENCY_TYPES)})")
+            raise ConfigError(_s.pulse_is_not_a_finite_frequency(name=name, pulse_name=self.pulse_name, join_shaping_frequency_types=', '.join(shaping.FREQUENCY_TYPES)))
         try:
             self.span = shaping.pulse_span(self.pulse)
         except KeyError as exc:
-            raise ConfigError(f"{name}: pulse {self.pulse_name} lacks {exc}") from exc
+            raise ConfigError(_s.pulse_lacks(name=name, pulse_name=self.pulse_name, exc=exc)) from exc
         self.L = max(1, int(np.ceil(self.span - 1e-9)))
         self._grid = settings.modulation.GRID # as the table below was built
         n = self.L*self._grid
@@ -160,27 +161,27 @@ class Modulation:
         elif isinstance(precoder, dict):
             precoder = Precoder(precoder["stages"], precoder.get("alphabet", self.M), f"{name} precoder")
         if precoder is not None and precoder.M != self.M:
-            raise ConfigError(f"{name}: a precoder of {precoder.M} symbols for an alphabet of {self.M}")
+            raise ConfigError(_s.a_precoder_of_symbols_for_an(name=name, precoder_m=precoder.M, m=self.M))
         self.precoder = precoder
         self.period = len(self.h) if precoder is None else _lcm(len(self.h), precoder.period)
         if mapping not in ("natural", "gray"):
-            raise ConfigError(f"{name}: mapping is \"natural\" or \"gray\", not {mapping!r}")
+            raise ConfigError(_s.one_of(what=f"{name}: mapping", choices=('natural', 'gray'), got=mapping))
         self.mapping = mapping
         u = np.arange(self.M)
         labels = u if mapping == "natural" else u ^ (u >> 1)
         self.bit_table = ((labels[:, None] >> np.arange(k - 1, -1, -1)) & 1).astype(np.uint8) # (M, k): u's bits
         self._of_bits = np.argsort(labels) # bits as a number -> u
         if reduce is not None and not 1 <= int(reduce) <= self.L:
-            raise ConfigError(f"{name}: reduce is 1 .. {self.L} symbols, not {reduce}")
+            raise ConfigError(_s.reduce_is_1_symbols_not(name=name, l=self.L, reduce=reduce))
         self.reduce = None if reduce is None else int(reduce)
         self._receivers = {}
 
     @classmethod
     def load(cls, name, obj):
         if obj.get("type") != "cpm":
-            raise ConfigError(f"cpm {name}: type \"cpm\" (a precoder goes in cpm/precoder)")
+            raise ConfigError(_s.cpm_type_cpm_a_precoder_goes(name=name))
         if "pulse" not in obj:
-            raise ConfigError(f"cpm {name}: needs a `pulse`")
+            raise ConfigError(_s.cpm_needs_a_pulse(name=name))
         return cls(obj["pulse"], obj.get("h", "1/2"), obj.get("alphabet", 2), obj.get("precoder"),
                    obj.get("mapping", "natural"), obj.get("reduce"), name)
 
@@ -258,7 +259,7 @@ class Modulator:
     the output does not depend on how the symbols are cut"""
     def __init__(self, mod, sps):
         if int(sps) != sps or sps < 1:
-            raise ValueError(f"CPM: whole samples a symbol, not {sps} (resample afterwards)")
+            raise ValueError(_s.cpm_whole_samples_a_symbol_not(sps=sps))
         self.mod, self.sps = mod, int(sps)
         self.n = 0
         self.state = mod.reset

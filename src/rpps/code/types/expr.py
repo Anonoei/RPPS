@@ -5,13 +5,15 @@ from .code_type import CodeType, register, as_llr
 from .linear import linear
 from ...math.gf2 import rank
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def codebook(bits, k):
     """Every codeword (2^k, n) of codeword-bit expressions over m0..m{k-1} (and the bits before, c0..), message i's bits
     MSB first"""
     from ... import _config
     if not 0 < k <= settings.expr.MAX_K:
-        raise ValueError(f"expr code: k={k}, need 1..{settings.expr.MAX_K} (its codebook has 2^k words)")
+        raise ValueError(_s.expr_code_k_need_1_its(k=k, settings_expr_max_k=settings.expr.MAX_K))
     msgs = ((np.arange(1 << k)[:, None] >> np.arange(k - 1, -1, -1)) & 1).astype(np.int64)
     values = {f"m{i}": msgs[:, i] for i in range(k)}
     out = np.zeros((1 << k, len(bits)), dtype=np.uint8)
@@ -88,7 +90,7 @@ def _as_linear(log, G, off, extend, t):
     G = np.asarray(G, dtype=np.uint8)
     k, n = G.shape
     if rank(G) != k:
-        raise ValueError("expr code: two messages give the same codeword (the bits do not determine the message)")
+        raise ValueError(_s.expr_code_two_messages_give_the())
     pos = []
     for i in range(k):
         unit = np.flatnonzero((G[i] == 1) & (G.sum(axis=0) == 1))

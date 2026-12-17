@@ -30,6 +30,8 @@ from .constellation import Constellation, PSK, QAM, APSK, ASK
 
 from .frame import Header
 from .multilevel import Multilevel
+from .. import _strings
+_s = _strings.of(__name__)
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
@@ -83,7 +85,7 @@ def generate(name: str) -> Constellation:
     """Make a constellation from its name: "16QAM", "QAM64", "8PSK", "16APSK", "4ASK", "OOK"... (no definition file)"""
     m = _GENERATED.match(name.strip())
     if m is None:
-        raise ConfigError(f"No modulation {name!r}: not a definition ({ls()}) and not a name like 16QAM, 8PSK, 16APSK, 4ASK")
+        raise ConfigError(_s.no_modulation_not_a_definition_and(name=name, ls=ls()))
     order, kind = m.group(1) or m.group(3), m.group(2).upper()
     M = int(order) if order else None
     if kind == "BPSK":
@@ -93,7 +95,7 @@ def generate(name: str) -> Constellation:
     if kind == "OOK":
         return ASK(2)
     if M is None:
-        raise ConfigError(f"{name!r} needs an order, like 16{kind}")
+        raise ConfigError(_s.needs_an_order_like(name=name, kind=kind))
     return {"PSK": PSK, "QAM": QAM, "APSK": APSK, "ASK": ASK}[kind](M)
 
 def load(ref: str, mapping=None, **params) -> Constellation:
@@ -105,7 +107,7 @@ def load(ref: str, mapping=None, **params) -> Constellation:
     path = _config.find("constellation", ref)
     if path is None:
         hint = f"; {ref!r} is a shape: rp.symbol.generate({ref!r})" if _GENERATED.match(str(ref).strip()) else ""
-        raise ConfigError(f"constellation/{ref}: no definition{hint}{_config.hint('constellation', ref, _config.ls('constellation'))}")
+        raise ConfigError(_s.constellation_no_definition(ref=ref, hint=hint, config_hint_constellation=_config.hint('constellation', ref, _config.ls('constellation'))))
     mod = _config.shared("constellation", path, params, lambda: init(ref, _config.resolve_file(path, params, f"constellation/{ref}")))
     if mapping is not None:
         mod.set_mapping(mapping)

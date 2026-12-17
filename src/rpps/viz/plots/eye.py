@@ -78,13 +78,13 @@ def lock_phase(mesh, order):
 def get_eye_mf(syms, sps, phase, beta, span=8, width=1.0, derotate=None, lock=None, max_traces=300):
     """Like get_eye_at, but through the RRC matched filter the sync uses (rp.sync.time.Mat), evaluated at each
     point of the trace. This is what the sync sees, unlike the raw samples, which are the unmatched pulses plus noise"""
-    from ...sync.time.mat import matrix_mf, centres_in
+    from ...sync.time.mat import matrix_mf, centers_in
     isps = max(2, int(round(sps*width)))
     points = max(17, 2*(isps//2) + 1) # Odd, and enough points for a smooth trace between samples
     S = span*sps
     m = np.ceil(sps*width/2) + 1 # The trace reaches this far past its centre
     t0 = phase + np.ceil((S + 5 + m - phase)/sps)*sps
-    centres = centres_in(len(syms) - m, t0, sps, span)[-max_traces:]
+    centres = centers_in(len(syms) - m, t0, sps, span)[-max_traces:]
     if len(centres) == 0:
         return np.zeros((0, points), dtype=syms.dtype)
     t = (np.arange(points)/(points-1) - 0.5) * sps * width

@@ -108,7 +108,7 @@ def waveform_steps(chain, p):
                     f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
         prof = _ofdm_profile(sy)
         if prof:
-            note += f"; the catalogue's profile for it: {prof} (at that profile's own sample rate)"
+            note += f"; the catalog's profile for it: {prof} (at that profile's own sample rate)"
             q.add("demodulate", f"OFDM: {sy}", GUESS, detail={"profile": prof}, note=note)
         else:
             q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
@@ -341,6 +341,6 @@ def fsk_steps(chain, q, x):
         return
     q.add("demodulate", str(r), GUESS,
           detail={"M": r.M, "baud": r.baud, "h": r.h, "spacing": r.spacing, "deviation": r.deviation,
-                  "centre": r.centre, "isi": r.isi, "name": r.name},
+                  "center": r.center, "isi": r.isi, "name": r.name},
           note="blind (rpps.analysis.modulation.fsk): fsk.demodulate gives the symbols")
     q.add("fec", "the code on the FSK symbols", UNSOLVED, note="not searched: the FEC tools take PSK symbols or bits")

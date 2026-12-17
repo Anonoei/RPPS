@@ -3,6 +3,8 @@ import numpy as np
 from .modulation import Modulation
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Turn(Modulation):
     """Symbols turned by a phase that repeats: symbol k by `degrees[k % len(degrees)]`
@@ -25,7 +27,7 @@ class Turn(Modulation):
     def __init__(self, degrees, offset=0):
         deg = [degrees] if isinstance(degrees, (int, float)) else list(degrees)
         if not deg or not all(isinstance(d, (int, float, np.integer, np.floating)) for d in deg):
-            raise ValueError(f"Turn: degrees are one number or a list of them, not {degrees!r}")
+            raise ValueError(_s.turn_degrees_are_one_number_or(degrees=degrees))
         self.degrees = [float(d) for d in deg]
         self.offset = int(offset)
         self._rot = np.exp(1j*np.deg2rad(self.degrees))

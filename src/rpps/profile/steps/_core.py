@@ -8,6 +8,8 @@ from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
 from ...sequence.word import word_literal
+from ... import _strings
+_s = _strings.of(__name__)
 
 STAGE, DECODE, ENCODE = "+", "/", "*" # How an operator is applied: data + op, data / op, data * op
 
@@ -47,7 +49,7 @@ class Step:
 
 def _need(spec, key, where):
     if key not in spec:
-        raise ConfigError(f"{where}: needs '{key}'")
+        raise ConfigError(_s.core_needs(where=where, v_key=key))
     return spec[key]
 
 # ---- the keys a step takes (rpps._config.Key)
@@ -114,10 +116,10 @@ def register_step(category, kind, loads=None, source=None, keys=None):
     keys: the keys the step takes ({"k": "float! the gain"}: `declare`), checked when a profile loads
     """
     if category not in REGISTRY:
-        raise ValueError(f"no step category {category!r} (have {sorted(REGISTRY)})")
+        raise ValueError(_s.no_step_category_have(category=category, sorted_registry=sorted(REGISTRY)))
     def deco(builder):
         if kind in REGISTRY[category]:
-            raise ValueError(f"{category} step {kind!r} is registered already")
+            raise ValueError(_s.step_is_registered_already(category=category, kind=kind))
         REGISTRY[category][kind] = builder
         if loads:
             LOADS[(category, kind)] = (loads, source)
@@ -132,7 +134,7 @@ def register_sync_method(kind, method, keys=None):
     def deco(builder):
         table = METHODS.setdefault(kind, {})
         if method in table:
-            raise ValueError(f"{kind} method {method!r} is registered already")
+            raise ValueError(_s.method_is_registered_already(kind=kind, method=method))
         table[method] = builder
         if keys is not None:
             declare("sync", kind, keys, method)
@@ -160,7 +162,7 @@ def _by_method(kind):
         method = m.get("method")
         table = METHODS.get(kind, {})
         if method not in table:
-            raise ConfigError(f"{kind}: no method {method!r}{_config.suggest(method, table)} (have {', '.join(sorted(table))})")
+            raise ConfigError(_s.no_method_have(kind=kind, method=method, config_suggest_method=_config.suggest(method, table), join_sorted_table=', '.join(sorted(table))))
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
@@ -217,11 +219,10 @@ def _class(path, base, cat):
     except (ImportError, AttributeError):
         cls = None
     if not (isinstance(cls, type) and issubclass(cls, base)):
-        raise ConfigError(f"{cat} class step: {path!r} is not a {base.__name__} class (a module path, e.g. "
-                          f"{'rpps.signal.DCBlock' if base.__name__ == 'Stage' else 'mypkg.link.MyFrame'})")
+        raise ConfigError(_s.class_step_is_not_a_class(cat=cat, path=path, base_name=base.__name__, rpps_signal_dcblock='rpps.signal.DCBlock' if base.__name__ == 'Stage' else 'mypkg.link.MyFrame'))
     own = cls.CATEGORY
     if own is not None and own != Category[cat.upper()]:
-        raise ConfigError(f"{cat} class step: {path} does {own}, not {cat}: name it in a {str(own).lower()} step")
+        raise ConfigError(_s.class_step_does_not_name_it(cat=cat, path=path, own=own, str_own_lower=str(own).lower()))
     return cls
 
 _GIVES = {"symbol": Rep.CHANNEL, "code": Rep.DATA, "link": Rep.PACKETS} # What a transform of each category gives on receive
@@ -241,8 +242,7 @@ def _class_step(kind, spec, rep, ctx):
         return [(STAGE, st)], tx, st.GIVES or rep
     cls = _class(path, Pipe, cat)
     if issubclass(cls, Stage): # (a Stage is a Pipe too, but processes rather than encodes and decodes)
-        raise ConfigError(f"{cat} class step: {path} is a Stage, not a Pipe that encodes and decodes: name it in a signal, "
-                          "sync or wave step")
+        raise ConfigError(_s.class_step_is_a_stage_not(cat=cat, path=path))
     rx = cls(**args)
     return [(DECODE, rx)], [(ENCODE, cls(**args))], rx.DECODE_GIVES or _GIVES[cat]
 
@@ -292,13 +292,13 @@ def _word(m, where):
         from ... import sequence
         w = sequence.load(name, **(m.get("args") or {}))
         if not hasattr(w, "bits") or not hasattr(w, "value"):
-            raise ConfigError(f"{where}: {name!r} is not a word")
+            raise ConfigError(_s.is_not_a_word(where=where, name=name))
         return w.bits, None, "msb"
     w = _need(m, "word", where)
     if (n := word_literal(w)) is not None:
         return w, m.get("bits", n), m.get("order", "msb")
     if "bits" not in m:
-        raise ConfigError(f"{where}: the word {w!r} needs `bits`, its length (or write it as 0x or 0b digits)")
+        raise ConfigError(_s.the_word_needs_bits_its_length(where=where, w=w))
     return w, m["bits"], m.get("order", "msb")
 
 def _given(spec, keys, **convert):
@@ -325,7 +325,7 @@ def tuned(spec):
         return spec
     kind = dict.get(spec, cat)
     if not isinstance(inside, dict):
-        raise ConfigError(f'{cat} {kind}: "tune" is the step\'s tuning settings, {{name: value}}, not {inside!r}')
+        raise ConfigError(_s.tune_is_the_step_s_tuning(cat=cat, kind=kind, inside=inside))
     keys = step_keys(cat, kind) if kind in REGISTRY[cat] else None
     for k in dict.keys(inside) if keys is not None else ():
         if k not in keys or not keys[k].tune:
@@ -401,13 +401,12 @@ def build(spec, rep, ctx):
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
         near = "".join(_config.suggest(k, REGISTRY) for k in dict.keys(spec)) if not cats else ""
-        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
+        raise ConfigError(_s.a_profile_step_names_one_category(sorted_registry=sorted(REGISTRY), dict_dict_items=dict(dict.items(spec)), near=near))
     cat = cats[0]
     kind = spec[cat]
     _work.count("step_builds")
     if kind not in REGISTRY[cat]:
-        raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
-                          f"(have {', '.join(sorted(REGISTRY[cat]))})")
+        raise ConfigError(_s.step_no_kind_have(cat=cat, kind=kind, config_suggest_kind=_config.suggest(kind, REGISTRY[cat]), join_sorted_registry=', '.join(sorted(REGISTRY[cat]))))
     keys, given = KEYS.get((cat, kind)), spec
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):

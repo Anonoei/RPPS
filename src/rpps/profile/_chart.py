@@ -22,6 +22,8 @@ from .. import _config
 from ..errors import ConfigError
 from ._chart_render import text, mermaid, html
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Chart:
     """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "link", "parents", "children",
@@ -56,7 +58,7 @@ def split(ref):
         return domain, rest
     if _config.find("profile", ref) is not None:
         return "profile", ref
-    raise FileNotFoundError(f"{ref}: no definition (a profile's name, or <resource>/<name>: resource one of {_config.domains()})")
+    raise FileNotFoundError(_s.no_definition_a_profile_s_name(ref=ref, config_domains=_config.domains()))
 
 def chart(ref, **params):
     """The Chart of a definition: a profile by name ("dvbs2/normal"), any other by its path ("crc/crc32_ieee").
@@ -69,7 +71,7 @@ def chart(ref, **params):
     declared = obj.get("params") or {}
     unknown = sorted(set(params) - set(declared))
     if unknown:
-        raise ConfigError(f"{full}: no params {unknown} (it takes {sorted(declared) or 'none'})")
+        raise ConfigError(_s.no_params_it_takes(full=full, unknown=unknown, sorted_declared_or=sorted(declared) or 'none'))
     values = {k: v for k, v in {**_config.examples(obj), **params}.items() if v is not None}
     data = {"ref": full, "file": _shown(file), "comment": obj.get("comment", ""), "standard": obj.get("ref", ""),
             "tags": list(obj.get("tags") or []), "link": _config.check_link(obj.get("link"), "link"), "abstract": bool(obj.get("abstract")),

@@ -30,6 +30,8 @@ import numpy as np
 
 from ....math.gf2 import fwht
 from .tcm import label_windows
+from .... import _strings
+_s = _strings.of(__name__)
 
 def _poly_str(p):
     return " + ".join(("1" if d == 0 else ("D" if d == 1 else f"D^{d}")) for d in range(p.bit_length()) if p >> d & 1)
@@ -99,13 +101,13 @@ def _encoder(g_f, g_b):
 def encode(u, g_f, g_b):
     """Parity of an RSC encoder from the all-zero state: p = u g_f / g_b (g_b needs a D^0 term)"""
     if not g_b & 1:
-        raise ValueError("g_b has no D^0 term: not a recursive encoder")
+        raise ValueError(_s.g_b_has_no_d())
     return _encoder(int(g_f), int(g_b)).encode(np.asarray(u, dtype=np.int64) & 1, terminate=False)[0]
 
 def invert(p, g_f, g_b):
     """The information an RSC encoder (from the all-zero state) made p from: u = p g_b / g_f (g_f needs a D^0 term)"""
     if not g_f & 1:
-        raise ValueError("g_f has no D^0 term: not invertible")
+        raise ValueError(_s.g_f_has_no_d())
     return encode(p, g_b, g_f) # the same recursion, the roles of the polynomials swapped
 
 def turbo_interleaver(S, P2, g_f, g_b, min_frames=None):
@@ -116,7 +118,7 @@ def turbo_interleaver(S, P2, g_f, g_b, min_frames=None):
     P2 = np.asarray(P2, dtype=np.int64) & 1
     F, K = S.shape
     if F < (min_frames or int(np.ceil(np.log2(K))) + 8):
-        raise ValueError(f"{F} frames cannot tell {K} positions apart: need about log2(K) + 8")
+        raise ValueError(_s.frames_cannot_tell_positions_apart_need(f=F, k=K))
     U = np.array([invert(p, g_f, g_b) for p in P2]).astype(np.int64)
     # agreement of every (u' position, s position) pair over the frames, as +-1 correlations
     A = (1 - 2*U).T @ (1 - 2*S) # (K, K)
@@ -137,7 +139,7 @@ def turbo_interleaver_soft(Ls, Lp2, g_f, g_b, beam=4, expand=3, repair=2):
     Tp = np.tanh(np.clip(np.asarray(Lp2, dtype=np.float64), -30, 30)/2)
     F, K = Ts.shape
     if not g_f & 1:
-        raise ValueError("g_f has no D^0 term")
+        raise ValueError(_s.g_f_has_no_d_0())
     fd, bd = _taps(g_f), _taps(g_b)
 
     def known(t, perm, skip=None):

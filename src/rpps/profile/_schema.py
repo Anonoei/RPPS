@@ -9,7 +9,7 @@ _ANY = ("id", "comment", "when", "per_channel", "message", "$use", "$with", "met
 
 # A setting's name in plain words, where its key alone doesn't say it (else the key, "_" as spaces)
 TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's parameters", "atten_db": "Stopband attenuation [dB]",
-          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Centre frequency", "cfo": "Remove frequency offset",
+          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Center frequency", "cfo": "Remove frequency offset",
           "conv": "Convolutional code", "cp": "Cyclic prefix", "cpm": "CPM modulation", "cps": "Cyclic prefixes",
           "fc": "Block's frequency [Hz]", "fmax": "Largest offset", "gap_s": "Gap between bursts [s]", "h": "Modulation index",
           "hysteresis_db": "Hysteresis [dB]", "ident": "Cell wanted", "iters": "Passes", "ki": "Integral gain",

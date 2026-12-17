@@ -22,6 +22,8 @@ from .. import _memory
 from . import settings
 from .frame import Result
 from .. import _env
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Executor:
     """Runs batches of frames. Subclasses set `capacity` (batches in flight before the scheduler waits)"""
@@ -173,7 +175,7 @@ class _Joined:
 def _run(worker, batch):
     out = list(worker(batch))
     if len(out) != len(batch) or any(not isinstance(r, Result) or r.seq != f.seq for r, f in zip(out, batch)):
-        raise RuntimeError("a worker gives one Result per frame, in the order given")
+        raise RuntimeError(_s.a_worker_gives_one_result_per())
     return out
 
 def make(executor="inline", **kw):
@@ -183,5 +185,5 @@ def make(executor="inline", **kw):
     kinds = {"inline": InlineExecutor, "thread": ThreadExecutor, "process": ProcessExecutor}
     if executor not in kinds:
         from ..errors import ConfigError
-        raise ConfigError(f"no executor {executor!r}, have {sorted(kinds)}")
+        raise ConfigError(_s.no_executor_have(executor=executor, sorted_kinds=sorted(kinds)))
     return kinds[executor](**kw)

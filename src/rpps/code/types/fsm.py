@@ -3,6 +3,8 @@ import numpy as np
 from ... import _accel
 from .code_type import CodeType, register
 from .trellis import Trellis
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("fsm")
 class fsm(CodeType):
@@ -38,9 +40,9 @@ class fsm(CodeType):
         nxt, out = nxt.reshape(-1, U), out.reshape(-1, U)
         S = len(nxt)
         if out.shape != nxt.shape:
-            raise ValueError(f"next {nxt.shape} and output {out.shape} tables differ")
+            raise ValueError(_s.next_and_output_tables_differ(nxt_shape=nxt.shape, out_shape=out.shape))
         if nxt.min() < 0 or nxt.max() >= S or out.min() < 0 or out.max() >= 1 << n:
-            raise ValueError("Table entries out of range")
+            raise ValueError(_s.table_entries_out_of_range())
         self.k, self.n, self.S, self.U = k, n, S, U
         self.next, self.out = nxt, out
         self.start, self.end, self.tail = start, end, int(tail)
@@ -48,19 +50,19 @@ class fsm(CodeType):
         if symbols is not None:
             b = int(symbols["bits"])
             if n % b:
-                raise ValueError(f"{n}-bit words don't split into {b}-bit symbols")
+                raise ValueError(_s.bit_words_don_t_split_into(n=n, b=b))
             if ("levels" in symbols) == ("points" in symbols):
-                raise ValueError("symbols: give \"levels\" (amplitudes) or \"points\" ([re, im] pairs)")
+                raise ValueError(_s.symbols_give_levels_amplitudes_or_points())
             if "points" in symbols:
                 pts = np.asarray(symbols["points"], dtype=np.float64).reshape(-1, 2)
                 self.sym_bits, self.levels, self.dims = b, pts[:, 0] + 1j*pts[:, 1], 2
             else:
                 self.sym_bits, self.levels = b, np.asarray(symbols["levels"], dtype=np.float64)
             if len(self.levels) != 1 << b:
-                raise ValueError(f"{1 << b} levels needed for {b}-bit symbols")
+                raise ValueError(_s.levels_needed_for_bit_symbols(b=1 << b, b_2=b))
         self.length = None if length is None else int(length)
         if self.length is not None and (self.length <= 0 or self.length % k):
-            raise ValueError(f"length {self.length}: a positive number of {k}-bit input words")
+            raise ValueError(_s.length_a_positive_number_of_bit(length=self.length, k=k))
         # What a step takes in decoding: n bits, or n/bits amplitudes (points) of them
         self.per = n if symbols is None else n // self.sym_bits
         if self.length is None:
@@ -71,7 +73,7 @@ class fsm(CodeType):
         word_bits = ((np.arange(1 << n)[:, None] >> np.arange(n - 1, -1, -1)) & 1)
         tr = self.trellis = Trellis(nxt, out, word_bits) # A branch's label is its output word
         if not tr.pred_valid[:, :, 0].all():
-            raise ValueError("Some state can't be reached")
+            raise ValueError(_s.some_state_can_t_be_reached())
         self.out_bits = tr.words[0] # (S, U, n)
         # For rpps._native: branch j into s sends word _pat[s, j]; _tab holds each word's bits (or its amplitudes)
         self._pred = np.ascontiguousarray(tr.pred_state[0], dtype=np.int32)

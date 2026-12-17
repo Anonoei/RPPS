@@ -7,7 +7,7 @@
     "the quarter turns taken off, the carrier phase (2nd power), BPSK;",
     "then the blocks by '+*' SYN SYN SOH (either sense: the phase is known only to 180 degrees) and each block's",
     "characters and CRC. Bits come directly: no differential decoding.",
-    "demod 'none' takes (and transmits) the complex MSK itself, centred on `centre`:",
+    "demod 'none' takes (and transmits) the complex MSK itself, centered on `center`:",
     "transmitting makes that, not the AM carrier or the pre-key:",
     "a call sends one block, its fields the header's characters, its data the text (STX first) to the suffix (ETX",
     "added)"
@@ -26,8 +26,8 @@
     "demod": {
       "default": "am",
       "choices": {
-        "am": {"centre": 1800.0},
-        "none": {"centre": 0.0}
+        "am": {"center": 1800.0},
+        "none": {"center": 0.0}
       },
       "comment": "am: the capture is the AM channel; none: complex MSK baseband"
     },
@@ -55,7 +55,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 2000.0, "atten_db": 40, "when": "demod == 'am'"},
     {"wave": "am", "alpha": 0.01, "when": "demod == 'am'"},
-    {"signal": "shift", "freq": {"expr": "-demod.centre"}},
+    {"signal": "shift", "freq": {"expr": "-demod.center"}},
     {"wave": "shape", "pulse": "halfsine/msk_10sps", "sps": 10},
     {"sync": "timing"},
     {"code": "scramble", "id": "turn_high", "sequence": "msk_turn_high", "step": 180, "length": 4},

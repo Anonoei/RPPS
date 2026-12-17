@@ -8,6 +8,8 @@ from .pll import PILoop
 from .ted import DETECTORS
 from ... import _effort
 from ...math import interp
+from ... import _strings
+_s = _strings.of(__name__)
 
 class TLL(Stage):
     """Symbol timing by a timing locked loop: samples at `sps` in (after their matched filter), one symbol each out
@@ -25,7 +27,7 @@ class TLL(Stage):
 
     def __init__(self, sps=None, bw=0.01, damping=0.7071, name="timing", ted="zx"):
         if ted not in DETECTORS:
-            raise ValueError(f"TLL: ted {ted!r}, one of {sorted(DETECTORS)}")
+            raise ValueError(_s.tll_ted_one_of(ted=ted, sorted_detectors=sorted(DETECTORS)))
         self.sps, self.bw, self.damping, self.name, self.ted = sps, bw, damping, name, ted
 
     def __str__(self):
@@ -39,7 +41,7 @@ class TLL(Stage):
     def step(self, x, st, meta):
         sps = float(self.sps or meta.sps)
         if sps <= 1:
-            raise ValueError(f"TLL needs more than 1 sample per symbol, got {sps}")
+            raise ValueError(_s.tll_needs_more_than_1_sample(sps=sps))
         st.buf = np.concatenate((st.buf, np.asarray(x, dtype=np.complex64)))
         end = st.base + len(st.buf)
         if st.t is None:

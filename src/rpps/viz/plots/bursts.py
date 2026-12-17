@@ -3,6 +3,8 @@ import numpy as np
 
 from ..base import axes, styled, subplots
 from ...math.spectral import spectrogram
+from ... import _strings
+_s = _strings.of(__name__)
 
 # Tx types: categorical hues, in order (none of the status hues); a burst's place: status hues, each with its own hatch
 TX = ["#3987e5", "#199e70", "#d55181", "#9085e9", "#5598e7", "#3fc1c9", "#e87ba4", "#8b8b8b"]
@@ -183,7 +185,7 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
     the plan's carriers, not a filtered band's empty edges), at most `cols`
     time columns (the frames' power averaged), time along [ms]; returns the image"""
     if Fs is None:
-        raise ValueError("viz.bursts: the capture's Fs with x")
+        raise ValueError(_s.viz_bursts_the_capture_s_fs())
     a, b = max(int(xlim[0]*1e-3*Fs), 0), min(int(np.ceil(xlim[1]*1e-3*Fs)), len(x))
     hop = nfft//2
     n = (b - a - nfft)//hop + 1
@@ -218,7 +220,7 @@ def burst_timing(ax, check, by="carrier"):
         ax = axes(ax, layout="constrained")
         c = check
         if by not in ("carrier", "slot", "kind"):
-            raise ValueError(f"burst_timing: by carrier, slot or kind, not {by!r}")
+            raise ValueError(_s.burst_timing_by_carrier_slot_or(by=by))
         key = {"carrier": lambda w: w.freq, "slot": lambda w: (w.frame, w.slot), "kind": lambda w: w.tx_type}[by]
         pts = [(r["start"], 1e6*e, key(w)) for r, e, w in zip(c.bursts, c.error, c.window) if w is not None]
         ax.axhspan(-1e6*c.tol, 1e6*c.tol, color="0.5", alpha=0.15, lw=0)
@@ -271,7 +273,7 @@ def burst_stack(ax, result, kind=0, what="phase"):
                            extent=ext)
             label = "magnitude (over the median)"
         else:
-            raise ValueError(f"burst_stack: what is phase or magnitude, not {what!r}")
+            raise ValueError(_s.one_of(what="burst_stack: what", choices=('phase', 'magnitude'), got=what))
         ax.figure.colorbar(im, ax=ax, pad=0.01, fraction=0.03, label=label)
         n = rows[0].known[1] if rows[0].known else 0
         for v in (-0.5, n - 0.5):
@@ -305,7 +307,7 @@ def burst_terminals(ax, result, x="cfo", y="gain", by="slot"):
         ax = axes(ax, layout="constrained")
         for k in (x, y):
             if k not in TERMINAL:
-                raise ValueError(f"burst_terminals: a measure is one of {sorted(TERMINAL)}, not {k!r}")
+                raise ValueError(_s.one_of(what="burst_terminals: a measure", choices=sorted(TERMINAL), got=k))
         ok = [b for b in result.bursts if b.ok]
         fx, lx = TERMINAL[x]
         fy, ly = TERMINAL[y]
@@ -313,7 +315,7 @@ def burst_terminals(ax, result, x="cfo", y="gain", by="slot"):
             ax.plot([fx(b) for b in ok], [fy(b) for b in ok], "o", ms=4, color=TX[0], alpha=0.8)
         else:
             if by not in ("slot", "kind"):
-                raise ValueError(f"burst_terminals: by slot, kind or None, not {by!r}")
+                raise ValueError(_s.burst_terminals_by_slot_kind_or(by=by))
             key = (lambda b: b.slot) if by == "slot" else (lambda b: b.kind)
             colour, shown, other = _groups([key(b) for b in ok])
             for g in shown + (["other"] if other else []):
@@ -340,7 +342,7 @@ def plan_evidence(axs, guess):
         a, b = axs
         sc = guess.scores
         if sc is None:
-            raise ValueError("plan_evidence: a learn_plan Guess or NoPlan error (their scores)")
+            raise ValueError(_s.plan_evidence_a_learn_plan_guess())
         if sc["quantum"] is None:
             a.set_title(f"BTU given: {1e3*sc['btu']:.4g} ms", fontsize="medium")
         else:

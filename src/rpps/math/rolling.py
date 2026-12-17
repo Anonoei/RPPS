@@ -1,6 +1,8 @@
 """Rolling statistics of a 1-D array"""
 import numpy as np
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def percentile_filter(x, percentile, size, mode="nearest"):
     """The `percentile` (0-100) of every window of `size` samples centred on each sample of `x` (a rolling median at 50)
@@ -12,18 +14,18 @@ def percentile_filter(x, percentile, size, mode="nearest"):
     x = np.asarray(x)
     size = int(size)
     if x.ndim != 1:
-        raise ValueError("percentile_filter takes a 1-D array")
+        raise ValueError(_s.percentile_filter_takes_a_1_d())
     if size < 1:
-        raise ValueError("size must be at least 1")
+        raise ValueError(_s.at_least(what="size", least=1, got=size))
     if not 0 <= percentile <= 100:
-        raise ValueError("percentile must be within 0..100")
+        raise ValueError(_s.percentile_must_be_within_0())
     if len(x) == 0:
         return x.copy()
     rank = min(int(size*percentile/100), size - 1)
     lo, hi = size//2, (size - 1)//2
     pad_mode = {"nearest": "edge", "reflect": "symmetric", "mirror": "reflect", "wrap": "wrap", "constant": "constant"}.get(mode)
     if pad_mode is None:
-        raise ValueError(f"mode must be nearest, reflect, mirror, wrap or constant, not {mode!r}")
+        raise ValueError(_s.one_of(what="mode", choices=('nearest', 'reflect', 'mirror', 'wrap', 'constant'), got=mode))
     xp = np.pad(x, (lo, hi), mode=pad_mode)
     win = np.lib.stride_tricks.sliding_window_view(xp, size)
     out = np.empty(len(x), dtype=x.dtype)

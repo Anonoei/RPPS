@@ -7,6 +7,8 @@ from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align_csi, align_weighted, FLUSH
 from ..base.control import anchor
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Carriers(Modulation):
     """OFDM carrier allocation, the symbol-transform part of OFDM: data symbols <-> the carrier values of each OFDM symbol
@@ -113,7 +115,7 @@ class Carriers(Modulation):
                     break
                 ahead += 1
                 if ahead > m.cycle_end:
-                    raise ValueError(f"{self}: no symbol of the map carries data")
+                    raise ValueError(_s.no_symbol_of_the_map_carries(value=self))
             if len(x) - i < n and not flush:
                 break
             for j in range(ahead + 1):
@@ -148,9 +150,9 @@ class Carriers(Modulation):
         csi = None
         if data.csi is not None or ctx.get((self, False, "csi")) is not None:
             if m.differential:
-                raise StreamError(f"{self}: differential cells take no channel estimates")
+                raise StreamError(_s.differential_cells_take_no_channel_estimates(value=self))
             if data.weights is not None:
-                raise StreamError(f"{self}: weights and channel estimates together")
+                raise StreamError(_s.weights_and_channel_estimates_together(value=self))
             x, csi = align_csi(ctx, (self, False), data, m.n_fft, pad=False, log=self.log)
             w = None
         else:

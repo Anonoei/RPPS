@@ -40,6 +40,8 @@ from ..base.types import Category, Rep
 from ..base.control import anchor, emit
 from ..errors import ConfigError
 from .fields import Schema
+from .. import _strings
+_s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "skip", "order", "delimiter", "length", "align", "check", "bits", "delimited", "trailer", "pad_last"}
 DELIMITER_KEYS = {"fields", "crc", "after", "match", "comment"}
@@ -53,21 +55,20 @@ class Delimited(Pipe):
     def __init__(self, spec, name="delimited"):
         from .serial import load
         if bad := sorted(set(spec) - KEYS):
-            raise ConfigError(f"link delimited {name}: unknown keys {bad}; it takes {sorted(KEYS)}")
+            raise ConfigError(_s.unknown_keys(where=f"link delimited {name}", bad=bad, known=sorted(KEYS)))
         self.name = name
         self.skip, self.align = int(spec.get("skip", 0)), 8*int(spec.get("align", 1))
         self.lsb = spec.get("order", "msb") == "lsb"
         if spec.get("order", "msb") not in ("msb", "lsb") or self.skip < 0 or self.align < 8:
-            raise ConfigError(f"link delimited {name}: order is msb or lsb, skip 0 or more, align 1 or more")
+            raise ConfigError(_s.link_delimited_order_is_msb_or(name=name))
         d = spec.get("delimiter")
         if not isinstance(d, dict) or "fields" not in d or set(d) - DELIMITER_KEYS or "length" not in spec:
-            raise ConfigError(f"link delimited {name}: needs \"length\" and a \"delimiter\" with \"fields\" "
-                              f"(takes {sorted(DELIMITER_KEYS)})")
+            raise ConfigError(_s.link_delimited_needs_length_and_a(name=name, sorted_delimiter_keys=sorted(DELIMITER_KEYS)))
         order = "lsb" if self.lsb else "msb"
         self.fields = Schema(d["fields"], order, f"delimited {name} fields")
         self.after = Schema(d.get("after", []), order, f"delimited {name} after")
         if self.fields.fixed_bits is None or self.after.fixed_bits is None:
-            raise ConfigError(f"link delimited {name}: a delimiter's fields have fixed sizes")
+            raise ConfigError(_s.link_delimited_a_delimiter_s_fields(name=name))
         self.crc = load(f"crc/{d['crc']}").encoder if d.get("crc") else None
         self.match, self.length = d.get("match"), str(spec["length"])
         self.size = self.fields.fixed_bits + (self.crc.width if self.crc else 0) + self.after.fixed_bits
@@ -108,15 +109,13 @@ class Delimited(Pipe):
             head = np.zeros(0, bool)
             if self.delimited:
                 if len(sent) % 8 or not self.length.isidentifier():
-                    raise ValueError(f"link delimited {self.name}: a record of whole bytes, its length a field's "
-                                     f"name to transmit (not {self.length!r}, {len(sent)} bits)")
+                    raise ValueError(_s.link_delimited_a_record_of_whole(name=self.name, length=self.length, len_sent=len(sent)))
                 head = self.fields.build({self.length: len(sent)//8})
                 if self.crc is not None:
                     head = np.concatenate((head, self.crc.field(head)))
                 head = np.concatenate((head, self.after.build({})))
                 if self._delimiter(head) is None:
-                    raise ConfigError(f"link delimited {self.name}: the delimiter built doesn't match {self.match!r}: "
-                                      "give its fields a \"default\"")
+                    raise ConfigError(_s.link_delimited_the_delimiter_built_doesn(name=self.name, match=self.match))
             fill = -(len(head) + len(sent)) % self.align if self.pad_last and self.delimited else 0
             body = np.concatenate((np.zeros(self.skip, bool), head, sent, np.zeros(fill, bool)))
             n = len(body) + self.trailer

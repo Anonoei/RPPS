@@ -32,6 +32,8 @@ from .. import settings
 from .waveform import envelope
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram, bins_for
+from ... import _strings
+_s = _strings.of(__name__)
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
@@ -234,7 +236,7 @@ def features(x, Fs, lo=None, hi=None, pfa=1e-3, orders=(1, 2, 4, 8, 12), mask=Tr
     inf) are a ValueError that says so"""
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
     if not np.all(np.isfinite(x)):
-        raise ValueError("features: the samples are not all finite (NaN or inf)")
+        raise ValueError(_s.features_the_samples_are_not_all())
     with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
         return _features(x, Fs, lo, hi, pfa, orders, mask)
 
@@ -324,7 +326,7 @@ def scf(x, Fs, nfft=64, frames=None, hop=None):
     P = (len(x) - nfft)//hop + 1 if frames is None else frames
     P = int(2**int(np.log2(max(P, 2))))
     if (P - 1)*hop + nfft > len(x):
-        raise ValueError("Too few samples for the frames asked")
+        raise ValueError(_s.too_few_samples_for_the_frames())
     idx = np.arange(nfft)[None, :] + hop*np.arange(P)[:, None]
     X = np.fft.fftshift(fft(x[idx]*np.hamming(nfft), axis=1), axes=1) # P x nfft channels
     k = np.arange(-nfft//2, nfft//2)

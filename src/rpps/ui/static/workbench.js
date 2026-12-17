@@ -1900,7 +1900,7 @@ const PLOTS = {
     waterfall(p, g, w, h, buffer) {
         const {rows, bins} = p.shown;
         plotting.image(g, new Uint8Array(buffer), bins, rows, w, h);
-        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards`;
+        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downward`;
     },
     // the whole file, however long, with the part being looked at marked
     file(p, g, w, h, buffer, colour) {

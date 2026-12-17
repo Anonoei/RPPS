@@ -23,6 +23,8 @@ from . import control as _control
 from . import parallel as _parallel
 from . import detect as _detect
 from .runner import Runner, Slot
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _warn(msg):
     import warnings
@@ -84,7 +86,7 @@ class Profile:
         self._loaded, self._variants = False, {}
         self._sync = {k: _config.Keys(dict(v)) for k, v in (sync or {}).items()} # (what reads them is recorded: _check_keys)
         if "steps" not in obj or not obj["steps"]:
-            raise ConfigError(f"profile {name}: no steps")
+            raise ConfigError(_s.profile_no_steps(name=name))
         self.obj = obj = _tracked(obj)
         try:
             self.steps = self._build()
@@ -93,24 +95,22 @@ class Profile:
         branch = [self.steps[-1]] if self.steps and self.steps[-1].category == "branch" else [] # (its `frame` can be driven)
         self.controls = _control.parse(self._word_controls(obj.get("controls")), self.flat(self.steps) + branch, f"profile {name}")
         if self.steps[-1].category == "branch" and obj.get("parallel"):
-            raise ConfigError(f"profile {name}: a parallel region and branches together are not supported")
+            raise ConfigError(_s.profile_a_parallel_region_and_branches(name=name))
         for header, e in self.controls.items():
             if not e.params:
                 continue
             hits = [st for st in self.steps if st.id == header]
             if not hits or not self._cuts(hits[0]):
-                raise ConfigError(f"profile {name}: controls[{header!r}] \"params\" load a burst's own steps: only a burst "
-                                  f"or search step's entry has them")
+                raise ConfigError(_s.profile_controls_params_load_a_burst(name=name, header=header))
             if bad := sorted(set(e.params) - set(self.params)):
-                raise ConfigError(f"profile {name}: controls[{header!r}] gives {bad}, which are not params of the profile "
-                                  f"({sorted(self.params)})")
+                raise ConfigError(_s.profile_controls_gives_which_are_not(name=name, header=header, bad=bad, sorted_params=sorted(self.params)))
         _config.check_link(obj.get("link"), f"profile {name}")
         self.region = _parallel.plan(obj.get("parallel"), self.steps, self.controls, f"profile {name}")
         self.capture = self._captures(obj.get("capture"))
         self.detect = None
         if obj.get("detect") is not None:
             if self.region is not None:
-                raise ConfigError(f"profile {name}: \"detect\" and a parallel region together are not supported")
+                raise ConfigError(_s.profile_detect_and_a_parallel_region(name=name))
             self.detect = _detect.Detect(obj["detect"], dict(obj.get("params") or {}), self.flat(self.steps), self.kinds(),
                                          f"profile {name}")
         self._check_keys()
@@ -121,7 +121,7 @@ class Profile:
         if not params:
             return self
         if not self._loaded:
-            raise ConfigError(f"profile {self.name}: controls \"params\" need a profile loaded by name (rp.profile.load)")
+            raise ConfigError(_s.profile_controls_params_need_a_profile(name=self.name))
         key = _control.field_key(params)
         if key not in self._variants:
             base = {k: v for k, v in self.given.items() if k not in entry.params}
@@ -135,8 +135,7 @@ class Profile:
         spec = dict(spec or {})
         unknown = set(spec) - set(self.kinds()) - set(self.kinds(parallel=True))
         if unknown:
-            raise ConfigError(f"profile {self.name}: capture rules for kinds it doesn't give: {sorted(unknown)} "
-                              f"(gives {sorted(self.kinds())})")
+            raise ConfigError(_s.profile_capture_rules_for_kinds_it(name=self.name, sorted_unknown=sorted(unknown), sorted_kinds=sorted(self.kinds())))
         return Captures(spec, f"profile {self.name}: capture", self.params)
 
     # A profile's keys others read: what it needs to run (rpps.profile.info, the catalogue)
@@ -249,7 +248,7 @@ class Profile:
         specs = list(self.obj["steps"])
         at = [i for i, s in enumerate(specs) if "branch" in s]
         if at and (len(at) > 1 or at[0] != len(specs) - 1):
-            raise ConfigError(f"profile {self.name}: one branch step, the last (it ends the chain)")
+            raise ConfigError(_s.profile_one_branch_step_the_last(name=self.name))
         built, known = self._chain(specs[:-1] if at else specs, Rep.SAMPLES, ctx)
         if at:
             built.append(self._branch(specs[-1], built[-1].gives if built else Rep.SAMPLES, ctx, known))
@@ -289,14 +288,14 @@ class Profile:
         where = f"profile {self.name}: branch {spec['branch']!r}"
         branches = spec.get("branches")
         if not isinstance(branches, dict) or not branches:
-            raise ConfigError(f"{where}: needs 'branches': {{name: [steps]}}")
+            raise ConfigError(_s.needs_branches(where=where))
         only = spec.get("transmit_only", [])
         if not isinstance(only, list) or (bad := sorted(set(only) - set(branches))):
-            raise ConfigError(f"{where}: \"transmit_only\" is a list of its branches, not {bad if isinstance(only, list) else only!r}")
+            raise ConfigError(_s.transmit_only_is_a_list_of(where=where, bad_if_isinstance=bad if isinstance(only, list) else only))
         read = [b for b in branches if b not in only]
         order = list(spec.get("order", read))
         if sorted(order) != sorted(read):
-            raise ConfigError(f"{where}: order {order} is not the branches read {sorted(read)}")
+            raise ConfigError(_s.order_is_not_the_branches_read(where=where, order=order, sorted_read=sorted(read)))
         sent = {name: branches[name] for name in only} # (built to transmit: what a receiver doesn't read)
         nested, tx_only, failed = {}, {}, []
         for into, chains in ((nested, {name: branches[name] for name in order}), (tx_only, sent)):
@@ -310,7 +309,7 @@ class Profile:
         ids = [st.id for chain in [*nested.values(), *tx_only.values()] for st in chain]
         dup = sorted({i for i in ids if ids.count(i) > 1})
         if dup:
-            raise ConfigError(f"{where}: step ids {dup} are in several branches (a control names one step)")
+            raise ConfigError(_s.step_ids_are_in_several_branches(where=where, dup=dup))
         return Step("branch", str(spec["branch"]), [], [], rep, rep, spec, nested, str(spec.get("id", spec["branch"])),
                     {"frame": "live"} if "frame" not in spec else {}, # (frames a control starts, when it has no fixed length)
                     tx_branches=tx_only)
@@ -394,7 +393,7 @@ class Profile:
         where = f"profile {self.name}: {built[i].kind} {built[i].id!r}"
         j = next((k for k in range(i + 1, len(built)) if built[k].gives == Rep.CHANNEL), None)
         if j is None:
-            raise ConfigError(f"{where}: no step after it maps symbols to bits, to make its symbols with")
+            raise ConfigError(_s.no_step_after_it_maps_symbols(where=where))
         ctx = _steps.context(self.params, self.obj.get("defaults", {}), self._sync)
         fresh, rep = [], built[i].gives
         for k in range(i + 1, j + 1):
@@ -419,7 +418,7 @@ class Profile:
         spec, where = built[i].spec, f"profile {self.name}: {built[i].kind} {built[i].id!r}"
         j = next((k for k in range(i + 1, len(built)) if built[k].gives == Rep.CHANNEL), None)
         if j is None:
-            raise ConfigError(f"{where}: no step after it maps symbols to bits, to make its waveform with")
+            raise ConfigError(_s.profile_no_step_after_it_maps_symbols(where=where))
         from ..sequence.word import word_bits
         from .steps._core import _word
         word, n_bits, order = _word(spec, where)
@@ -486,7 +485,7 @@ class Profile:
         kinds = set(kinds)
         unknown = kinds - set(have)
         if unknown:
-            raise ConfigError(f"profile {self.name}: no message kinds {sorted(unknown)} (gives {sorted(have)})")
+            raise ConfigError(_s.profile_profile_no_message_kinds_gives(name=self.name, sorted_unknown=sorted(unknown), sorted_have=sorted(have)))
         return self._feeding({have[k] for k in kinds})
 
     def _feeding(self, need):
@@ -560,21 +559,18 @@ class Profile:
             start, applied = source.REP, source.APPLIED
         if batch is not None:
             if parallel is not None or progress is not None or workers is not None or self.detect:
-                raise ConfigError(f"profile {self.name}: rx(batch=) does not go with parallel, progress, workers or a "
-                                  f"searching \"detect\"")
+                raise ConfigError(_s.profile_rx_batch_does_not_go(name=self.name))
             from .compiled import CompiledRx
             return CompiledRx(self, batch, kinds, start=start, applied=applied, source=source)
         if workers is not None:
             if parallel is not None or progress is not None or (self.detect is not None and self.detect.searching(self.given)):
-                raise ConfigError(f"profile {self.name}: rx(workers=) does not go with parallel, progress or a \"detect\" "
-                                  f"that searches")
+                raise ConfigError(_s.profile_rx_workers_does_not_go(name=self.name))
             from .pipeline import PipelineRx
             how = {"start": start, "applied": tuple(applied), "kinds": None if kinds is None else tuple(kinds)}
             return PipelineRx(self, workers, how)
         if self.detect is not None and self.detect.searching(self.given):
             if parallel is not None:
-                raise ConfigError(f"profile {self.name}: \"detect\" with a parallel region is not supported (give "
-                                  f"{self.detect.params} to run without it)")
+                raise ConfigError(_s.profile_detect_with_a_parallel_region(name=self.name, detect_params=self.detect.params))
             if kinds is not None:
                 self.needed(kinds) # (a kind the profile doesn't give: said now)
             return _detect.DetectRunner(self, {"start": start, "applied": applied},
@@ -607,11 +603,11 @@ class Profile:
         steps = prune([st for st in self._build() if keep(st)])
         bursts = any(self._cuts(st) for st in steps) # (a burst step: each burst on a worker, no region needed)
         if parallel is not None and self.region is None and not bursts:
-            raise ConfigError(f"profile {self.name}: has no parallel region (no \"parallel\" in its definition) and no burst step")
+            raise ConfigError(_s.profile_has_no_parallel_region_no(name=self.name))
         if parallel is not None and self.region is not None and bursts:
-            raise ConfigError(f"profile {self.name}: a burst step and a parallel region together are not supported")
+            raise ConfigError(_s.profile_a_burst_step_and_a(name=self.name))
         if not steps:
-            raise ConfigError(f"profile {self.name}: no step left to receive{'' if kinds is None else f' {sorted(kinds)}'} with")
+            raise ConfigError(_s.profile_no_step_left_to_receive(name=self.name, if_kinds_is='' if kinds is None else f' {sorted(kinds)}'))
         if (k := next((i for i, st in enumerate(steps) if self._cuts(st)), None)) is not None:
             run = self._burst_rx(steps, k, lambda p: prune([st for st in p._build() if keep(st)]), parallel,
                                  {"start": start, "applied": applied, "kinds": kinds})
@@ -649,7 +645,7 @@ class Profile:
         from .burst import BurstRunner
         where = f"profile {self.name}"
         if sum(map(self._cuts, steps)) > 1:
-            raise ConfigError(f"{where}: one burst step")
+            raise ConfigError(_s.one_burst_step(where=where))
         pre = Runner(self._slots(steps[:k]), f"{self.name} rx", self.controls, "rx", profile=self.name) if k else None
         entry = self.controls.get(steps[k].id)
         made, idle = {}, {}
@@ -688,9 +684,9 @@ class Profile:
         from .branch import BranchRunner, BranchChain, _Bus, Exit, EXIT, in_items, Counters
         from .steps import Step, STAGE
         if parallel is not None:
-            raise ConfigError(f"profile {self.name}: branches and a parallel region together are not supported")
+            raise ConfigError(_s.profile_branches_and_a_parallel_region(name=self.name))
         if any(map(self._cuts, self.flat(steps))):
-            raise ConfigError(f"profile {self.name}: a burst step inside a branch is not supported")
+            raise ConfigError(_s.profile_a_burst_step_inside_a(name=self.name))
         nested = steps[-1].obj
         owner = {st.id: name for name, chain in nested.items() for st in chain}
         for e in self.controls.values():
@@ -698,8 +694,7 @@ class Profile:
             for sid in e.drive:
                 to = owner.get(sid)
                 if frm is not None and to is not None and list(nested).index(to) < list(nested).index(frm):
-                    raise ConfigError(f"profile {self.name}: control {e.header!r} in branch {frm!r} drives {sid!r} in {to!r}, "
-                                      f"which runs before it (order {list(nested)})")
+                    raise ConfigError(_s.profile_control_in_branch_drives_in(name=self.name, e_header=e.header, frm=frm, sid=sid, to=to, list_nested=list(nested)))
         bus = _Bus(self.controls, owner)
         trunk_ids = {st.id for st in steps[:-1]}
         entries, exit_params = dict(self.controls), []
@@ -708,10 +703,9 @@ class Profile:
         in_frames = framed or steps[-1].spec.get("frame") is not None
         here = trunk_ids | set(owner) # (a header pruned away, kinds or until, has nothing to say)
         if early := sorted(h for h, e in self.controls.items() if e.from_frame and h in here and not (h in owner and in_frames)):
-            raise ConfigError(f"profile {self.name}: controls {early}: \"at\": \"frame\" is a header's in a branch, of a "
-                              f"branch step with `frame` or frames a control starts")
+            raise ConfigError(_s.profile_controls_at_frame_is_a(name=self.name, early=early))
         if bid in self.controls and (beyond := sorted(set(self.controls[bid].drive) - set(owner))):
-            raise ConfigError(f"profile {self.name}: the branch step's controls drive steps inside its branches, not {beyond}")
+            raise ConfigError(_s.profile_the_branch_step_s_controls(name=self.name, beyond=beyond))
         for h, e in self.controls.items(): # A trunk header driving branch steps drives the trunk's exit in their place
             outside = {sid: ps for sid, ps in e.drive.items() if sid in owner or sid == bid} # (the branch step: frame starts)
             if h in trunk_ids and outside:
@@ -767,11 +761,11 @@ class Profile:
         framing's flags (`"idle": {"fill": "flag"}`, rpps.profile.idle): one stream of frames and `fill(n)` flags, where a call
         otherwise sends a frame with the flags the framing puts around it"""
         if why := dict.get(self.obj, "receive_only"):
-            raise ConfigError(f"profile {self.name}: receives only: {why}")
+            raise ConfigError(_s.profile_receives_only(name=self.name, why=why))
         built = self._build()
         k = [i for i, st in enumerate(built) if self._cuts(st)]
         if plan is not None and (k or built[-1].category != "branch"):
-            raise ConfigError(f"profile {self.name}: a plan is for a transmitter that ends in branches")
+            raise ConfigError(_s.profile_a_plan_is_for_a(name=self.name))
         if k:
             return self._burst_tx(built, k)
         if built[-1].category == "branch":
@@ -795,12 +789,12 @@ class Profile:
         if (at := idle.get("at")) is not None:
             k = next((i for i, st in enumerate(built) if st.id == at), None)
             if k is None:
-                raise ConfigError(f"profile {self.name}: \"idle\" \"at\" {at!r} is no step ({[st.id for st in built]})")
+                raise ConfigError(_s.profile_idle_at_is_no_step(name=self.name, at=at, st_id_for=[st.id for st in built]))
             after = {st.id for st in built[k:]}
             for e in self.controls.values(): # (a header on one side of `at`, a step it drives on the other)
                 sides = {e.header in after} | {sid in after for sid in e.drive}
                 if e.on in ("both", "tx") and e.drive and len(sides) > 1:
-                    raise ConfigError(f"profile {self.name}: controls[{e.header!r}] drives across \"idle\" \"at\" {at!r}")
+                    raise ConfigError(_s.profile_controls_drives_across_idle_at(name=self.name, e_header=e.header, at=at))
         run = Runner(self._tx_slots(built[:k] if k else built), f"{self.name} tx", self.controls, "tx", profile=self.name)
         units = Runner(self._tx_slots(built[k:]), f"{self.name} tx (units)", self.controls, "tx", profile=self.name) \
             if k else None
@@ -809,8 +803,7 @@ class Profile:
             from ..link.encap import Frame
             frames = [op for _, op in units.ops if isinstance(op, Frame)] if units is not None else []
             if len(frames) != 1:
-                raise ConfigError(f"profile {self.name}: \"idle\" \"fill\" {idle['fill']!r} sends a framing's flags: \"at\" is "
-                                  f"the frame step, with steps before it in the chain (found {len(frames)} frame steps from it on)")
+                raise ConfigError(_s.profile_idle_fill_sends_a_framing(name=self.name, idle_fill=idle['fill'], len_frames=len(frames)))
             return FlagTxRunner(run, idle, f"profile {self.name} tx", units, frames[0])
         return IdleTxRunner(run, idle, f"profile {self.name} tx", units)
 
@@ -849,7 +842,7 @@ class Profile:
         placed on one stream by the step's rpps.sync.BurstTx, the steps before it on that stream"""
         from .burst import BurstTxRunner
         if len(k) > 1:
-            raise ConfigError(f"profile {self.name}: one burst step")
+            raise ConfigError(_s.profile_one_burst_step(name=self.name))
         k = k[0]
         pre = Runner(self._tx_slots(built[:k]), f"{self.name} tx", self.controls, "tx", profile=self.name) if k else None
         entry = self.controls.get(built[k].id)
@@ -874,7 +867,7 @@ def load(name, sync=None, **params):
     sync: per sync kind, the method and its settings, over the profile's defaults: `sync={"timing": {"method": "known"}}`"""
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+        raise FileNotFoundError(_s.profile_not_found(name=name, config_hint_profile=_config.hint('profile', name, _config.ls('profile'))))
     from .catalogue import check_from # (catalogue imports this module)
     resolved = _config.resolve_file(file, params, f"profile/{name}")
     check_from(resolved, f"profile/{name}")

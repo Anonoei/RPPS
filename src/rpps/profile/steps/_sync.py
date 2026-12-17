@@ -5,6 +5,8 @@ from ... import _config
 from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, ENCODE, register_step, register_sync_method, sync_class, _by_method, _sync_method, _need, _given, _complex, _word, _one, word_name, ARGS, SPS, MAP, LAYOUT, WINDOW, BW, GATE, BURST_TX, declare, declare_steps, declare_methods, declare_merged
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _layout_source(spec):
     """The layout file of an equalizer step (its load arguments' definition), None when the step names none"""
@@ -101,7 +103,7 @@ def _ls(m, rep, ctx):
                                      **_given(m, ("taps", "window_s:window", "min_symbols", "iters", "blend", "gate", "id:name",
                                                   "blind", "blind_iters", "layout", "feedback", "data", "repeat", "sps")))
     except ValueError as e:
-        raise ConfigError(f"equalize ls: {e}") from None
+        raise ConfigError(_s.equalize_ls(e=e)) from None
 
 def _layout(m, where):
     """A step's "layout" (a definition's name, or inline), loaded with its "args" when it has any"""
@@ -163,13 +165,13 @@ def _training(m):
         from ... import sequence
         s = sequence.load(t)
         if not hasattr(s, "symbols"):
-            raise ConfigError(f"equalize lms: sequence {t!r} has no symbols to train on")
+            raise ConfigError(_s.equalize_lms_sequence_has_no_symbols(t=t))
         return np.asarray(s.symbols)
     if isinstance(t, dict):
         from ...symbol.layout import load_layout
         f = load_layout(_need(t, "layout", "equalize lms training")).frame(0, t.get("data"))
         if not f.blocks or f.blocks[0][0]:
-            raise ConfigError("equalize lms: the training layout's frame does not start with known symbols")
+            raise ConfigError(_s.equalize_lms_the_training_layout_s())
         n = int(np.argmin(f.known)) if not f.known.all() else f.total
         return f.values[:n]
     return np.array([_complex(v) for v in t])
@@ -201,17 +203,17 @@ def _burst(kind, spec, rep, ctx):
     "Fs" the output rate (null: the bursts' own), "hop" carrier offsets [Hz] cycled burst by burst"""
     from ... import sync
     if rep is not None and rep != Rep.SAMPLES:
-        raise ConfigError(f"sync burst: cuts samples, not {rep}")
+        raise ConfigError(_s.sync_burst_cuts_samples_not(rep=rep))
     if any(k in spec for k in ("carriers", "plan", "by", "origin")): # Many carriers, a burst time plan (rpps.sync.plan)
         return _bursts(spec)
     op = sync.Burst(**_given(spec, (*_BURST_KEYS, "lead")))
     hop = spec.get("hop")
     if hop is not None and (not isinstance(hop, list) or not hop):
-        raise ConfigError("sync burst: hop is a list of carrier offsets [Hz]")
+        raise ConfigError(_s.sync_burst_hop_is_a_list())
     try:
         tx = sync.BurstTx(hop=hop, **_given(spec, ("Fs", "gap_s", "ramp_s")))
     except ValueError as e:
-        raise ConfigError(f"sync burst: {e}") from None
+        raise ConfigError(_s.sync_burst(e=e)) from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
 
 _BURST_KEYS = ("factor", "window_samples:win", "min_s", "max_s", "percentile", "history_samples:history", "settle", "quiet", "tail")
@@ -236,7 +238,7 @@ def _bursts(spec):
             tx = sync.BurstTx(spec.get("Fs"), spec.get("gap_s", 0.0), spec.get("ramp_s", 0.0),
                               [c["freq"] for c in carriers] if carriers else None)
     except ValueError as e:
-        raise ConfigError(f"sync burst: {e}") from None
+        raise ConfigError(_s.sync_burst(e=e)) from None
     return [(STAGE, op)], [(STAGE, tx)], Rep.SAMPLES
 
 @register_step("sync", "preamble")
@@ -252,7 +254,7 @@ def _preamble(kind, spec, rep, ctx):
     named = "word" in m
     if "map" in m: # The known symbols of a resource map: their samples after the first's prefix
         if named:
-            raise ConfigError("sync preamble: a `map`'s symbols or a word, one of the two")
+            raise ConfigError(_s.sync_preamble_a_map_s_symbols())
         r = _map(m, "sync preamble")
         l = _need(m, "symbols", "sync preamble")
         l = [l] if isinstance(l, int) else list(l)
@@ -263,9 +265,9 @@ def _preamble(kind, spec, rep, ctx):
                            offset, m.get("correct", False), m.get("id", "preamble"))
         return [(STAGE, op)], [], rep # (the map's own transmit side sends them: symbol carriers)
     if not named and "repeat" not in m:
-        raise ConfigError("sync preamble: needs a `word`, a `map`, or a `repeat`")
+        raise ConfigError(_s.sync_preamble_needs_a_word_a())
     if m.get("attach") and not named:
-        raise ConfigError("sync preamble: attach sends its waveform, made from a `word` (a repeat alone has none)")
+        raise ConfigError(_s.sync_preamble_attach_sends_its_waveform())
     op = sync.Preamble(None, m.get("repeat"), m.get("window_samples"), m.get("search"), m.get("gate", 0.5),
                        m.get("offset_samples", 0), m.get("correct", False), m.get("id", "preamble"), pending=named)
     return [(STAGE, op)], [(STAGE, op.attach_tx())] if m.get("attach") else [], rep
@@ -289,8 +291,7 @@ def _find_period_tx(m):
         else:
             parts = check.get("all", [check]) if isinstance(check, dict) else []
             if not parts or any(not isinstance(c, dict) or "word" not in c for c in parts):
-                raise ConfigError(f"{where}: what to write is not known from this step's `markers` or `check`; give it, "
-                                  '[{"word": "0x...", "at": bit}]')
+                raise ConfigError(_s.what_to_write_is_not_known(where=where))
             writes = []
             for c in parts:
                 word, bits, order = _word(c, where)
@@ -319,7 +320,7 @@ def _find_period(m, ctx):
         from ... import sequence
         w, u = sequence.load(_need(pattern, "word", "find_period pattern")), m.get("unit", 8)
         if len(w.bits) % u:
-            raise ConfigError(f"sync find_period: the word {pattern['word']!r} is {len(w.bits)} bits, not whole units of {u}")
+            raise ConfigError(_s.sync_find_period_the_word_is(pattern_word=pattern['word'], len_w_bits=len(w.bits), u=u))
         pattern = [int("".join("1" if b else "0" for b in w.bits[i:i + u]), 2) for i in range(0, len(w.bits), u)]
     check = m.get("check") is not None
     return sync.Align(_need(m, "period", "find_period"), markers=m.get("markers"), pattern=pattern,
@@ -335,7 +336,7 @@ def _confirm(steps, beacon):
     its fields}}. None where nothing checks"""
     said = beacon.confirm
     if said is None:
-        raise ConfigError(f"sync beacon: the definition {beacon.name} has no \"confirm\" to read the steps by")
+        raise ConfigError(_s.sync_beacon_the_definition_has_no(beacon_name=beacon.name))
     made = {}
 
     def substitute(v, values):
@@ -371,7 +372,7 @@ def _beacon(kind, spec, rep, ctx):
     steps of a read that places the frame (NR's PBCH), over a block's carriers"""
     from ... import sync
     if rep is not None and rep != Rep.SAMPLES:
-        raise ConfigError(f"sync beacon: takes samples, not {rep}")
+        raise ConfigError(_s.sync_beacon_takes_samples_not(rep=rep))
     params = {"scs": spec["scs"]} if "scs" in spec else {}
     beacon = sync.load_beacon(_need(spec, "name", "sync beacon"), **params)
     confirm = _confirm(spec["confirm"], beacon) if "confirm" in spec else None
@@ -409,7 +410,7 @@ def _startstop(kind, spec, rep, ctx):
         rx = sync.StartStop(sps, name=m.get("id", "startstop"), **common)
         tx = sync.StartStopTx(sps, **common, **_given(m, ("lead", "tail")))
     except ValueError as e:
-        raise ConfigError(f"sync startstop: {e}") from None
+        raise ConfigError(_s.sync_startstop(e=e)) from None
     return [(STAGE, rx)], [(STAGE, tx)], Rep.SYMBOLS
 
 @register_sync_method("timing", "runs")
@@ -422,7 +423,7 @@ def _runs(m, rep, ctx):
         rx = sync.RunTiming(**_given(m, ("unit", "on", "off", "skew", "lead", "smooth", "window_s:window", "gate", "group", "history_runs:history", "id:name")))
         tx = [(STAGE, sync.RunTimingTx(_sps(m, ctx, "sync timing runs"), **_given(m, ("ramp", "hold"))))]
     except ValueError as e:
-        raise ConfigError(f"sync timing runs: {e}") from None
+        raise ConfigError(_s.sync_timing_runs(e=e)) from None
     return [(STAGE, rx)], tx, Rep.SYMBOLS
 
 @_sync_one("puncture_phase")
@@ -458,8 +459,7 @@ def _agc(m, rep, ctx):
     """The level by block estimation: "target", "window" (seconds), "log" (rpps.sync.AGC)"""
     from ... import sync
     if "mu" in m:
-        raise ConfigError('agc: `mu` is the loop\'s rate; the AGC is block estimation: give `window` (seconds), or name '
-                          'the loop ("method": "loop")')
+        raise ConfigError(_s.agc_mu_is_the_loop_s())
     return sync.AGC(**_given(m, ("target", "window_s:window", "log", "min_gain", "max_gain")))
 
 @_sync_one("quality")
@@ -535,7 +535,7 @@ def frame_words(m, where="sync find_word"):
                 else:
                     _, kind, v, _ = one(name, part)
                     if kind != "symbols":
-                        raise ConfigError(f"{where}: `parts` are headers and sequences of symbols, not words of bits")
+                        raise ConfigError(_s.parts_are_headers_and_sequences_of(where=where))
                     parts.append(v)
             return (name, "symbols", np.concatenate(parts), fields)
         if given := word_name(spec):
@@ -543,7 +543,7 @@ def frame_words(m, where="sync find_word"):
             if hasattr(s, "symbols"):
                 return (name, "symbols", np.asarray(s.symbols), {**getattr(s, "fields", {}), **fields})
             if not hasattr(s, "bits") or not hasattr(s, "value"):
-                raise ConfigError(f"{where}: {given!r} is neither a word nor complex symbols")
+                raise ConfigError(_s.is_neither_a_word_nor_complex(where=where, given=given))
             return (name, "bits", np.asarray(s.bits, bool), fields)
         from ...sequence.word import word_bits
         w, bits, order = _word(spec, where)
@@ -563,19 +563,19 @@ def frame_words(m, where="sync find_word"):
     if "unaligned" in m:
         out = _unaligned(out, m["unaligned"], where)
     if len(out) > 1 and any(n is None for n, *_ in out):
-        raise ConfigError(f"{where}: one preamble (`word`) or named alternatives (`words`, `zc`), not both")
+        raise ConfigError(_s.one_preamble_word_or_named_alternatives(where=where))
     return out
 
 def _unaligned(words, b, where):
     """Each word of bits as `b` alternatives, one for every bit of a symbol it can start on: the whole symbols it then
     holds, the same number for all (a shorter template for one would score higher on data)"""
     if not isinstance(b, int) or isinstance(b, bool) or b < 2:
-        raise ConfigError(f"{where}: `unaligned` is the bits a symbol, 2 or more, not {b!r}")
+        raise ConfigError(_s.unaligned_is_the_bits_a_symbol(where=where, b=b))
     out = []
     for name, kind, bits, fields in words:
         n = (len(bits) - (b - 1))//b*b
         if kind != "bits" or n < b:
-            raise ConfigError(f"{where}: `unaligned` is for words of bits that hold a whole symbol wherever they start")
+            raise ConfigError(_s.unaligned_is_for_words_of_bits(where=where))
         out += [(f"{name or 'word'}+{o}", "bits", bits[o:o + n], fields) for o in range(b)]
     return out
 
@@ -587,11 +587,11 @@ def _modulated(m, words):
     out = []
     for name, kind, bits, fields in words:
         if kind != "bits" or len(bits) <= 2*trim*mod.bits_per_symbol:
-            raise ConfigError(f"sync find_word: `cpm` modulates words of bits longer than the {trim} symbols trimmed off each end")
+            raise ConfigError(_s.sync_find_word_cpm_modulates_words(trim=trim))
         y = mod.modulate(bits, sps)
         out.append((name, "symbols", y[trim*sps:(len(bits)//mod.bits_per_symbol - trim)*sps], fields))
     if not out:
-        raise ConfigError("sync find_word: `cpm` modulates a word (`word`, `words`)")
+        raise ConfigError(_s.sync_find_word_cpm_modulates_a())
     return out
 
 def _frame_tx(m):
@@ -628,12 +628,12 @@ def _frame(m, ctx):
     from ... import sync, symbol
     if "layout" in m:
         if {"header", "word", "words", "zc", "cpm"} & set(m):
-            raise ConfigError("sync find_word: a `layout` gives the preamble itself, not with a header, word or sequence")
+            raise ConfigError(_s.sync_find_word_a_layout_gives())
         from ...symbol.layout import load_layout
         f = load_layout(_layout(m, "sync find_word")).frame(0)
         template = m.get("template", "preamble")
         if template not in ("preamble", "frame") or ("scramble" in m and template != "frame"):
-            raise ConfigError('sync find_word: a layout\'s "template" is "preamble" or "frame" (which takes a "scramble")')
+            raise ConfigError(_s.sync_find_word_a_layout_s())
         values = f.values
         if template == "frame":
             n = f.total
@@ -645,13 +645,13 @@ def _frame(m, ctx):
         else:
             n = f.total if f.known.all() else int(f.known.argmin())
         if not n or not np.any(values[:n]):
-            raise ConfigError("sync find_word: the layout's frame does not start with known symbols")
+            raise ConfigError(_s.sync_find_word_the_layout_s())
         kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("id", "frame"),
                   **{k: m[k] for k in _FRAME_KEYS if k in m})
         return sync.FrameSync(values[:n], **kw)
     words = frame_words(m)
     if bool(words) == ("header" in m):
-        raise ConfigError("sync find_word: a `header`, or a word (`word`, `words`, `zc`), one of the two")
+        raise ConfigError(_s.sync_find_word_a_header_or())
     kw = dict(threshold=m.get("threshold"), max_length=m.get("max_length"), name=m.get("id", "frame"),
               **{k: m[k] for k in _FRAME_KEYS if k in m})
     if words and "segments" not in m: # A word's length says how many parts it is correlated in (rpps.sync.FrameSync)
@@ -673,13 +673,13 @@ def _inversion(m, ctx):
     preamble of a physical header ("header"), or a complex `word`; `window`, `threshold`, `evidence`, `hold`"""
     from ... import sync, symbol
     if ("header" in m) == ("word" in m):
-        raise ConfigError("sync inversion: a `header` or the `word` of complex symbols, one of the two")
+        raise ConfigError(_s.sync_inversion_a_header_or_the())
     if "header" in m:
         known = symbol.load_header(m["header"]).preamble
     else:
         (_, kind, known, _), = frame_words({"word": m["word"]}, "sync inversion")
         if kind != "symbols":
-            raise ConfigError(f"sync inversion: {m['word']!r} is a word of bits; it needs complex symbols")
+            raise ConfigError(_s.sync_inversion_is_a_word_of(m_word=m['word']))
     return sync.Inversion(known, **_given(m, ("window_symbols:window", "threshold", "evidence", "hold_symbols:hold")),
                           name=m.get("id", "inversion"))
 
@@ -694,7 +694,7 @@ def _delimiter(m):
         if "sequence" in pre: # (a word as sent: the bits)
             word, bits, order = _word({"word": pre["sequence"]}, "sync find_word")
         if word is None:
-            raise ConfigError(f"sync find_word: {m.get('header')} has no preamble word")
+            raise ConfigError(_s.sync_find_word_has_no_preamble(m_get_header=m.get('header')))
     else:
         word, bits, order = _word(m, "sync find_word")
     return sync.Delimiter(word, bits, order, name=m.get("id", "delimiter"),
@@ -720,8 +720,7 @@ def _find_word(kind, spec, rep, ctx):
     bits = _among_bits(spec, ctx.get("known", rep))
     bad = sorted(k for k in spec if k in (_ON_SYMBOLS | _ON_BITS) - (_ON_BITS if bits else _ON_SYMBOLS))
     if bad:
-        raise ConfigError(f"sync find_word: {', '.join(bad)} {'is' if len(bad) == 1 else 'are'} for a word among "
-                          f"{'symbols' if bits else 'bits'}, and the step is given {'bits' if bits else str(rep).lower()}")
+        raise ConfigError(_s.sync_find_word_for_a_word(join_bad=', '.join(bad), is_if_len='is' if len(bad) == 1 else 'are', symbols_if_bits='symbols' if bits else 'bits', bits_if_bits='bits' if bits else str(rep).lower()))
     if not bits:
         return [(STAGE, _frame(m, ctx))], _frame_tx(m), rep
     if split_word(spec, ctx.get("known", rep)) is None:
@@ -854,9 +853,9 @@ declare_methods("ofdm",
     pilots={**MAP, "shifts": "int subcarriers searched either way", "window_symbols": "int symbols", "gate": GATE},
     frame={**MAP, "symbol": "int the reference symbol", "shifts": "int subcarriers searched", "gate": GATE,
     "track_samples": "int samples tracked either way", "bw": BW, "misses": "int before it searches again"},
-    preamble={**MAP, "shifts": "int subcarriers searched", "gate": GATE, "match": "float the signalling's match",
+    preamble={**MAP, "shifts": "int subcarriers searched", "gate": GATE, "match": "float the signaling's match",
     "track_samples": "int samples tracked", "misses": "int before it searches again",
-    "select": "any which signalling is taken"},
+    "select": "any which signaling is taken"},
     word={**MAP, "words": "any! the words sent, frame by frame", "at": "int symbol", "frame": "int symbols a frame",
     "gate": GATE, "start": "str the word frames start with", "where": "any the cells",
     "span_symbols": "int symbols a word", "values": "any the words' values"})
@@ -904,7 +903,7 @@ declare_steps("sync",
     "plan": "str|dict the burst time plan", "by": "str{energy,plan} what finds bursts", "origin": "float ticks",
     "tol": "float timing tolerance [s]", "lock": "int bursts to lock", "margin": "float seconds around a slot",
     "oversample": "float rate, in widths", "sps": "float samples a symbol", "pad": "float seconds kept around",
-    "cf": "float the plan's centre [Hz]"},
+    "cf": "float the plan's center [Hz]"},
     preamble={"args": ARGS, "word": "int|str the word: 0x or 0b digits, a definition's name, or a number with `bits`", "bits": "int its length, of a word given as a number", "order": "str{msb,lsb} bit order",
     "lead": "list bits before it", "repeat": "int samples it repeats with", "window_samples": "int samples",
     "search": "int|list samples searched", "gate": GATE, "offset_samples": "int samples to the frame",

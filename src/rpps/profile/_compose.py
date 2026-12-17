@@ -34,6 +34,8 @@ import contextvars
 from .. import _config
 from .._config.definitions import step_id as _id
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 _FRAMED = {"constellation", "mapping", "word", "bits", "symbols", "length", "threshold", "errors", "unaligned", "frame",
            "comment"}
@@ -61,20 +63,20 @@ def _included(step, name, taken):
     ref = step["profile"]
     where = f"{name}: step {{\"profile\": {ref!r}}}"
     if extra := sorted(set(step) - {"profile", "id", "args", "comment"}):
-        raise ConfigError(f"{where}: takes \"id\" and \"args\", not {extra}")
+        raise ConfigError(_s.takes_id_and_args_not(where=where, extra=extra))
     loading = _LOADING.get()
     if ref in loading:
-        raise ConfigError(f"{where}: profiles include each other: {' -> '.join((*loading, ref))}")
+        raise ConfigError(_s.profiles_include_each_other(where=where, join_loading_ref=' -> '.join((*loading, ref))))
     file = _config.find("profile", ref)
     if file is None:
-        raise ConfigError(f"{where}: no such profile{_config.hint('profile', ref, _config.ls('profile'))}")
+        raise ConfigError(_s.no_such_profile(where=where, config_hint_profile=_config.hint('profile', ref, _config.ls('profile'))))
     token = _LOADING.set((*loading, ref))
     try: # (resolving it writes out what it includes in turn)
         inner = _config.resolve(_config.read(file), step.get("args"), f"profile/{ref}")
     finally:
         _LOADING.reset(token)
     if set(inner.get("defaults") or ()) - {"map"}:
-        raise ConfigError(f"{where}: it has sync \"defaults\", which would not reach its steps: put them on the steps")
+        raise ConfigError(_s.it_has_sync_defaults_which_would(where=where))
     prefix = step.get("id", ref.split("/")[-1])
     from .steps._core import mapped
     steps = [dict(mapped(s, inner.get("defaults"))) for s in inner["steps"]]
@@ -101,19 +103,19 @@ def _framed(step, name):
     sid = step.get("id", "framed")
     where = f"{name}: step {sid!r} (framed)"
     if extra := sorted(set(step) - {"framed", "id", "comment"}):
-        raise ConfigError(f"{where}: its keys go inside \"framed\", not beside it: {extra}")
+        raise ConfigError(_s.its_keys_go_inside_framed_not(where=where, extra=extra))
     if extra := sorted(set(spec) - _FRAMED):
-        raise ConfigError(f"{where}: no key {extra[0]!r}{_config.suggest(extra[0], _FRAMED)} (it takes {sorted(_FRAMED)})")
+        raise ConfigError(_s.no_key_it_takes(where=where, extra=extra[0], config_suggest_extra=_config.suggest(extra[0], _FRAMED), sorted_framed=sorted(_FRAMED)))
     for k in ("constellation", "length"):
         if k not in spec:
-            raise ConfigError(f"{where}: needs {k!r}")
+            raise ConfigError(_s.needs(where=where, k=k))
     bps = len(symbol.load(spec["constellation"], spec.get("mapping")).points).bit_length() - 1
     if ("symbols" in spec) == ("word" in spec or "bits" in spec):
-        raise ConfigError(f"{where}: the word is either \"word\" or \"symbols\"")
+        raise ConfigError(_s.the_word_is_either_word_or(where=where))
     if "symbols" in spec:
         labels = [int(v) for v in spec["symbols"]]
         if bad := [v for v in labels if not 0 <= v < 1 << bps]:
-            raise ConfigError(f"{where}: {spec['constellation']} has labels 0 to {(1 << bps) - 1}, not {bad[0]}")
+            raise ConfigError(_s.has_labels_0_to_not(where=where, spec_constellation=spec['constellation'], bps=(1 << bps) - 1, bad=bad[0]))
         word, bits = 0, len(labels)*bps
         for v in labels:
             word = word << bps | v
@@ -121,17 +123,17 @@ def _framed(step, name):
         from .steps._core import _word
         word, bits, _ = _word(spec, where)
         if bits is None:
-            raise ConfigError(f"{where}: the word is given inline (0x or 0b digits), not by a definition's name")
+            raise ConfigError(_s.the_word_is_given_inline_0x(where=where))
         word, bits = int(word, 0) if isinstance(word, str) else int(word), int(bits)
         if word < 0 or word >> bits:
-            raise ConfigError(f"{where}: the word {word} does not fit in {bits} bits")
+            raise ConfigError(_s.the_word_does_not_fit_in(where=where, word=word, bits=bits))
     length = int(spec["length"])
     after = length*bps - bits
     if after <= 0:
-        raise ConfigError(f"{where}: a frame of {length} symbols is {length*bps} bits, no longer than its word ({bits})")
+        raise ConfigError(_s.a_frame_of_symbols_is_bits(where=where, length=length, length_bps=length * bps, bits=bits))
     unaligned = bool(spec.get("unaligned"))
     if unaligned and bps < 2:
-        raise ConfigError(f"{where}: a symbol of {spec['constellation']} is one bit, so the word cannot start part way into one")
+        raise ConfigError(_s.a_symbol_of_is_one_bit(where=where, spec_constellation=spec['constellation']))
     w = {"word": word, "bits": bits}
     sync = {"sync": "find_word", "id": sid, "length": length, **w, **(spec.get("frame") or {})}
     if "threshold" in spec:

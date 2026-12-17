@@ -5,6 +5,8 @@ import numpy as np
 from pysdrlib import units
 from ...math.fft import fft, ifft
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 Channel = namedtuple("Channel", "front Fs decimation delay settle")
 
@@ -88,7 +90,7 @@ class Signal:
         from ...signal import channelize as _channel
         from ...base import Pipeline
         if self.Fs is None:
-            raise ValueError("This signal doesn't know its capture's Fs: build it from rp.analysis.survey")
+            raise ValueError(_s.this_signal_doesn_t_know_its())
         front, Fs, D = _channel(self.mid, self.width, self.Fs, oversample)
         if self.width*guard < Fs:
             sel = low_pass_kaiser(0.5*self.width*guard, 0.2*self.width, atten_db, Fs)
@@ -231,7 +233,7 @@ class Survey(list):
         frequency [Hz], index: by position, strongest: highest in-band SNR, not total power, which a wide pedestal under the
         carriers would win (also the default for one argument less)"""
         if not len(self):
-            raise ValueError("No signals to pick from")
+            raise ValueError(_s.no_signals_to_pick_from())
         if index is not None:
             return self[index]
         if freq is not None:
@@ -296,7 +298,7 @@ class Survey(list):
         import matplotlib
         import matplotlib.pyplot as plt
         if not len(self):
-            raise ValueError("No signals to choose from")
+            raise ValueError(_s.no_signals_to_choose_from())
         backend = matplotlib.get_backend().lower()
         try:
             from matplotlib.backends import backend_registry, BackendFilter
@@ -305,7 +307,7 @@ class Survey(list):
             headless = backend in matplotlib.rcsetup.non_interactive_bk
         if headless:
             sig = self.pick(strongest=True)
-            print(f"No interactive backend ({backend}): taking the strongest signal, {sig.describe()}")
+            print(_s.no_interactive_backend_taking_the_strongest(backend=backend, sig_describe=sig.describe()))
             return sig
         fig, ax = plt.subplots(layout="constrained")
         self.plot(ax)
@@ -329,7 +331,7 @@ class Survey(list):
         while not picked and plt.fignum_exists(fig.number):
             plt.pause(0.05)
         if not picked:
-            raise RuntimeError("The survey was closed without choosing a signal")
+            raise RuntimeError(_s.the_survey_was_closed_without_choosing())
         plt.pause(0.3) # Show the choice
         plt.close(fig)
         return picked[0]

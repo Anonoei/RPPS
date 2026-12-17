@@ -9,6 +9,8 @@ import wave
 import numpy as np
 
 from .source import Source
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _pcm(x, peak=None):
     """Samples as int16: floats in [-1, 1) (`peak`: first scaled so the largest is that fraction of full scale), clipped;
@@ -45,7 +47,7 @@ class WavSink:
         if self._w is None:
             rate = self.rate or getattr(data, "Fs", None)
             if not rate:
-                raise ValueError("WavSink: give `rate`, or write Data that carries its Fs")
+                raise ValueError(_s.wavsink_give_rate_or_write_data())
             self._w = wave.open(self.path, "wb")
             self._w.setnchannels(self.channels)
             self._w.setsampwidth(2)
@@ -74,10 +76,10 @@ class Wav(Source):
         with wave.open(self.path, "rb") as w:
             self.channels, self.width, rate, self.frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
         if self.width not in (1, 2, 4):
-            raise ValueError(f"{path}: {8*self.width}-bit samples (8, 16 or 32-bit PCM)")
+            raise ValueError(_s.bit_samples_8_16_or(path=path, width=8 * self.width))
         self.iq = self.channels == 2 if iq is None else bool(iq)
         if self.iq and self.channels != 2:
-            raise ValueError(f"{path}: IQ needs 2 channels, it has {self.channels}")
+            raise ValueError(_s.iq_needs_2_channels_it_has(path=path, channels=self.channels))
         super().__init__(float(rate), cf, sps)
 
     def __str__(self):

@@ -37,6 +37,8 @@ from ..base import Mod, Digital, dtype
 from ..base.rpps import Pipe, align, frame_pieces, FLUSH
 from ..base.types import Category, Rep
 from ..base.control import anchor
+from .. import _strings
+_s = _strings.of(__name__)
 
 NAMES = ("invert", "nrzi", "nrzm", "manchester", "thomas", "biphase_m", "biphase_s", "miller")
 MID = {"biphase_m": True, "biphase_s": False, "miller": True} # the bit a mid-bit transition sends
@@ -51,17 +53,17 @@ class Line(Pipe):
             every, at, chips = (marks.get(k) for k in ("every", "at", "chips"))
             if name != "prefix" or set(marks) != {"every", "at", "chips"} or not 0 <= int(at) < int(every) \
                     or not chips or set(str(chips)) - {"0", "1"}:
-                raise ValueError(f"line: marks are {{\"every\": bits, \"at\": a bit of them, \"chips\": 0s and 1s}} of the prefix code, not {marks}")
+                raise ValueError(_s.line_marks_are_of_the_prefix(marks=marks))
             marks = (int(every), int(at), np.array([c == "1" for c in str(chips)]))
         self.marks = marks
         if name not in NAMES and name != "prefix":
-            raise ValueError(f"line code is one of {NAMES + ('prefix',)}, not {name!r}")
+            raise ValueError(_s.one_of(what="line code", choices=NAMES + ('prefix',), got=name))
         if (name == "prefix") != (words is not None):
-            raise ValueError("line: words go with the prefix code, and only with it")
+            raise ValueError(_s.line_words_go_with_the_prefix())
         if words is not None:
             words = tuple(str(w) for w in words)
             if len(words) != 2 or words[0] == words[1] or any(not w or set(w) - {"0", "1"} for w in words):
-                raise ValueError(f"line: words are the channel bits of a 0 and of a 1, two strings that differ, not {words}")
+                raise ValueError(_s.line_words_are_the_channel_bits(words=words))
             words = tuple(np.array([c == "1" for c in w]) for w in words)
         self.name, self.words, self.check = name, words, bool(check)
         self.pairs = name in ("manchester", "thomas") or name in MID

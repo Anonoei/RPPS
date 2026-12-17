@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 @dataclass(frozen=True)
 class Region:
@@ -21,7 +23,7 @@ class Region:
     def __post_init__(self):
         for a, b, what in ((self.low, self.high, "band"), (self.t0, self.t1, "time")):
             if a is not None and b is not None and not b > a:
-                raise ValueError(f"a region's {what} ends past where it starts")
+                raise ValueError(_s.a_region_s_ends_past_where(what=what))
 
     def holds(self, signal):
         """Whether a signal (a survey's Signal or Burst: `mid`, and `t0`, `t1` where it is not steady) is in it: its

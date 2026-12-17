@@ -23,6 +23,8 @@ from ..base import Mod, dtype
 from ..base.types import Category, Rep
 from ..base.rpps import align, align_csi
 from .modulation import Modulation
+from .. import _strings
+_s = _strings.of(__name__)
 
 _TERM = re.compile(r"\s*([+-])?\s*(\d+(?:\.\d*)?)?\s*(j)?\s*s(\d+)\s*(\*)?")
 
@@ -33,11 +35,11 @@ class SpaceTimeCode:
         self.name = name
         rows = [list(r) for r in matrix]
         if not rows or not rows[0] or any(len(r) != len(rows[0]) for r in rows):
-            raise ConfigError(f"{name}: the matrix is rows (slots) of one entry per port")
+            raise ConfigError(_s.the_matrix_is_rows_slots_of(name=name))
         parsed = {(t, p): self._entry(e) for t, row in enumerate(rows) for p, e in enumerate(row)}
         symbols = {k for terms in parsed.values() for _, k, _ in terms}
         if not symbols or symbols != set(range(max(symbols) + 1)):
-            raise ConfigError(f"{name}: the symbols are s0, s1, ... without gaps, not {sorted(symbols)}")
+            raise ConfigError(_s.the_symbols_are_s0_s1_without(name=name, sorted_symbols=sorted(symbols)))
         self.T, self.P, self.K = len(rows), len(rows[0]), max(symbols) + 1
         self.A = np.zeros((self.T, self.P, self.K), np.complex128)
         self.B = np.zeros_like(self.A)
@@ -46,10 +48,10 @@ class SpaceTimeCode:
                 (self.B if conj else self.A)[t, p, k] += coef
         used = (self.A != 0) | (self.B != 0)
         if np.any(used.sum(axis=1) > 1):
-            raise ConfigError(f"{name}: a symbol is in one entry of a slot at most (the design is not orthogonal)")
+            raise ConfigError(_s.a_symbol_is_in_one_entry(name=name))
         self.active = tuple(tuple(int(t) for t in np.flatnonzero(used[:, p].any(axis=1))) for p in range(self.P))
         if not all(self.active):
-            raise ConfigError(f"{name}: a port sends nothing")
+            raise ConfigError(_s.a_port_sends_nothing(name=name))
         self.scale = float(np.sqrt(self.T/(used*(np.abs(self.A)**2 + np.abs(self.B)**2)).sum())) if normalize else 1.0
         # The matched filter's terms of each symbol, the plain ones first: (slot, port, coefficient, conjugated)
         self.terms = tuple(
@@ -67,7 +69,7 @@ class SpaceTimeCode:
         while at < len(text):
             m = _TERM.match(text, at)
             if m is None or (out and m[1] is None):
-                raise ConfigError(f"{self.name}: can't read the entry {text!r} (terms like \"-s1*\", \"0.5js0\", or \"0\")")
+                raise ConfigError(_s.can_t_read_the_entry_terms(name=self.name, text=text))
             coef = complex(float(m[2] or 1.0))*(1j if m[3] else 1)*(-1 if m[1] == "-" else 1)
             out.append((coef, int(m[4]), bool(m[5])))
             at = m.end()
@@ -84,7 +86,7 @@ class SpaceTimeCode:
             G = M @ M.T
             d = np.diag(G)
             if np.abs(G - np.diag(d)).max() > 1e-9*d.max() or np.abs(d[0::2] - d[1::2]).max() > 1e-9*d.max():
-                raise ConfigError(f"{self.name}: the design is not orthogonal")
+                raise ConfigError(_s.the_design_is_not_orthogonal(name=self.name))
 
     def matrix(self, s):
         """The (..., T, P) values sent for symbols s (..., K), before `scale`"""
@@ -141,7 +143,7 @@ DOMAIN = _config.register_domain("spacetime", {"spacetime": lambda name, obj: _l
 
 def _load(name, obj):
     if "matrix" not in obj:
-        raise ConfigError(f"spacetime {name}: needs 'matrix'")
+        raise ConfigError(_s.spacetime_needs_matrix(name=name))
     return SpaceTimeCode(obj["matrix"], obj.get("normalize", True), name)
 
 def load_spacetime(ref, **params):
@@ -174,7 +176,7 @@ class SpaceTime(Modulation):
         self.code = load_spacetime(code, **params)
         self.step = int(step)
         if self.step < 1:
-            raise ValueError("SpaceTime: step is at least 1")
+            raise ValueError(_s.at_least(what="SpaceTime: step", least=1, got=self.step))
 
     def __str__(self):
         return f"SpaceTime:{self.code.name}"
@@ -190,7 +192,7 @@ class SpaceTime(Modulation):
         ctx = dict(data.ctx)
         x = np.asarray(data.data)
         if x.ndim != 1:
-            raise StreamError(f"{self} encodes one stream of symbols, not {x.shape}")
+            raise StreamError(_s.encodes_one_stream_of_symbols_not(value=self, x_shape=x.shape))
         x = align(ctx, (self, True), x, c.K*S, pad=True)
         s = x.reshape(-1, c.K, S).transpose(0, 2, 1) # (groups, blocks, K)
         out = (c.scale*c.matrix(s)).transpose(0, 2, 1, 3).reshape(-1, c.P) # (groups, T, blocks, P): slots S apart
@@ -206,7 +208,7 @@ class SpaceTime(Modulation):
             z, g = np.zeros((0, c.K), np.complex64), np.zeros((0, c.K))
         else:
             if h.ndim != 3 or h.shape[1:] != (y.shape[1], c.P):
-                raise StreamError(f"{self}: the channel is (n, {y.shape[1]} receive, {c.P} ports), not {h.shape}")
+                raise StreamError(_s.the_channel_is_n_receive_ports(value=self, y_shape=y.shape[1], c_p=c.P, h_shape=h.shape))
             if S > 1: # Blocks to the front: (groups, T, blocks, ...) -> (groups, blocks, T, ...)
                 y = y.reshape(-1, c.T, S, y.shape[1]).swapaxes(1, 2).reshape(y.shape)
                 h = h.reshape(-1, c.T, S, *h.shape[1:]).swapaxes(1, 2).reshape(h.shape)

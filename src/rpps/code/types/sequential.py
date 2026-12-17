@@ -9,6 +9,8 @@ from .conv import conv, generators_of, termination_of
 from .viterbi import viterbi
 from .soft import HARD_LLR, information
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 SCALE = 1024     # Metric units per bit: the search adds integers, so the C++ kernel takes the same path
 
@@ -58,13 +60,13 @@ class sequential(CodeType):
         n, K = len(gen), int(constraint)
         gen = gen.reshape(n, K)
         if termination == "tailbiting":
-            raise ValueError("sequential: a tail-biting code has no known start, termination \"zero\" or \"truncated\"")
+            raise ValueError(_s.sequential_a_tail_biting_code_has())
         if not 2 <= K <= 64:
-            raise ValueError(f"sequential: constraint length {K}, 2..64")
+            raise ValueError(_s.sequential_constraint_length_2(k=K))
         if n > settings.sequential.MAX_OUTPUTS:
-            raise ValueError(f"sequential: rate 1/{n}, at most 1/{settings.sequential.MAX_OUTPUTS}")
+            raise ValueError(_s.sequential_rate_1_at_most(n=n, settings_sequential_max_outputs=settings.sequential.MAX_OUTPUTS))
         if length is not None and puncture is not None:
-            raise ValueError("sequential: a block of a punctured code says which positions it does not send (layout)")
+            raise ValueError(_s.sequential_a_block_of_a_punctured())
         self.con, self.outputs, self.gen = K, n, gen.astype(np.uint8)
         self.length = None if length is None else int(length)
         self.puncture = None if puncture is None else np.asarray(puncture, dtype=bool)
@@ -73,7 +75,7 @@ class sequential(CodeType):
         self.tail = K - 1 if termination == "zero" else 0
         self.nodes, self.bias, self.margin = int(nodes), bias, margin
         if self.nodes < 1:
-            raise ValueError("sequential: nodes (expansions per message bit) of 1 or more")
+            raise ValueError(_s.sequential_nodes_expansions_per_message_bit())
         self.taps = np.array([sum(1 << i for i in range(K) if gen[j, i]) for j in range(n)], dtype=np.uint64)
         if self.length is None:
             super().__init__(log, None, 1, n)

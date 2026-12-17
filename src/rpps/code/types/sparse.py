@@ -5,6 +5,8 @@ import numpy as np
 
 from ...math.gf2 import eliminate_packed, pack_rows, unpack_rows
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _segments(checks, rows):
     """(every variable of the checks `rows` one after the other, where each check starts)"""
@@ -85,7 +87,7 @@ class Substitution:
             rng = np.random.default_rng(0)
             c = self.encode(rng.integers(0, 2, (settings.sparse.CHUNK, len(self.info))))
             if self._open(c.T.astype(np.uint8)).any():
-                raise ValueError("Message positions are not an information set of this code")
+                raise ValueError(_s.message_positions_are_not_an_information())
 
     def _run(self, values):
         """Fill in every level of `values` (n, columns), whose message and guessed rows are set and the rest 0"""
@@ -108,12 +110,12 @@ class Substitution:
         j = np.arange(g)
         v[self.guess, j//64] = np.left_shift(np.uint64(1), (63 - j % 64).astype(np.uint64))
         if self.rest is None:
-            raise ValueError("Message positions are not an information set of this code")
+            raise ValueError(_s.message_positions_are_not_an_information())
         A = self._open(self._run(v))
         r = len(A)
         M = np.ascontiguousarray(np.concatenate((A, pack_rows(np.eye(r, dtype=np.uint8))), axis=1))
         if len(eliminate_packed(M, g)) < g:
-            raise ValueError("Message positions are not an information set of this code")
+            raise ValueError(_s.message_positions_are_not_an_information())
         left = unpack_rows(M[:g, words:], r) # (g, r): the left inverse of A
         return pack_rows(left.T)
 

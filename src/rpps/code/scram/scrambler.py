@@ -17,6 +17,8 @@ from ...errors import ConfigError
 from ...sequence import lfsr
 from ...math import gf2
 from ...base.device import gpu_only
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 SURE = 50.0 # LLR of a bit that is known (a frame marker): certain, short of overflowing anything
@@ -112,10 +114,10 @@ class Feedthrough(Scram):
         self.adverse = None
         if adverse is not None:
             if set(adverse) != {"lag", "run", "every"}:
-                raise ConfigError(f"scramble: adverse is {{\"lag\", \"run\", \"every\"}}, not {sorted(adverse)}")
+                raise ConfigError(_s.scramble_adverse_is_not(sorted_adverse=sorted(adverse)))
             lag, run, every = (int(adverse[k]) for k in ("lag", "run", "every"))
             if lag < 1 or every < 1 or not 0 < run:
-                raise ConfigError(f"scramble: adverse {adverse}: lag, run and every are positive")
+                raise ConfigError(_s.scramble_adverse_lag_run_and_every(adverse=adverse))
             self.adverse = (lag, run, every)
         self.reset_adverse()
 
@@ -272,10 +274,10 @@ class Additive(Scram):
         self.passes = None
         if passes:
             if not self.period or frame is not None:
-                raise ConfigError(f"scramble {sequence.name}: `pass` is positions of a `period`")
+                raise ConfigError(_s.scramble_pass_is_positions_of_a(sequence_name=sequence.name))
             self.passes = sorted({int(p) for p in passes})
             if self.passes[0] < 0 or self.passes[-1] >= self.period or len(self.passes) == self.period:
-                raise ConfigError(f"scramble {sequence.name}: `pass` positions inside the period {self.period}, not all of them")
+                raise ConfigError(_s.scramble_pass_positions_inside_the_period(sequence_name=sequence.name, period=self.period))
             self._rank = np.full(self.period, -1, np.int64)
             keep = np.setdiff1d(np.arange(self.period), self.passes)
             self._rank[keep] = np.arange(len(keep))
@@ -291,11 +293,10 @@ class Additive(Scram):
     def recover_from(self, bits):
         """Read the sequence from the first `bits` bits of every frame, zeros before scrambling (see the class)"""
         if self.frame is not None or self.period is not None:
-            raise ConfigError(f"scramble {self.seq.name}: recover is for a sequence restarted by frame starts, not `frame` or `period`")
+            raise ConfigError(_s.scramble_recover_is_for_a_sequence(seq_name=self.seq.name))
         parts = getattr(self.seq, "components", ())
         if len(parts) != 1 or int(bits) < self.seq.register:
-            raise ConfigError(f"scramble {self.seq.name}: recover reads a recurrence of one component from at least its "
-                              f"register's bits, not {bits}")
+            raise ConfigError(_s.scramble_recover_reads_a_recurrence_of(seq_name=self.seq.name, bits=bits))
         self.recover = int(bits)
 
     def _recovering(self, ctx, key, bits):
@@ -336,8 +337,7 @@ class Additive(Scram):
         """Which component of the sequence `control(seed=...)` starts (None: its only one)"""
         parts = getattr(self._unseeded, "specs", None)
         if component is not None and (parts is None or not 0 <= int(component) < len(parts)):
-            raise ConfigError(f"scramble {self.seq.name}: seed_component {component}: the sequence has "
-                              f"{len(parts or [])} components")
+            raise ConfigError(_s.scramble_seed_component_the_sequence_has(seq_name=self.seq.name, component=component, len_parts_or=len(parts or [])))
         self.seed_component = None if component is None else int(component)
         takes = {"length": "live", "frame": "live"}
         if self.frame is None:
@@ -364,15 +364,14 @@ class Additive(Scram):
         seeded = None
         if offset is not None:
             if "offset" not in self.CONTROLS or int(offset) < 0:
-                raise ConfigError(f"scramble {self.seq.name}: offset {offset}: not negative, and not with `frame`")
+                raise ConfigError(_s.scramble_offset_not_negative_and_not(seq_name=self.seq.name, offset=offset))
         if seed is not None:
             if "seed" not in self.CONTROLS:
-                raise ConfigError(f"scramble {self.seq.name}: no seed to set (a recurrence; name `seed_component` when it "
-                                  f"has several)")
+                raise ConfigError(_s.scramble_no_seed_to_set_a(seq_name=self.seq.name))
             try:
                 seeded = self._unseeded.seeded(seed, self.seed_component or 0)
             except ValueError as e:
-                raise ConfigError(f"scramble {self.seq.name}: seed {seed!r}: {e}") from None
+                raise ConfigError(_s.scramble_seed(seq_name=self.seq.name, seed=seed, e=e)) from None
         if seeded is not None:
             self._seeded = seeded
             if length is _KEEP and frame is None and offset is None and self._frames_of():
@@ -504,7 +503,7 @@ class Additive(Scram):
         from ... import sequence as _sequence
         ref = obj.get("sequence")
         if ref is None:
-            raise ConfigError(f"scramble {name}: an additive scrambler names its 'sequence'")
+            raise ConfigError(_s.scramble_an_additive_scrambler_names_its(name=name))
         if isinstance(ref, str):
             seq = _sequence.load(ref)
         elif "name" in ref:

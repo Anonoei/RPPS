@@ -7,6 +7,8 @@ from .common import KEEP, PATH_CONFIG
 from .paths import _check_paths
 from .disk import _isfile
 from .reading import read_raw
+from .. import _strings
+_s = _strings.of(__name__)
 
 def selected_paths():
     """The names the blind tools are narrowed to (a tuple: `selecting`'s here, else `select_paths`'), or None for every
@@ -72,17 +74,17 @@ def tag_children():
     for t, v in known.items():
         parents = v.get("in", [])
         if not isinstance(parents, list):
-            raise ConfigError(f"tags.json {t!r}: \"in\" is a list of tags")
+            raise ConfigError(_s.tags_json_in_is_a_list(t=t))
         for parent in parents:
             if parent not in known:
-                raise ConfigError(f"tags.json {t!r} is in {parent!r}, which is no tag")
+                raise ConfigError(_s.tags_json_is_in_which_is(t=t, parent=parent))
             kids.setdefault(parent, []).append(t)
     for t in known: # (a tag within itself, through others)
         stack, seen = list(kids.get(t, [])), set()
         while stack:
             k = stack.pop()
             if k == t:
-                raise ConfigError(f"tags.json: {t!r} is in itself")
+                raise ConfigError(_s.tags_json_is_in_itself(t=t))
             if k not in seen:
                 seen.add(k)
                 stack.extend(kids.get(k, []))
@@ -102,7 +104,7 @@ def expand_tags(sel):
 def _check_tags(sel):
     unknown = sorted(set(sel) - set(tags()))
     if unknown:
-        raise ConfigError(f"select_tags: no tag {unknown} ($RPPS_SELECT_TAGS or rp.select_tags), have {sorted(tags())}")
+        raise ConfigError(_s.select_tags_no_tag_rpps_select(unknown=unknown, sorted_tags=sorted(tags())))
 
 def restore(saved):
     """Search as a `state()` taken in another process does (a spawned worker starts from the environment alone)"""

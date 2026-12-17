@@ -35,6 +35,8 @@ from ....math.gf2 import rref, rank, to_checks
 from ....code.types.ldpc import ldpc as _ldpc
 from ....logger import Logger
 from .linear import sparse_checks
+from .... import _strings
+_s = _strings.of(__name__)
 
 # Primitive polynomials (x^m term included) for GF(2^m)
 PRIMITIVE = {2: 0b111, 3: 0b1011, 4: 0b10011, 5: 0b100101, 6: 0b1000011, 7: 0b10001001, 8: 0x11D, 9: 0x211, 10: 0x409,
@@ -78,7 +80,7 @@ def staircase(words, k, rel=None, trials=16, verify=256, seed=0, extra=()):
     order = np.argsort(_expected_errors(rel), kind="stable") if rel is not None else np.arange(W)
     use = len(cols) + 24
     if W < use + 32:
-        raise ValueError(f"need about {use + 32} words for k = {k}, have {W}")
+        raise ValueError(_s.need_about_words_for_k_have(use=use + 32, k=k, w=W))
     pool, test = order[:max(use, W - verify)], order[max(use, W - verify):]
     rng = np.random.default_rng(seed)
     # Each trial solves every row; per row, the solution holding on the most held-out words is kept (an error in a word
@@ -95,7 +97,7 @@ def staircase(words, k, rel=None, trials=16, verify=256, seed=0, extra=()):
         better = held > best
         X[:, better], best[better] = Xt[:, better], held[better]
     if np.all(best < 0):
-        raise ValueError("the information bits do not have full rank over the words: not k information bits first")
+        raise ValueError(_s.the_information_bits_do_not_have())
     H = np.zeros((m, n), np.uint8)
     for j in range(m):
         H[j, np.array(cols)[X[:, j] == 1]] ^= 1
@@ -130,12 +132,12 @@ def qc_generator(words, k, z, rel=None, trials=8, verify=256, seed=0):
     words = np.asarray(words, dtype=np.uint8)
     W, n = words.shape
     if k % z or (n - k) % z:
-        raise ValueError(f"k = {k} and n - k = {n - k} are not multiples of z = {z}")
+        raise ValueError(_s.k_and_n_k_are_not(k=k, n_k=n - k, z=z))
     kb, mb = k//z, (n - k)//z
     order = np.argsort(_expected_errors(rel), kind="stable") if rel is not None else np.arange(W)
     use = kb + 9
     if W < use + 8:
-        raise ValueError(f"need about {use + 8} words for k = {k}, z = {z}, have {W}")
+        raise ValueError(_s.need_about_words_for_k_z(use=use + 8, k=k, z=z, w=W))
     pool, test = order[:max(use, W - verify)], order[max(use, W - verify):]
     U = words[:, :k].reshape(W, kb, z)
     Y = words[:, k:].reshape(W, mb, z).transpose(0, 2, 1).reshape(W*z, mb) # row (w, o), column J
@@ -343,7 +345,7 @@ def _minimal(gf, e, n_field):
         poly = gf.polymul(poly, np.array([1, gf.pow_alpha(c)]))
     bits = poly[::-1] # lowest first
     if np.any(bits > 1):
-        raise ValueError("minimal polynomial not binary")
+        raise ValueError(_s.minimal_polynomial_not_binary())
     return int(sum(int(b) << i for i, b in enumerate(bits))), coset
 
 def roots(words, m=None, z_min=8.0, reverse=False):
@@ -356,7 +358,7 @@ def roots(words, m=None, z_min=8.0, reverse=False):
     if m is None:
         m = next((mm for mm in range(2, 17) if (2**mm - 1) % n == 0), None)
         if m is None:
-            raise ValueError(f"no GF(2^m), m <= 16, has an n = {n}th root of unity")
+            raise ValueError(_s.no_gf_2_m_m(n=n))
     gf = GF(m, PRIMITIVE[m])
     N = 2**m - 1
     step = N//n
@@ -430,11 +432,11 @@ def qc_staircase(words, k, Z=360, rel=None, extra=12, trials=3, seed=0):
     W, n = words.shape
     m = n - k
     if m % Z or k % Z:
-        raise ValueError(f"n - k = {m} and k = {k} are not multiples of Z = {Z}")
+        raise ValueError(_s.n_k_and_k_are_not(m=m, k=k, z=Z))
     q, G = m//Z, k//Z
     use = G + extra
     if W < use + 8:
-        raise ValueError(f"need about {use + 8} words, have {W}")
+        raise ValueError(_s.need_about_words_have(use=use + 8, w=W))
     P = words[:, k:]
     D = P.copy()
     D[:, 1:] ^= P[:, :-1] # d_r = p_r + p_{r-1}
@@ -473,7 +475,7 @@ def qc_staircase(words, k, Z=360, rel=None, extra=12, trials=3, seed=0):
         best_A[:, better] = sol[:, better]
         best_h[better] = h[better]
     if best_A is None:
-        raise ValueError("no subset of frames spans the information bits: not an IRA code with this k and Z")
+        raise ValueError(_s.no_subset_of_frames_spans_the())
     table = [[] for _ in range(G)]
     for c in range(q):
         for v in np.flatnonzero(best_A[:, c]):
@@ -497,7 +499,7 @@ def qc_dual(words, Z, extra=8, trials=200, seed=0):
     words = np.asarray(words, dtype=np.uint8)
     W, n = words.shape
     if n % Z:
-        raise ValueError(f"n = {n} is not a multiple of Z = {Z}")
+        raise ValueError(_s.n_is_not_a_multiple_of(n=n, z=Z))
     G = n//Z
     use = min(W, G + extra)
     M = np.concatenate([_qc_rows(words[w], Z, G) for w in range(use)])

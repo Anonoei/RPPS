@@ -26,6 +26,8 @@ from ..base.rpps import FLUSH, STREAM
 from ..errors import ConfigError
 from .coding import Coding
 from .types.code_type import CodeType, as_llr
+from .. import _strings
+_s = _strings.of(__name__)
 
 class _diversity(CodeType):
     soft = True
@@ -33,9 +35,9 @@ class _diversity(CodeType):
     def __init__(self, log, unit, step, copies, weight=None, fill=None, lead=0):
         unit, step, copies = int(unit), int(step), [int(c) for c in copies]
         if unit < 1 or step < 1 or not copies or min(copies) < 0:
-            raise ConfigError("diversity: unit and step are positive, copies offsets of 0 or more")
+            raise ConfigError(_s.diversity_unit_and_step_are_positive())
         if len({c % step for c in copies}) != len(copies):
-            raise ConfigError(f"diversity: copies {copies} must have different remainders mod step {step}")
+            raise ConfigError(_s.diversity_copies_must_have_different_remainders(copies=copies, step=step))
         super().__init__(log, "diversity", 1, step)
         self.num, self.den = 1, step
         self.width, self.step_, self.copies, self.lead = unit, step, copies, int(lead)
@@ -45,7 +47,7 @@ class _diversity(CodeType):
             table = fill if isinstance(fill, dict) else {str(i): fill for i in range(step)}
             for k, v in table.items():
                 if len(v) != unit or set(v) - {"0", "1"} or not 0 <= int(k) < step:
-                    raise ConfigError(f"diversity: fill is {unit} characters of 0 and 1, by place mod {step}")
+                    raise ConfigError(_s.diversity_fill_is_characters_of(unit=unit, step=step))
                 self.fill[int(k)] = [c == "1" for c in v]
 
     @staticmethod
@@ -93,7 +95,7 @@ class _diversity(CodeType):
         st = self.new_stream() if state is None else state
         d = np.asarray(bits).astype(bool).reshape(-1)
         if len(d) % self.width:
-            raise ValueError(f"{len(d)} bits: not whole units of {self.width}")
+            raise ValueError(_s.bits_not_whole_units_of(len_d=len(d), width=self.width))
         d = d.reshape(-1, self.width)
         if st.held is None: # Places from st.base on, already holding copies or fill
             st.held = np.zeros((0, self.width), bool)

@@ -3,6 +3,8 @@ from types import SimpleNamespace
 import numpy as np
 
 from .sample import Sample
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Downsample(Sample):
     __slots__ = ("ratio")
@@ -66,9 +68,9 @@ class FractionalSpline(Downsample):
     def __init__(self, ratio: float, kind="linear", start: float = 0.0):
         """kind: "linear", or "cubic" for a smoother result; start: the input position of the first output"""
         if not ratio > 0:
-            raise ValueError("Resample ratio must be positive")
+            raise ValueError(_s.resample_ratio_must_be_positive())
         if kind not in ("linear", "cubic"):
-            raise ValueError("kind must be linear or cubic")
+            raise ValueError(_s.kind_must_be_linear_or_cubic())
         self.ratio = ratio
         self.kind = kind
         self.start = float(start)

@@ -13,6 +13,8 @@ from .frames import _nfft_at, _nfft_for
 from .types import Signal, _whole
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft
+from ... import _strings
+_s = _strings.of(__name__)
 
 def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
     """Averaged periodogram (Hann window), fftshifted: `spectrogram`'s frames averaged. Returns (power per bin, number
@@ -96,7 +98,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
         Fs, cf = (source.Fs if Fs is None else Fs), (source.cf if cf is None else cf) # A device settles on its own
     else:
         if Fs is None:
-            raise ValueError("An array needs Fs")
+            raise ValueError(_s.an_array_needs_fs())
         head, cf = np.asarray(source), (0.0 if cf is None else cf)
     if band is not None:
         y, F, mid = _within(head, Fs, band)
@@ -138,7 +140,7 @@ def _within(x, Fs, band):
     s = max(m.bit_length() - 6, 0) # (a length whose transform is fast, as _whole's)
     m = (m >> s) << s
     if m < 64:
-        raise ValueError(f"survey: the band {low:g} to {high:g} Hz holds too few bins to look at")
+        raise ValueError(_s.survey_the_band_to_hz_holds(low=low, high=high))
     k = int(round(0.5*(low + high)*n/Fs))
     off = np.rint(np.fft.fftfreq(m)*m).astype(np.int64)
     return (ifft(X[(k + off) % n])*(m/n)).astype(np.complex64), m*Fs/n, k*Fs/n

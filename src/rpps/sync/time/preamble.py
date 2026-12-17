@@ -8,6 +8,8 @@ from ...base import Stage
 from ...base.control import anchor, publish
 from ...errors import ConfigError
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 # A pair's two symbols as a state: a 0 bit, a 1 bit, and silence (past a frame's end, and silent from there on)
 _PAIR = np.array([[0, 1], [1, 0], [0, 0]], np.float64)
@@ -78,7 +80,7 @@ class PreambleTiming(Stage):
     def __init__(self, word, sps=None, gate=None, hold=0, name="preamble", pairs=False, above=None):
         w = np.real(np.asarray(word)).astype(np.float64)
         if w.ndim != 1 or len(w) < 2 or not np.any(w - w.mean()):
-            raise ConfigError("PreambleTiming: a word of 2 or more symbols, not constant")
+            raise ConfigError(_s.preambletiming_a_word_of_2_or())
         self.mean, self.word = w.mean(), w - w.mean()
         self.high = np.flatnonzero(self.word > 0)
         beside = set(self.high - 1) | set(self.high) | set(self.high + 1)
@@ -90,7 +92,7 @@ class PreambleTiming(Stage):
         self.above = None if above is None else float(above)
         if self.pairs:
             if self.hold < len(w) + 2:
-                raise ConfigError("PreambleTiming: pairs needs hold, the word's symbols and the pairs after them")
+                raise ConfigError(_s.preambletiming_pairs_needs_hold_the_word())
             # Rows: the symbols 1 .. len - 2 (what is around the word aside), each a symbol either side and the level beneath
             self.rows = np.stack((w[:-2], w[1:-1], w[2:], np.ones(len(w) - 2)), axis=1)
             self.fit = np.linalg.pinv(self.rows)

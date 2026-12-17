@@ -33,6 +33,8 @@ from ..base import Digital, Mod, dtype
 from ..base.rpps import Pipe, align, FLUSH
 from ..base.types import Category, Rep
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Commutator(Pipe):
     CATEGORY = Category.CODE
@@ -46,21 +48,20 @@ class Commutator(Pipe):
             code = load(code)
         fsm = getattr(code, "decoder", code)
         if not hasattr(fsm, "encode_ways"):
-            raise ConfigError(f"Commutator: {type(fsm).__name__} is not a state machine code (type \"fsm\")")
+            raise ConfigError(_s.commutator_is_not_a_state_machine(type_fsm_name=type(fsm).__name__))
         if fsm.tail or fsm.length is not None:
-            raise ConfigError("Commutator: the encoders run on: a code without `tail` and `length`")
+            raise ConfigError(_s.commutator_the_encoders_run_on_a())
         ways, advance, unit = int(ways), int(advance), int(unit)
         period = ways if period is None else int(period)
         if ways < 1 or unit < 1 or depth < 0 or period < 1 or period % ways:
-            raise ConfigError(f"Commutator: ways and unit at least 1, a period that is a multiple of ways (got {ways}, "
-                              f"{unit}, {period})")
+            raise ConfigError(_s.commutator_ways_and_unit_at_least(ways=ways, unit=unit, period=period))
         self.fsm, self.ways, self.period, self.advance, self.unit, self.depth = fsm, ways, period, advance, unit, int(depth)
         each = period//ways # Steps an encoder takes a period
         periods = int(np.lcm(ways//np.gcd(ways, advance % ways or ways), unit//np.gcd(unit, each)))
         self.cycle = periods*period      # Symbols (trellis steps) a pattern cycle
         self.steps = self.cycle//ways    # of them each encoder's
         if self.depth > self.steps:
-            raise ConfigError(f"Commutator: depth {depth} is longer than an encoder's {self.steps} steps of a cycle")
+            raise ConfigError(_s.commutator_depth_is_longer_than_an(depth=depth, steps=self.steps))
         t = np.arange(self.cycle)
         way = (t % ways + advance*(t//period)) % ways
         order = np.argsort(way, kind="stable")             # The steps of encoder 0 in time order, then of encoder 1...

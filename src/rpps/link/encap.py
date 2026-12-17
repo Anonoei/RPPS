@@ -10,6 +10,8 @@ from ..base.rpps import FLUSH
 from ..base.types import Category, Rep
 from .crc import crc as _crc_code
 from .hdlc import hdlc as _hdlc_code
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 class Encap(Coding):
@@ -31,7 +33,7 @@ class Encap(Coding):
             return CRC.load(name, obj)
         if t in ("hdlc", "bytes"):
             return Frame.load(name, obj)
-        raise ConfigError(f"Unknown encapsulation type {t!r} in {name}: have crc, composite, checksum, hdlc, bytes")
+        raise ConfigError(_s.unknown_encapsulation_type_in_have_crc(t=t, name=name))
 
 
 def _int(obj, key, default=0):
@@ -101,12 +103,12 @@ def _composite(log, name, obj):
     parts = []
     for i, p in enumerate(obj.get("parts") or []):
         if not isinstance(p, dict) or "crc" not in p:
-            raise ConfigError(f"crc {name}: part {i} needs a \"crc\" (a config/crc name)")
+            raise ConfigError(_s.crc_part_needs_a_crc_a(name=name, i=i))
         unknown = sorted(set(p) - PART_KEYS)
         if unknown:
-            raise ConfigError(f"crc {name}: part {i} has no key {unknown[0]!r} (have {sorted(PART_KEYS)})")
+            raise ConfigError(_s.crc_part_has_no_key_have(name=name, i=i, unknown=unknown[0], sorted_part_keys=sorted(PART_KEYS)))
         if not isinstance(p.get("previous", False), bool):
-            raise ConfigError(f"crc {name}: part {i}: \"previous\" is true or false, not {p['previous']!r}")
+            raise ConfigError(_s.crc_part_previous_is_true_or(name=name, i=i, p_previous=p['previous']))
         parts.append(Part(serial.load(f"crc/{p['crc']}").encoder, p.get("input", ()), p.get("output", ()), f"crc {name}",
                           p.get("previous", False)))
     return composite(log, parts, obj.get("combine", "concat"), _int(obj, "check") if "check" in obj else None, f"crc {name}")

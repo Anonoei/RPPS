@@ -30,6 +30,8 @@ import struct
 import sys
 
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 TUNSETIFF, TUNSETLINK = 0x400454CA, 0x400454CD
 IFF_TUN, IFF_TAP, IFF_NO_PI = 0x0001, 0x0002, 0x1000
@@ -42,17 +44,15 @@ class Tun:
     packets of another link type, by its name"""
     def __init__(self, name, mode="tun", linktype=None, up=None):
         if not sys.platform.startswith("linux"):
-            raise OSError("Tun: TUN/TAP interfaces are Linux's here; write a pcapng stream instead "
-                          "(rp.source.PcapSink(\"pipe:<name>\") on Windows, a FIFO or \"-\" elsewhere)")
+            raise OSError(_s.tun_tun_tap_interfaces_are_linux())
         from ..link.capture import linktype as _linktype
         if mode not in ("tun", "tap"):
-            raise ConfigError(f"Tun {name}: mode is \"tun\" or \"tap\", not {mode!r}")
+            raise ConfigError(_s.one_of(what=f"Tun {name}: mode", choices=('tun', 'tap'), got=mode))
         lt = _linktype(linktype or ("raw" if mode == "tun" else "ethernet"))
         if mode == "tap" and lt.name != "ethernet":
-            raise ConfigError(f"Tun {name}: a TAP carries Ethernet frames, not {lt.name} (make a TUN of that link type)")
+            raise ConfigError(_s.tun_a_tap_carries_ethernet_frames(name=name, lt_name=lt.name))
         if mode == "tun" and lt.name not in RAW_IP and (lt.arphrd is None or lt.proto is None):
-            raise ConfigError(f"Tun {name}: Linux has no interface type for {lt.name}; a TUN takes raw IP or one of the link "
-                              "types with an `arphrd` and a `proto` (config/linktype); write a pcapng stream for the rest")
+            raise ConfigError(_s.tun_linux_has_no_interface_type(name=name, lt_name=lt.name))
         self.name, self.mode, self.linktype = name, mode, lt
         self.pi = mode == "tun" and lt.name not in RAW_IP # (packet information: the protocol of a non-IP packet)
         flags = (IFF_TUN if mode == "tun" else IFF_TAP) | (0 if self.pi else IFF_NO_PI)
@@ -65,10 +65,9 @@ class Tun:
                     fcntl.ioctl(self.fd, TUNSETLINK, lt.arphrd)
                 except OSError as e:
                     if e.errno == errno.EBUSY:
-                        raise OSError(f"Tun {name}: its link type is set while it is down: ip link set {name} down") from e
+                        raise OSError(_s.tun_its_link_type_is_set(name=name)) from e
                     if e.errno == errno.EINVAL:
-                        raise OSError(f"Tun {name}: this kernel does not let a TUN take {lt.name} (patched kernels refuse "
-                                      "802.15.4, CVE-2026-143197); write a pcapng stream instead (rp.source.PcapSink)") from e
+                        raise OSError(_s.tun_this_kernel_does_not_let(name=name, lt_name=lt.name)) from e
                     raise
         except BaseException:
             os.close(self.fd)

@@ -10,6 +10,8 @@ import numpy as np
 from .code_type import CodeType, word_errors, as_llr
 from .trellis import Trellis, siso, bit_llrs
 from .turbo import iterate, in_batches, effort_of, _poly_bits
+from ... import _strings
+_s = _strings.of(__name__)
 
 COUPLES = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=np.uint8) # Input symbol 2A + B -> (A, B)
 SWAPPED = np.array([0, 2, 1, 3])                                     # The symbol of (B, A)
@@ -19,7 +21,7 @@ def _periods(spec, names):
     spec = spec or {}
     unknown = [n for n in spec if n not in names]
     if unknown:
-        raise ValueError(f"turbo: puncture of {unknown}: the parity streams are {list(names)}")
+        raise ValueError(_s.turbo_puncture_of_the_parity_streams(unknown=unknown, list_names=list(names)))
     return {n: np.asarray(spec.get(n, [1]), dtype=bool).reshape(-1) for n in names}
 
 class turbo_duo(CodeType):
@@ -57,20 +59,20 @@ class turbo_duo(CodeType):
     def __init__(self, log, length, g0, inputs, forward, constraint, perm, swap=None, outputs=None, puncture=None, iters=8,
                  scale=0.75, maxlog=True):
         if length < 2 or length % 2:
-            raise ValueError(f"turbo: {length} message bits are not whole couples")
+            raise ValueError(_s.turbo_message_bits_are_not_whole(length=length))
         N = length // 2
         if len(inputs) != 2:
-            raise ValueError("turbo: \"inputs\" gives the connections of the couple's two bits")
+            raise ValueError(_s.turbo_inputs_gives_the_connections_of())
         self.names = [str(n) for n in forward]
         self.trellis = tr = Trellis.recursive(_poly_bits(g0, constraint), [_poly_bits(forward[n], constraint) for n in forward],
                                               inputs)
         self.N = N
         self.perm = np.asarray(perm, dtype=np.int64).reshape(-1)
         if len(self.perm) != N or not np.array_equal(np.sort(self.perm), np.arange(N)):
-            raise ValueError(f"turbo: the interleaver is not a permutation of {N} couples")
+            raise ValueError(_s.turbo_the_interleaver_is_not_a(n=N))
         swap = np.zeros(N, dtype=bool) if swap is None else np.asarray(swap, dtype=bool).reshape(-1)
         if len(swap) != N:
-            raise ValueError(f"turbo: \"swap\" has {len(swap)} flags for {N} couples")
+            raise ValueError(_s.turbo_swap_has_flags_for_couples(len_swap=len(swap), n=N))
         self.symbol = np.where(swap[:, None], SWAPPED[None, :], np.arange(4)[None, :]) # (N, 4): its own inverse per couple
         # The circulation state: the end state from s is (the end from 0) ^ (where zeros take s), so the state that ends
         # where it started has s ^ zeros(s) = the end from 0, and every end must have exactly one
@@ -79,7 +81,7 @@ class turbo_duo(CodeType):
             zeros = tr.next[0, zeros, 0]
         d = np.arange(tr.S) ^ zeros
         if len(np.unique(d)) != tr.S:
-            raise ValueError(f"turbo: {N} couples have no circulation state (a multiple of the register's period)")
+            raise ValueError(_s.turbo_couples_have_no_circulation_state(n=N))
         self.circulation = np.argsort(d) # [the end state from 0] -> the circulation state
         default = [["A", "B"], *([n + "a", n + "b"] for n in self.names)]
         self.outputs = [list(g) for g in (outputs or default)]
@@ -90,10 +92,10 @@ class turbo_duo(CodeType):
         for group in self.outputs:
             for o in group:
                 if o not in streams:
-                    raise ValueError(f"turbo: output {o!r}: one of {streams}")
+                    raise ValueError(_s.turbo_output_one_of(o=o, streams=streams))
             self.slots += [(t, o) for t in range(N) for o in group if sent[o][t]]
         if not {"A", "B"} <= {o for _, o in self.slots}:
-            raise ValueError("turbo: \"outputs\" leaves the message (A, B) out")
+            raise ValueError(_s.turbo_outputs_leaves_the_message_a())
         self._where = {o: ([i for i, (_, s) in enumerate(self.slots) if s == o], [t for t, s in self.slots if s == o])
                        for o in streams}
         self.iters, self.scale, self.maxlog = iters, scale, maxlog

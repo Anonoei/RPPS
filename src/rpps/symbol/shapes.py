@@ -3,6 +3,8 @@
 A label list is in the form `Mapping` uses: labels[point] = the value (bits, first bit most significant) it carries.
 """
 import numpy as np
+from .. import _strings
+_s = _strings.of(__name__)
 
 def gray(n):
     """Gray code of integers"""
@@ -30,7 +32,7 @@ def qam(M):
     """Square (4, 16, 64, 256...) or cross (32, 128, 512...) QAM, labels Gray per axis"""
     k = int(np.log2(M))
     if 2**k != M or k < 2:
-        raise ValueError(f"QAM needs M = 2**k with k >= 2, got {M}")
+        raise ValueError(_s.qam_needs_m_2_k_with(m=M))
     if k % 2 == 0:
         L = 2**(k//2)
         i, q = np.meshgrid(np.arange(L), np.arange(L), indexing="ij")
@@ -86,7 +88,7 @@ def apsk(rings=(4, 12), ratios=None, phases=None):
     rings = tuple(rings)
     M = sum(rings)
     if 2**int(np.log2(M)) != M:
-        raise ValueError(f"APSK needs a power of two points, got {M}")
+        raise ValueError(_s.apsk_needs_a_power_of_two(m=M))
     if ratios is None:
         ratios = _APSK_RATIO.get(rings, tuple(2.0*(i+1) for i in range(len(rings)-1)))
     ratios = (1.0, *np.atleast_1d(ratios))

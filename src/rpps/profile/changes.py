@@ -11,6 +11,8 @@ from ..base import control as _control
 from ..errors import ConfigError
 from . import control as _ctl
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 DEFINITION = ("name", "mapping", "params") # With load arguments in use, these build the step again too
 _MISSING = object()
@@ -227,7 +229,7 @@ class ChangeControl:
             mine = [s for s in self.slots if s.step is st]
             ops_old = [s.op for s in mine]
             if len(ops) != len(mine):
-                raise RuntimeError(f"{st.id}: a restart rebuilt {len(ops)} operators for {len(mine)}")
+                raise RuntimeError(_s.a_restart_rebuilt_operators_for(st_id=st.id, len_ops=len(ops), len_mine=len(mine)))
             for s, op in zip(mine, ops):
                 s.op, s.rate = op, None
                 s.params.update(build)

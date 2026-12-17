@@ -27,6 +27,8 @@ import numpy as np
 from ..base import Stage
 from ..signal.filters.convolve import convolve
 from ..signal.filters.shaping import rrc_pulse
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _pulse(sps, rolloff, span):
     """g at `sps` samples a symbol, `span` symbols to either side, and t in symbols"""
@@ -41,7 +43,7 @@ class VSB(Stage):
     gives the tail. Complex input: its real part"""
     def __init__(self, sps=2, rolloff=0.1152, pilot=0.0, span=64):
         if not 0 < rolloff <= 1 or span < 1:
-            raise ValueError("VSB: rolloff in (0, 1], span 1 or more")
+            raise ValueError(_s.vsb_rolloff_in_0_1_span())
         self.sps, self.rolloff, self.pilot, self.span = sps, float(rolloff), float(pilot), int(span)
 
     def __str__(self):
@@ -49,8 +51,7 @@ class VSB(Stage):
 
     def new_state(self, meta):
         if self.sps < 2 or int(self.sps) != self.sps:
-            raise ValueError(f"VSB: transmitting takes a whole number of samples a symbol, 2 or more, not {self.sps:g} "
-                             "(resample what it gives)")
+            raise ValueError(_s.vsb_transmitting_takes_a_whole_number(sps=self.sps))
         g, _ = _pulse(int(self.sps), self.rolloff, self.span)
         taps = (g/np.sqrt(np.sum(g*g))).astype(np.float32)
         return SimpleNamespace(taps=taps, hist=np.zeros(len(taps) - 1, np.complex64), n=0)
@@ -78,7 +79,7 @@ class VSBMatched(Stage):
     `span` symbols, goes on `meta.delay`"""
     def __init__(self, rolloff=0.1152, span=32):
         if not 0 < rolloff <= 1 or span < 1:
-            raise ValueError("VSBMatched: rolloff in (0, 1], span 1 or more")
+            raise ValueError(_s.vsbmatched_rolloff_in_0_1_span())
         self.rolloff, self.span = float(rolloff), int(span)
 
     def __str__(self):
@@ -87,7 +88,7 @@ class VSBMatched(Stage):
     def new_state(self, meta):
         sps = float(meta.sps)
         if sps < 1.2:
-            raise ValueError(f"VSBMatched: at least 1.2 samples a symbol, not {sps:g} (set sps, or resample)")
+            raise ValueError(_s.vsbmatched_at_least_1_2_samples(sps=sps))
         g, t = _pulse(sps, self.rolloff, self.span)
         # (unit energy: with VSB's at the same rate, the cascade's peak is 1; an equalizer takes up any other gain)
         taps = (g*np.exp(0.5j*np.pi*t)/np.sqrt(np.sum(g*g))).astype(np.complex64)

@@ -45,6 +45,8 @@ from .. import _config
 from .._sentinel import SENTINEL
 from ..errors import ConfigError
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 RULE_KEYS = ("name", "kind", "when", "set", "send", "failed")
 SEND_KEYS = ("fields", "payload", "bits", "spoil", "profile", "params", "rate", "at")
@@ -62,19 +64,19 @@ class Responder:
             try:
                 rules = json.loads(Path(rules).read_text())
             except json.JSONDecodeError as e:
-                raise ConfigError(f"reply rules {rules}: not JSON: {e}") from None
+                raise ConfigError(_s.reply_rules_not_json(rules=rules, e=e)) from None
         if isinstance(rules, dict):
             if set(rules) - {"state", "rules", "comment"} or "rules" not in rules:
-                raise ConfigError(f"reply rules are {{\"state\": {{...}}, \"rules\": [...]}}, not keys {sorted(rules)}")
+                raise ConfigError(_s.reply_rules_are_state_rules_not(sorted_rules=sorted(rules)))
             state = {**rules.get("state", {}), **(state or {})}
             rules = rules["rules"]
         for i, r in enumerate(rules):
             if callable(r):
                 continue
             if bad := set(r) - set(RULE_KEYS) - {"comment"}:
-                raise ConfigError(f"reply rule {i}: unknown keys {sorted(bad)} ({', '.join(RULE_KEYS)})")
+                raise ConfigError(_s.unknown_keys(where=f"reply rule {i}", bad=sorted(bad), known=RULE_KEYS))
             if bad := set(r.get("send") or {}) - set(SEND_KEYS):
-                raise ConfigError(f"reply rule {i}: unknown send keys {sorted(bad)} ({', '.join(SEND_KEYS)})")
+                raise ConfigError(_s.unknown_keys(where=f"reply rule {i}: send", bad=sorted(bad), known=SEND_KEYS))
         self.encoder, self.rules, self.state = encoder, list(rules), dict(state or {})
         self.limit, self.clock = limit, clock
         self.sent, self.last, self.at = 0, None, None
@@ -108,7 +110,7 @@ class Responder:
         self.at = None
         if "at" in send:
             if m.time is None:
-                raise ConfigError(f"{where}: \"at\" counts from the message's time, and this message has none")
+                raise ConfigError(_s.at_counts_from_the_message_s(where=where))
             self.at = m.time + float(_config.evaluate(str(send["at"]), names, where))
         enc = self.encoder
         if "profile" in send:
@@ -119,7 +121,7 @@ class Responder:
                 self._encoders[key] = Encoder(send["profile"], send.get("rate", SENTINEL if enc is None else enc.rate), **params)
             enc = self._encoders[key]
         if enc is None:
-            raise ConfigError(f"{where}: no profile to send with: give the Responder an Encoder, or the rule a \"profile\"")
+            raise ConfigError(_s.no_profile_to_send_with_give(where=where))
         data = payload
         if "bits" in send:
             n = int(_config.evaluate(str(send["bits"]), names, where))
@@ -128,7 +130,7 @@ class Responder:
             data[:len(have)] = have
         if enc.nested():
             if spoil:
-                raise ConfigError(f"{where}: {enc.profile.name} ends in branches: its check can't be spoiled")
+                raise ConfigError(_s.ends_in_branches_its_check_can(where=where, enc_profile_name=enc.profile.name))
             return enc.single(data, fields=fields or None)
         return enc.single(data, override=fields or None, spoil=spoil)
 
@@ -180,7 +182,7 @@ class Responder:
             try:
                 payload = bytes.fromhex(p)
             except (ValueError, TypeError):
-                raise ConfigError(f"{where}: a payload is hex, \"echo\" or {{\"expr\": ...}}, not {p!r}") from None
+                raise ConfigError(_s.a_payload_is_hex_echo_or(where=where, p=p)) from None
         return name, payload, fields, bool(send.get("spoil")), send
 
 def _used(expr):

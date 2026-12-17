@@ -34,11 +34,13 @@ from ..math import spectral
 from ..math.prob import mixture_fit
 from . import cumulants
 from .rate import find_baud, find_rolloff, standard_rolloff
-from .time.mat import matrix_mf, centres_in, best_tau
+from .time.mat import matrix_mf, centers_in, best_tau
 from .quality import measure, decide, errors, summary, m2m4
 from . import settings
 from .._sentinel import SENTINEL
 from ..math.fft import fft
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Detection:
     """Result of `detect`. Acquire stamps it on its blocks: meta.det
@@ -106,7 +108,7 @@ def candidates(names=None):
     from .. import _config
     where = _config.state()
     chosen = names is None
-    if names is None: # The PSK, QAM and APSK families' own point sets: a child (a labelling, rotation or radii of a parent)
+    if names is None: # The PSK, QAM and APSK families' own point sets: a child (a labeling, rotation or radii of a parent)
         names = _CANDIDATES.get((where, None))                             # is not another modulation
         if names is None:
             have = symbol.ls(blind=True)
@@ -123,9 +125,7 @@ def candidates(names=None):
             _CANDIDATES[(where, name)] = pts
         out[name] = pts
     if chosen and not out:
-        raise ConfigError("no constellation to look for: what is searched has none (the shipped definitions left out by "
-                          "use_shipped(False), or narrowed by rp.select_paths or select_tags): add your own to "
-                          "config/constellation, search \"builtin\", or give `names`")
+        raise ConfigError(_s.no_constellation_to_look_for_what())
     return out
 
 def turned_candidates(names):
@@ -232,16 +232,16 @@ def worth_scoring(cands, M):
 def drift(y, M, blocks=32, min_block=64, sigmas=6.0, segments=8, min_segment=256, offset=False):
     """The phase curvature c (radians a symbol^2) a drifting carrier leaves on symbols y.
 
-    phase(t) = c (t - centre)^2 after a frequency is taken off: the frequency moves 2c radians a symbol^2 (a Doppler
+    phase(t) = c (t - center)^2 after a frequency is taken off: the frequency moves 2c radians a symbol^2 (a Doppler
     rate, a drifting oscillator).
     Coarse, from the M-th power's frequency in each of `segments` segments (an FFT peak each, unambiguous within
     +-1/(2M) cycles a symbol, whatever the phase does between them): the line through them; then fine, from the M-th
     power's phase in `blocks` blocks (at least `min_block` symbols each), unwrapped by 2 pi / M, a quadratic
     least-squares fit, on the symbols the coarse drift was taken off. Each counts only when `sigmas` standard errors off
     0 (a steady carrier's segments and blocks only scatter); 0.0 with neither. offset: (c, w), w the frequency (radians a
-    symbol) still on y about its centre, which an FFT over a drifting carrier places off (its peak smeared)"""
+    symbol) still on y about its center, which an FFT over a drifting carrier places off (its peak smeared)"""
     n = len(y)
-    centre = (n - 1)/2
+    center = (n - 1)/2
     u = y/np.maximum(np.abs(y), 1e-30)
     c = w = 0.0
     L = n//segments
@@ -249,7 +249,7 @@ def drift(y, M, blocks=32, min_block=64, sigmas=6.0, segments=8, min_segment=256
         f, t = [], []
         for k in range(segments):
             f.append(carrier_line(u[k*L:(k + 1)*L]**M, 4*L)/M) # cycles a symbol
-            t.append((k + 0.5)*L - centre)
+            t.append((k + 0.5)*L - center)
         f, t = np.asarray(f), np.asarray(t)
         f = np.unwrap(f*2*np.pi*M)/(2*np.pi*M) # (a frequency moving across 1/(2M) wraps: unwrapped)
         A = np.stack((t, np.ones(len(t))), axis=1)
@@ -258,14 +258,14 @@ def drift(y, M, blocks=32, min_block=64, sigmas=6.0, segments=8, min_segment=256
         se = np.sqrt(max(float(np.sum(r**2))/max(len(t) - 2, 1), 1e-300)*np.linalg.pinv(A.T @ A)[0, 0])
         if abs(coef[0]) > sigmas*se:
             c, w = float(np.pi*coef[0]), float(2*np.pi*coef[1]) # (2 pi (a/2) t^2: a the slope in cycles a symbol^2)
-            u = u*np.exp(-1j*(c*(np.arange(n) - centre)**2 + w*(np.arange(n) - centre)))
+            u = u*np.exp(-1j*(c*(np.arange(n) - center)**2 + w*(np.arange(n) - center)))
     B = max(min_block, n//blocks)
     k = n//B
     if k < 6:
         return (c, w) if offset else c
     s = (u[:k*B]**M).reshape(k, B).sum(axis=1)
     ph = np.unwrap(np.angle(s))/M
-    t = (np.arange(k) + 0.5)*B - centre
+    t = (np.arange(k) + 0.5)*B - center
     A = np.stack((t**2, t, np.ones(k)), axis=1)
     coef, *_ = np.linalg.lstsq(A, ph, rcond=None)
     r = ph - A @ coef
@@ -329,7 +329,7 @@ def track_timing(x, sps, beta, span=8, rounds=2):
 def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evidence=None):
     """Find symbol rate, timing, modulation, frequency offset and phase from baseband samples
 
-    x: complex baseband at Fs, with the signal of interest centred and filtered
+    x: complex baseband at Fs, with the signal of interest centered and filtered
     names: candidate modulations, default `candidates()`'s (the PSK, QAM and APSK definitions)
     betas: RRC roll-offs to try; None: on under settings.acquire.ROLLOFF_SYMBOLS symbols, settings.acquire.BETAS and
     the spectrum's; else the standard roll-off the spectrum's stands for (rate.standard_rolloff of rate.find_rolloff: the likelihood can't
@@ -346,13 +346,13 @@ def detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evid
     return _detect(x, Fs, names, betas, span, baud, esn0, min_evidence)[0]
 
 def _detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evidence=None):
-    """`detect`, and with the Detection what `Lock._make` would compute again: (det, (centres, unit-rms matched filter
+    """`detect`, and with the Detection what `Lock._make` would compute again: (det, (centers, unit-rms matched filter
     output, the carriers kept by symmetry))"""
     x = Lock._samples(x)
     cands = candidates(names)
     baud0, line = (float(baud), None) if baud else find_baud(x, Fs)
     if not baud0 > 0:
-        raise NoLock(f"no symbol rate in {len(x)} samples", line)
+        raise NoLock(_s.no_symbol_rate_in_samples(len_x=len(x)), line)
     rolloff = None
     if betas is None:
         rolloff = find_rolloff(x, Fs, baud0)[0] if baud0 > 0 else None
@@ -365,9 +365,9 @@ def _detect(x, Fs, names=None, betas=None, span=8, baud=None, esn0=None, min_evi
     best = None
     for beta in betas:
         sps, tau = track_timing(x, Fs/baud0, beta, span)
-        c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
+        c = centers_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
         if len(c) < 2:
-            raise NoLock(f"{len(x)} samples hold fewer than 2 symbols at {Fs/sps:.6g} Bd", line)
+            raise NoLock(_s.samples_hold_fewer_than_2_symbols(len_x=len(x), fs_sps=Fs / sps), line)
         y = matrix_mf(x, c, sps, beta, span)
         gain = np.sqrt(np.mean(np.abs(y)**2))
         y = y / gain
@@ -409,7 +409,7 @@ class Lock:
 
     det: the Detection for this block (rate, timing on its lattice from x[0], cfo, phase, gain, modulation)
     found: the Detection of the full search the lock started from
-    symbols: matched-filtered, frequency and phase corrected, unit rms, at `centres` (sample positions in the block)
+    symbols: matched-filtered, frequency and phase corrected, unit rms, at `centers` (sample positions in the block)
     points: the constellation (unit rms). quality: rpps.sync.quality.Quality of the symbols
     stale: why the lock no longer fits (Es/N0 fell `drop_db` below the search's, the rate moved more than `drift` from
         it, or another of the search's candidates now fits better), None while it does
@@ -420,7 +420,7 @@ class Lock:
     offset, gain imbalance, quadrature error), `derotated()` (x as the symbols see it), `matched(up)` (the matched filter
     between the symbols: eye diagrams) and `reference()` (the ideal waveform of the decided symbols)
     """
-    __slots__ = ("det", "found", "symbols", "centres", "points", "quality", "stale", "Fs", "span", "drop_db", "drift", "x",
+    __slots__ = ("det", "found", "symbols", "centers", "points", "quality", "stale", "Fs", "span", "drop_db", "drift", "x",
                  "end")
     MIN_SYMBOLS = 16 # Fewer symbols in a block are no measurement
     RECHECK_MARGIN = 0.05 # nats/symbol another modulation must lead by to call the lock stale (a QPSK lock on 8PSK at
@@ -446,9 +446,9 @@ class Lock:
             if not baud:
                 baud, line = find_baud(x, Fs)
                 if lock is not None and not line >= lock:
-                    raise NoLock(f"no symbol rate (line {line:.1f}, needs {lock:g}): a carrier, or noise?", line)
+                    raise NoLock(_s.no_symbol_rate_line_needs_a(line=line, lock=lock), line)
                 if not 0 < baud <= Fs/1.5: # (find_baud searches up to there: 1.5 samples a symbol)
-                    raise NoLock(f"no symbol rate (the strongest line is at {baud:.6g} Bd): a carrier, or noise?", line)
+                    raise NoLock(_s.no_symbol_rate_the_strongest_line(baud=baud), line)
             det, kept = _detect(x, Fs, names, betas, span, baud=baud, esn0=esn0, min_evidence=min_evidence)
             det.line = line
             if det.mod is None:
@@ -493,11 +493,10 @@ class Lock:
         Raises NoLock when x holds too few symbols"""
         x = self._samples(x)
         if at is not None and self.end is not None and int(at) != self.end:
-            raise NoLock(f"not the next block: it starts at {int(at)}, this one ended at {self.end} "
-                         f"({int(at) - self.end:+d} samples)")
+            raise NoLock(_s.not_the_next_block_it_starts(int_at=int(at), end=self.end, int_at_end=int(at) - self.end))
         d = self.det
         sps = d.sps
-        nxt = self.centres[-1] + sps # the next symbol instant, in this x's positions
+        nxt = self.centers[-1] + sps # the next symbol instant, in this x's positions
         keep = max(0, int(np.floor(nxt - self.span*sps - 6)))
         j = np.concatenate((self.x[keep:], x))
         c0 = nxt - keep
@@ -507,8 +506,8 @@ class Lock:
             det = Detection(mod=d.mod, baud=self.Fs/sps2, sps=sps2, beta=d.beta, tau=c0 + step, M=d.M,
                             scores=self.found.scores, line=self.found.line, rolloff=self.found.rolloff,
                             pulse=self.found.pulse)
-            # The carrier phase predicted at the first new symbol, len(centres) symbols after this lock's first
-            phase = d.phase + 2*np.pi*d.cfo/d.baud*len(self.centres)
+            # The carrier phase predicted at the first new symbol, len(centers) symbols after this lock's first
+            phase = d.phase + 2*np.pi*d.cfo/d.baud*len(self.centers)
             lk = self._make(j, self.Fs, det, self.points, self.span, self.found, self.drop_db, self.drift, recheck,
                             first=c0 + step, phase=phase)
         lk = self._made(lk, j, det)
@@ -537,11 +536,11 @@ class Lock:
         """x as an array, or NoLock: too few samples, not all finite, all zero"""
         x = np.asarray(x)
         if len(x) < need:
-            raise NoLock(f"{len(x)} samples, {why}")
+            raise NoLock(_s.samples(len_x=len(x), why=why))
         if not np.all(np.isfinite(x)):
-            raise NoLock("the samples are not all finite (NaN or inf)")
+            raise NoLock(_s.the_samples_are_not_all_finite())
         if not np.any(x):
-            raise NoLock("no signal: the samples are all zero")
+            raise NoLock(_s.no_signal_the_samples_are_all())
         return x
 
     @staticmethod
@@ -553,11 +552,11 @@ class Lock:
     @classmethod
     def _made(cls, lk, x, det, at=None):
         if lk is None:
-            raise NoLock(f"{len(x)} samples hold fewer than {cls.MIN_SYMBOLS} symbols at {det.baud:.6g} Bd")
+            raise NoLock(_s.samples_hold_fewer_than_symbols_at(len_x=len(x), cls_min_symbols=cls.MIN_SYMBOLS, det_baud=det.baud))
         d = lk.det
         if not (np.isfinite([d.sps, d.tau, d.cfo, d.phase, d.gain, lk.quality.esn0_db]).all()
                 and np.all(np.isfinite(lk.symbols))):
-            raise NoLock("nothing like symbols here (the estimates are not finite)")
+            raise NoLock(_s.nothing_like_symbols_here_the_estimates())
         lk.end = None if at is None else int(at) + len(x)
         return lk
 
@@ -566,7 +565,7 @@ class Lock:
         """The lock for block x at det's rate, roll-off and timing: symbols, cfo, phase, gain and quality filled in.
         first: the first symbol's instant (default: the first the filter fits); phase: the carrier phase predicted there,
         which picks the branch of the M-fold ambiguity
-        kept: (centres, unit-rms matched filter output, carriers) `_detect` made for this x, det and points: what the
+        kept: (centers, unit-rms matched filter output, carriers) `_detect` made for this x, det and points: what the
         search already computed is not computed again"""
         sps, tau = det.sps, det.tau
         if kept is not None:
@@ -575,7 +574,7 @@ class Lock:
             if len(c) < cls.MIN_SYMBOLS:
                 return None
         else:
-            c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps if first is None else first, sps, span)
+            c = centers_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps if first is None else first, sps, span)
             if len(c) < cls.MIN_SYMBOLS:
                 return None
             y = matrix_mf(x, c, sps, det.beta, span)
@@ -590,7 +589,7 @@ class Lock:
         det.cfo, det.phase, det.gain, det.n = cfo*det.baud, phase, gain, len(syms)
         det.esn0, det.ebn0 = q.esn0_db, q.ebn0_db
         lk = cls.__new__(cls)
-        lk.det, lk.found, lk.symbols, lk.centres, lk.points, lk.quality = det, found, syms, c, points, q
+        lk.det, lk.found, lk.symbols, lk.centers, lk.points, lk.quality = det, found, syms, c, points, q
         lk.Fs, lk.span, lk.drop_db, lk.drift, lk.x = Fs, span, drop_db, drift, x
         lk.stale = None
         if found is not det:
@@ -630,16 +629,16 @@ class Lock:
     def _turn(self, pos):
         """The carrier offset, phase and gain the symbols were corrected by, at sample positions `pos` of x"""
         d = self.det
-        return np.exp(-2j*np.pi*d.cfo/self.Fs*(pos - self.centres[0]) - 1j*d.phase)/d.gain
+        return np.exp(-2j*np.pi*d.cfo/self.Fs*(pos - self.centers[0]) - 1j*d.phase)/d.gain
 
     def derotated(self):
-        """x with the carrier offset and phase taken out and scaled as the symbols are (their matched filter at `centres`
+        """x with the carrier offset and phase taken out and scaled as the symbols are (their matched filter at `centers`
         gives about `symbols`; exactly for no carrier offset, the offset turning inside the filter otherwise)"""
         return self.x*self._turn(np.arange(len(self.x)))
 
     def matched(self, up=1, exact=False):
         """The matched filter's output between the symbols, `up` points a symbol: (t, z). t: time in symbols from the
-        first symbol instant (centres[0]); z: the output corrected as the symbols are, z[::up] being `symbols`. From the
+        first symbol instant (centers[0]); z: the output corrected as the symbols are, z[::up] being `symbols`. From the
         first symbol to the last; the eye diagram of the block is z against t modulo a symbol or two.
 
         The filter runs once over the block, at its sample rate, and its output (band-limited) is read between the samples
@@ -647,8 +646,8 @@ class Lock:
         rows (a few 1e-3 at most, at 2 samples a symbol), the instants exact. exact: the filter itself at every point (its matrix, one row a point: slow for a dense eye)"""
         up = int(up)
         if up < 1:
-            raise ValueError("matched: up is a whole number of points a symbol, 1 or more")
-        d, c = self.det, self.centres
+            raise ValueError(_s.matched_up_is_a_whole_number())
+        d, c = self.det, self.centers
         pos = c[0] + np.arange((len(c) - 1)*up + 1)*(d.sps/up)
         pos[::up] = c # (the instants themselves, to the last bit)
         if exact:
@@ -672,11 +671,11 @@ class Lock:
         return (pos - c[0])/d.sps, z
 
     def reference(self):
-        """The ideal waveform of the block: the decided symbols through the root raised cosine pulse at `centres`, on x's
+        """The ideal waveform of the block: the decided symbols through the root raised cosine pulse at `centers`, on x's
         samples, scaled and turned as `derotated()` (compare the two). Zero where no symbol of the lock reaches (the
         ends of x hold symbols the lock has not)"""
         from .time.mat import _rrc_rows
-        d, c = self.det, self.centres
+        d, c = self.det, self.centers
         dec = self.decisions()
         S = self.span*d.sps
         lags = np.arange(int(np.ceil(2*S)) + 2)

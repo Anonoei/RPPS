@@ -27,6 +27,8 @@ import numpy as np
 
 from ..errors import ConfigError
 from . import settings, work
+from .. import _strings
+_s = _strings.of(__name__)
 
 SENTINEL = object()
 
@@ -46,16 +48,16 @@ def payload(kind, text, seed=0):
     if kind == "hex":
         digits = re.sub(r"(?i)0x|[\s:,_-]", "", text)
         if len(digits) % 2 or re.search(r"[^0-9a-fA-F]", digits):
-            raise ValueError("hex: pairs of hex digits, as de ad be ef")
+            raise ValueError(_s.hex_pairs_of_hex_digits_as())
         return bytes.fromhex(digits)
     if kind == "text":
         return text.encode()
     if kind == "random":
         n = int(work.number(text, "bytes", 0))
         if n > settings.generator.BYTES:
-            raise ValueError(f"random: {settings.generator.BYTES} bytes at most")
+            raise ValueError(_s.random_bytes_at_most(settings_generator_bytes=settings.generator.BYTES))
         return np.random.default_rng(seed).integers(0, 256, n, dtype=np.uint8).tobytes()
-    raise ValueError(f"data is hex, text or random, not {kind!r}")
+    raise ValueError(_s.one_of(what="data", choices=('hex', 'text', 'random'), got=kind))
 
 def plain(value):
     """A definition's value as JSON has it"""
@@ -65,12 +67,12 @@ def definition(name, steps):
     """The profile definition of `steps` (dicts, in transmit order) over the profile `name`'s ("": nothing under them)"""
     from .. import _config
     if not isinstance(steps, list) or not steps or not all(isinstance(s, dict) for s in steps):
-        raise ValueError("a chain of one step or more")
+        raise ValueError(_s.a_chain_of_one_step_or())
     obj = {}
     if name:
         found = _config.find("profile", name)
         if found is None:
-            raise ValueError(f"no profile {name!r}: leave it empty to build the steps alone")
+            raise ValueError(_s.no_profile_leave_it_empty_to(name=name))
         obj = plain(_config.resolve_file(found, {}, f"profile/{name}"))
         obj.pop("base", None)
     obj["steps"] = steps[::-1] # (a definition is in receive order)
@@ -86,14 +88,14 @@ class Generator:
         from .. import _config
         found = _config.find("profile", name) if name else None
         if found is None:
-            raise ValueError(f"no profile {name!r}")
+            raise ValueError(_s.no_profile(name=name))
         return plain(_config.resolve_file(found, {}, f"profile/{name}")["steps"])[::-1]
 
     def _profile(self, name, steps):
         """What is sent through: the profile `name`, or one built of `steps`"""
         if steps is None:
             if not name:
-                raise ValueError("a profile, or steps of your own")
+                raise ValueError(_s.a_profile_or_steps_of_your())
             return name
         from ..profile.profile import Profile
         from .. import _config
@@ -134,14 +136,14 @@ class Generator:
         """`enc`, refused where its profile ends in samples or symbols: a receive front end takes no message"""
         from ..base.types import Rep
         if (end := enc.profile.steps[-1].gives) in (Rep.SAMPLES, Rep.SYMBOLS):
-            raise ValueError(f"{name}: its steps end in {end.name.lower()}, not data: there is no message to send through it")
+            raise ValueError(_s.its_steps_end_in_not_data(name=name, end_name_lower=end.name.lower()))
         return enc
 
     def _encoder(self, name, rate, fields, gap, steps=None):
         import rpps as rp
         rate = work.rate(rate) or self._rate_of(name)
         if rate is None:
-            raise ValueError("rate: the data's bits or symbols a second at the profile's first step, as 40k")
+            raise ValueError(_s.rate_the_data_s_bits_or())
         gap = work.seconds(gap, None)
         fields = {k: number(v) for k, v in (fields or {}).items() if str(v).strip() != ""} or None
         return self._sends(name or "the steps", rp.profile.Encoder(self._profile(name, steps), rate, fields=fields, gap=gap))
@@ -153,10 +155,10 @@ class Generator:
         out = [np.asarray(b.data if hasattr(b, "data") else b, np.complex64) for b in blocks]
         x = np.concatenate(out) if out else np.zeros(0, np.complex64)
         if not len(x):
-            raise ValueError("the profile made no samples of that")
+            raise ValueError(_s.the_profile_made_no_samples_of())
         seconds = settings.generator.SECONDS if seconds is SENTINEL else seconds # (None: test data, held to SAMPLES)
         if seconds is not None and len(x)/Fs > seconds:
-            raise ValueError(f"{len(x)/Fs:.3g} s of samples: {seconds:g} s at most")
+            raise ValueError(_s.s_of_samples_s_at_most(len_x_fs=len(x) / Fs, seconds=seconds))
         path = self.work.new_capture(re.sub(r"[^A-Za-z0-9]+", "_", label))
         with Sink("cf32", path, Fs=Fs) as sink:
             sink.write(Data(x, Fs=Fs))
@@ -171,10 +173,10 @@ class Generator:
         profile's test data instead (`text` is not read)"""
         repeat = int(work.number(repeat or 1, "repeat", 0))
         if repeat > settings.generator.REPEAT:
-            raise ValueError(f"repeat: {settings.generator.REPEAT} at most")
+            raise ValueError(_s.repeat_at_most(settings_generator_repeat=settings.generator.REPEAT))
         if kind == "test":
             if steps is not None:
-                raise ValueError("test data is a profile's as it is: give the message for steps of your own")
+                raise ValueError(_s.test_data_is_a_profile_s())
             return self._test(name, rate, fields, repeat, gap)
         data = payload(kind, text, seed)
         try:
@@ -182,7 +184,7 @@ class Generator:
         except (ValueError, ConfigError) as e: # (a kind, a length or a shape this message can't give)
             if steps is not None:
                 raise ValueError(str(e)) from e
-            raise ValueError(f'{e}. Data "the profile\'s test data" makes a transmission this profile takes') from e
+            raise ValueError(_s.data_the_profile_s_test_data(e=e)) from e
 
     def _message(self, name, rate, data, fields, repeat, gap, steps=None):
         enc = self._encoder(name, rate, fields, gap, steps)
@@ -235,12 +237,12 @@ class Generator:
         wrong at random, a quiet gap after each (rpps tx --sweep, --fuzz) -> (the recording, a line about it)"""
         import rpps as rp
         if kind == "test":
-            raise ValueError("sweep and fuzz vary a message: give one as text, hex or random bytes")
+            raise ValueError(_s.sweep_and_fuzz_vary_a_message())
         enc = self._encoder(name, rate, fields, gap, steps)
         blocks, skipped, Fs = [], 0, None
         for v in rp.profile.fuzz.variants(enc.header(), payload(kind, text, seed), sweeps or {}, int(fuzz or 0), seed):
             if len(blocks) >= settings.generator.VARIANTS:
-                raise ValueError(f"more than {settings.generator.VARIANTS} variants: narrow the sweep")
+                raise ValueError(_s.more_than_variants_narrow_the_sweep(settings_generator_variants=settings.generator.VARIANTS))
             try:
                 out = enc.single(v.payload, override=v.override, spoil=v.spoil)
             except ValueError: # (a value or a length the frame can't hold)
@@ -253,7 +255,7 @@ class Generator:
                 continue
             blocks.append(np.concatenate((np.asarray(out.data), quiet)))
         if Fs is None:
-            raise ValueError("no variant could be built")
+            raise ValueError(_s.no_variant_could_be_built())
         return self._write(f"sweep-{name if steps is None else 'steps'}", blocks, Fs, f": {len(blocks)} variants" + (f", {skipped} that can't be built skipped" if skipped else ""))
 
     def send(self, name, radio, repeat=1):
@@ -263,11 +265,11 @@ class Generator:
         from ..source import DeviceSink
         self._may_send(radio)
         if name not in self.made:
-            raise ValueError("make it first: only what this page made since the server began can be sent")
+            raise ValueError(_s.make_it_first_only_what_this())
         x, Fs = self.made[name]
         repeat = int(work.number(repeat or 1, "repeat", 0))
         if repeat > settings.generator.SENDS:
-            raise ValueError(f"repeat: {settings.generator.SENDS} at most")
+            raise ValueError(_s.generator_repeat_at_most(settings_generator_sends=settings.generator.SENDS))
         with DeviceSink(radio["device"], cf=radio["cf"], Fs=Fs, tx_gain=radio["gain"], bursts=True) as sink:
             for _ in range(repeat):
                 sink.write(Data(x, Fs=Fs))
@@ -275,9 +277,9 @@ class Generator:
 
     def _may_send(self, radio):
         if not self.allow_tx:
-            raise ValueError("this server does not transmit: start it with rpps serve --allow-tx")
+            raise ValueError(_s.this_server_does_not_transmit_start())
         if radio["cf"] is None or radio["gain"] is None:
-            raise ValueError("a frequency and a transmit gain, both said: nothing is assumed")
+            raise ValueError(_s.a_frequency_and_a_transmit_gain())
 
     def tap(self, tap, radio, name, rate, fields=None, steps=None, raw=True, config=()):
         """Send what the system puts on the TAP interface `tap` out of `radio` as frames of profile `name` or of
@@ -287,7 +289,7 @@ class Generator:
         keys up for each"""
         self._may_send(radio)
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", str(tap)) or str(tap) in (".", ".."):
-            raise ValueError("an interface's name: 15 letters, digits, - _ . at most")
+            raise ValueError(_s.an_interface_s_name_15_letters())
         enc = self._encoder(name, rate, fields, None, steps) # (what is wrong with the chain is said before anything starts)
         continuous = enc.profile.continuous() # (the profile says; `rpps tx` reads it the same way)
         config = [str(d) for d in config]

@@ -24,6 +24,8 @@ import numpy as np
 
 from ..math.fft import fft_hops, ifft_bins
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _pow2_at_least(x):
     return 1 << max(0, int(np.ceil(np.log2(max(x, 1)))))
@@ -41,7 +43,7 @@ class FFTBank:
         channels = [(float(c[0]), float(c[1])) for c in channels]
         if n is None:
             if not channels:
-                raise ValueError("FFTBank: no channels (or give n, and add them)")
+                raise ValueError(_s.fftbank_no_channels_or_give_n())
             n = FFTBank.size(self.Fs, [w for _, w in channels], oversample, transition, min_bins, max_n)
         self.n = int(n)
         self.overlap = self.n//8

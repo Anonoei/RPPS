@@ -1,6 +1,6 @@
 """Streaming ATSC (8VSB) receiver: a 20 MS/s capture stream in, MPEG transport stream packets out, in real time
 
-    rx = Receiver(cf, lower)            # tune centre [Hz], the channel's lower edge [Hz]
+    rx = Receiver(cf, lower)            # tune center [Hz], the channel's lower edge [Hz]
     rx.on_ts = lambda ts, err: ...      # ts (n, 188) uint8 packets, err (n,) Reed-Solomon errors (-1: uncorrectable), called every ~0.1 s of air
     rx.feed(block)                      # complex64 samples, any length; call it with the radio's blocks
     rx.stats                            # state, snr, rs_ok, fields, lost, clock ... (a dict, updated as it runs)
@@ -37,7 +37,7 @@ FRONT_CUTOFF = 3.7e6 # [Hz] flat over the 6 MHz channel (+-3 MHz), 60 dB down by
 SEG, FIELD = ap.SEG, ap.FIELD
 FIELD_SYM = SEG*FIELD # 260 416 symbols
 SR = ap.SYMBOL_RATE
-PILOT_REL = 3e6 - ap.PILOT_OFFSET # the pilot sits this far below the channel centre [Hz]
+PILOT_REL = 3e6 - ap.PILOT_OFFSET # the pilot sits this far below the channel center [Hz]
 L, C = 64, 24 # equalizer taps (complex, one per symbol) and how many of them look back
 K = 4 # fields per region (~97 ms)
 ACQ_SECONDS = 0.9
@@ -509,7 +509,7 @@ def decode_array(x, cf, lower, fs=FS):
 
 def main(argv=None):
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
+    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture center [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
     ap_.add_argument("--seconds", type=seconds, default=0); ap_.add_argument("--out", help="write the transport stream here")
     a = ap_.parse_args(argv)
     x = capture_file.load(a.path, a.seconds or None, FS)

@@ -10,6 +10,8 @@ from ..base.device import bits_of, BITS
 from ..base.control import publish, anchor
 from .checks import build as build_check
 from ..base.device import gpu_only
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -62,10 +64,10 @@ class Align(BitStage):
     def __init__(self, period, markers=None, pattern=None, unit=8, acquire=None, threshold=0.9, misses=3, polarity=True,
                  name="align", start="any", publish=False, check=None, ok=0.5, stride=1):
         if start not in ("any", "pattern"):
-            raise ValueError(f"start is 'any' or 'pattern', not {start!r}")
+            raise ValueError(_s.one_of(what="start", choices=('any', 'pattern'), got=start))
         self.start, self.publish = start, bool(publish)
         if sum(v is not None for v in (markers, pattern, check)) != 1:
-            raise ValueError("give one of markers (any of a set), pattern (one per period) or check")
+            raise ValueError(_s.give_one_of_markers_any_of())
         self.period, self.unit = int(period), int(unit)
         self.check, self.ok = None if check is None else build_check(check), float(ok)
         if self.check is None:
@@ -94,7 +96,7 @@ class Align(BitStage):
 
     def _shape_ok(self, period, stride):
         if period < 1 or stride < 1 or (period*self.unit) % stride:
-            raise ValueError(f"align: a stride of {stride} bits does not divide a period of {period} units of {self.unit}")
+            raise ValueError(_s.align_a_stride_of_bits_does(stride=stride, period=period, unit=self.unit))
 
     def control(self, period=None, stride=None):
         period = self.period if period is None else int(period)
@@ -303,10 +305,10 @@ class AlignTx(Pipe):
         at = [np.asarray(list(p), np.int64).reshape(-1) for p, _ in writes]
         bits = [np.asarray(b, bool).reshape(-1) for _, b in writes]
         if not at or any(len(p) != len(b) for p, b in zip(at, bits)):
-            raise ValueError("AlignTx: each write is as many bits as positions")
+            raise ValueError(_s.aligntx_each_write_is_as_many())
         self.at, self.bits = np.concatenate(at), np.concatenate(bits)
         if len(self.at) and not 0 <= self.at.min() <= self.at.max() < self.period:
-            raise ValueError(f"AlignTx: the bits written are within a period of {self.period}")
+            raise ValueError(_s.aligntx_the_bits_written_are_within(period=self.period))
 
     def __str__(self):
         return f"AlignTx({len(self.at)}/{self.period})"

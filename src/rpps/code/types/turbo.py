@@ -10,13 +10,15 @@ from .code_type import CodeType, register, word_errors, as_llr
 from .trellis import Trellis, siso
 from ... import _effort
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def qpp(K, f1, f2):
     """Quadratic permutation polynomial interleaver: pi(i) = (f1 i + f2 i^2) mod K"""
     i = np.arange(K, dtype=np.int64)
     p = (f1*i + f2*i*i) % K
     if len(np.unique(p)) != K:
-        raise ValueError(f"QPP ({f1}, {f2}) is not a permutation of {K}")
+        raise ValueError(_s.qpp_is_not_a_permutation_of(f1=f1, f2=f2, k=K))
     return p
 
 def _poly_bits(g, K):
@@ -151,33 +153,32 @@ class turbo(CodeType):
         elif f is not None:
             perm = qpp(K, *f)
         else:
-            raise ValueError(f"turbo: no interleaver for block size {K} (\"interleave\", \"qpp\" or \"qpp_table\")")
+            raise ValueError(_s.turbo_no_interleaver_for_block_size(k=K))
         if "tail" not in obj:
-            raise ValueError("turbo: \"tail\" says where the 12 tail bits go: three lists of four \"<output>:<step>\"")
+            raise ValueError(_s.turbo_tail_says_where_the())
         return cls(log, K, obj.get("g0", "0o13"), obj.get("g1", "0o15"), obj.get("constraint", 4), perm, obj["tail"],
                    obj.get("iters", 8), obj.get("scale", 0.75), obj.get("maxlog", True))
 
     def __init__(self, log, length, g0, g1, constraint, perm, tail, iters=8, scale=0.75, maxlog=True):
         self.code = rsc(g0, g1, constraint)
         if self.code.m != 3:
-            raise ValueError("turbo: the three-stream layout needs constraint length 4")
+            raise ValueError(_s.turbo_the_three_stream_layout_needs())
         super().__init__(log, None, length, 3*(length + 4))
         self.Kb = length
         self.pi = np.asarray(perm, dtype=np.int64)
         if len(self.pi) != length or not np.array_equal(np.sort(self.pi), np.arange(length)):
-            raise ValueError(f"turbo: the interleaver is not a permutation of {length}")
+            raise ValueError(_s.turbo_turbo_the_interleaver_is_not_a(length=length))
         self.inv = np.argsort(self.pi)
         # where = {output: (streams, columns) of tail steps 0..2}
         names = {"0a", "1a", "0b", "1b"}
         where = {n: [None]*3 for n in names}
         if len(tail) != 3 or any(len(r) != 4 for r in tail):
-            raise ValueError("turbo: \"tail\" is three lists of four entries")
+            raise ValueError(_s.turbo_tail_is_three_lists_of())
         for s, row in enumerate(tail):
             for c, entry in enumerate(row):
                 o, _, step = str(entry).partition(":")
                 if o not in names or not step.isdigit() or int(step) > 2 or where[o][int(step)] is not None:
-                    raise ValueError(f"turbo: tail {entry!r}: \"<output>:<step>\", once each, an output of {sorted(names)} "
-                                     f"and a step 0..2")
+                    raise ValueError(_s.turbo_tail_output_step_once_each(entry=entry, sorted_names=sorted(names)))
                 where[o][int(step)] = (s, c)
         self.tail_at = {o: (tuple(w[0] for w in v), tuple(w[1] for w in v)) for o, v in where.items()}
         self.iters, self.scale, self.maxlog = iters, scale, maxlog
@@ -259,14 +260,14 @@ class turbo_mux(CodeType):
         self.Kb, self.K = int(length), int(constraint)
         self.perm = np.asarray(perm, dtype=np.int64)
         if len(self.perm) != self.Kb or not np.array_equal(np.sort(self.perm), np.arange(self.Kb)):
-            raise ValueError(f"turbo: the interleaver is not a permutation of {self.Kb}")
+            raise ValueError(_s.turbo_turbo_the_interleaver_is_not_a_2(kb=self.Kb))
         self.inv = np.argsort(self.perm)
         self.polys = {str(p): g for p, g in forward.items()}
         self.outputs = [list(o) for o in outputs]
         names = {p + e for p in ("0", *self.polys) for e in "ab"}
         for o in (x for period in self.outputs for x in period):
             if o not in names:
-                raise ValueError(f"turbo: output {o!r} names no forward polynomial")
+                raise ValueError(_s.turbo_output_names_no_forward_polynomial(o=o))
         self.codes = {p: rsc(g0, g, self.K) for p, g in self.polys.items()}
         first = next(iter(self.codes.values()))
         self.m = first.m
@@ -281,8 +282,7 @@ class turbo_mux(CodeType):
         for entry in (x for e in (tail or []) for x in (e if isinstance(e, (list, tuple)) else [e])):
             o, _, step = str(entry).partition(":")
             if o not in names or not step.isdigit() or int(step) >= self.m:
-                raise ValueError(f"turbo: tail {entry!r}: \"<output>:<step>\", an output of {sorted(names)} and a tail step "
-                                 f"0..{self.m - 1}")
+                raise ValueError(_s.turbo_tail_output_step_an_output(entry=entry, sorted_names=sorted(names), m=self.m - 1))
             self.slots.append((self.Kb + int(step), o))
         self.iters, self.scale, self.maxlog = iters, scale, maxlog
         super().__init__(log, None, self.Kb, len(self.slots))

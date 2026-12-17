@@ -16,6 +16,8 @@ import numpy as np
 
 from ... import _config
 from .code_type import CodeType, register
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 @register("code_blocks")
@@ -28,7 +30,7 @@ class code_blocks(CodeType):
         per, common = obj["per_block"], obj.get("args") or {}
         counts = {len(v) for v in per.values()}
         if len(counts) != 1 or not counts or 0 in counts:
-            raise ValueError("code_blocks: \"per_block\" is a list per argument, each one entry a block")
+            raise ValueError(_s.code_blocks_per_block_is_a())
         n = counts.pop()
         made = {}
         blocks = []
@@ -48,7 +50,7 @@ class code_blocks(CodeType):
         message = sum(k for k, _ in self.sizes)
         # (blocks of equal size carry what does not divide as filler at the message's end)
         if not 0 <= message - int(length) < len(self.blocks):
-            raise ValueError(f"code_blocks: the blocks carry {message} bits, not the message's {length}")
+            raise ValueError(_s.code_blocks_the_blocks_carry_bits(message=message, length=length))
         super().__init__(log, None, int(length), sum(n for _, n in self.sizes))
         self.soft = all(b.decoder.soft for b in self.blocks)
 

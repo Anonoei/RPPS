@@ -9,6 +9,8 @@ import numpy as np
 from ... import settings
 from ....events import WIDTH
 from . import _tone
+from .... import _strings
+_s = _strings.of(__name__)
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
 
@@ -224,7 +226,7 @@ class SignalID:
     def rx(self):
         """The receiver from the symbols rp.sync.AcquireFEC gives (a profile runner), when a definition decodes it"""
         if self.fec is None or not self.fec.found:
-            raise ValueError(f"no definition decodes this signal: {self.unsolved.what if self.unsolved else 'framed profile'}")
+            raise ValueError(_s.no_definition_decodes_this_signal(unsolved_what_if=self.unsolved.what if self.unsolved else 'framed profile'))
         return self.fec.rx()
 
     def to_dict(self):
@@ -295,7 +297,7 @@ def _code_steps(p, fec, c):
     th, flip = fec.correction or (0.0, False)
     if fec.inverted is None:
         p.add("spectrum", "sense not observable", GUESS,
-              note="no known symbols that turn, and no standard's labelling to read it by: a conjugate is just another map")
+              note="no known symbols that turn, and no standard's labeling to read it by: a conjugate is just another map")
     else:
         p.add("spectrum", "inverted: the symbols conjugated" if fec.inverted else "normal",
               note=f"{fec.profile_name}'s map decodes them only {'conjugated' if fec.inverted else 'as received'}")

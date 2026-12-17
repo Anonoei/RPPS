@@ -3,6 +3,8 @@ nothing and a narrow format uploads less"""
 import numpy as np
 
 from .core import DeviceArray, operation
+from ... import _strings
+_s = _strings.of(__name__)
 
 _KINDS = {"u": 0, "i": 1, "f": 2}
 
@@ -18,11 +20,11 @@ class Wire:
         total = int(rows)*int(n)
         size = 1 if bits == 4 else bits//4
         if kind not in _KINDS or bits not in ((16, 32, 64) if kind == "f" else (4, 8, 16, 32)):
-            raise ValueError(f"from_wire: no {bits}-bit values of kind {kind!r}")
+            raise ValueError(_s.from_wire_no_bit_values_of(bits=bits, kind=kind))
         if len(raw) != total*size:
-            raise ValueError(f"from_wire: {rows} rows of {n} samples of {size} bytes are {total*size} bytes, not {len(raw)}")
+            raise ValueError(_s.from_wire_rows_of_samples_of(rows=rows, n=n, size=size, total_size=total * size, len_raw=len(raw)))
         if 8*total > self.max_binding or len(raw) > self.max_binding:
-            raise ValueError(f"from_wire: {total} samples are more than this device binds at once")
+            raise ValueError(_s.from_wire_samples_are_more_than(total=total))
         out = self.buffer("wire_out", 8*total)
         if not total:
             return DeviceArray(self, out, (rows, n), np.complex64, [])

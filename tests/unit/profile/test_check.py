@@ -52,7 +52,7 @@ def test_a_mistake_one_choice_reaches(tmp_path):
     assert rp.profile.check(write(tmp_path, steps, params=params), mod="qpsk").ok
 
 
-@pytest.mark.parametrize("name, params, n", [("ax25/afsk1200", {"centre": 0}, 200), ("ble/adv", {}, 20)])
+@pytest.mark.parametrize("name, params, n", [("ax25/afsk1200", {"center": 0}, 200), ("ble/adv", {}, 20)])
 def test_a_loopback_gets_the_data_back(name, params, n):
     r = rp.profile.check(name, loopback=True, data_bytes=n, **params)
     got, of = r.loopback["recovered"]
@@ -114,7 +114,7 @@ def test_the_command(tmp_path, capsys):
     assert "ok: 1 variant, 0 errors" in capsys.readouterr().out
     assert main(["check", str(write(tmp_path, [{"code": "conv"}]))]) == 1
     assert "FAILED" in capsys.readouterr().out
-    assert main(["show", "profile/ax25/afsk1200", "--param", "centre=0"]) == 0
+    assert main(["show", "profile/ax25/afsk1200", "--param", "center=0"]) == 0
     assert '"freq": 0' in capsys.readouterr().out
 
 def test_what_the_air_adds_loses_no_samples():

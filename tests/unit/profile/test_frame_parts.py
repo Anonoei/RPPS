@@ -29,7 +29,7 @@ def header(ssid):
 
 @pytest.fixture(scope="module")
 def hdlc_header():
-    p = rp.profile.load("aprs/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("aprs/afsk1200", center=0, sps=10)
     tx, s, waves = p.tx(), None, []
     for i, f in enumerate(PAYLOADS):
         d = rp.Data(f, Fs=1200.0, sps=1, stream=s, flush=i == len(PAYLOADS) - 1)

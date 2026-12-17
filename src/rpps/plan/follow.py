@@ -45,6 +45,8 @@ import numpy as np
 from .. import _config
 from ..errors import ConfigError
 from . import Plan
+from .. import _strings
+_s = _strings.of(__name__)
 
 _KEYS = {"kind", "slot", "slots", "delay", "at", "frame", "symbol_rate", "bw", "when", "reserve", "count", "comment"}
 _COUNT = {"kind", "value", "every", "mod", "as", "else", "comment"}
@@ -58,19 +60,19 @@ class Follower:
         f = obj["follow"]
         where = f"plan builder {name}: follow"
         if bad := sorted(set(f) - _KEYS):
-            raise ConfigError(f"{where} takes {', '.join(sorted(_KEYS))}, not {', '.join(bad)}")
+            raise ConfigError(_s.takes_not(where=where, join_sorted_keys=', '.join(sorted(_KEYS)), join_bad=', '.join(bad)))
         for need in ("kind", "slot", "slots", "symbol_rate"):
             if need not in f:
-                raise ConfigError(f"{where} needs {need!r}")
+                raise ConfigError(_s.needs(where=where, need=need))
         if ("when" in f) == ("reserve" in f):
-            raise ConfigError(f"{where} needs 'when' (another link says who sends) or 'reserve' (the senders do), one of them")
+            raise ConfigError(_s.needs_when_another_link_says_who(where=where))
         if (c := f.get("count")) is not None and (set(c) - _COUNT or _COUNT - {"comment", "else"} - set(c)):
-            raise ConfigError(f"{where}: \"count\" takes {', '.join(sorted(_COUNT - {'comment'}))} (else may be left out), not {', '.join(sorted(c))}")
+            raise ConfigError(_s.count_takes_else_may_be_left(where=where, join_sorted_count=', '.join(sorted(_COUNT - {'comment'})), join_sorted_c=', '.join(sorted(c))))
         for rule in f.get("reserve", ()):
             if bad := sorted(set(rule) - _RULE):
-                raise ConfigError(f"{where}: a reserve rule takes {', '.join(sorted(_RULE))}, not {', '.join(bad)}")
+                raise ConfigError(_s.a_reserve_rule_takes_not(where=where, join_sorted_rule=', '.join(sorted(_RULE)), join_bad=', '.join(bad)))
             if "after" not in rule:
-                raise ConfigError(f"{where}: a reserve rule needs 'after', the slots from the message's to the reserved one")
+                raise ConfigError(_s.a_reserve_rule_needs_after_the(where=where))
         self.spec = f
         self.kinds = (f["kind"],) if isinstance(f["kind"], str) else tuple(f["kind"])
         self.seen = [] # (seconds: the slot's start, the message's fields)
@@ -90,8 +92,7 @@ class Follower:
         sample = m.sample
         if self.spec.get("frame"):
             if m.start is None:
-                raise ValueError(f"plan builder {self.name}: the {m.kind} message at sample {m.sample} has no frame start "
-                                 "(Message.start): messages saved by an older version, or of another profile")
+                raise ValueError(_s.plan_builder_the_message_at_sample(name=self.name, m_kind=m.kind, m_sample=m.sample))
             sample = m.start
         t = sample/Fs + float(self.spec.get("at", 0.0))
         if c is not None and m.kind == c["kind"]:
@@ -165,7 +166,7 @@ class Follower:
             "tx_types": {str(i): {"fields": dict(key)} for key, i in types.items()},
             "frame_types": {"1": {"duration": per*btu, "time_units": per, "grid": [0.0], "sections": [[0, per - 1]],
                                   "btu": {"duration": btu, "symbol_rate": f["symbol_rate"], "bw": f.get("bw", f["symbol_rate"])}}},
-            "sequences": {"0": {"start": start, "duration": per*btu, "centre": 0, "count": 0, "frames": [{"type": 1}]}}})
+            "sequences": {"0": {"start": start, "duration": per*btu, "center": 0, "count": 0, "frames": [{"type": 1}]}}})
         for count, slots in given.items():
             lo, hi = min(slots), max(slots)
             p.assign(0, count, 0, [slots.get(j) for j in range(lo, hi + 1)], offset=lo)

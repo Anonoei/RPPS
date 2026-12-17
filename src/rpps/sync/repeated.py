@@ -6,6 +6,8 @@ import numpy as np
 from ..base import Stage
 from ..base.control import anchor, publish, emit
 from ..math.fft import fft
+from .. import _strings
+_s = _strings.of(__name__)
 
 class RepeatedPreambleSync(Stage):
     """Frames that begin with a preamble of frequency-shifted repetitions: samples in, whole frames out, from each
@@ -41,7 +43,7 @@ class RepeatedPreambleSync(Stage):
         if isinstance(preamble, ResourceMap) or (isinstance(preamble, str) and not preamble.startswith("preamble/")):
             m = load_map(preamble, **params)
             if m.preamble is None or not m.frame:
-                raise ValueError(f"RepeatedPreambleSync: {m.name} has no frames behind a preamble \"gap\"")
+                raise ValueError(_s.repeatedpreamblesync_has_no_frames_behind_a(m_name=m.name))
             preamble, length = m.preamble, length or m.frame_samples
             if prefix is None:
                 prefix = (np.concatenate([m.offset(l) + np.arange(m.cp_of(l)) for l in range(m.frame)]), m.n_fft)
@@ -49,7 +51,7 @@ class RepeatedPreambleSync(Stage):
             preamble = sequence.load(preamble, **params)
         self.preamble, self.name = preamble, name
         if length is None or int(length) < preamble.length:
-            raise ValueError(f"RepeatedPreambleSync: a frame's length, the preamble's {preamble.length} samples or more")
+            raise ValueError(_s.repeatedpreamblesync_a_frame_s_length_the(preamble_length=preamble.length))
         self.F = int(length)
         self.prefix = None if prefix is None or not len(prefix[0]) else (np.asarray(prefix[0], np.int64), int(prefix[1]))
         self.shifts, self.gate, self.match = int(shifts), float(gate), float(match)

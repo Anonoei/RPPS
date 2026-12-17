@@ -14,6 +14,8 @@ from ..signal.filters.impl.designer import designer
 from .fm import discriminate
 from . import settings
 from ..math.fft import fft, ifft, rfft
+from .. import _strings
+_s = _strings.of(__name__)
 
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
@@ -57,7 +59,7 @@ class SSBDemod(FIR):
     __slots__ = ("bw", "sideband", "n")
     def __init__(self, bw=2800.0, sideband="usb", taps=201):
         if sideband not in ("usb", "lsb"):
-            raise ValueError("sideband must be usb or lsb")
+            raise ValueError(_s.sideband_must_be_usb_or_lsb())
         self.bw, self.sideband, self.n = bw, sideband, taps | 1
 
     def make_taps(self, meta):
@@ -143,12 +145,12 @@ def demod(x, Fs, kind="fm", bw=None, audio_bw=None):
     worked in single precision (PM's unwrapped phase in double: a long ramp would lose its resolution).
     """
     if kind not in ("fm", "pm", "am", "usb", "lsb"):
-        raise ValueError(f"kind must be fm, pm, am, usb or lsb, not {kind!r}")
+        raise ValueError(_s.one_of(what="kind", choices=('fm', 'pm', 'am', 'usb', 'lsb'), got=kind))
     x = np.asarray(x)
     if x.dtype != np.complex64:
         x = x.astype(np.complex128)
     if len(x) < 2:
-        raise ValueError(f"{len(x)} samples: nothing to demodulate")
+        raise ValueError(_s.samples_nothing_to_demodulate(len_x=len(x)))
     bw = min(float(bw or {"fm": 200e3, "pm": 25e3, "am": 10e3}.get(kind, 2800.0)), Fs)
     audio_bw = min(float(audio_bw or {"fm": 15e3, "pm": bw/2, "am": bw/2}.get(kind, bw)), Fs/2)
     m = Measurements(kind)

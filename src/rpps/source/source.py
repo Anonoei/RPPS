@@ -32,6 +32,8 @@ from ..base.types import Rep
 from ..errors import StreamError
 from . import formats as fmts
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _close(it):
     """Close a generator: its `finally` runs now (a radio stops, a thread exits)"""
@@ -290,10 +292,10 @@ class Source:
 
     def peek(self, count):
         """The first `count` samples as an array (not a block), without using them up: a File keeps its place"""
-        raise StreamError(f"{type(self).__name__} can't peek")
+        raise StreamError(_s.can_t_peek(type_name=type(self).__name__))
 
     def __add__(self, pipe):
-        raise StreamError("Give the source a block size first: source(4096) + stage")
+        raise StreamError(_s.give_the_source_a_block_size())
 
 class File(Source):
     """Samples from a file, in blocks (a short last block is delivered, flushing the stream)
@@ -685,7 +687,7 @@ class Device(Source):
             rp.source.Device("hackrf", cf=433.92e6, Fs=2e6).record("cap.sigmf", seconds=2)
         """
         if not seconds > 0:
-            raise ValueError(f"record: seconds above 0, not {seconds}")
+            raise ValueError(_s.record_seconds_above_0_not(seconds=seconds))
         blocks, out, got, want = self(block), None, 0, None
         last = time.monotonic()
         def quiet():

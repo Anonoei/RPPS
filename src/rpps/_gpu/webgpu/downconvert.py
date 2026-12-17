@@ -5,6 +5,8 @@ import numpy as np
 
 from .core import DeviceArray, operation
 from .stage import RowStage
+from ... import _strings
+_s = _strings.of(__name__)
 
 TURN = 1 << 32
 
@@ -59,7 +61,7 @@ class DownconvertRows(RowStage):
         x = np.ascontiguousarray(x, np.complex64)
         n = len(x)
         if not 0 < n <= self.block:
-            raise ValueError(f"downconvert: 1 to {self.block} samples, not {n}")
+            raise ValueError(_s.downconvert_1_to_samples_not(block=self.block, n=n))
         osc = np.ascontiguousarray(np.stack((self.phase, self.step_), axis=1))
         u = self.uniform_in("mix", self.rows, n)
         data = self.core.buffer("down_0", 8*self.rows*n)
@@ -103,7 +105,7 @@ class DownconvertRows(RowStage):
         drop = max(0, int(nxt) - half + 1) if out else 0
         left = total - drop
         if left > self.room:
-            raise RuntimeError(f"downconvert: {left} samples held, room for {self.room}")
+            raise RuntimeError(_s.downconvert_samples_held_room_for(left=left, room=self.room))
         u = self.uniform_in("resample", self.rows, n, self.held, taps, out, drop, left, self.room)
         tail, after = self.tail.flip()
         y = self.core.buffer("down_poly", 8*self.rows*max(out, 1))

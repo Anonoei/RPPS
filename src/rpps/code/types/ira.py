@@ -1,6 +1,8 @@
 import itertools
 
 import numpy as np
+from ... import _strings
+_s = _strings.of(__name__)
 
 def ira_checks(n, k, table, group=360, m1=None):
     """Parity checks of a DVB-S2 style irregular repeat-accumulate LDPC code from its address table
@@ -19,9 +21,9 @@ def ira_checks(n, k, table, group=360, m1=None):
     m = n - k
     q = m // group
     if q*group != m:
-        raise ValueError(f"n-k={m} is not a multiple of the group size {group}")
+        raise ValueError(_s.n_k_is_not_a_multiple(m=m, group=group))
     if len(table) * group != k:
-        raise ValueError(f"{len(table)} table rows of {group} bits do not cover k={k}")
+        raise ValueError(_s.table_rows_of_bits_do_not(len_table=len(table), group=group, k=k))
     # Every (check, bit) edge in the order the table gives them, then each check's own parity bit and the one before it
     # (the accumulator); a stable sort by check keeps that order within each check
     edge_check, edge_bit = _edges(table, group, m, q)
@@ -63,13 +65,13 @@ def _checks_two_part(n, k, table, group, m1):
     m2 = m - m1
     q1, q2 = m1//group, m2//group
     if q1*group != m1 or q2*group != m2:
-        raise ValueError(f"ira: the two parity parts of {m1} and {m2} bits are not multiples of the group size {group}")
+        raise ValueError(_s.ira_the_two_parity_parts_of(m1=m1, m2=m2, group=group))
     if (k + m1)//group != len(table) or k % group:
-        raise ValueError(f"ira: {len(table)} table rows of {group} bits do not cover k={k} and the first {m1} parity bits")
+        raise ValueError(_s.ira_table_rows_of_bits_do(len_table=len(table), group=group, k=k, m1=m1))
     x = np.fromiter(itertools.chain.from_iterable(table), dtype=np.int64)
     row = np.repeat(np.arange(len(table), dtype=np.int64), [len(r) for r in table])
     if x.max() >= m:
-        raise ValueError(f"ira: an address {int(x.max())} past the {m} parity bits")
+        raise ValueError(_s.ira_an_address_past_the_parity(int_x_max=int(x.max()), m=m))
     j = np.arange(group, dtype=np.int64)
     X = x[:, None]
     check = np.where(X < m1, (X + j*q1) % max(m1, 1), m1 + (X - m1 + j*q2) % m2).ravel()

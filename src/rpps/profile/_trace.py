@@ -23,6 +23,8 @@ from ..base.data import Data
 from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
 from ._check import hard_bits
+from .. import _strings
+_s = _strings.of(__name__)
 
 def expected(value):
     """Bits from what a standard's sample data gives: a string of 0 and 1 (spaces and underscores ignored), "0x..." or
@@ -33,7 +35,7 @@ def expected(value):
             h = t.split("x", 1)[-1] if t.lower().startswith("0x") else t[4:]
             return np.array([int(b) for c in h for b in format(int(c, 16), "04b")], np.uint8)
         if set(t) - {"0", "1"}:
-            raise ConfigError(f"expected bits: 0 and 1, or 0x... hexadecimal, not {value!r}")
+            raise ConfigError(_s.expected_bits_0_and_1_or(value=value))
         return np.array([int(c) for c in t], np.uint8)
     return np.asarray(value, np.uint8).reshape(-1)
 
@@ -125,7 +127,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
         baud = _check.info(name, **params).requires.get("baud")
         parts = list(_check.send(name, {**spec.get("params", {}), **params}, spec, baud, []))
         if not parts:
-            raise ConfigError(f"profile {name}: nothing was transmitted")
+            raise ConfigError(_s.profile_nothing_was_transmitted(name=name))
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
         Fs, sps = parts[0].Fs, parts[0].sps
         quiet = np.zeros(2048, x.dtype)
@@ -135,9 +137,9 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
             n = rng.standard_normal(len(x)) + (1j*rng.standard_normal(len(x)) if x.dtype.kind == "c" else 0)
             x = (x + noise*np.sqrt(np.mean(np.abs(x)**2))*n).astype(x.dtype)
     if x is None:
-        raise ConfigError("trace: give samples (x and Fs) or loopback=True")
+        raise ConfigError(_s.trace_give_samples_x_and_fs())
     if Fs is None:
-        raise ConfigError("trace: the sample rate Fs")
+        raise ConfigError(_s.trace_the_sample_rate_fs())
     if sps is None:
         sps = p.params.get("sps") # (the profile's, as rpps rx takes it)
     t = Trace(name)
@@ -147,7 +149,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if until is not None:
         hits = [i for i, tg in enumerate(targets) if until in (tg["label"], tg["id"])]
         if len(hits) != 1:
-            raise ConfigError(f"profile {name}: {'no' if not hits else 'several'} step {until!r} (its steps: {', '.join(names)})")
+            raise ConfigError(_s.profile_step_its_steps(name=name, no_if_not='no' if not hits else 'several', until=until, join_names=', '.join(names)))
         last = hits[0] + 1
     else:
         last = len(targets)
@@ -250,10 +252,10 @@ def _set(specs, changes):
     for target, value in changes.items():
         sid, _, key = target.rpartition(".")
         if not sid:
-            raise ConfigError(f"trace set: {target!r} is step_id.key")
+            raise ConfigError(_s.trace_set_is_step_id_key(target=target))
         hit = [st for st in steps(specs) if (st.get("id") or next((v for k, v in st.items() if k in _CATEGORIES and isinstance(v, str)), None)) == sid]
         if len(hit) != 1:
-            raise ConfigError(f"trace set: {'no' if not hit else 'several'} step {sid!r}")
+            raise ConfigError(_s.trace_set_step(no_if_not='no' if not hit else 'several', sid=sid))
         hit[0][key] = value
     return specs
 

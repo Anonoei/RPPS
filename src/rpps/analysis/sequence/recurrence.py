@@ -24,6 +24,8 @@ import numpy as np
 
 from ...math.gf2 import pmod, berlekamp_massey, fwht
 from ...code.scram.scrambler import Feedthrough
+from ... import _strings
+_s = _strings.of(__name__)
 
 class Recurrence:
     """A check found: taps (delays, descending, without 0), poly (int: bit j = the coefficient of D^j), degree, weight
@@ -81,7 +83,7 @@ def search(bits, max_degree=20, pfa=1e-6, top=8, llr=None, shortlist=256):
         llr = np.asarray(llr, dtype=np.float64)
         bits = (llr < 0).astype(np.uint8)
     if max_degree > 24:
-        raise ValueError("max_degree up to 24 (2^25 counts); a sparse search (rpps.analysis.sequence.scrambler) goes further")
+        raise ValueError(_s.max_degree_up_to_24())
     L = int(max_degree)
     counts, n = bit_windows(bits, L)
     w = fwht(counts)

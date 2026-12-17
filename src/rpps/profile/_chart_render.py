@@ -40,7 +40,7 @@ def needs(d):
     if r.get("input") not in (None, "baseband"):
         out.append(("input", r["input"]))
     if r.get("from_cf"):
-        out.append(("from the centre frequency", ", ".join(r["from_cf"])))
+        out.append(("from the center frequency", ", ".join(r["from_cf"])))
     return out
 
 def held(d):
@@ -93,7 +93,7 @@ def text(d, width=110):
             wrap(_param(p) + (f"  {p['comment']}" if p["comment"] else ""), "        ", "  param ")
     if d.get("detect"):
         x = d["detect"]
-        wrap(f"found at acquisition: {', '.join(x['found'])}" + (f"; learned from the signalling: {', '.join(x['learned'])}" if x["learned"] else ""),
+        wrap(f"found at acquisition: {', '.join(x['found'])}" + (f"; learned from the signaling: {', '.join(x['learned'])}" if x["learned"] else ""),
              "    ", "  ")
     if held(d):
         head("Memory")
@@ -474,7 +474,7 @@ def html(d):
         branches = sum(len(s["branches"]) for s, _ in _flat(d["steps"]) if s["category"] == "branch")
         toggles = '<label><input type="checkbox" id="fit"> fit to the page</label>'
         if d["controls"]:
-            toggles += ' &nbsp; <label><input type="checkbox" id="nocontrols"> hide controls (dashed: the step that sets another; colours tell them apart)</label>'
+            toggles += ' &nbsp; <label><input type="checkbox" id="nocontrols"> hide controls (dashed: the step that sets another; colors tell them apart)</label>'
         out.append(f"<h2>Flow, in receive order</h2><p class='dim'>{len(every)} steps, {branches} branches, {len(d['controls'])} controls. "
                    f"Select a step for its details.</p><p>{toggles}</p><div class='wide'>{svg}</div>")
         table = [(e(where), f"<code>{e(s['id'])}</code>", e(_title(s)), e(f"{s['takes']} to {s['gives']}" if s.get("takes") else ""),
@@ -490,7 +490,7 @@ def html(d):
                    ("from", "drives", "value", "may load")))
     if d.get("detect"):
         x = d["detect"]
-        out.append("<h2>Found at acquisition</h2>" + _rows([("found", e(", ".join(x["found"]))), ("learned from the signalling",
+        out.append("<h2>Found at acquisition</h2>" + _rows([("found", e(", ".join(x["found"]))), ("learned from the signaling",
                    e(", ".join(x["learned"]))), ("accepted when", e(", ".join(f"{k}: {v}" for k, v in x["accept"].items())))]))
     if d["kinds"]:
         out.append("<h2>Messages</h2>" + _rows([(f"<code>{e(k)}</code>", f"step {e(s)}", e(d["capture"].get(k) or "")) for k, s in d["kinds"].items()],

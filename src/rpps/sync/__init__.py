@@ -92,7 +92,7 @@ from .. import _config
 
 
 from .acquire import Acquire, Detection, Lock, detect, track_timing
-from .time.mat import best_tau, matrix_mf, centres_in
+from .time.mat import best_tau, matrix_mf, centers_in
 from . import rate, quality, cumulants
 from .rate import find_baud, find_rate
 from .acquire_fec import AcquireFEC

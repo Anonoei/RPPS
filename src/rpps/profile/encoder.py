@@ -32,6 +32,8 @@ import numpy as np
 from .._sentinel import SENTINEL
 
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Encoder:
     """A profile's transmitter, a packet (or a block of bits) at a time (see module)
@@ -48,7 +50,7 @@ class Encoder:
                  linktype=None, continuous=False, **params):
         if data_rate is SENTINEL: # (given by name; given first, a `rate` keyword is free for a profile's own param: a code rate)
             if "rate" not in params:
-                raise TypeError("Encoder: give the data rate")
+                raise TypeError(_s.encoder_give_the_data_rate())
             data_rate = params.pop("rate")
         rate = data_rate
         from .profile import Profile, load
@@ -60,7 +62,7 @@ class Encoder:
         self.bursts = isinstance(self.tx, BurstTxRunner)
         self.branches = isinstance(self.tx, BranchTxRunner)
         if self.branches and gap is not None:
-            raise ConfigError(f"{self.profile.name} ends in branches, whose frames come out as they fill: no gap")
+            raise ConfigError(_s.ends_in_branches_whose_frames_come(profile_name=self.profile.name))
         if self.bursts:
             bt = self.tx.burst_tx
             if gap is not None:
@@ -71,7 +73,7 @@ class Encoder:
                 bt.Fs = rate_out
             bt.reset()
         elif hop or rate_out:
-            raise ConfigError(f"{self.profile.name} has no burst step: hop and rate_out place bursts")
+            raise ConfigError(_s.has_no_burst_step_hop_and(profile_name=self.profile.name))
         self.continuous = bool(continuous)
         if self.continuous:
             if not self.profile.continuous():
@@ -79,9 +81,9 @@ class Encoder:
                        "its frames are given, not those of a plan or counters" if self.branches and not self.profile.stream() else
                        "it is a stream that never stops, and its definition does not say what it sends with no data "
                        "(an \"idle\" block, rpps.profile.idle): that fact is missing")
-                raise ConfigError(f"{self.profile.name}: continuous transmit: {why}")
+                raise ConfigError(_s.continuous_transmit(profile_name=self.profile.name, why=why))
             if gap is not None:
-                raise ConfigError(f"{self.profile.name}: continuous transmit has no gap: what fills it is the profile's idle")
+                raise ConfigError(_s.continuous_transmit_has_no_gap_what(profile_name=self.profile.name))
             if hasattr(self.tx, "strict"):
                 self.tx.strict = True # (a frame its receiver would not read, a bad packet, is refused: ValueError)
         self.kind, self.linktype = kind, linktype
@@ -123,7 +125,7 @@ class Encoder:
             run = self.tx.make_post()
             if isinstance(run, BranchTxRunner): # (a burst that is a frame of branches: the packet is its one branch's)
                 if len(run.chains) != 1:
-                    raise ConfigError(f"{self.profile.name}: its bursts have the branches {sorted(run.chains)}: send with profile.tx()")
+                    raise ConfigError(_s.its_bursts_have_the_branches_send(profile_name=self.profile.name, sorted_run_chains=sorted(run.chains)))
                 o = self.tx([{next(iter(run.chains)): np.asarray(bits, bool)}], fields=[f], rate=self.rate, flush=last)
             else:
                 o = self.tx(rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1), fields=f, flush=last)
@@ -160,9 +162,9 @@ class Encoder:
         """What a continuous transmitter sends while it has no packet: `units` of the profile's idle (a flag), or as many as
         last `seconds` (at least one). The first call of a stream starts it (the training and TXDELAY first)"""
         if not self.continuous:
-            raise ConfigError(f"{self.profile.name}: fill() is for Encoder(..., continuous=True)")
+            raise ConfigError(_s.fill_is_for_encoder_continuous_true(profile_name=self.profile.name))
         if (seconds is None) == (units is None):
-            raise ValueError("fill: seconds or units, one of them")
+            raise ValueError(_s.fill_seconds_or_units_one_of())
         n = int(units) if units is not None else self.units(seconds)
         return self._out(self.tx.fill(n, rate=self.rate))
 
@@ -170,7 +172,7 @@ class Encoder:
         """One frame or burst complete in itself, from a transmitter started anew: what a reply or a test sends, nothing
         held back for the next one"""
         if self.continuous:
-            raise ConfigError(f"{self.profile.name}: continuous transmit is one stream: no single frames")
+            raise ConfigError(_s.continuous_transmit_is_one_stream_no(profile_name=self.profile.name))
         if self.bursts:
             self.tx.burst_tx.reset()
         else:
@@ -188,13 +190,13 @@ class Encoder:
             name = getattr(self.rule()[1], "name", None)
             found = [op for op in found if op.name == name] or found
         if not found:
-            raise ConfigError(f"{self.profile.name} sends no link header: no fields to set")
+            raise ConfigError(_s.sends_no_link_header_no_fields(profile_name=self.profile.name))
         return found[0]
 
     def _forced(self, override, spoil, send):
         """send() with the header of the transmitter made to send a wrong frame"""
         if self.branches:
-            raise ConfigError(f"{self.profile.name} ends in branches: its headers can't be forced")
+            raise ConfigError(_s.ends_in_branches_its_headers_can(profile_name=self.profile.name))
         name = self.header().name
         set_ = []
         def force(run):
@@ -240,7 +242,7 @@ class Encoder:
         for name, c in self.tx.chains.items():
             if any(st.id == sid for st in c.steps):
                 return name, sid
-        raise ConfigError(f"Encoder {self.profile.name}: kind {self.kind!r} is not a branch's: send with profile.tx()")
+        raise ConfigError(_s.encoder_kind_is_not_a_branch(profile_name=self.profile.name, kind=self.kind))
 
     # ---- packets
 
@@ -254,12 +256,12 @@ class Encoder:
                 ruled = [k for k, r in p.capture.rules.items() if r is not False]
                 kind = ruled[0] if len(ruled) == 1 else (next(iter(kinds)) if len(kinds) == 1 else None)
                 if kind is None:
-                    raise ConfigError(f"Encoder {p.name}: which kind's packets? kind= one of {sorted(kinds)}")
+                    raise ConfigError(_s.encoder_which_kind_s_packets_kind(p_name=p.name, sorted_kinds=sorted(kinds)))
             if kind not in kinds:
-                raise ConfigError(f"Encoder {p.name}: no message kind {kind!r} (gives {sorted(kinds)})")
+                raise ConfigError(_s.encoder_no_message_kind_gives(p_name=p.name, kind=kind, sorted_kinds=sorted(kinds)))
             r = p.capture.rule(kind)
             if r is False:
-                raise ConfigError(f"Encoder {p.name}: kind {kind!r} is not captured (\"capture\": false)")
+                raise ConfigError(_s.encoder_kind_is_not_captured_capture(p_name=p.name, kind=kind))
             sid = kinds[kind]
             st = next(st for st in p.flat(p.steps) if st.id == sid)
             self._rule, self._op, self.kind = r, (st.obj if st.obj is not None else (st.rx[-1][1] if st.rx else None)), kind
@@ -278,25 +280,25 @@ class Encoder:
         parts = list(rule.include)
         if "fcs" in parts:
             if parts[-1] != "fcs":
-                raise ConfigError(f"Encoder {self.profile.name}: an included FCS is sent last")
+                raise ConfigError(_s.encoder_an_included_fcs_is_sent(profile_name=self.profile.name))
             n = _fcs_bits(op)
             bits = bits[:len(bits) - n]
             parts.pop()
         if parts and parts[0] == "header":
             from ..link.header import Header
             if not isinstance(op, Header):
-                raise ConfigError(f"Encoder {self.profile.name}: kind {self.kind!r} has no header step to read a header with")
+                raise ConfigError(_s.encoder_kind_has_no_header_step(profile_name=self.profile.name, kind=self.kind))
             sent = op.wire_order(bits, op.order == "lsb") # (its own inverse: as sent)
             n = op.need(sent[:op.header_bits or len(sent)])
             values, ok = op.parse(sent[:n])
             if not ok:
-                raise ValueError(f"Encoder {self.profile.name}: the packet's header fails its CRC")
+                raise ValueError(_s.encoder_the_packet_s_header_fails(profile_name=self.profile.name))
             computed = {f["name"] for f in op.fields if "tx" in f}
             fields.update({k: v for k, v in values.items() if k in op.values and k not in computed})
             bits = bits[n:]
             parts.pop(0)
         if parts != ["payload"]:
-            raise ConfigError(f"Encoder {self.profile.name}: a packet of parts {rule.include} can't be split back to its payload")
+            raise ConfigError(_s.encoder_a_packet_of_parts_can(profile_name=self.profile.name, rule_include=rule.include))
         return bits, fields
 
     def packet(self, data, fields=None, last=False, linktype=None):

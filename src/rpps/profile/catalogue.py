@@ -73,6 +73,8 @@ from ..errors import ConfigError
 from .profile import ls
 from . import settings
 from .._sentinel import SENTINEL
+from .. import _strings
+_s = _strings.of(__name__)
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
 OTHER = ("min_bw", "input", "from_cf", "sps", "band", "channels", "comment")
@@ -113,24 +115,24 @@ def requirements(req, values, baud=None, name="profile"):
     your own without one says nothing: every value None"""
     unknown = set(req) - set(KEYS) - set(OTHER)
     if unknown:
-        raise ConfigError(f"{name}: requires has no {sorted(unknown)} (takes {list(KEYS + OTHER)})")
+        raise ConfigError(_s.requires_has_no_takes(name=name, sorted_unknown=sorted(unknown), list_keys_other=list(KEYS + OTHER)))
     if req.get("input", "baseband") not in INPUTS:
-        raise ConfigError(f"{name}: requires input {req['input']!r}, not one of {list(INPUTS)}")
+        raise ConfigError(_s.requires_input_not_one_of(name=name, req_input=req['input'], list_inputs=list(INPUTS)))
     band = req.get("band")
     if band is not None and not (isinstance(band, list) and all(isinstance(b, list) and len(b) == 2 and b[0] < b[1] for b in band)):
-        raise ConfigError(f"{name}: requires band is [[low, high], ...] in Hz, not {band!r}")
+        raise ConfigError(_s.requires_band_is_low_high_in(name=name, band=band))
     out = {"input": req.get("input", "baseband"), "from_cf": dict(req.get("from_cf") or {}), "comment": req.get("comment"),
            "band": None if band is None else [[float(a), float(b)] for a, b in band]}
     at = req.get("channels")
     if at is not None and not (isinstance(at, list) and all(isinstance(f, (int, float)) and f > 0 for f in at)):
-        raise ConfigError(f"{name}: requires channels is [carrier, ...] in Hz, not {at!r}")
+        raise ConfigError(_s.requires_channels_is_carrier_in_hz(name=name, at=at))
     out["channels"] = None if at is None else [float(f) for f in at]
     v = dict(values)
     for k in KEYS:
         e = req.get(k)
         if k == "baud" and baud is not None:
             if e is not None and not math.isclose(float(_config.evaluate(e, v, f"{name} requires")), float(baud), rel_tol=1e-3):
-                raise ValueError(f"{name}: its rate is set ({e}), not {baud:g}")
+                raise ValueError(_s.its_rate_is_set_not(name=name, e=e, baud=baud))
             val = float(baud)
         elif e is None:
             val = None
@@ -165,7 +167,7 @@ def _definition(name):
         return memo[key]
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+        raise FileNotFoundError(_s.profile_not_found(name=name, config_hint_profile=_config.hint('profile', name, _config.ls('profile'))))
     obj = _config.read(file)
     if memo is not None:
         memo[key] = obj
@@ -177,7 +179,7 @@ def info(name, baud=None, **params):
     decl = obj.get("params") or {}
     unknown = set(params) - set(decl)
     if unknown:
-        raise ConfigError(f"profile/{name}: no params {sorted(unknown)} (has {sorted(decl)})")
+        raise ConfigError(_s.profile_no_params_has(name=name, sorted_unknown=sorted(unknown), sorted_decl=sorted(decl)))
     check_from(obj, f"profile/{name}")
     values = {**_config.declared(obj), **params}
     _config.typed(obj, values, f"profile/{name}")
@@ -185,7 +187,7 @@ def info(name, baud=None, **params):
     req = obj.get("requires") or {}
     stray = set(req.get("from_cf") or {}) - set(decl)
     if stray:
-        raise ConfigError(f"profile/{name}: requires from_cf sets {sorted(stray)}, not params (has {sorted(decl)})")
+        raise ConfigError(_s.profile_requires_from_cf_sets_not(name=name, sorted_stray=sorted(stray), sorted_decl=sorted(decl)))
     ps = {k: {"default": v.get("default") if isinstance(v, dict) else v,
               "comment": v.get("comment") if isinstance(v, dict) else None,
               **({"choices": list(v["choices"])} if isinstance(v, dict) and "choices" in v else {})} for k, v in decl.items()}
@@ -391,12 +393,11 @@ def check_from(obj, where):
             continue
         what = spec["from"]
         if what not in FIELDS:
-            raise ConfigError(f"{where}: param {k}: \"from\" is one of {list(FIELDS)}, not {what!r}")
+            raise ConfigError(_s.one_of(what=f'{where}: param {k}: "from"', choices=list(FIELDS), got=what))
         if not spec.get("choices"):
-            raise ConfigError(f"{where}: param {k}: \"from\" picks one of its \"choices\", and it has none")
+            raise ConfigError(_s.param_from_picks_one_of_its(where=where, k=k))
         if what != "mod" and (bad := [c for c, v in _compared(spec) if _number(v) is None]):
-            raise ConfigError(f"{where}: param {k}: \"from\": the choices {bad} give no number to compare a measured "
-                              f"{what} with (a \"{what}\" field)")
+            raise ConfigError(_s.param_from_the_choices_give_no(where=where, k=k, bad=bad, what=what))
 
 def combinations(decl, params, limit=64):
     """Every combination of the "choices" of `params` (of a definition's declared params, `decl`), each param's default

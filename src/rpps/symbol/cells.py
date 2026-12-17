@@ -10,6 +10,8 @@ from ..base.types import Category, Rep
 from ..base.rpps import align_weighted, FRAME, STREAM
 from ..base.control import of, anchor
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class _Cells(Modulation):
     """Symbols in, symbols out, `width` at a time; a frame start (`mark_frame`) drops what the frame before left of a
@@ -86,9 +88,9 @@ class Interleave(_Cells):
             ref = code if code.startswith("interleave/") else f"interleave/{code}"
             code = serial.load(ref, **args)
         elif args:
-            raise ConfigError("symbol Interleave: arguments are a definition's, given by its reference")
+            raise ConfigError(_s.symbol_interleave_arguments_are_a_definition())
         if not isinstance(code, Interleaver):
-            raise ConfigError(f"symbol Interleave: an interleaver definition, not {code}")
+            raise ConfigError(_s.symbol_interleave_an_interleaver_definition_not(code=code))
         self.impl = code.encoder
         self.ref = str(code.name)
         block = getattr(self.impl, "block_bits", None)
@@ -153,7 +155,7 @@ class Take(_Cells):
 
     def _check(self, first, count):
         if self.unit < 1 or first < 0 or count < 1 or first + count > self.every:
-            raise ConfigError(f"Take: units {first} to {first + count - 1} of {self.every}, of {self.unit} cells")
+            raise ConfigError(_s.take_units_to_of_of_cells(first=first, first_count=first + count - 1, every=self.every, unit=self.unit))
 
     def control(self, first=None, count=None):
         first = self.first if first is None else int(first)
@@ -208,10 +210,10 @@ class FrameOrder(_Cells):
         self.map = load_map(map, **params)
         absent = [k for k in say if k not in self.map.params]
         if absent:
-            raise ConfigError(f"FrameOrder: map {self.map.name} has no parameter {absent} to say (has {sorted(self.map.params)})")
+            raise ConfigError(_s.frameorder_map_has_no_parameter_to(map_name=self.map.name, absent=absent, sorted_map_params=sorted(self.map.params)))
         self.says = {k: self.map.params[k] for k in say}
         if not self.map.frame:
-            raise ConfigError(f"FrameOrder: map {self.map.name} has no frames")
+            raise ConfigError(_s.frameorder_map_has_no_frames(map_name=self.map.name))
         order = self.map.frame_order()
         if order is None: # (no group has a frame_rank: the cells stay as they come, and the step still counts them)
             order = np.arange(self.map.data_cells(0, self.map.frame))
@@ -259,7 +261,7 @@ class QDelay(_Cells):
         super().__init__()
         self.length, self.delay = int(length), int(delay)
         if self.length < 1:
-            raise ConfigError(f"QDelay: a block of {length} symbols")
+            raise ConfigError(_s.qdelay_a_block_of_symbols(length=length))
         self.width = self.length
 
     def __str__(self):

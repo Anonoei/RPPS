@@ -28,6 +28,8 @@ from .. import events
 from .runner import Reporting
 from . import settings
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 _log = logging.getLogger("rpps.profile")
 
@@ -70,7 +72,7 @@ class BurstRunner(Reporting):
 
     def _call(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
         if self.pre is not None:
             data = self.pre(data)
@@ -170,7 +172,7 @@ class ParallelBurstRunner(BurstRunner):
     def _call(self, data, fields=None):
         from ..parallel.bursts import frame_of
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
         if self.pre is not None:
             data = self.pre(data)
@@ -244,7 +246,7 @@ class BurstTxRunner:
             each = lambda v: list(v) if isinstance(v, (list, tuple)) else [v]*len(data)
             fields, at, freq = each(fields), each(at), each(freq)
             if not len(fields) == len(at) == len(freq) == len(data):
-                raise ValueError(f"{self.name}: one fields, at and freq a burst (or one for all)")
+                raise ValueError(_s.one_fields_at_and_freq_a(name=self.name))
             for d, f, a, fr in zip(data, fields, at, freq):
                 self._send(d, f, a, fr)
         return self._take(flush)
@@ -258,7 +260,7 @@ class BurstTxRunner:
         if isinstance(data, dict): # Steps after the burst step that end in branches: a frame of {branch: bits} a burst
             return self._send_branches(data, fields, at, freq)
         if not isinstance(data, DataBlock):
-            raise TypeError(f"{self.name}: a burst is a Data block (rp.Data(bits, Fs=..., sps=...)), not {type(data).__name__}")
+            raise TypeError(_s.a_burst_is_a_data_block(name=self.name, type_data_name=type(data).__name__))
         d = data.derive(data.data, data.CAT, data.DT, rep=data.REP) # A stream of its own, ended: the burst goes out whole
         d.weights, d.csi = data.weights, data.csi
         from ..base.meta import Meta
@@ -298,7 +300,7 @@ class BurstTxRunner:
 
     def _send_branches(self, frame, fields, at, freq):
         if self.rate is None:
-            raise ValueError(f"{self.name}: rate= the items a second of a burst's frame (its branch step's)")
+            raise ValueError(_s.burst_rate_the_items_a_second_of(name=self.name))
         w = None
         if at is None and freq is None and hasattr(self.burst_tx, "where"):
             at, freq, w = self.burst_tx.where(fields)

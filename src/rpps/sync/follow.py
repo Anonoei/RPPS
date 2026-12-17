@@ -34,6 +34,8 @@ from . import track
 from .pattern_search import PatternSearch, gamma_threshold
 from . import settings
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def _cubic(x, at):
@@ -71,15 +73,15 @@ class PatternTrack(Stage):
         self.search = PatternSearch(patterns, freq=freq, step=step, pfa=pfa, data=False, guard=None, name=name)
         periods = {p.period for p, _ in self.search.patterns.values()}
         if None in periods or len(periods) != 1:
-            raise ValueError("PatternTrack: patterns that repeat, with one period")
+            raise ValueError(_s.patterntrack_patterns_that_repeat_with_one())
         self.period = periods.pop()
         self.waves = {n: p.waves[p.segments[0][1]] for n, (p, _) in self.search.patterns.items()}
         if any(len(w) != self.period for w in self.waves.values()):
-            raise ValueError("PatternTrack: a pattern's first segment is one period of its code")
+            raise ValueError(_s.patterntrack_a_pattern_s_first_segment())
         if output not in ("prompt", "samples"):
-            raise ValueError(f"PatternTrack: output is prompt or samples, not {output!r}")
+            raise ValueError(_s.one_of(what="PatternTrack: output", choices=('prompt', 'samples'), got=output))
         if window < 2 or misses < 1 or sps < 1 or (spacing is not None and spacing <= 0):
-            raise ValueError("PatternTrack: window 2 periods or more, misses and sps 1 or more, spacing above 0")
+            raise ValueError(_s.patterntrack_window_2_periods_or_more())
         self.window, self.bw, self.misses = int(window), float(bw), int(misses)
         self.spacing = None if spacing is None else float(spacing)
         self.output, self.samples = output, int(samples or self.period)
@@ -261,10 +263,10 @@ class FollowTx(Stage):
     sample (a code epoch)"""
     def __init__(self, pattern, name="follow", pilot=None):
         if pattern.period is None:
-            raise ValueError(f"FollowTx: {pattern.name} does not repeat")
+            raise ValueError(_s.followtx_does_not_repeat(pattern_name=pattern.name))
         self.wave = np.asarray(pattern.waves[pattern.segments[0][1]], np.complex64)
         if len(self.wave) != pattern.period:
-            raise ValueError("FollowTx: a pattern's first segment is one period of its code")
+            raise ValueError(_s.followtx_a_pattern_s_first_segment())
         self.rate, self.name, self.pilot = pattern.rate, name, pilot
 
     def __str__(self):
@@ -281,7 +283,7 @@ class FollowTx(Stage):
         y = (np.asarray(x, np.complex64)[:, None]*self.wave[None, :]).reshape(-1)
         Fs = (meta.Fs or 1.0)*n
         if self.rate is not None and abs(Fs - self.rate) > 1e-6*self.rate:
-            raise ValueError(f"FollowTx({self.name}): a value a code period is {self.rate/n:g}/s, not {meta.Fs:g}")
+            raise ValueError(_s.followtx_a_value_a_code_period(name=self.name, rate_n=self.rate / n, meta_fs=meta.Fs))
         meta.op.Fs, meta.op.sps = Fs, (meta.sps or 1)*n
         if self.pilot is not None:
             y = self.pilot.add(y, st.at, inplace=True)
@@ -302,7 +304,7 @@ class Pilot:
         self.sps, self.mode = int(sps), mode
         self.factor = np.complex64(float(gain)*np.exp(1j*np.pi/180*float(turn)))
         if mode not in ("add", "alternate") or self.sps < 1 or (mode == "alternate" and self.sps % 2):
-            raise ValueError(f"Pilot: mode is \"add\" or \"alternate\" (an even sps), not {mode!r} with sps {sps}")
+            raise ValueError(_s.pilot_mode_is_add_or_alternate(mode=mode, sps=sps))
 
     def add(self, y, at, inplace=False):
         """y, whose first sample is the stream's `at`-th, with the pilot (a piece at a time: a long y's indices are not

@@ -43,10 +43,10 @@ class Cancelled:
 
     def __str__(self):
         if self.excess_db is None:
-            return (f"SNR {self.snr_cancel_db:.1f} dB after cancelling ({100*self.explained:.1f}% of the in-band power "
+            return (f"SNR {self.snr_cancel_db:.1f} dB after canceling ({100*self.explained:.1f}% of the in-band power "
                     "taken off); no out-of-band floor to compare with")
         bad = int(np.sum(np.asarray(self.profile) > 3.0))
-        return (f"excess {self.excess_db:.2f} dB over the floor: SNR {self.snr_cancel_db:.1f} dB after cancelling, "
+        return (f"excess {self.excess_db:.2f} dB over the floor: SNR {self.snr_cancel_db:.1f} dB after canceling, "
                 f"{self.snr_floor_db:.1f} dB the floor allows (loss {self.loss_db:.2f} dB); {bad} of "
                 f"{len(self.profile)} blocks more than 3 dB over")
 

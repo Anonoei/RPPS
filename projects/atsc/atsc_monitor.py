@@ -221,7 +221,7 @@ class Monitor:
 
     def _probe(self, st):
         st.gain = st.gain or live.pick_gain(self.radio, st.ch, lambda t: self.log("gain", t))
-        cf = live.centre(st.ch)
+        cf = live.center(st.ch)
         self.radio.tune(cf, st.gain)
         x = self.radio.grab(2.6).astype(np.complex64)
         if radio_io.clipped(x) > 2e-4:
@@ -319,8 +319,8 @@ class Watch:
         try:
             with self.radio.lock:
                 gain = self.st.gain or live.pick_gain(self.radio, self.ch, lambda t: mon.log("gain", t))
-                self.radio.tune(live.centre(self.ch), gain)
-                self.rx = atsc_rx.Receiver(live.centre(self.ch), live.lower_edge(self.ch)*1e6, FS, on_ts=self._on_ts).start()
+                self.radio.tune(live.center(self.ch), gain)
+                self.rx = atsc_rx.Receiver(live.center(self.ch), live.lower_edge(self.ch)*1e6, FS, on_ts=self._on_ts).start()
                 self.dropped0 = self.radio.dropped; mon.log("watch", f"channel {self.ch}: receiver started (gain {gain:.2f})")
                 n = 0
                 for b in self.radio.blocks(live.BLOCK, self.stop_flag):
@@ -352,7 +352,7 @@ class Watch:
             self.dip_at = None; self.dumps += 1
             data = np.concatenate(list(self.ring)); name = HERE.parents[1]/"data"/"atsc"/f"dip_ch{self.ch}_{time.strftime('%H%M%S')}.cf32"
             def save():
-                capture_file.save(name, data, FS, live.centre(self.ch)); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (centre {units.format(live.centre(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
+                capture_file.save(name, data, FS, live.center(self.ch)); self.mon.log("watch", f"yield dip: {len(data)/FS:.1f} s of raw samples saved to {name} (center {units.format(live.center(self.ch), 'Hz', precision=3, prefix='M')}, lower edge {live.lower_edge(self.ch)} MHz, {units.format(FS, 'S/s', precision=0, prefix='M')})")
             threading.Thread(target=save, daemon=True).start()
 
     def _spectrum(self, b):
@@ -362,7 +362,7 @@ class Watch:
             return
         p = np.abs(np.fft.fftshift(np.fft.fft(b[:N]*np.hanning(N))))**2
         k = 64; p = p[:N//k*k].reshape(-1, k).mean(1)
-        db = 10*np.log10(p + 1e-12); f0 = (live.centre(self.ch) - FS/2)/1e6; step = FS/N*k/1e6
+        db = 10*np.log10(p + 1e-12); f0 = (live.center(self.ch) - FS/2)/1e6; step = FS/N*k/1e6
         self.spec = dict(f0=f0, step=step, db=[round(float(v), 1) for v in db], lower=live.lower_edge(self.ch), upper=live.lower_edge(self.ch) + 6)
 
     def _on_ts(self, ts, err):
@@ -493,7 +493,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     live.radio_io.add_radio_args(ap)
     ap.add_argument("--replay", metavar="CF64", help="a capture file as the air instead of a radio (complex64, 20 MS/s)")
-    ap.add_argument("--replay-channel", type=int, default=35); ap.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's centre [Hz, as 409M]"); ap.add_argument("--replay-speed", type=float, default=1.0)
+    ap.add_argument("--replay-channel", type=int, default=35); ap.add_argument("--replay-cf", type=mhz, default=604.0, help="the capture's center [Hz, as 409M]"); ap.add_argument("--replay-speed", type=float, default=1.0)
     ap.add_argument("--channels", type=int, nargs="+", help="channels to sweep (default: VHF 7-13 and UHF 14-36)")
     ap.add_argument("--height", type=int, default=720, help="video height after the re-encode")
     ap.add_argument("--dump-ts", metavar="FILE", help="write the transport packets fed to ffmpeg to FILE (debugging; overwritten at each watch)")

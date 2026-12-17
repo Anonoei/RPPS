@@ -77,7 +77,7 @@ def test_a_receiver_that_missed_the_start_catches_up():
     assert [g for g, _ in got] == packets[9:]
 
 
-@pytest.mark.parametrize("bad, says", [({"after": 5}, "takes"), ({"packets": 0}, "1 or more"),
+@pytest.mark.parametrize("bad, says", [({"after": 5}, "takes"), ({"packets": 0}, "at least 1, not 0"),
                                        ({"clock": "nope", "after": 5}, "under"), ({"often": 3}, "takes")])
 def test_said_wrong(bad, says):
     with pytest.raises(ConfigError, match=says):

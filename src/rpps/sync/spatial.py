@@ -8,6 +8,8 @@ from ..base import Stage
 from ..errors import ConfigError, StreamError
 from .pilots import PilotEqualizer, _Wiener, turn_of
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _two(samples):
     """A block as (n, channels), and whether it came 1-D"""
@@ -59,7 +61,7 @@ class PortEstimator(Stage):
     def __init__(self, maps, span=None, snr=25.0, neighbors=16, block=None, name="ports", interpolate=True, **params):
         from ..symbol.resource import load_map
         if isinstance(maps, (str, dict)):
-            raise ConfigError("PortEstimator: a list of resource maps, one per transmit port")
+            raise ConfigError(_s.portestimator_a_list_of_resource_maps())
         self.maps = tuple(load_map(m, **params) for m in maps)
         m = self.map = self.maps[0]
         self.P, self.name = len(self.maps), name
@@ -67,10 +69,10 @@ class PortEstimator(Stage):
         for o in self.maps[1:]:
             if (o.n_fft, o.cycle_end) != (m.n_fft, T) or not np.array_equal(o.active, m.active) or any(
                     not np.array_equal(o.symbol(l).data, m.symbol(l).data) for l in range(T)):
-                raise ConfigError("PortEstimator: the ports' maps share the carriers, the time structure and the data cells")
+                raise ConfigError(_s.portestimator_the_ports_maps_share_the())
         for p, o in enumerate(self.maps):
             if not any(len(o.symbol(l).pilots) for l in range(T)):
-                raise ConfigError(f"PortEstimator: port {p}'s map holds no pilot or training cells")
+                raise ConfigError(_s.portestimator_port_s_map_holds_no(p=p))
         self.training = any(o.has_training() for o in self.maps)
         if span is None:
             known = [m.active[o.symbol(l).training if self.training else o.symbol(l).pilots] for o in self.maps[:1] for l in range(T)]
@@ -263,10 +265,10 @@ class PortEstimator(Stage):
         each, first: its first symbol's number. The channels (W, active carriers, R, P), one for all of a window's symbols:
         what `step` gives each of them on the map's bins"""
         if self.training or self.interpolate:
-            raise ConfigError("PortEstimator.estimate: windows of pilots by themselves (interpolate=False)")
+            raise ConfigError(_s.portestimator_estimate_windows_of_pilots_by())
         W, block, _, R = grid.shape
         if block != self.block:
-            raise ValueError(f"PortEstimator.estimate: windows of {self.block} symbols, not {block}")
+            raise ValueError(_s.portestimator_estimate_windows_of_symbols_not(block=self.block, block_2=block))
         T = self.map.cycle_end
         bins = np.asarray(self.map.bins)
         phase, which = np.unique(np.asarray(first) % T, return_inverse=True)
@@ -275,7 +277,7 @@ class PortEstimator(Stage):
             places = tuple((l + j) % T for j in range(block))
             at, x, G = self._known(places)
             if x is None:
-                raise ValueError(f"PortEstimator.estimate: no known cell in the window at symbol {l}")
+                raise ValueError(_s.portestimator_estimate_no_known_cell_in(l=l))
             groups.setdefault(G.tobytes(), []).append((np.flatnonzero(which == i), places, at, x, G))
         H = np.zeros((W, len(self.map.active), R, self.P), np.complex64)
         for group in groups.values():
@@ -373,12 +375,12 @@ class PortSubset(Stage):
     def __init__(self, ports):
         self.ports = int(ports)
         if self.ports < 1:
-            raise ConfigError("PortSubset: one port or more")
+            raise ConfigError(_s.portsubset_one_port_or_more())
 
     def control(self, ports=None):
         if ports is not None:
             if int(ports) < 1:
-                raise ConfigError("PortSubset: one port or more")
+                raise ConfigError(_s.portsubset_one_port_or_more())
             self.ports = int(ports)
 
     def batch_form(self):
@@ -391,7 +393,7 @@ class PortSubset(Stage):
     def step(self, x, st, meta):
         if meta.csi is not None:
             if meta.csi.shape[-1] < self.ports:
-                raise ConfigError(f"PortSubset: {self.ports} ports of an estimate for {meta.csi.shape[-1]}")
+                raise ConfigError(_s.portsubset_ports_of_an_estimate_for(ports=self.ports, meta_csi_shape=meta.csi.shape[-1]))
             meta.csi = meta.csi[..., :self.ports]
         return x
 
@@ -425,11 +427,11 @@ class PortTraining(Stage):
         """(known positions, the ports' values there (known, P)) of frame k"""
         frames = [l.frame(k, self.data) for l in self.layouts]
         if any(f.total != frames[0].total or not np.array_equal(f.known, frames[0].known) for f in frames):
-            raise ConfigError("PortTraining: the ports' layouts mark the same positions as known")
+            raise ConfigError(_s.porttraining_the_ports_layouts_mark_the())
         at = np.flatnonzero(frames[0].known)
         X = np.stack([f.values[at] for f in frames], axis=1)
         if np.linalg.matrix_rank(X) < self.P:
-            raise ConfigError("PortTraining: the ports' known symbols don't tell them apart")
+            raise ConfigError(_s.porttraining_the_ports_known_symbols_don())
         return frames[0].total, at, X
 
     def new_state(self, meta):
@@ -481,9 +483,9 @@ class SpatialEqualizer(Stage):
 
     def __init__(self, method="mmse", noise=None):
         if method not in self.METHODS:
-            raise ValueError(f"SpatialEqualizer: method is one of {self.METHODS}, not {method!r}")
+            raise ValueError(_s.one_of(what="SpatialEqualizer: method", choices=self.METHODS, got=method))
         if method == "mmse" and (noise is None or noise <= 0):
-            raise ValueError("SpatialEqualizer: mmse needs the noise variance (noise > 0)")
+            raise ValueError(_s.spatialequalizer_mmse_needs_the_noise_variance())
         self.method, self.noise = method, None if noise is None else float(noise)
 
     def __str__(self):
@@ -495,16 +497,16 @@ class SpatialEqualizer(Stage):
         meta.csi = None # (taken off)
         if H is None:
             if len(x):
-                raise StreamError(f"{self}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+                raise StreamError(_s.spatial_needs_the_channel_of_each_item(value=self))
             meta.weights = None
             return x[:0, 0]
         if H.ndim != 3 or H.shape[:2] != x.shape:
-            raise StreamError(f"{self}: the channel is (n, {x.shape[1]} receive, layers), not {H.shape} for {x.shape}")
+            raise StreamError(_s.the_channel_is_n_receive_layers(value=self, x_shape=x.shape[1], h_shape=H.shape, x_shape_2=x.shape))
         L = H.shape[2]
         if self.method == "mrc" and L != 1:
-            raise StreamError(f"{self}: one layer, the channel has {L} (use zf or mmse)")
+            raise StreamError(_s.one_layer_the_channel_has_use(value=self, l=L))
         if self.method != "mmse" and L > x.shape[1]:
-            raise StreamError(f"{self}: {L} layers need as many receive channels, not {x.shape[1]}")
+            raise StreamError(_s.layers_need_as_many_receive_channels(value=self, l=L, x_shape=x.shape[1]))
         H = H.astype(np.complex128)
         Hh = np.conj(H).swapaxes(1, 2)
         z = (Hh @ x[:, :, None])[:, :, 0]

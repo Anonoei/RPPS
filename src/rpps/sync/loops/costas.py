@@ -5,6 +5,8 @@ import numpy as np
 
 from ... import _accel
 from ...base import Meta, Stage
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _o2(sym):
     return np.real(sym) * np.imag(sym) / (np.real(sym)**2 + np.imag(sym)**2 + 1e-12)
@@ -55,7 +57,7 @@ class Costas(Stage):
         elif order >= 3:
             self.err_func = _oM(order, offset)
         else:
-            raise ValueError(f"Costas order must be 2 or more, got {order}")
+            raise ValueError(_s.costas_order_must_be_2_or(order=order))
         self.order = int(order)
         self.offset = float(offset)
         self._builtin = self.err_func if points is None else None # points, or a replaced err_func, run in Python

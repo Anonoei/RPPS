@@ -42,6 +42,8 @@ from ..signal.filters import convolve, correlate, correlate_bank, low_pass
 from ..symbol.resource import load_map
 from . import settings
 from ..math.fft import fft, ifft
+from .. import _strings
+_s = _strings.of(__name__)
 
 
 def ramp(n, start, step):
@@ -67,7 +69,7 @@ class BeaconDefinition:
             self.variants = {k: dict(v) for k, v in obj["layouts"].items()}
             self.primary, self.secondary = dict(obj["primary"]), dict(obj["secondary"])
         except KeyError as e:
-            raise ConfigError(f"beacon {name}: needs {e.args[0]!r}") from None
+            raise ConfigError(_s.beacon_needs(name=name, e_args=e.args[0])) from None
         self.n_ffts = [int(n) for n in obj.get("n_ffts", ())]
         self.identity = obj.get("identity", "0")
         self.search = {"fft": 128, "band": 0.47e6, **obj.get("search", {})}
@@ -76,13 +78,13 @@ class BeaconDefinition:
         self.defaults = dict(obj.get("defaults", {})) # (what a stage searches with where it is not told: span, resolution, acquire, lose, gate)
         self.track = obj.get("track", "period") # "period": cut into periods; "slots": cut into slots, through a Doppler
         if self.track not in ("period", "slots"):
-            raise ConfigError(f"beacon {name}: track is \"period\" or \"slots\", not {self.track!r}")
+            raise ConfigError(_s.one_of(what=f"beacon {name}: track", choices=('period', 'slots'), got=self.track))
         if self.track == "slots":
             try:
                 self.slot, self.patterns, self.auto = dict(obj["slot"]), dict(obj["patterns"]), dict(obj["auto"])
                 self.frame = {k: obj["frame"][k] for k in ("subframe", "subframes", "half")}
             except KeyError as e:
-                raise ConfigError(f"beacon {name}: tracking in slots needs {e.args[0]!r}") from None
+                raise ConfigError(_s.beacon_tracking_in_slots_needs(name=name, e_args=e.args[0])) from None
             self.slot["scs"] = float(self.slot.get("scs", 15000.0))
         self.confirm = dict(obj["confirm"]) if "confirm" in obj else None # (how a profile's read of a block is run and read)
         self.fields = {"index": "sf", "identity": "pci", "variant": "variant", **obj.get("fields", {})}
@@ -101,7 +103,7 @@ class BeaconDefinition:
         n = int(round(fs/self.scs))
         if abs(n*self.scs - fs) > 1 or (self.n_ffts and n not in self.n_ffts):
             have = ", ".join(f"{k*self.scs/1e6:g}" for k in self.n_ffts)
-            raise ValueError(f"{self.name}: {units.format(fs, 'S/s')} is not a rate of a {units.format(self.scs, 'Hz')} spacing ({have} MS/s)")
+            raise ValueError(_s.is_not_a_rate_of_a(name=self.name, units_format_fs=units.format(fs, 'S/s'), units_format_scs=units.format(self.scs, 'Hz'), have=have))
         return n
 
     def identify(self, primary, secondary):
@@ -157,7 +159,7 @@ class _Variant:
         prim = [l for l in range(cycle) if len(m0.symbol(l).pilots)]
         seco = [l for l in range(cycle) if len(sec.symbol(l).pilots)]
         if len(prim) < 1 or len(seco) < 1:
-            raise ConfigError(f"beacon {spec.name}: the map {spec.map} has no {'primary' if not prim else 'secondary'} cells")
+            raise ConfigError(_s.beacon_the_map_has_no_cells(spec_name=spec.name, spec_map=spec.map, primary_if_not='primary' if not prim else 'secondary'))
         p_runs, s_runs = _runs(prim), _runs(seco)
         self.p_run, self.s_run = p_runs[0], s_runs[0]
         self.multi = len(self.p_run) > 1 or len(self.s_run) > 1 or bool(spec.carrier)
@@ -169,7 +171,7 @@ class _Variant:
         near = seco[0] - prim[0] if spec.period else (seco[0] - prim[0] + half) % self.period_symbols - half # (a period the map does not hold: no wrap)
         self.s_sym = self.p_sym + int(round(near))
         if near == 0:
-            raise ConfigError(f"beacon {spec.name}: the secondary and the primary are in one symbol")
+            raise ConfigError(_s.beacon_the_secondary_and_the_primary(spec_name=spec.name))
         self.cycle = cycle//self.period_symbols # periods a frame cycle holds (what the secondary's label tells apart)
         self.seco = seco
         self.period = int(m0.offset(self.period_symbols))
@@ -552,7 +554,7 @@ class Beacon(Stage):
         self.opts = SimpleNamespace(confirm=confirm, pattern=pattern, fc=float(fc))
         self.fc = float(fc)
         if variant != "auto" and variant not in self.spec.variants:
-            raise ValueError(f"Beacon: variant {variant!r} (auto, {', '.join(self.spec.variants)})")
+            raise ValueError(_s.beacon_variant_auto(variant=variant, join_spec_variants=', '.join(self.spec.variants)))
         self.offset, self.span, self.resolution = float(offset), float(span), float(resolution)
         self.acquire, self.lose, self.gate, self.name = float(acquire), int(lose), float(gate), name
         self.ident, self.variant = int(ident), variant

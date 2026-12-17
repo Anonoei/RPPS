@@ -26,6 +26,8 @@ import time
 from . import settings
 from .._sentinel import SENTINEL
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class ContinuousTx:
     """A continuous Encoder's stream into a sink, packets from a source in it (see the module)
@@ -38,7 +40,7 @@ class ContinuousTx:
     def __init__(self, encoder, open_sink, packets=None, lossless=False, convert=None, report=None, ahead=SENTINEL,
                  chunk=SENTINEL, depth=SENTINEL, clock=time.monotonic):
         if not getattr(encoder, "continuous", False):
-            raise ConfigError("ContinuousTx: the Encoder is made with continuous=True")
+            raise ConfigError(_s.continuoustx_the_encoder_is_made_with())
         self.enc, self.open_sink, self.packets, self.lossless = encoder, open_sink, packets, bool(lossless)
         self.convert = convert if convert is not None else encoder.unpacket
         self.report, self.clock = report, clock

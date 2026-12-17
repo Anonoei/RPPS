@@ -4,6 +4,8 @@ from ..errors import ConfigError
 from . import current
 from .common import BUILTIN, PATH_CONFIG, suggest
 from .current import _check_name
+from .. import _strings
+_s = _strings.of(__name__)
 
 SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
@@ -43,8 +45,7 @@ def select_paths(names=None):
 def _check_paths(sel):
     have = [n for n, _ in config_paths()]
     if unknown := [n for n in sel if n not in have]:
-        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_SELECT_PATHS or rp.select_paths){suggest(unknown[0], have)}; "
-                          f"have {list(dict.fromkeys(have))}")
+        raise ConfigError(_s.select_paths_no_config_path_rpps(unknown=unknown, suggest_unknown_have=suggest(unknown[0], have), list_dict_fromkeys=list(dict.fromkeys(have))))
 
 def use_shipped(on: bool = True):
     """Search the definitions shipped with RPPS (on, the default), or only the directories added with `add_config_path` /

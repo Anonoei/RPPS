@@ -13,6 +13,8 @@ from pysdrlib.fft import framed_psd
 from .interp import parabolic_offset
 from . import settings
 from .fft import fft, rfft, kernel_takes
+from .. import _strings
+_s = _strings.of(__name__)
 
 def bins_for(n, nfft):
     """`nfft`, or the power of two that leaves n samples at least 8 frames of it (16 bins at the least)"""
@@ -35,7 +37,7 @@ def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
     hop = max(1, int(nfft*(1 - overlap))) if hop is None else int(hop)
     M = (len(x) - nfft)//hop + 1
     if M < 1:
-        raise ValueError(f"Need at least {nfft} samples")
+        raise ValueError(_s.need_at_least_samples(nfft=nfft))
     win = _hann_win(nfft)
     # (in single precision where the kernel takes it; else in double: numpy's complex64 FFT is the slower)
     taper = win.astype(np.float32) if kernel_takes(nfft) else win

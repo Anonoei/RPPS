@@ -21,6 +21,8 @@ import numpy as np
 
 from .. import base, events
 from .source import open_device
+from .. import _strings
+_s = _strings.of(__name__)
 
 class DeviceSink:
     """Transmit blocks with a pysdrlib device: `block >> sink`, `blocks >> sink`
@@ -41,7 +43,7 @@ class DeviceSink:
         try:
             if not self.sdr.caps.channels.get("tx"): # (what the device can do as opened: a sim made with transmit=True can)
                 name = type(self.sdr).NAME
-                raise ValueError(f"DeviceSink: {name} can't transmit")
+                raise ValueError(_s.devicesink_can_t_transmit(name=name))
             if cf is not None:
                 self.sdr.set_tx_freq(cf, channel=channel)
             if Fs is not None:
@@ -49,7 +51,7 @@ class DeviceSink:
             from pysdrlib import units
             gain = units.parse_gain(tx_gain) if isinstance(tx_gain, str) else tx_gain
             if isinstance(gain, str):
-                raise ValueError('DeviceSink: "auto" finds a receive gain; give a fraction or decibels')
+                raise ValueError(_s.devicesink_auto_finds_a_receive_gain())
             if gain is not None:
                 self.sdr.set_tx_gain(gain, channel=channel)
             self.cf, self.Fs = self.sdr.get_tx_freq(channel=channel), self.sdr.get_tx_sample_rate(channel=channel)
@@ -83,13 +85,12 @@ class DeviceSink:
         simulated radio in an air), else the computer's (`time.time()`); None: at once. A time already past raises
         `err.Late` (an `err.InvalidValue`)"""
         if at is not None and not self.bursts:
-            raise ValueError("DeviceSink: a time to transmit at needs a sink made with bursts=True")
+            raise ValueError(_s.devicesink_a_time_to_transmit_at())
         if isinstance(data, base.data.DataBlock):
             Fs = data.meta.Fs
             if Fs and self.Fs and abs(Fs - self.Fs) > 1e-6*self.Fs:
                 from pysdrlib import units
-                raise ValueError(f"DeviceSink: a block at {units.format(Fs, 'Hz')}, the device transmits at "
-                                 f"{units.format(self.Fs, 'Hz')} (resample first)")
+                raise ValueError(_s.devicesink_a_block_at_the_device(units_format_fs=units.format(Fs, 'Hz'), units_format_fs_2=units.format(self.Fs, 'Hz')))
             data = data.data
         x = np.asarray(data, dtype=np.complex64)
         if self.scale != 1.0:

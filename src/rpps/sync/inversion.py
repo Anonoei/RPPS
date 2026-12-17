@@ -16,6 +16,8 @@ import numpy as np
 from ..base import Stage
 from ..base.control import publish
 from ..signal.filters.convolve import correlate
+from .. import _strings
+_s = _strings.of(__name__)
 
 def _steps(known):
     """The phase steps of a known sequence, k[n] conj(k[n-1]), unit size"""
@@ -69,13 +71,13 @@ class Inversion(Stage):
 
     def __init__(self, known, window=4096, threshold=0.7, evidence=3.0, hold=2**16, name="inversion"):
         if not handed(known):
-            raise ValueError("Inversion: the known sequence never turns (steps of 0 or 180 degrees only): it looks the same conjugated")
+            raise ValueError(_s.inversion_the_known_sequence_never_turns())
         self.known = np.asarray(known, dtype=np.complex128).reshape(-1)
         self.ref = _steps(self.known)
         self.window, self.threshold, self.evidence = int(window), float(threshold), float(evidence)
         self.hold, self.name = int(hold), name
         if self.window < 1:
-            raise ValueError("Inversion: window >= 1")
+            raise ValueError(_s.inversion_window())
 
     def __str__(self):
         return f"Inversion({self.name})"

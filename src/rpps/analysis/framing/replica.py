@@ -27,6 +27,8 @@ from .. import settings
 from ... import _work
 from ...math import gf2
 from ..result import Hypothesis
+from ... import _strings
+_s = _strings.of(__name__)
 
 class ReplicaFit:
     """What `search` found: the taps, where the relation starts, and how sure"""
@@ -144,7 +146,7 @@ def search(first, second, max_degree=SENTINEL, min_checks=SENTINEL, offsets=None
         min_checks = settings.replica.MIN_CHECKS
     a, b = (np.asarray(x, np.uint8).reshape(-1) for x in (first, second))
     if len(a) != len(b):
-        raise ValueError(f"the two bursts are {len(a)} and {len(b)} bits: a replica of a frame is as long as it")
+        raise ValueError(_s.the_two_bursts_are_and_bits(len_a=len(a), len_b=len(b)))
     if not a.any() or not b.any():
         return None
     offs = list(range(len(a))) if offsets is None else list(offsets)

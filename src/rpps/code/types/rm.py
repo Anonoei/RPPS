@@ -18,6 +18,8 @@ from ...math import gf2
 
 from ...math.gf2 import fwht
 from .code_type import CodeType, register, as_llr, word_errors
+from ... import _strings
+_s = _strings.of(__name__)
 
 def monomials(r, m):
     """The variable sets of the monomials of degree <= r, in message order"""
@@ -30,7 +32,7 @@ class rm(CodeType):
     def __init__(self, log, r, m):
         self.r, self.m = int(r), int(m)
         if not 0 <= self.r <= self.m or self.m < 1:
-            raise ValueError(f"RM({r}, {m}): needs 0 <= r <= m, m >= 1")
+            raise ValueError(_s.rm_needs_0_r_m_m(r=r, m=m))
         n = 2**self.m
         self.mono = monomials(self.r, self.m)
         pts = (np.arange(n)[:, None] >> np.arange(self.m)[None, :]) & 1 # (n, m) variable values at each position

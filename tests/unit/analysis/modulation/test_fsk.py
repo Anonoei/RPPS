@@ -17,7 +17,7 @@ def test_parameters_and_symbols(M, h, bt, sps, name):
     r = fsk.analyze(x, FS)
     assert r.name == name
     assert r.baud == pytest.approx(FS/sps, rel=1e-3) and r.h == pytest.approx(h, abs=0.03)
-    assert r.centre == pytest.approx(0.01*FS, abs=0.02*h*FS/sps)
+    assert r.center == pytest.approx(0.01*FS, abs=0.02*h*FS/sps)
     s = fsk.demodulate(x, FS, r)
     ref = (a + M - 1)//2
     agree = max(np.mean(s[i:i + 3000] == ref[j:j + 3000]) for i in range(2) for j in range(2))

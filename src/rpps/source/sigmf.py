@@ -16,6 +16,8 @@ import dataclasses
 
 from .source import File
 from . import formats as fmts
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Followed:
     """What the blocks written to a recording say of it, block by block: Fs, cf and the receive context from the first,
@@ -33,8 +35,7 @@ class Followed:
             self.Fs = m.Fs
         elif m.Fs and self.Fs and abs(m.Fs - self.Fs) > 1e-9*self.Fs:
             from pysdrlib import units
-            raise ValueError(f"a recording has one sample rate, {units.format(self.Fs, 'Hz')}, and this block is at "
-                             f"{units.format(m.Fs, 'Hz')}")
+            raise ValueError(_s.a_recording_has_one_sample_rate(units_format_fs=units.format(self.Fs, 'Hz'), units_format_m=units.format(m.Fs, 'Hz')))
         st = m.stream
         if self.context is None and st.rx is not None: # How the source received: kept, and whether its samples were put right
             self.context = st.rx

@@ -82,10 +82,10 @@ carrier drifting (`--drift`), the signal a fraction of a sample late (`--delay`;
 depend on where a signal starts or how the samples are cut. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
 
 ```json
-"loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3}
+"loopback": {"params": {"center": 0}, "bytes": 20, "frames": 3}
 ```
 
-`params` are those its own output is received with (AX.25's audio `centre` is 0 for complex baseband), `bytes` (or
+`params` are those its own output is received with (AX.25's audio `center` is 0 for complex baseband), `bytes` (or
 `bits`) and `frames` how much a send and how many, `data` what it is (`"ts"`: transport packets; `"text"`), `fields`
 the header fields sent, and for frames of branches `branches` (each one's bits) and `rate`
 ([`rp.profile.check`](../api/profile.md)).

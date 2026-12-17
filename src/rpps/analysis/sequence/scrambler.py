@@ -33,6 +33,8 @@ from ..result import Hypothesis, Guess
 from ...code.scram.scrambler import Feedthrough
 from ...sequence import Recurrence
 from ... import _config
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _uneven(counts, ones, N):
     """(bias, bytes) z-scores of each row of `rpps.math.bits.fir_byte_counts` of N bits (`structure`)"""
@@ -342,7 +344,7 @@ def known_search(bits, period, at, value=1, max_degree=20):
     b = np.asarray(bits, dtype=np.uint8)
     at = np.asarray(list(at), dtype=np.int64)
     if period & (period - 1) or not len(at):
-        raise ValueError(f"known_search: a frame of a power of two bits and at least one known position, not {period} and {len(at)}")
+        raise ValueError(_s.known_search_a_frame_of_a(period=period, len_at=len(at)))
     F = len(b)//period
     frames = b[:F*period].reshape(F, period)[:, at] ^ np.uint8(value)
     s = frames[:, 0]

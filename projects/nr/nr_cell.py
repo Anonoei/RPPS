@@ -1,6 +1,6 @@
 """5G NR cell search on a capture: SSB positions, subcarrier spacing, N_ID2 by the PSS, N_ID1 by the SSS, the cell ID
 
-    python projects/nr/nr_cell.py capture.cs16 --format cs16 --fs 100M --centres=-30M,0,30M
+    python projects/nr/nr_cell.py capture.cs16 --format cs16 --fs 100M --centers=-30M,0,30M
 
 NR (3GPP TS 38.211 7.4.2) sends its synchronization signals in SS/PBCH blocks (SSB): 240 subcarriers, 4 OFDM symbols,
 repeated every 5-160 ms (20 ms is the default a UE assumes). The PSS (symbol 0) and SSS (symbol 2) take the 127 central
@@ -8,14 +8,14 @@ subcarriers. Unlike LTE's Zadoff-Chu PSS they are BPSK m-sequences:
   PSS d(n) = 1 - 2 x((n + 43 N_ID2) mod 127),  x(i+7) = x(i+4) + x(i),  x(0..6) = 0 1 1 0 1 1 1
   SSS d(n) = [1 - 2 x0((n + m0) mod 127)] [1 - 2 x1((n + m1) mod 127)],  m0 = 15 floor(N_ID1/112) + 5 N_ID2,
           m1 = N_ID1 mod 112,  x0(i+7) = x0(i+4) + x0(i),  x1(i+7) = x1(i+1) + x1(i),  both from 1 0 0 0 0 0 0
-The SSB sits on the sync raster, not at the carrier's centre, so the search covers the band:
+The SSB sits on the sync raster, not at the carrier's center, so the search covers the band:
   1. PSS: an STFT at the subcarrier spacing, each frame's spectrum correlated with the PSS at every subcarrier shift.
      Differentially (X[k] X*[k-1] against d(n) d(n-1)): a window a few samples off the symbol start puts a phase ramp
      across the subcarriers that cancels a coherent sum, but not this one. 1.0 is a perfect match; noise and the other
      N_ID2 (the same m-sequence, cyclically shifted) stay well under the real one's
   2. fine: frequency and timing by time-domain correlation, summed over every occurrence at the period found
   3. SSS: equalized by the PSS (the channel on the same subcarriers), correlated with all 336 N_ID1
-Sample rate: anything; each centre is resampled to 30.72 MS/s (a 30 MHz span) around it.
+Sample rate: anything; each center is resampled to 30.72 MS/s (a 30 MHz span) around it.
 """
 import argparse
 import sys; from pathlib import Path; sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import _paths  # noqa: E402,F401
@@ -49,16 +49,16 @@ def sss(nid1, nid2):
     m1 = nid1 % 112
     return (1 - 2*X0[(n + m0) % 127])*(1 - 2*X1[(n + m1) % 127])
 
-def to_rate(x, fs, centre):
-    """x shifted so `centre` (Hz) is at 0 and resampled to FS"""
+def to_rate(x, fs, center):
+    """x shifted so `center` (Hz) is at 0 and resampled to FS"""
     n = np.arange(len(x))
-    y = x*np.exp(-2j*np.pi*centre/fs*n).astype(np.complex64)
+    y = x*np.exp(-2j*np.pi*center/fs*n).astype(np.complex64)
     up, down = int(FS/1e3), int(fs/1e3)
     g = gcd(up, down)
     return resample_poly(y, up//g, down//g)
 
 def pss_search(y, scs, hop_div=32, chunk=2000, top=40):
-    """[(metric, time s, offset Hz of the PSS centre, N_ID2)] best first: the differential STFT search"""
+    """[(metric, time s, offset Hz of the PSS center, N_ID2)] best first: the differential STFT search"""
     N = int(FS/scs)
     hop = N//hop_div
     nf = (len(y) - N)//hop
@@ -168,8 +168,8 @@ def main(argv=None):
     ap.add_argument("path")
     ap.add_argument("--format", choices=("cs16", "cf32"), help="Interleaved int16 or complex64 samples (default: what the file's name says, else cf32)")
     ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
-    ap.add_argument("--cf", type=mhz, default=0.0, help="Capture centre [Hz, as 409M], to print absolute frequencies")
-    ap.add_argument("--centres", default="0", help="Comma-separated centres to search around [Hz from the capture centre, as 0,-30M,30M]")
+    ap.add_argument("--cf", type=mhz, default=0.0, help="Capture center [Hz, as 409M], to print absolute frequencies")
+    ap.add_argument("--centers", default="0", help="Comma-separated centers to search around [Hz from the capture center, as 0,-30M,30M]")
     ap.add_argument("--scs", default="15k,30k", help="Subcarrier spacings to try [Hz]")
     ap.add_argument("--seconds", type=seconds, default=None, help="Read only this much")
     ap.add_argument("--min-metric", type=float, default=0.3, help="A PSS group's mean metric to decode (noise stays ~0.15)")
@@ -178,7 +178,7 @@ def main(argv=None):
     x = capture_file.load(a.path, a.seconds, fs, fmt={"cs16": "ci16", None: None}.get(a.format, a.format))
     print(f"{a.path}: {len(x)/fs:.3f} s at {a.fs} MS/s")
     found = 0
-    for c in (mhz_span(v)*1e6 for v in a.centres.split(",")):
+    for c in (mhz_span(v)*1e6 for v in a.centers.split(",")):
         y = to_rate(x, fs, c)
         for scs in (khz(v)*1e3 for v in a.scs.split(",")):
             groups = cells(pss_search(y, scs))

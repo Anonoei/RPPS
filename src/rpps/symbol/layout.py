@@ -43,6 +43,8 @@ import numpy as np
 
 from .. import _config
 from ..errors import ConfigError
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Run:
     """Known symbols at frame position `at`: `values` (an array: its symbols; one number: `n` of it), once, or `count`
@@ -51,18 +53,18 @@ class Run:
         v = np.asarray(values, dtype=np.complex128)
         if v.ndim == 0:
             if n is None:
-                raise ValueError("layout run: one value needs its length, n")
+                raise ValueError(_s.layout_run_one_value_needs_its())
             v = np.full(int(n), complex(v))
         elif v.ndim != 1 or (n is not None and len(v) != int(n)):
-            raise ValueError(f"layout run: {v.shape} values for a run of {n}")
+            raise ValueError(_s.layout_run_values_for_a_run(v_shape=v.shape, n=n))
         if not len(v) or int(at) < 0:
-            raise ValueError("layout run: it holds at least one symbol, at a position >= 0")
+            raise ValueError(_s.layout_run_it_holds_at_least())
         if every is None and count is not None:
-            raise ValueError("layout run: `count` repeats a run `every` symbols: give `every`")
+            raise ValueError(_s.layout_run_count_repeats_a_run())
         if every is not None and int(every) <= len(v):
-            raise ValueError(f"layout run: repeats {every} apart leave no data between runs of {len(v)}")
+            raise ValueError(_s.layout_run_repeats_apart_leave_no(every=every, len_v=len(v)))
         if count is not None and int(count) < 1:
-            raise ValueError("layout run: count is at least 1")
+            raise ValueError(_s.at_least(what="layout run: count", least=1, got=count))
         self.at, self.values = int(at), v
         self.values.flags.writeable = False
         self.every = None if every is None else int(every)
@@ -111,15 +113,15 @@ class Layout:
 
     def __init__(self, runs=None, data=None, frames=None, name="layout", scramble=None):
         if (runs is None) == (frames is None):
-            raise ValueError("layout: `runs`, or `frames` (a list of run lists), one of the two")
+            raise ValueError(_s.layout_runs_or_frames_a_list())
         self.frames = tuple(tuple(r) for r in (frames if frames is not None else [runs]))
         if not self.frames:
-            raise ValueError("layout: `frames` holds at least one frame")
+            raise ValueError(_s.layout_frames_holds_at_least_one())
         self.data = None if data is None else int(data)
         self.name = name
         self.scramble = None if scramble is None else np.asarray(scramble, np.complex128)
         if self.scramble is not None and (self.scramble.ndim != 1 or not len(self.scramble)):
-            raise ValueError("layout: `scramble` is a list of phasors")
+            raise ValueError(_s.layout_scramble_is_a_list_of())
         self._kept = {}
         if self.data is not None:
             for k in range(self.cycle):
@@ -137,7 +139,7 @@ class Layout:
         """Frame number k with `data` data symbols (None: the layout's)"""
         data = self.data if data is None else int(data)
         if data is None:
-            raise ValueError(f"layout {self.name}: say how many data symbols a frame has (data)")
+            raise ValueError(_s.layout_say_how_many_data_symbols(name=self.name))
         key = (k % self.cycle, data)
         f = self._kept.get(key)
         if f is None:
@@ -168,13 +170,13 @@ class Layout:
             else:
                 break
             if at < end:
-                raise ValueError(f"layout {self.name}: runs overlap at symbol {at}")
+                raise ValueError(_s.layout_runs_overlap_at_symbol(name=self.name, at=at))
             out.append((at, r.values))
             before += r.n
             end = at + r.n
         total = data + before
         if end > total:
-            raise ValueError(f"layout {self.name}: a run ends at symbol {end} of a frame of {total} ({data} of them data)")
+            raise ValueError(_s.layout_a_run_ends_at_symbol(name=self.name, end=end, total=total, data=data))
         known = np.zeros(total, bool)
         values = np.zeros(total, np.complex128)
         for at, v in out:
@@ -189,14 +191,14 @@ class Layout:
         default = obj.get("value")
         def runs(specs):
             if not isinstance(specs, list):
-                raise ConfigError(f"{where}: `runs` is a list")
+                raise ConfigError(_s.runs_is_a_list(where=where))
             return [_run(s, default, f"{where} run {i}") for i, s in enumerate(specs)]
         if ("runs" in obj) == ("frames" in obj):
-            raise ConfigError(f"{where}: needs `runs` or `frames`, one of the two")
+            raise ConfigError(_s.needs_runs_or_frames_one_of(where=where))
         turn = obj.get("scramble")
         if turn is not None:
             if set(turn) != {"phases", "order"}:
-                raise ConfigError(f"{where}: `scramble` is {{\"phases\": [...], \"order\": M}}")
+                raise ConfigError(_s.scramble_is(where=where))
             turn = np.exp(2j*np.pi*np.asarray(turn["phases"], dtype=float)/turn["order"])
         try:
             if "frames" in obj:
@@ -215,34 +217,34 @@ def _number(v, where):
         return complex(v[0], v[1])
     if isinstance(v, (int, float, complex)):
         return complex(v)
-    raise ConfigError(f"{where}: a value is a number or [real, imaginary], not {v!r}")
+    raise ConfigError(_s.a_value_is_a_number_or(where=where, v=v))
 
 def _run(spec, default, where):
     if not isinstance(spec, dict) or "at" not in spec:
-        raise ConfigError(f"{where}: a run is {{\"at\": position, ...}}")
+        raise ConfigError(_s.a_run_is(where=where))
     unknown = sorted(set(spec) - _RUN_KEYS)
     if unknown:
-        raise ConfigError(f"{where}: no key {unknown} (have {sorted(_RUN_KEYS)})")
+        raise ConfigError(_s.unknown_keys(where=where, bad=unknown, known=sorted(_RUN_KEYS)))
     src = [k for k in _SOURCES if k in spec]
     if not src and default is not None:
         src, spec = ["value"], {**spec, "value": default}
     if len(src) != 1:
-        raise ConfigError(f"{where}: one of {_SOURCES} (or the layout's `value`), not {src}")
+        raise ConfigError(_s.one_of_or_the_layout_s(where=where, sources=_SOURCES, src=src))
     src, n = src[0], spec.get("n")
     if src == "value":
         if n is None:
-            raise ConfigError(f"{where}: one value needs the run's length, `n`")
+            raise ConfigError(_s.one_value_needs_the_run_s(where=where))
         v = np.full(int(n), _number(spec["value"], where))
     elif src == "values":
         v = np.array([_number(x, where) for x in spec["values"]])
     elif src == "phases":
         if "order" not in spec:
-            raise ConfigError(f"{where}: `phases` need their `order` (M of M-PSK)")
+            raise ConfigError(_s.phases_need_their_order_m_of(where=where))
         v = np.exp(2j*np.pi*np.asarray(spec["phases"], dtype=float)/spec["order"])
     else:
         v = _sequence(spec, n, where)
     if n is not None and len(v) != int(n):
-        raise ConfigError(f"{where}: {len(v)} values for a run of {n}")
+        raise ConfigError(_s.values_for_a_run_of(where=where, len_v=len(v), n=n))
     if "rotate" in spec or "step" in spec:
         v = v*np.exp(1j*np.deg2rad(spec.get("rotate", 0) + spec.get("step", 0)*np.arange(len(v))))
     if "scale" in spec:
@@ -260,7 +262,7 @@ def _sequence(spec, n, where):
     if hasattr(s, "symbols"):
         seq = np.asarray(s.symbols, np.complex128)
         if c is not None:
-            raise ConfigError(f"{where}: {spec['sequence']!r} is complex symbols, which take no constellation")
+            raise ConfigError(_s.is_complex_symbols_which_take_no(where=where, spec_sequence=spec['sequence']))
         n = len(seq) if n is None else int(n)
         return seq[(off + np.arange(n)) % len(seq)]
     bps = 1 if c is None else c.bits_per_symbol
@@ -270,11 +272,11 @@ def _sequence(spec, n, where):
         bits = word[(off*bps + np.arange(n*bps)) % len(word)]
     elif callable(getattr(s, "bits", None)):
         if n is None:
-            raise ConfigError(f"{where}: {spec['sequence']!r} has no length: give the run's, `n`")
+            raise ConfigError(_s.has_no_length_give_the_run(where=where, spec_sequence=spec['sequence']))
         n = int(n)
         bits = np.asarray(s.bits((off + n)*bps), bool)[off*bps:]
     else:
-        raise ConfigError(f"{where}: sequence {spec['sequence']!r} gives neither symbols nor bits")
+        raise ConfigError(_s.sequence_gives_neither_symbols_nor_bits(where=where, spec_sequence=spec['sequence']))
     if c is None:
         return (1.0 - 2.0*bits).astype(np.complex128)
     return np.asarray(c.modulate(bits), np.complex128)

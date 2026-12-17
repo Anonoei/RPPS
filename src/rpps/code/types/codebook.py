@@ -11,6 +11,8 @@ chosen word differs from the hard decisions in.
 import numpy as np
 
 from .code_type import CodeType, register, as_llr, word_errors
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("codebook")
 class codebook(CodeType):
@@ -20,11 +22,11 @@ class codebook(CodeType):
         rows = [[int(c) for c in str(w)] for w in words]
         k = len(rows).bit_length() - 1
         if len(rows) < 2 or len(rows) != 1 << k:
-            raise ValueError(f"codebook: a power of two (2 or more) of words, not {len(rows)}")
+            raise ValueError(_s.codebook_a_power_of_two(len_rows=len(rows)))
         if len({len(r) for r in rows}) != 1 or any(c not in (0, 1) for r in rows for c in r):
-            raise ValueError("codebook: words of the same length, of 0 and 1")
+            raise ValueError(_s.codebook_words_of_the_same_length())
         if len({tuple(r) for r in rows}) != len(rows):
-            raise ValueError("codebook: every word once")
+            raise ValueError(_s.codebook_every_word_once())
         self.words = np.array(rows, np.uint8)
         self.sign = 1.0 - 2.0*self.words # (words, n): +1 for a 0 bit
         super().__init__(log, f"codebook_{k}_{self.words.shape[1]}", k, self.words.shape[1])

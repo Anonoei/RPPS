@@ -16,6 +16,8 @@ from rpps._terminal import RxStatus, TxStatus
 from rpps.profile.runner import outputs
 from .common import (_params, _param_arg, _configured, _options, _capture, _capture_args, _front_args, _rate_hint, _sample_sink, _device, _hz, _baud, _time, _count, _size, _rate,
                      _hold, _gain, _units, _radio_args, _radio, _bits_format_arg)
+from .. import _strings
+_s = _strings.of(__name__)
 
 def cmd_rx(args):
     """Receive a capture (or a radio, --device) with a profile: the data bits out, as bytes (most significant bit first)
@@ -29,7 +31,7 @@ def cmd_rx(args):
     if _is_signals_file(args.profile):
         return _rx_signals(args)
     if args.gpu or args.explain:
-        print("rx: --gpu and --explain are for a signals file", file=sys.stderr)
+        print(_s.rx_gpu_and_explain_are_for(), file=sys.stderr)
         return 1
     import numpy as np
     import rpps as rp
@@ -44,14 +46,14 @@ def cmd_rx(args):
         kind, method = kv.split("=", 1)
         sync[kind] = {"method": method}
     if (args.file is None) == (args.device is None):
-        raise SystemExit("rx: a capture file or --device, one of them")
+        raise SystemExit(_s.rx_a_capture_file_or_device())
     if args.messages and args.pcap == "-":
-        raise SystemExit("rx: --messages and --pcap - both write to stdout")
+        raise SystemExit(_s.rx_messages_and_pcap_both_write())
     kinds = args.kinds.split(",") if args.kinds else None
     try:
         against = _Against(args.against) if args.against else None
     except (OSError, ValueError) as e:
-        print(f"rx: --against: {e}", file=sys.stderr)
+        print(_s.rx_against(e=e), file=sys.stderr)
         return 1
     out_bits = _BitFile(args.out)
     front = args.freq is not None or args.baud is not None
@@ -59,7 +61,7 @@ def cmd_rx(args):
     try:
         if front: # (the signal is brought to the profile's rate first: rp.profile.Decoder)
             if args.device is None and (args.input not in (None, "samples") or args.format is not None):
-                raise ValueError("--freq and --baud are for a capture's samples")
+                raise ValueError(_s.freq_and_baud_are_for_a())
             sps = 0.0
         else:
             p = rp.profile.load(args.profile, sync=sync or None, **params)
@@ -110,7 +112,7 @@ def cmd_rx(args):
         try: # (a profile that branches: one branch's output; bursts or a detect's windows: one each)
             blocks = outputs(out, args.branch)
         except KeyError:
-            raise SystemExit(f"{args.profile} has no branch {args.branch!r}") from None
+            raise SystemExit(_s.has_no_branch(args_profile=args.profile, args_branch=args.branch)) from None
         for o in blocks:
             x = np.asarray(o.data)
             out_bits.add(x < 0 if x.dtype.kind == "f" else x.astype(bool))
@@ -130,11 +132,11 @@ def cmd_rx(args):
         if front:
             deliver(rx.close())
         elif what == "samples" and args.device is None and not n_msgs and not out_bits.count and (hint := _rate_hint(rp, args.profile, src.Fs, params)):
-            print(f"rx: {hint}", file=sys.stderr)
+            print(_s.rx(hint=hint), file=sys.stderr)
     except KeyboardInterrupt: # How a radio is stopped: what was received is kept
         stopped = True
     except BrokenPipeError: # The reader (Wireshark) went away
-        print("rx: the packet reader closed its end", file=sys.stderr)
+        print(_s.rx_the_packet_reader_closed_its(), file=sys.stderr)
     finally:
         for s in sinks:
             s.close()
@@ -142,10 +144,10 @@ def cmd_rx(args):
         if status is not None:
             status.close()
     if stopped:
-        print("rx: stopped", file=sys.stderr)
+        print(_s.rx_stopped(), file=sys.stderr)
     what = args.file or args.device
     if args.messages:
-        print(f"{what}: {n_msgs} messages, {out_bits.count} bits out of {args.profile}", file=sys.stderr)
+        print(_s.messages_bits_out_of(what=what, n_msgs=n_msgs, out_bits_count=out_bits.count, args_profile=args.profile), file=sys.stderr)
     else:
         print(f"{what}: {out_bits.count} bits out of {args.profile}" + (f" ({args.branch})" if args.branch else "")
               + (f", {n_msgs} messages" if sinks else ""), file=report)
@@ -153,9 +155,9 @@ def cmd_rx(args):
         print(against.text(), file=report)
     for s in sinks:
         if isinstance(s, rp.source.Tun) and s.skipped:
-            print(f"{s.name}: packets of other link types not written: {s.skipped}", file=report)
+            print(_s.packets_of_other_link_types_not(s_name=s.name, s_skipped=s.skipped), file=report)
     if args.out:
-        print(f"wrote {args.out}", file=report)
+        print(_s.streams_wrote(args_out=args.out), file=report)
     return 130 if stopped and not args.device else 0 # (a file's run cut short is not done)
 
 class _Against:
@@ -175,7 +177,7 @@ class _Against:
             else:
                 self.want.append(h)
         if not self.want:
-            raise ValueError(f"{path}: no line holds a frame in hex")
+            raise ValueError(_s.no_line_holds_a_frame_in(path=path))
 
     @staticmethod
     def _hex(line):
@@ -236,7 +238,7 @@ class _Fronted:
         self.held += self.decoder.close()
         st = self.decoder.status
         if st.get("state") != "locked" and st.get("why"):
-            print(f"rx: {st.get('state')}: {st['why']}", file=sys.stderr)
+            print(_s.streams_rx(st_get_state=st.get('state'), st_why=st['why']), file=sys.stderr)
 
     def take_messages(self):
         out, self.held = self.held, []
@@ -298,12 +300,12 @@ def _rx_signals(args):
     import rpps as rp
     given = [d for d in ONE_PROFILE if getattr(args, d) not in (None, False, [], 0.0)]
     if given:
-        print(f"rx: {', '.join('--' + d.replace('_', '-') for d in given)} not with a signals file", file=sys.stderr)
+        print(_s.rx_not_with_a_signals_file(join_d_replace=', '.join(('--' + d.replace('_', '-') for d in given))), file=sys.stderr)
         return 1
     if args.explain:
         return _explain(rp, args)
     if not args.out and not args.pcap:
-        print("rx: give --out DIR or --pcap (else nothing comes of it)", file=sys.stderr)
+        print(_s.rx_give_out_dir_or_pcap(), file=sys.stderr)
         return 1
     path = Path(args.profile)
     try:
@@ -457,7 +459,7 @@ def _explain(rp, args):
         print(f"{key} {_units().format(((cf or 0.0) + d.get('offset', 0.0)), 'Hz', precision=4, prefix='M')} {d['profile']}: {where}")
     for s in f.signals:
         if f.demod(s) is None:
-            print(f"{s['id']}: not received ({'skipped' if s.get('skip') else 'no profile'})")
+            print(_s.not_received(s_id=s['id'], skipped_if_s='skipped' if s.get('skip') else 'no profile'))
     return 0
 
 def _where(st):
@@ -468,8 +470,7 @@ def _where(st):
 
 def _gpu_option(p):
     p.add_argument("--gpu", nargs="?", const=True, default=False, choices=("require",),
-                   help="signals file: receive signals of one profile together on a GPU where they can be; require: "
-                   "refuse any that can't")
+                   help=_s.signals_file_receive_signals_of_one())
 
 def _counts(st):
     """A signal's status in words"""
@@ -519,7 +520,7 @@ def _signals_source(rp, args, f):
             setattr(args, name, s.get(key) if s.get(key) is not None else getattr(args, name))
     if args.device is not None:
         if args.file is not None:
-            raise ValueError("a capture file or --device, one of them")
+            raise ValueError(_s.a_capture_file_or_device_one())
         return _device(rp, args), True
     return _capture(rp, args)[0], False
 
@@ -588,7 +589,7 @@ def cmd_tx(args):
         print(e, file=sys.stderr)
         return 1
     if (args.out is None) == (args.device is None):
-        raise SystemExit("tx: a sample file or --device, one of them")
+        raise SystemExit(_s.tx_a_sample_file_or_device())
     p = rp.profile.load(args.profile, **_params(args.param))
     packets = args.from_tun or args.from_tap or args.from_pcap
     from_lt = (args.from_tun or "").partition(":")[2] or ("raw" if args.from_tun else "ethernet" if args.from_tap else None)
@@ -596,14 +597,12 @@ def cmd_tx(args):
         live_without_radio = bool(args.from_tun or args.from_tap) and not args.device
         spaced = args.gap is not None or bool(args.hop) or bool(args.rate_out) # (asked for the gaps of a burst a packet)
         if packets and not spaced and not live_without_radio and p.stream() and not p.continuous():
-            raise SystemExit(f"tx: {p.name} is a stream that never stops, and its definition does not say what it sends with no "
-                             f"data (an \"idle\" block, rpps.profile.idle): that fact is missing, so its packets are not sent as "
-                             f"the stream they are. --no-continuous sends each packet on its own, --gap bursts spaced by it")
+            raise SystemExit(_s.tx_is_a_stream_that_never(p_name=p.name))
         args.continuous = bool(args.idle) or bool(packets and not spaced and not live_without_radio and p.continuous())
     if args.continuous:
         return _tx_continuous(rp, args, p, from_lt, packets)
     if args.duration is not None or args.idle:
-        raise SystemExit("tx: --duration and --idle are for a continuous transmitter")
+        raise SystemExit(_s.tx_duration_and_idle_are_for())
     enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, gap=args.gap,
                              hop=[_hz(f) for f in args.hop.split(",")] if args.hop else None, rate_out=args.rate_out,
                              linktype=from_lt)
@@ -632,9 +631,9 @@ def cmd_tx(args):
             status.sent(o)
     fuzzing = bool(args.sweep or args.fuzz)
     if fuzzing and packets:
-        raise SystemExit("tx: --sweep and --fuzz change frames of --in or --random data, not of packets")
+        raise SystemExit(_s.tx_sweep_and_fuzz_change_frames())
     if args.log and not fuzzing:
-        raise SystemExit("tx: --log lists the variants of --sweep and --fuzz")
+        raise SystemExit(_s.tx_log_lists_the_variants_of())
     try:
         if fuzzing:
             data = Path(args.input).read_bytes() if args.input else \
@@ -713,12 +712,12 @@ def _tx_continuous(rp, args, p, from_lt, packets):
     import numpy as np
     enc = rp.profile.Encoder(p, args.rate, kind=args.kind, fields=_fields(args.field) or None, linktype=from_lt, continuous=True)
     if args.sweep or args.fuzz or args.gap is not None or args.hop or args.rate_out:
-        raise SystemExit("tx: a continuous transmitter has no --sweep, --fuzz, --gap, --hop or --rate-out: the profile's idle is the gap")
+        raise SystemExit(_s.tx_a_continuous_transmitter_has_no())
     live = bool(args.from_tun or args.from_tap)
     if live and not args.device:
-        raise SystemExit("tx: an interface needs a radio (--device): a file takes samples as fast as they are made")
+        raise SystemExit(_s.tx_an_interface_needs_a_radio())
     if args.idle and args.duration is None:
-        raise SystemExit("tx: --idle sends nothing else: give --duration")
+        raise SystemExit(_s.tx_idle_sends_nothing_else_give())
     items, convert = None, None
     if args.from_pcap:
         from rpps.link.capture import by_dlt
@@ -804,12 +803,11 @@ def cmd_reply(args):
         print(e, file=sys.stderr)
         return 1
     if (args.file is None) == (args.device is None):
-        raise SystemExit("reply: a capture file or --device, one of them")
+        raise SystemExit(_s.reply_a_capture_file_or_device())
     if args.out is None and args.tx_device is None and args.device is None:
-        raise SystemExit("reply: --out FILE, --tx-device, or the --device that receives")
+        raise SystemExit(_s.reply_out_file_tx_device_or())
     if args.delay is not None and (args.tx_device is not None or args.device is None):
-        raise SystemExit("reply: --delay is a time of the receiving radio's clock, which the transmitting radio is: --device, "
-                         "no --tx-device")
+        raise SystemExit(_s.reply_delay_is_a_time_of())
     params = _params(args.param)
     sink = src = None
     try:
@@ -818,7 +816,7 @@ def cmd_reply(args):
         try:
             rules = json.loads(Path(args.rules).read_text())
         except json.JSONDecodeError as e:
-            raise ValueError(f"reply rules {args.rules}: not JSON: {e}") from None
+            raise ValueError(_s.reply_rules_not_json(args_rules=args.rules, e=e)) from None
         sends = [r["send"] for r in (rules.get("rules", []) if isinstance(rules, dict) else rules) if r.get("send")]
         other = next((s for s in sends if "profile" in s), None) # (replies on another profile: an uplink)
         enc = None if other is not None and all("profile" in s for s in sends) else rp.profile.Encoder(args.profile, args.rate, **params)
@@ -848,7 +846,7 @@ def cmd_reply(args):
     finally:
         if sink is not None:
             sink.close()
-    print(f"reply: {answer.sent} sent", file=sys.stderr)
+    print(_s.reply_sent(answer_sent=answer.sent), file=sys.stderr)
     return 0
 
 def _reply(answer, message, sink, args):
@@ -907,50 +905,43 @@ def cmd_wireshark(args):
         return 0
     folder = Path(args.install) if args.install else _wireshark_plugins()
     folder.mkdir(parents=True, exist_ok=True)
-    print(f"wrote {shutil.copy(DISSECTOR, folder / DISSECTOR.name)}")
+    print(_s.streams_wrote_2(shutil_copy_dissector=shutil.copy(DISSECTOR, folder / DISSECTOR.name)))
     if not args.install: # (the personal folders: also the profile with the spectrum's I/O graphs)
         profile = _wireshark_profile()
         profile.mkdir(parents=True, exist_ok=True)
         for name, text in _profile_files().items():
             (profile / name).write_text(text)
-        print(f"wrote the profile RPPS ({profile}): the spectrum's packets dimmed, and a button that hides them (wireshark -C RPPS)")
+        print(_s.wrote_the_profile_rpps_the_spectrum(profile=profile))
     return 0
 
 def add_rx(sub):
-    p_rx = sub.add_parser("rx", help="receive a capture file with a profile, or every signal of a signals file")
-    p_rx.add_argument("profile", help="profile, e.g. dvbs2/normal; or a signals file (`rpps identify`'s): --out is then a "
-                      "folder, a signal each")
+    p_rx = sub.add_parser("rx", help=_s.receive_a_capture_file_with_a())
+    p_rx.add_argument("profile", help=_s.profile_e_g_dvbs2_normal_or())
     _capture_args(p_rx, radio=True)
-    p_rx.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help="what the file holds (default: "
-                      "by the file and what the profile's first step takes)")
+    p_rx.add_argument("--as", dest="input", choices=("samples", "symbols", "bits"), help=_s.what_the_file_holds_default_by())
     _bits_format_arg(p_rx)
-    p_rx.add_argument("--sps", type=float, default=0.0, help="samples per symbol (default: the profile's sps parameter)")
+    p_rx.add_argument("--sps", type=float, default=0.0, help=_s.samples_per_symbol_default_the_profile())
     _front_args(p_rx)
-    p_rx.add_argument("--block", type=_count, default=1 << 16, help="samples per block (default: 65536)")
+    p_rx.add_argument("--block", type=_count, default=1 << 16, help=_s.samples_per_block_default())
     _param_arg(p_rx)
-    p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help="a sync method, e.g. timing=known (repeatable)")
-    p_rx.add_argument("--out", help="write the bits out as bytes here")
-    p_rx.add_argument("--branch", help="a profile that branches: the branch whose bits go out (default: the last)")
-    p_rx.add_argument("--status", action="store_true", help="on stderr as it goes: samples read, messages, failed checks, "
-                      "drops")
-    p_rx.add_argument("--messages", action="store_true", help="print every frame decoded, one JSON line each (to stdout)")
-    p_rx.add_argument("--against", metavar="FILE", help="compare the frames received with another decoder's: a file with a frame "
-                      "a line in hex (or lines of --messages); says how many match, which were missed and which are extra")
-    p_rx.add_argument("--kinds", metavar="KIND,...", help="only these message kinds, and only the steps they need "
-                      "(default: all; rp.profile.info(name).kinds lists them)")
-    p_rx.add_argument("--pcap", metavar="TARGET", help="every frame as a packet (the profile's capture rules), pcapng to a "
-                      "file, a FIFO, - (stdout: | wireshark -k -i -) or pipe:NAME (Windows: wireshark -k -i \\\\.\\pipe\\NAME)")
-    p_rx.add_argument("--pcap-rpps", action="store_true", help="--pcap: every packet in RPPS's header for the dissector `rpps wireshark` names")
+    p_rx.add_argument("--sync", action="append", default=[], metavar="KIND=METHOD", help=_s.a_sync_method_e_g_timing())
+    p_rx.add_argument("--out", help=_s.write_the_bits_out_as_bytes())
+    p_rx.add_argument("--branch", help=_s.a_profile_that_branches_the_branch())
+    p_rx.add_argument("--status", action="store_true", help=_s.on_stderr_as_it_goes_samples())
+    p_rx.add_argument("--messages", action="store_true", help=_s.print_every_frame_decoded_one_json())
+    p_rx.add_argument("--against", metavar="FILE", help=_s.compare_the_frames_received_with_another())
+    p_rx.add_argument("--kinds", metavar="KIND,...", help=_s.only_these_message_kinds_and_only())
+    p_rx.add_argument("--pcap", metavar="TARGET", help=_s.every_frame_as_a_packet_the())
+    p_rx.add_argument("--pcap-rpps", action="store_true", help=_s.pcap_every_packet_in_rpps_s())
     p_rx.add_argument("--pcap-clock", default="message", choices=("message", "wall"),
-                      help="--pcap: stamp packets with their message's time (default) or the time they are written")
+                      help=_s.pcap_stamp_packets_with_their_message())
     p_rx.add_argument("--pcaps", action="store_true",
-                      help="a signals file with --out: also a packets.pcapng in each signal's folder")
+                      help=_s.a_signals_file_with_out_also())
     p_rx.add_argument("--tun", action="append", default=[], metavar="NAME[:LINKTYPE]",
-                      help="write packets of this link type (default raw IP) onto a Linux TUN interface (repeatable)")
-    p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help="write Ethernet packets onto a Linux TAP interface")
+                      help=_s.write_packets_of_this_link_type())
+    p_rx.add_argument("--tap", action="append", default=[], metavar="NAME", help=_s.write_ethernet_packets_onto_a_linux())
     _gpu_option(p_rx)
-    p_rx.add_argument("--explain", action="store_true", help="signals file: say where each signal would run, and why, "
-                      "then stop")
+    p_rx.add_argument("--explain", action="store_true", help=_s.signals_file_say_where_each_signal())
     _options(p_rx)
     p_rx.set_defaults(fn=cmd_rx)
 
@@ -987,7 +978,7 @@ def _decided(rp, args, what):
     if what == "symbols":
         x = np.asarray(_read_samples(rp, path, args.fmt)).reshape(-1)
         if not np.iscomplexobj(x):
-            raise ValueError(f"{path}: symbols are complex values (--as bits for bits)")
+            raise ValueError(_s.symbols_are_complex_values_as_bits(path=path))
         return rp.source.Memory(x.astype(np.complex64), Fs=args.fs or 1.0, sps=1)
     return rp.source.Memory(rp.source.read_bits(path, args.format).astype(bool), Fs=args.fs or 1.0, sps=1)
 
@@ -1021,7 +1012,7 @@ def cmd_monitor(args):
         try:
             return _monitor(args)
         except KeyboardInterrupt: # (stopped before it was reading, or a second time: nothing more to keep)
-            print("stopped", file=sys.stderr)
+            print(_s.stopped(), file=sys.stderr)
             return 130
 
 def _controls(stream):
@@ -1053,20 +1044,20 @@ def _monitor(args):
     try:
         _configured(rp, args)
         if (args.file is None) == (args.device is None):
-            raise ValueError("a capture file or --device, one of them")
+            raise ValueError(_s.a_capture_file_or_device_one())
         if args.device: # (some radios take tens of seconds)
-            print(f"monitor: opening {args.device}", file=sys.stderr, flush=True)
+            print(_s.monitor_opening(args_device=args.device), file=sys.stderr, flush=True)
         src = _device(rp, args) if args.device else _capture(rp, args)[0]
     except (ValueError, FileNotFoundError, KeyError) as e:
         print(e, file=sys.stderr)
         return 1
     if args.device:
-        print(f"monitor: {args.device} is open", file=sys.stderr, flush=True)
+        print(_s.monitor_is_open(args_device=args.device), file=sys.stderr, flush=True)
     band = None
     if args.band is not None:
         band = tuple(f - src.cf for f in args.band)
         if not band[0] < band[1] or band[1] < -src.Fs/2 or band[0] > src.Fs/2:
-            print(f"--band {args.band[0]:g} {args.band[1]:g}: low below high, and inside the stream's {src.cf - src.Fs/2:g} to {src.cf + src.Fs/2:g} Hz", file=sys.stderr)
+            print(_s.band_low_below_high_and_inside(args_band=args.band[0], args_band_2=args.band[1], src_cf_src=src.cf - src.Fs / 2, src_cf_src_2=src.cf + src.Fs / 2), file=sys.stderr)
             return 1
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -1269,28 +1260,27 @@ def _monitor(args):
     return 130 if stopped and args.device is None else 0
 
 def add_monitor(sub):
-    p = sub.add_parser("monitor", help="follow a capture or radio: survey, identify and receive its signals as they come")
+    p = sub.add_parser("monitor", help=_s.follow_a_capture_or_radio_survey())
     _capture_args(p, radio=True)
-    p.add_argument("--out", required=True, help="the folder: signals.json, a folder a signal, status.jsonl")
-    p.add_argument("--pcap", metavar="TARGET", help="every frame as a packet, as `rx --pcap`")
-    p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help="as `rx --pcap-clock`")
-    p.add_argument("--pcaps", action="store_true", help="also a packets.pcapng in each signal's folder (its own frames as packets)")
-    p.add_argument("--jobs", type=int, help="signals identified at once (default: 2, a radio's 1)")
-    p.add_argument("--control", action="store_true", help='take commands from stdin as it runs, a JSON object a line: '
-                   '{"pause": true}, {"set": "gain", "value": "30dB"} (a control of the radio, as pysdrlib.controls names them)')
-    p.add_argument("--max", type=int, help="most signals received at once, the strongest first (default: no limit)")
-    p.add_argument("--hold", type=_hold, help="seconds a signal gone stays (default: 2, and once identified 1 to 5 by how its profile is on)")
-    p.add_argument("--capture", type=_time, help="seconds of a signal it is identified from (default: 1)")
-    p.add_argument("--stale", type=_time, help="seconds of nothing good before identifying again, 0: never (default: 10)")
-    p.add_argument("--blind", action="store_true", help="also the blind tools where no definition fits (slower)")
-    p.add_argument("--block", type=_count, default=None, help="samples per block (default: settings.monitor.BLOCK seconds of the stream, 65536 samples at least)")
-    p.add_argument("--status", action="store_true", help="each signal's counts as it goes")
+    p.add_argument("--out", required=True, help=_s.the_folder_signals_json_a_folder())
+    p.add_argument("--pcap", metavar="TARGET", help=_s.every_frame_as_a_packet_as())
+    p.add_argument("--pcap-clock", default="message", choices=("message", "wall"), help=_s.as_rx_pcap_clock())
+    p.add_argument("--pcaps", action="store_true", help=_s.also_a_packets_pcapng_in_each())
+    p.add_argument("--jobs", type=int, help=_s.signals_identified_at_once_default())
+    p.add_argument("--control", action="store_true", help=_s.take_commands_from_stdin_as_it())
+    p.add_argument("--max", type=int, help=_s.most_signals_received_at_once_the())
+    p.add_argument("--hold", type=_hold, help=_s.seconds_a_signal_gone_stays_default())
+    p.add_argument("--capture", type=_time, help=_s.seconds_of_a_signal_it_is())
+    p.add_argument("--stale", type=_time, help=_s.seconds_of_nothing_good_before_identifying())
+    p.add_argument("--blind", action="store_true", help=_s.also_the_blind_tools_where_no())
+    p.add_argument("--block", type=_count, default=None, help=_s.samples_per_block_default_settings_monitor())
+    p.add_argument("--status", action="store_true", help=_s.each_signal_s_counts_as_it())
     p.add_argument("--keep", action="store_true",
-                   help="also each signal's samples, as <out>/captures/<id>.sigmf, to look into afterwards")
+                   help=_s.also_each_signal_s_samples_as())
     p.add_argument("--spectrum", action="store_true",
-                   help="also the stream's spectrum as it goes, as <out>/spectrum.jsonl, for a display")
-    p.add_argument("--gpu", action="store_true", help="receive signals of one profile together on a GPU where they can be")
-    p.add_argument("--band", nargs=2, type=_hz, metavar=("LOW", "HIGH"), help="only the signals centred between these frequencies [Hz], as 433.8M 434.0M (default: the whole stream)")
+                   help=_s.also_the_stream_s_spectrum_as())
+    p.add_argument("--gpu", action="store_true", help=_s.receive_signals_of_one_profile_together())
+    p.add_argument("--band", nargs=2, type=_hz, metavar=("LOW", "HIGH"), help=_s.only_the_signals_centered_between_these())
     _options(p, search=True)
     p.set_defaults(fn=cmd_monitor)
 
@@ -1300,71 +1290,62 @@ def add_record(sub):
     options.add_record_command(sub).set_defaults(fn=lambda args: args.run(args))
 
 def add_tx(sub):
-    p_tx = sub.add_parser("tx", help="transmit data or packets with a profile into a sample file or out of a radio")
-    p_tx.add_argument("profile", help="profile, e.g. ble/adv")
-    p_tx.add_argument("out", nargs="?", help="sample file to write, raw or .wav (complex samples as I and Q), or --device")
+    p_tx = sub.add_parser("tx", help=_s.transmit_data_or_packets_with_a())
+    p_tx.add_argument("profile", help=_s.profile_e_g_ble_adv())
+    p_tx.add_argument("out", nargs="?", help=_s.sample_file_to_write_raw_or())
     _radio_args(p_tx, "transmit with a radio instead", gain="transmit gain, a fraction 0-1 of its range, or decibels (30dB)", receive=False)
-    p_tx.add_argument("--cf", type=_hz, default=None, help="--device: transmit frequency [Hz]")
-    p_tx.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first step (bits or symbols a second)")
-    p_tx.add_argument("--fmt", help="sample format (default: what the output's extension names, else cf32)")
+    p_tx.add_argument("--cf", type=_hz, default=None, help=_s.device_transmit_frequency_hz())
+    p_tx.add_argument("--rate", type=_rate, required=True, help=_s.rate_of_the_data_at_the())
+    p_tx.add_argument("--fmt", help=_s.sample_format_default_what_the_output())
     src = p_tx.add_mutually_exclusive_group(required=True)
-    src.add_argument("--in", dest="input", help="the data: this file's bytes")
-    src.add_argument("--random", type=_size, help="the data: this many random bytes")
-    src.add_argument("--from-tun", metavar="NAME[:LINKTYPE]", help="packets the system sends on a Linux TUN interface")
-    src.add_argument("--from-tap", metavar="NAME", help="Ethernet frames the system sends on a Linux TAP interface")
-    src.add_argument("--from-pcap", metavar="FILE", help="the packets of a pcap or pcapng capture (a FIFO is read as written)")
-    src.add_argument("--idle", action="store_true", help="a continuous transmitter: nothing but the profile's idle, for --duration")
+    src.add_argument("--in", dest="input", help=_s.the_data_this_file_s_bytes())
+    src.add_argument("--random", type=_size, help=_s.the_data_this_many_random_bytes())
+    src.add_argument("--from-tun", metavar="NAME[:LINKTYPE]", help=_s.packets_the_system_sends_on_a())
+    src.add_argument("--from-tap", metavar="NAME", help=_s.ethernet_frames_the_system_sends_on())
+    src.add_argument("--from-pcap", metavar="FILE", help=_s.the_packets_of_a_pcap_or())
+    src.add_argument("--idle", action="store_true", help=_s.a_continuous_transmitter_nothing_but_the())
     p_tx.add_argument("--raw-packets", action="store_true",
-                      help="packets: each packet's bytes are a frame's data, whatever the profile's capture rule says")
-    p_tx.add_argument("--report", action="store_true", help="packets: a JSON line when ready, then one a packet, on stdout")
-    p_tx.add_argument("--kind", help="packets: the message kind whose capture rule they follow (default: the profile's one)")
-    p_tx.add_argument("--timeout", type=_time, default=None, help="--from-tun/tap: stop after this many seconds with no packet")
-    p_tx.add_argument("--seed", type=int, default=0, help="seed of --random")
-    p_tx.add_argument("--packet", type=_size, default=0, help="bytes a packet, each sent as a burst of its own")
-    p_tx.add_argument("--gap", type=_time, default=None, help="seconds between packets (a burst profile: its gap_s otherwise)")
-    p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help="a burst profile: carrier offsets [Hz] cycled burst by burst")
-    p_tx.add_argument("--rate-out", type=_hz, default=None, help="a burst profile: output sample rate (the bursts' own otherwise)")
+                      help=_s.packets_each_packet_s_bytes_are())
+    p_tx.add_argument("--report", action="store_true", help=_s.packets_a_json_line_when_ready())
+    p_tx.add_argument("--kind", help=_s.packets_the_message_kind_whose_capture())
+    p_tx.add_argument("--timeout", type=_time, default=None, help=_s.from_tun_tap_stop_after_this())
+    p_tx.add_argument("--seed", type=int, default=0, help=_s.seed_of_random())
+    p_tx.add_argument("--packet", type=_size, default=0, help=_s.bytes_a_packet_each_sent_as())
+    p_tx.add_argument("--gap", type=_time, default=None, help=_s.seconds_between_packets_a_burst_profile())
+    p_tx.add_argument("--hop", default="", metavar="F1,F2,...", help=_s.a_burst_profile_carrier_offsets_hz())
+    p_tx.add_argument("--rate-out", type=_hz, default=None, help=_s.a_burst_profile_output_sample_rate())
     _param_arg(p_tx)
-    p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help="a header field of every frame (repeatable)")
-    p_tx.add_argument("--sweep", action="append", default=[], metavar="FIELD=SPEC", help="test a receiver: a frame for each "
-                      "value of a header field (all, edges, lo..hi, a,b,c) or of payload_bytes (repeatable; rp.profile.fuzz)")
-    p_tx.add_argument("--fuzz", type=_count, default=0, metavar="N", help="test a receiver: N frames made wrong at random "
-                      "(--seed repeats them)")
-    p_tx.add_argument("--log", metavar="FILE", help="--sweep, --fuzz: a JSON line of each frame, written before it is sent")
-    p_tx.add_argument("--status", action="store_true", help="on stderr as it goes: bytes and packets in, samples out")
+    p_tx.add_argument("--field", action="append", default=[], metavar="[STEP.]NAME=VALUE", help=_s.a_header_field_of_every_frame())
+    p_tx.add_argument("--sweep", action="append", default=[], metavar="FIELD=SPEC", help=_s.test_a_receiver_a_frame_for())
+    p_tx.add_argument("--fuzz", type=_count, default=0, metavar="N", help=_s.test_a_receiver_n_frames_made())
+    p_tx.add_argument("--log", metavar="FILE", help=_s.sweep_fuzz_a_json_line_of())
+    p_tx.add_argument("--status", action="store_true", help=_s.on_stderr_as_it_goes_bytes())
     p_tx.add_argument("--continuous", action=argparse.BooleanOptionalAction, default=None,
-                      help="one stream that never stops: the profile's idle (flags, null packets) when no packet is waiting, each "
-                      "packet put into it. Default: a profile with an \"idle\" block does it for packets (an interface needs "
-                      "--device), any other keys up a burst a packet")
-    p_tx.add_argument("--duration", type=_time, default=None, help="a continuous transmitter: stop after this many seconds of "
-                      "the stream (else when a file or pcap ends, or at Ctrl-C)")
+                      help=_s.one_stream_that_never_stops_the())
+    p_tx.add_argument("--duration", type=_time, default=None, help=_s.a_continuous_transmitter_stop_after_this())
     _options(p_tx)
     p_tx.set_defaults(fn=cmd_tx)
 
 def add_reply(sub):
-    p = sub.add_parser("reply", help="answer what a profile receives, by rules (rp.profile.Responder)")
-    p.add_argument("profile", help="profile, e.g. zwave/r2")
-    p.add_argument("rules", help="the rules: a JSON file (rpps.profile.reply)")
+    p = sub.add_parser("reply", help=_s.answer_what_a_profile_receives_by())
+    p.add_argument("profile", help=_s.profile_e_g_zwave_r2())
+    p.add_argument("rules", help=_s.the_rules_a_json_file_rpps())
     _capture_args(p, radio=True)
-    p.add_argument("--rate", type=_rate, required=True, help="rate of the data at the profile's first transmit step")
-    p.add_argument("--tx-device", help="transmit with this radio (default: --device, which then has to be full duplex)")
-    p.add_argument("--tx-cf", type=_hz, default=None, help="transmit frequency [Hz] (default: --cf)")
-    p.add_argument("--tx-gain", type=_gain, default=None, help="transmit gain, a fraction 0-1 of its range, or decibels (30dB)")
-    p.add_argument("--out", help="write the replies to a sample file instead of transmitting")
-    p.add_argument("--out-fmt", help="--out's sample format (default: what its extension names, else cf32)")
+    p.add_argument("--rate", type=_rate, required=True, help=_s.streams_rate_of_the_data_at_the())
+    p.add_argument("--tx-device", help=_s.transmit_with_this_radio_default_device())
+    p.add_argument("--tx-cf", type=_hz, default=None, help=_s.transmit_frequency_hz_default_cf())
+    p.add_argument("--tx-gain", type=_gain, default=None, help=_s.transmit_gain_a_fraction_0())
+    p.add_argument("--out", help=_s.write_the_replies_to_a_sample())
+    p.add_argument("--out-fmt", help=_s.out_s_sample_format_default_what())
     p.add_argument("--delay", type=float, default=None, metavar="SECONDS",
-                   help="a reply's first sample leaves this long after the received frame began, by the radio's clock "
-                        "(pysdrlib's timed transmit: a USRP to the sample, another radio by the computer's clock); default: "
-                        "as soon as it is made")
-    p.add_argument("--count", type=_count, default=None, help="stop answering after this many replies")
-    p.add_argument("--block", type=_size, default=0, help="samples a read (default: a millisecond)")
+                   help=_s.a_reply_s_first_sample_leaves())
+    p.add_argument("--count", type=_count, default=None, help=_s.stop_answering_after_this_many_replies())
+    p.add_argument("--block", type=_size, default=0, help=_s.samples_a_read_default_a_millisecond())
     _param_arg(p)
     _options(p)
     p.set_defaults(fn=cmd_reply)
 
 def add_wireshark(sub):
-    p_ws = sub.add_parser("wireshark", help="where RPPS's Wireshark dissector is (rpps rx --pcap-rpps), or install it with the profile RPPS "
-                             "(the spectrum's I/O graphs of `rpps extcap`)")
-    p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help="copy it into Wireshark's personal Lua "
-                      "plugins folder (or DIR), and without DIR write the profile RPPS (`wireshark -C RPPS`)")
+    p_ws = sub.add_parser("wireshark", help=_s.where_rpps_s_wireshark_dissector_is())
+    p_ws.add_argument("--install", nargs="?", const="", metavar="DIR", help=_s.copy_it_into_wireshark_s_personal())
     p_ws.set_defaults(fn=cmd_wireshark)

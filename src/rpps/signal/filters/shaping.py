@@ -1,6 +1,8 @@
 import numpy as np
 
 from .filter import FIR
+from ... import _strings
+_s = _strings.of(__name__)
 
 def rrc_pulse(t, beta=0.35):
     """Root-raised-cosine pulse, t in symbols. Handles the t=0 and |t|=1/(4*beta) limits"""
@@ -99,7 +101,7 @@ class ShapingHalfSine(ShapingFilter):
         sps: samples per symbol"""
         sps = int(round(sps))
         if sps < 2:
-            raise ValueError(f"A half-sine pulse needs at least 2 samples per symbol, got {sps}")
+            raise ValueError(_s.a_half_sine_pulse_needs_at(sps=sps))
         self.pulse = gain*np.sin(np.pi*np.arange(sps + 1)/sps)
 
 class ShapingGaussian(ShapingFilter):
@@ -152,7 +154,7 @@ def pulse_span(obj):
     """The symbols a frequency pulse definition covers, L (a rect's may be a fraction of one)"""
     t = obj.get("type")
     if t not in PULSES:
-        raise ValueError(f"pulse type {t!r} has no finite frequency pulse: one of {list(FREQUENCY_TYPES)}")
+        raise ValueError(_s.pulse_type_has_no_finite_frequency(t=t, list_frequency_types=list(FREQUENCY_TYPES)))
     return PULSES[t][0](obj)
 
 def frequency_pulse(obj, t):

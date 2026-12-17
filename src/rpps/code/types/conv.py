@@ -2,6 +2,8 @@ import numpy as np
 from ...math import gf2
 
 from .code_type import CodeType, register
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 TERMINATIONS = ("truncated", "zero", "tailbiting")
@@ -10,7 +12,7 @@ def termination_of(obj):
     """A definition's "termination": "zero" | "tailbiting" | "truncated" (the default)"""
     t = obj.get("termination", "truncated")
     if t not in TERMINATIONS:
-        raise ValueError(f"termination {t!r}: one of {TERMINATIONS}")
+        raise ValueError(_s.termination_one_of(t=t, terminations=TERMINATIONS))
     return t
 
 def generators_of(obj):
@@ -20,11 +22,11 @@ def generators_of(obj):
     K = obj.get("constraint")
     if all(isinstance(x, (int, str)) for x in g):
         if K is None:
-            raise ValueError("Generators given as numbers need \"constraint\"")
+            raise ValueError(_s.generators_given_as_numbers_need_constraint())
         nums = [int(x, 0) if isinstance(x, str) else int(x) for x in g]
         for x in nums:
             if x >= 1 << K:
-                raise ValueError(f"Generator {x:#o} is longer than the constraint length {K}")
+                raise ValueError(_s.generator_is_longer_than_the_constraint(x=x, k=K))
         return np.array([[(x >> (K - 1 - i)) & 1 for i in range(K)] for x in nums], dtype=bool)
     return np.array(g, dtype=bool)
 
@@ -67,7 +69,7 @@ class conv(CodeType):
         reg = np.zeros(self.con, dtype=bool) if not state or "reg" not in state else state["reg"].copy()
         if self.termination == "tailbiting":
             if state is not None and not final:
-                raise ValueError("A tail-biting code encodes whole frames")
+                raise ValueError(_s.a_tail_biting_code_encodes_whole())
             past = bits[::-1][:self.con - 1] # Newest past bit first: the frame's last bits
             reg[1:1 + len(past)] = past
         if self.terminated and final:

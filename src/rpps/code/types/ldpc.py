@@ -9,11 +9,13 @@ from ...math.gf2 import systematic, to_checks
 from .sparse import Substitution
 from .osd import osd, options
 from .. import settings
+from ... import _strings
+_s = _strings.of(__name__)
 
 def gallager(n, wc=3, wr=6, seed=0):
     """Regular (wc, wr) parity-check matrix by Gallager's construction. n must be a multiple of wr"""
     if n % wr:
-        raise ValueError(f"n={n} must be a multiple of wr={wr}")
+        raise ValueError(_s.n_must_be_a_multiple_of(n=n, wr=wr))
     rng = np.random.default_rng(seed)
     rows = n // wr
     base = np.zeros((rows, n), dtype=bool)
@@ -37,7 +39,7 @@ def _circulants(entry, z):
     out = []
     for s in entry:
         if s is None or int(s) < 0:
-            raise ValueError(f"shifts {list(entry)}: a block's list holds shifts of 0 and up ([] or -1 is a zero block)")
+            raise ValueError(_s.shifts_a_block_s_list_holds(list_entry=list(entry)))
         s = int(s) % z
         if s in out:
             out.remove(s)
@@ -56,7 +58,7 @@ def qc_checks(base, z):
     r = np.arange(z, dtype=np.int64)[:, None]
     for row in B:
         if len(row) != nb:
-            raise ValueError("every row of the base matrix has the same number of blocks")
+            raise ValueError(_s.every_row_of_the_base_matrix())
         at = np.array([(j, s) for j, block in enumerate(row) for s in block], dtype=np.int64).reshape(-1, 2) # (the block, its shift)
         cols = at[:, 0]*z + (r + at[:, 1]) % z # (a row of the block a check: its ones, block after block)
         checks.extend(cols)
@@ -122,7 +124,7 @@ class ldpc(CodeType):
         code = cls._from_config(log, obj)
         schedule = obj.get("schedule", "layered")
         if schedule not in cls.SCHEDULES:
-            raise ValueError(f"ldpc: schedule {schedule!r}, one of {cls.SCHEDULES}")
+            raise ValueError(_s.ldpc_schedule_one_of(schedule=schedule, cls_schedules=cls.SCHEDULES))
         code.schedule = schedule
         code.check = cls.check_of(obj)
         if obj.get("osd") is not None:
@@ -132,7 +134,7 @@ class ldpc(CodeType):
                 code.feed = int(keys.pop("feed", 0))
             code.osd = osd.from_encoder(log, code, **options(keys))
             if code.feed and code.osd.check is None and code.osd.margin is None:
-                raise ValueError("ldpc: osd \"feed\" tries a word twice, which needs a \"crc\" or a \"margin\" to say when")
+                raise ValueError(_s.ldpc_osd_feed_tries_a_word())
         return code
 
     @classmethod
@@ -140,7 +142,7 @@ class ldpc(CodeType):
         """The check update a definition names (default min-sum)"""
         check = obj.get("check", "minsum")
         if check not in cls.CHECKS:
-            raise ValueError(f"ldpc: check {check!r}, one of {cls.CHECKS}")
+            raise ValueError(_s.ldpc_check_one_of(check=check, cls_checks=cls.CHECKS))
         return check
 
     @classmethod
@@ -153,11 +155,11 @@ class ldpc(CodeType):
         from .ira import ira_checks
         forms = ("shifts", "table", "checks", "h", "gallager")
         if not any(f in obj for f in forms):
-            raise ConfigError(f"ldpc: needs its parity checks, one of {', '.join(map(repr, forms))}")
+            raise ConfigError(_s.ldpc_needs_its_parity_checks_one(join_map_repr=', '.join(map(repr, forms))))
         if ("table" in obj or "checks" in obj) and "shifts" not in obj and "n" not in obj:
-            raise ConfigError("ldpc: needs 'n', the codeword bits of its 'table' or 'checks'")
+            raise ConfigError(_s.ldpc_needs_n_the_codeword_bits())
         if "table" in obj and "shifts" not in obj and "k" not in obj:
-            raise ConfigError("ldpc: needs 'k', the message bits of its 'table'")
+            raise ConfigError(_s.ldpc_needs_k_the_message_bits())
         if "shifts" in obj:
             n, checks = qc_checks(obj["shifts"], obj["z"])
             checks = [*checks, *([int(p)] for p in obj.get("zeros", ())), *map(_extra_row, obj.get("extra", ()))]
@@ -186,7 +188,7 @@ class ldpc(CodeType):
         elif isinstance(systematic_pos, str):
             info = np.arange(k) if systematic_pos == "head" else np.arange(n-k, n)
         elif systematic_pos is None:
-            raise ValueError("k needs `systematic` (head, tail or positions), or neither")
+            raise ValueError(_s.k_needs_systematic_head_tail_or())
         else:
             info = np.asarray(systematic_pos, dtype=np.int64)
             k = len(info)
@@ -223,7 +225,7 @@ class ldpc(CodeType):
         if self._G is None:
             self._G, _ = systematic(self.dense())
             if len(self._G) != self.num or not np.array_equal(np.sort(_), np.sort(self.info)):
-                raise ValueError("Message positions in the definition do not match the checks")
+                raise ValueError(_s.message_positions_in_the_definition_do())
         return self._G
 
     _ira = None # (address table, group) of a code built from a DVB-S2 style table: encoded by its accumulator
@@ -242,7 +244,7 @@ class ldpc(CodeType):
             sparse = self._sparse
             if sparse is None:
                 if len(self.info) != self.num:
-                    raise ValueError("Message positions in the definition do not match k")
+                    raise ValueError(_s.ldpc_message_positions_in_the_definition_do())
                 sparse = self._sparse = Substitution(self.N, self.checks, self.info)
             return sparse.encode(u).reshape(-1)
         if self._G is None and not isinstance(self.info, str):
@@ -263,7 +265,7 @@ class ldpc(CodeType):
         for c in range(K):
             piv = np.nonzero(A[c:, c])[0]
             if len(piv) == 0:
-                raise ValueError("Message positions are not an information set of this code")
+                raise ValueError(_s.message_positions_are_not_an_information())
             piv = piv[0] + c
             A[[c, piv]] = A[[piv, c]]
             rows = np.nonzero(A[:, c])[0]

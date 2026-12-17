@@ -2,6 +2,8 @@ import numpy as np
 
 from .code_type import CodeType, register
 from ...errors import ConfigError
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 @register("check")
@@ -15,7 +17,7 @@ class check(CodeType):
     """
     def __init__(self, log, crc, k):
         if int(k) < 1:
-            raise ConfigError(f"check: k is 1 or more message bits, not {k}")
+            raise ConfigError(_s.at_least(what="check: k", least=1, got=k))
         k = int(k)
         super().__init__(log, None, k, k + crc.width)
         self.crc = crc

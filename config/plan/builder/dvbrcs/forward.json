@@ -87,11 +87,11 @@
         "id": "superframe_id",
         "start": "superframe_start_time_base*300 + superframe_start_time_ext",
         "duration": "superframe_duration",
-        "centre": "superframe_centre_frequency",
+        "center": "superframe_center_frequency",
         "count": "superframe_counter",
         "frames": {
           "each": "frames",
-          "rx": {"type": "frame_id", "start": "frame_start_time", "offset": "frame_centre_frequency_offset"}
+          "rx": {"type": "frame_id", "start": "frame_start_time", "offset": "frame_center_frequency_offset"}
         }
       },
       "tx": {
@@ -99,11 +99,11 @@
         "superframe_start_time_base": "(start//300) % (1 << 33)",
         "superframe_start_time_ext": "start % 300",
         "superframe_duration": "duration",
-        "superframe_centre_frequency": "centre",
+        "superframe_center_frequency": "center",
         "superframe_counter": "count",
         "frames": {
           "each": "frames",
-          "tx": {"frame_id": "type", "frame_start_time": "start", "frame_centre_frequency_offset": "offset"}
+          "tx": {"frame_id": "type", "frame_start_time": "start", "frame_center_frequency_offset": "offset"}
         }
       }
     },

@@ -12,6 +12,8 @@ from .files import _drop, find
 from .listing import ls
 from .definitions import base_of
 from .reading import read_raw
+from .. import _strings
+_s = _strings.of(__name__)
 
 _FIRST = ("base", "extends", "abstract", "type", "comment", "ref", "tags") # Header keys, in this order ("base" only in code: a file's folder says it)
 WIDTH = 120 # Columns a line of a definition file fills before what is on it is spread over several
@@ -84,15 +86,15 @@ def save(domain, category, ref, obj, dest=None, overwrite=False):
     config/ by default: pass dest=_config.PATH_CONFIG to write there on purpose. Refuses to replace an existing file unless `overwrite`"""
     ref = str(ref).lower()
     if not ref or not all(re.fullmatch(r"[a-z0-9_.\-]+", part) and not part.startswith(".") for part in ref.split("/")):
-        raise ValueError(f"{ref!r} is not a definition name: use lowercase letters, digits, _ - . in folders and name")
+        raise ValueError(_s.is_not_a_definition_name_use(ref=ref))
     if not dest and not current._EXTRA:
-        raise ConfigError("save: no destination; pass dest=<config dir> or add one with rp.add_config_path(dir)")
+        raise ConfigError(_s.save_no_destination_pass_dest_config())
     root = _destination(dest) if dest else current._EXTRA[0]
     parts = (*([category] if category and category != domain else []), *ref.split("/"))
     out = file_obj(domain, parts, _plain(obj))
     file = root.joinpath(domain, *parts[:-1], f"{parts[-1]}.json")
     if file.exists() and not overwrite:
-        raise FileExistsError(f"{file} exists (overwrite=True replaces it)")
+        raise FileExistsError(_s.exists_overwrite_true_replaces_it(file=file))
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(format_json(out) + "\n")
     if current._FROZEN:
@@ -111,19 +113,19 @@ def new(ref, dest, extends=None, type=None, template=None):
     template: a profile (`template/gfsk_burst`) copied whole to start from, as the file of a new profile of its own"""
     domain, *parts = str(ref).strip("/").lower().split("/")
     if not parts:
-        raise ConfigError(f"{ref!r}: a definition is <resource>/<name>")
+        raise ConfigError(_s.a_definition_is_resource_name(ref=ref))
     base = base_of(domain, parts)
     category = base if base != domain else None
     name = "/".join(parts[1:] if category else parts)
     obj, todo = {"comment": "TODO: what it is"}, {}
     if template is not None:
         if domain != "profile":
-            raise ConfigError(f"{ref}: a template starts a profile, not a {domain} definition")
+            raise ConfigError(_s.a_template_starts_a_profile_not(ref=ref, domain=domain))
         tname = str(template).lower().removeprefix("profile/")
         tname = tname if "/" in tname else f"template/{tname}"
         file = find("profile", tname)
         if file is None:
-            raise ConfigError(f"no template {template!r}{hint('profile', tname, ls('profile'))}")
+            raise ConfigError(_s.no_template(template=template, hint_profile_tname=hint('profile', tname, ls('profile'))))
         src = read_raw(file)
         obj = {**{k: v for k, v in src.items() if k not in ("comment", "tags", "extends")},
                "comment": ["TODO: what it is (started from " + tname + ", whose comment follows)", *([src["comment"]] if isinstance(src.get("comment"), str) else src.get("comment", []))]}
@@ -132,9 +134,9 @@ def new(ref, dest, extends=None, type=None, template=None):
         parent = str(extends).lower().removeprefix(f"{domain}/")
         parent = parent.removeprefix(f"{category}/") if category else parent
         if parent == name:
-            raise ConfigError(f"{ref} would be its own parent: give it another name")
+            raise ConfigError(_s.would_be_its_own_parent_give(ref=ref))
         if find(domain, parent, category) is None:
-            raise ConfigError(f"no {domain} definition {extends!r}{hint(domain, parent, ls(domain))}")
+            raise ConfigError(_s.no_definition(domain=domain, extends=extends, hint_domain_parent=hint(domain, parent, ls(domain))))
         obj["extends"] = parent
     elif domain == "profile":
         obj["steps"] = []
@@ -146,9 +148,9 @@ def new(ref, dest, extends=None, type=None, template=None):
         elif type in kinds or (type and "*" in kinds):
             todo, obj["type"] = kinds.get(type, kinds.get("*")), type
         elif type is None:
-            raise ConfigError(f"{ref}: say which kind with --type: {', '.join(named)}")
+            raise ConfigError(_s.say_which_kind_with_type(ref=ref, join_named=', '.join(named)))
         else:
-            raise ConfigError(f"{ref}: no type {type!r}{suggest(type, named)} (have {', '.join(named)})")
+            raise ConfigError(_s.no_type_have(ref=ref, type=type, suggest_type_named=suggest(type, named), join_named=', '.join(named)))
         todo = dict(sorted(todo.items(), key=lambda kv: not kv[1].required))
         obj.update({k: None for k, key in todo.items() if key.required})
     return save(domain, category, name, obj, dest=dest), todo
@@ -165,7 +167,7 @@ def _destination(dest):
     """The directory a `save`'s dest means: the config directory of that name, else the path itself"""
     hits = [r for n, r in config_paths() if n == str(dest)]
     if len(hits) > 1:
-        raise ConfigError(f"save: {dest!r} names several config directories ({', '.join(map(str, hits))}): give the path")
+        raise ConfigError(_s.save_names_several_config_directories_give(dest=dest, join_map_str=', '.join(map(str, hits))))
     return hits[0] if hits else Path(dest)
 
 def file_obj(domain, parts, obj):
@@ -173,7 +175,7 @@ def file_obj(domain, parts, obj):
     and which must be the one it has (`base_of`)"""
     base = base_of(domain, parts)
     if str(obj.get("base", base)).lower() != base:
-        raise ConfigError(f"a {obj['base']!r} definition does not go in {domain}/{'/'.join(parts)}, whose folder says {base!r}")
+        raise ConfigError(_s.a_definition_does_not_go_in(obj_base=obj['base'], domain=domain, join_parts='/'.join(parts), base=base))
     return {k: v for k, v in obj.items() if k != "base"}
 LOG_CODING = logging.INFO
 LOG_CODING_TYPES = logging.WARNING

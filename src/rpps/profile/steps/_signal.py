@@ -2,6 +2,8 @@
 from ... import _config
 from ...errors import ConfigError
 from ._core import STAGE, register_step, _one, _need, declare_steps, step_class
+from ... import _strings
+_s = _strings.of(__name__)
 
 
 @register_step("signal", "filter")
@@ -15,7 +17,7 @@ def _shift(kind, spec, rep, ctx):
     transmitter applies: its exact inverse, from `phase` turns at the first sample"""
     from ... import signal
     if ("freq" in spec) == ("cycles" in spec):
-        raise ConfigError("signal shift: `freq` [Hz] or `cycles` (turns a sample), one of the two")
+        raise ConfigError(_s.signal_shift_freq_hz_or_cycles())
     phase = spec.get("phase", 0.0)
     if "cycles" in spec:
         c = spec["cycles"]
@@ -40,10 +42,10 @@ def _resample(spec, ctx):
     up, down = spec.get("up", 1), _need(spec, "down", "signal resample")
     if spec.get("taps") == 0:
         if up != 1:
-            raise ConfigError("signal resample: without a filter (taps 0) samples are only left out: `up` is 1")
+            raise ConfigError(_s.signal_resample_without_a_filter_taps())
         return signal.sample.down.Decimate(down, spec.get("first", 0))
     if "first" in spec:
-        raise ConfigError("signal resample: `first` is for keeping samples without a filter (taps 0)")
+        raise ConfigError(_s.signal_resample_first_is_for_keeping())
     return signal.sample.re.Polyphase(up, down, spec.get("taps"))
 
 @register_step("signal", "channelize")
@@ -81,7 +83,7 @@ declare_steps("signal",
     bandstop=_FIR,
     resample={"up": "int interpolation (1)", "down": "int! decimation", "taps": "int|list the polyphase filter; 0: none",
     "first": "int without a filter: the first sample kept"},
-    channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
+    channelize={"freq": "float the channel's center [Hz]", "width": "float! its width [Hz]",
     "oversample": "float output rate, in widths"},
     shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
            "phase": "float turns at the first sample"},

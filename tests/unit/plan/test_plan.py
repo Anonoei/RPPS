@@ -20,7 +20,7 @@ def _plan(**over):
            "tx_types": {"1": {"btus": 1, "offset": 270}, "2": {"btus": 2, "offset": 270}, "3": {"btus": 3, "offset": 270}},
            "frame_types": {"1": {"duration": 25*BTU, "btu": {"duration": BTU, "bw": 600e3, "symbol_rate": 500e3},
                                  "time_units": 25, "grid": [1e6, -1e6, 0], "sections": [[1, 4], [2, 4], [3, 3], [0, 20]]}},
-           "sequences": {"0": {"start": 1000, "duration": 25*BTU, "centre": 14e9, "count": 65534,
+           "sequences": {"0": {"start": 1000, "duration": 25*BTU, "center": 14e9, "count": 65534,
                                "frames": [{"type": 1, "start": 0, "offset": 0}]}}}
     obj.update(over)
     return rp.plan.init("test", obj)
@@ -396,7 +396,7 @@ def test_by_plan_gives_the_schedule_and_nothing_else(block):
     plan = rp._config.load_obj("plan", "test/schedule", {"base": "plan", "clock": 27e6, "tx_types": {"1": {}},
         "frame_types": {"1": {"duration": 4*btu, "btu": {"duration": btu, "bw": 100e3, "symbol_rate": 80e3},
                               "time_units": 4, "grid": [0], "sections": [[1, 3]]}},
-        "sequences": {"0": {"start": 0, "duration": 4*btu, "centre": 0, "count": 0,
+        "sequences": {"0": {"start": 0, "duration": 4*btu, "center": 0, "count": 0,
                             "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
     plan.assign(0, 0, 0, [(7, 1)], offset=1)
     rng = np.random.default_rng(2)
@@ -422,7 +422,7 @@ def test_a_plan_by_its_axes_is_the_controllers():
         "tx_types": {"1": {"btus": 3, "offset": 2700, "fields": {"word": "a"}}},
         "frame_types": {"1": {"duration": 270000, "btu": {"duration": 27000, "bw": 100e3, "symbol_rate": 80e3}, "time_units": 10,
                               "grid": [-100e3, 100e3], "sections": [[1, 2], [0, 0], [1, 1]]}},
-        "sequences": {"0": {"start": 0, "duration": 270000, "centre": 0, "count": 0, "frames": [{"type": 1}]}}})
+        "sequences": {"0": {"start": 0, "duration": 270000, "center": 0, "count": 0, "frames": [{"type": 1}]}}})
     assert short.windows(0, 3*270000) == long.windows(0, 3*270000)
     assert short.carriers() == long.carriers()
 

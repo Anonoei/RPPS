@@ -112,6 +112,8 @@ from ..base.types import Category, Rep
 from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
 from .fields import Schema, Short
+from .. import _strings
+_s = _strings.of(__name__)
 
 def filler(bits, head="0x", fill=0):
     """A packet that carries nothing, as bits: `head` (hexadecimal, "0x471FFF10"), then `fill` bytes to `bits` (an MPEG
@@ -119,7 +121,7 @@ def filler(bits, head="0x", fill=0):
     head = str(head)
     hb = 4*(len(head) - 2) if head.lower().startswith("0x") else 0
     if not head.lower().startswith("0x") or hb > bits:
-        raise ConfigError(f"a filler packet's head is hexadecimal (\"0x471FFF10\") within its {bits} bits, not {head!r}")
+        raise ConfigError(_s.a_filler_packet_s_head_is(bits=bits, head=head))
     hv = int(head, 16) if hb else 0
     fill = int(fill)
     return np.concatenate((((hv >> np.arange(hb - 1, -1, -1)) & 1).astype(bool),
@@ -149,12 +151,10 @@ class Framed(Pipe):
         self.modulo = int(spec.get("modulo", 0)) or None
         self.standing = set(spec.get("standing", ()))
         if self.standing - set(self.params):
-            raise ConfigError(f"link {self.KIND} {name}: standing {sorted(self.standing - set(self.params))} are not params "
-                              f"({self.params})")
+            raise ConfigError(_s.link_standing_are_not_params(kind=self.KIND, name=name, sorted_standing_set=sorted(self.standing - set(self.params)), params=self.params))
         defaults = dict(spec.get("defaults", {}))
         if set(defaults) - set(self.params):
-            raise ConfigError(f"link {self.KIND} {name}: defaults {sorted(set(defaults) - set(self.params))} are not params "
-                              f"({self.params})")
+            raise ConfigError(_s.link_defaults_are_not_params(kind=self.KIND, name=name, sorted_set_defaults=sorted(set(defaults) - set(self.params)), params=self.params))
         self.defaults = {p: tuple(int(x) for x in v) if isinstance(v, (list, tuple)) else int(v)
                          for p, v in ((p, defaults.get(p, 0)) for p in self.params)} # (a list: for `in`)
         self.values = dict(self.defaults)
@@ -167,7 +167,7 @@ class Framed(Pipe):
     def control(self, frame=None, length=None, **params):
         unknown = set(params) - set(self.params)
         if unknown:
-            raise ConfigError(f"link {self.KIND} {self.name}: no parameter {sorted(unknown)} (params: {self.params})")
+            raise ConfigError(_s.link_no_parameter_params(kind=self.KIND, name=self.name, sorted_unknown=sorted(unknown), params=self.params))
         if length is not None:
             self.frame_len = int(length)
         self.values = {**self.values, **{k: v for k, v in params.items() if v is not None}}
@@ -190,32 +190,30 @@ class Packets(Framed):
         spec = dict(spec)
         bad = set(spec) - KEYS
         if bad:
-            raise ConfigError(f"link packets {name}: unknown keys {sorted(bad)}; it takes {sorted(KEYS)}")
+            raise ConfigError(_s.unknown_keys(where=f"link packets {name}", bad=sorted(bad), known=sorted(KEYS)))
         self._framed(spec, name)
         self.frame_fields = Schema(spec["frame_fields"], "msb", f"packets {name} frame_fields") if spec.get("frame_fields") else None
         self.active, self.starts = spec.get("active"), spec.get("starts", "1")
         self.cuts, self.piece_crc = spec.get("cuts"), None
         if self.cuts is None:
             if "pointer" not in spec or "length" not in spec:
-                raise ConfigError(f"link packets {name}: needs \"pointer\" and \"length\", or \"cuts\"")
+                raise ConfigError(_s.link_packets_needs_pointer_and_length(name=name))
             if "check" in spec:
-                raise ConfigError(f"link packets {name}: \"check\" is of the pieces \"cuts\" makes (a packet that crosses "
-                                  f"frames has a \"carried_check\")")
+                raise ConfigError(_s.link_packets_check_is_of_the(name=name))
         else:
             if bad := sorted(set(spec) - CUT_KEYS):
-                raise ConfigError(f"link packets {name}: with \"cuts\" it takes no {bad}")
+                raise ConfigError(_s.link_packets_with_cuts_it_takes(name=name, bad=bad))
             if not isinstance(self.cuts, list) or not self.cuts:
-                raise ConfigError(f"link packets {name}: cuts is a list of offsets")
+                raise ConfigError(_s.link_packets_cuts_is_a_list(name=name))
             for c in self.cuts:
                 if isinstance(c, dict) and (set(c) - {"list", "at", "if"} or "at" not in c):
-                    raise ConfigError(f"link packets {name}: a cut is an expression, or {{\"list\": name, \"at\": e, \"if\": e}}, "
-                                      f"not {c}")
+                    raise ConfigError(_s.link_packets_a_cut_is_an(name=name, c=c))
         self.pointer, self.length = spec.get("pointer"), spec.get("length")
         self.idle_frame = spec.get("idle_frame")
         self.fields = Schema(spec.get("fields", []), "msb", f"packets {name} fields")
         self.header_bits = self.fields.fixed_bits
         if self.header_bits is None:
-            raise ConfigError(f"link packets {name}: a packet's header has fields of fixed size")
+            raise ConfigError(_s.link_packets_a_packet_s_header(name=name))
         self.idle, self.end = spec.get("idle"), spec.get("end")
         self.max = int(spec.get("max", 8*65536))
         cc = spec.get("carried_check")
@@ -234,7 +232,7 @@ class Packets(Framed):
         prefix = str(spec.get("prefix", "0x"))
         nb = 4*(len(prefix) - 2)
         if not prefix.lower().startswith("0x") or nb % 8:
-            raise ConfigError(f"link packets {name}: prefix is whole bytes in hexadecimal (\"0x47\"), not {prefix!r}")
+            raise ConfigError(_s.link_packets_prefix_is_whole_bytes(name=name, prefix=prefix))
         self.prefix = np.array([(int(prefix, 16) >> i) & 1 for i in range(nb - 1, -1, -1)] if nb else [], dtype=bool)
         self.trailer = Schema(spec["trailer"], "msb", f"packets {name} trailer") if spec.get("trailer") else None
         ins = spec.get("insert")
@@ -242,7 +240,7 @@ class Packets(Framed):
         if ins:
             bad = set(ins) - {"count", "bits", "head", "fill"}
             if bad or "count" not in ins or "bits" not in ins:
-                raise ConfigError(f"link packets {name}: insert takes count, bits, head and fill (needs count and bits), not {sorted(bad)}")
+                raise ConfigError(_s.link_packets_insert_takes_count_bits(name=name, sorted_bad=sorted(bad)))
             self.insert = (ins["count"], filler(int(ins["bits"]), ins.get("head", "0x"), ins.get("fill", 0)))
         self.tx = dict(spec.get("tx", {}))
         self.frames = spec.get("frames") # transmitting, it frames the stream itself: each data field this many bits
@@ -250,7 +248,7 @@ class Packets(Framed):
         self.pad = None
         if pad is not None:
             if not isinstance(pad, dict) or set(pad) - {"fields", "fill"}:
-                raise ConfigError(f"link packets {name}: pad is {{\"fields\": {{name: expression}}, \"fill\": byte}}, not {pad}")
+                raise ConfigError(_s.link_packets_pad_is_fields_fill(name=name, pad=pad))
             self.pad = (dict(pad.get("fields", {})), int(pad.get("fill", 0)))
 
     def __str__(self):
@@ -263,7 +261,7 @@ class Packets(Framed):
 
     def encode(self, data):
         if self.cuts is not None:
-            raise ConfigError(f"link packets {self.name}: transmitting packets cut at offsets is not built")
+            raise ConfigError(_s.link_packets_transmitting_packets_cut_at(name=self.name))
         ctx = dict(data.ctx)
         key = (self, "tx")
         st = ctx.get(key)
@@ -307,8 +305,7 @@ class Packets(Framed):
             if self.frame_fields is not None:
                 bits = self.frame_fields.build(f, {**self._scalars(vals), **v})
                 if len(bits) != ff:
-                    raise ConfigError(f"link packets {self.name}: frame_fields built {len(bits)} bits, not the {ff} of the "
-                                      f"frame's values")
+                    raise ConfigError(_s.link_packets_frame_fields_built_bits(name=self.name, len_bits=len(bits), ff=ff))
                 ys.append(bits)
                 n_out += ff
                 anchor(data.meta, self, P, n_out, 1.0) # (the frame's data after them)
@@ -366,7 +363,7 @@ class Packets(Framed):
             counts = st.setdefault("counts", {})
             ch = self._chan(vals)
             if ch is not None and ch < 0:
-                raise ConfigError(f"link packets {self.name}: transmitting needs a channel ({self.channel} is {ch})")
+                raise ConfigError(_s.link_packets_transmitting_needs_a_channel(name=self.name, channel=self.channel, ch=ch))
             v = {**vals, "pointer": first - P if start else 0, "start": start, "frame": st["k"], "count": counts.get(ch, 0)}
             counts[ch] = counts.get(ch, 0) + 1
             f = {k: int(self._ev(e, v)) for k, e in self.tx.items()}
@@ -380,7 +377,7 @@ class Packets(Framed):
             room = L - ff[start] - take
             if room > 0: # Filled to its end
                 if self.pad is None:
-                    raise ConfigError(f"link packets {self.name}: a frame to fill, and no \"pad\" to fill it with")
+                    raise ConfigError(_s.link_packets_a_frame_to_fill(name=self.name))
                 ys.append(self._idle_packet(room))
                 n_out += room
             st["fpos"], st["k"] = P + take, st["k"] + 1
@@ -412,13 +409,11 @@ class Packets(Framed):
         carries one channel, and only frames that carry packets"""
         vals = dict(self.values)
         if self.active is not None and not self._ev(self.active, vals):
-            raise ConfigError(f"link packets {self.name}: transmitting a frame that carries no packets ({self.active} "
-                              f"fails over {self._scalars(vals)})")
+            raise ConfigError(_s.link_packets_transmitting_a_frame_that(name=self.name, active=self.active, scalars_vals=self._scalars(vals)))
         if self.channel is not None:
             ch = self._ev(self.channel, vals)
             if st["channel"] is not None and ch != st["channel"]:
-                raise ConfigError(f"link packets {self.name}: a stream sent carries one channel ({self.channel}: "
-                                  f"{st['channel']}, then {ch})")
+                raise ConfigError(_s.link_packets_a_stream_sent_carries(name=self.name, channel=self.channel, st_channel=st['channel'], ch=ch))
             st["channel"] = ch
         ff = 0
         if self.frame_fields is not None: # (their size: what they build to, the pointer aside)
@@ -459,9 +454,9 @@ class Packets(Framed):
                 values = {**self.values, **{k: v for k, v in fields.items() if not isinstance(v, (list, dict))}}
                 n = int(self._ev(self.length, values))
                 if n <= 0 or n > self.max:
-                    raise ConfigError(f"link packets {self.name}: a packet to send is {n} bits long by its header")
+                    raise ConfigError(_s.link_packets_a_packet_to_send(name=self.name, n=n))
                 if self.keep is not None and n > int(self._ev(self.keep, values)):
-                    raise ConfigError(f"link packets {self.name}: transmitting a trailer is not built")
+                    raise ConfigError(_s.link_packets_transmitting_a_trailer_is(name=self.name))
                 st["pk_len"] = n
             want = st["pk_len"] if st["pk_len"] is not None else self.header_bits
             take = min(want - len(st["pk"]), len(x) - i)

@@ -27,6 +27,8 @@ from ..base.types import Category, Rep
 from ..sequence.word import word_bits
 from ..base.control import anchor
 from ..base.device import gpu_only
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Marker(Pipe):
     CATEGORY = Category.CODE
@@ -39,19 +41,19 @@ class Marker(Pipe):
         self.turns = None # Several words of one length, put before successive frames in turn (a frame counter)
         if int(words) > 1:
             if length is None or restore or len(self.word) % int(words):
-                raise ValueError(f"Marker: {words} words in turn are of one length, before frames of a `length`, not restored")
+                raise ValueError(_s.marker_words_in_turn_are_of(words=words))
             self.turns = self.word.reshape(int(words), -1)
             self.word = self.turns[0]
         self.tail = np.zeros(0, bool) if tail is None else np.asarray(tail, bool)
         if len(self.tail) and length is not None:
-            raise ValueError("Marker: a tail follows frames of no fixed length (a profile's control starts them)")
+            raise ValueError(_s.marker_a_tail_follows_frames_of())
         self.n = len(self.word)
         self.length = None if length is None else int(length)
         if self.length is not None and self.length <= 0:
-            raise ValueError("Marker: the frame length in bits after the word is positive (or None: frames by control)")
+            raise ValueError(_s.marker_the_frame_length_in_bits())
         self.restore = bool(restore)
         if self.restore and self.length is None:
-            raise ValueError("Marker: `restore` puts the word before each `length` bits: give the length")
+            raise ValueError(_s.marker_restore_puts_the_word_before())
 
     def __str__(self):
         return f"Marker({self.n}+{self.length if self.length else 'frame'})"
@@ -61,7 +63,7 @@ class Marker(Pipe):
             from .. import sequence as seq
             w = seq.load(word)
             if not hasattr(w, "bits"):
-                raise ValueError(f"Marker: {word!r} is not a word")
+                raise ValueError(_s.marker_is_not_a_word(word=word))
             self.word = np.asarray(w.bits, bool)
             self.n = len(self.word)
         self._starts += 1

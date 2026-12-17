@@ -7,6 +7,8 @@ from .. import settings
 from .code_type import CodeType, register
 from ...math import cyclic
 from ...math.gf import GF
+from ... import _strings
+_s = _strings.of(__name__)
 
 @register("bch")
 class bchgf(CodeType):
@@ -27,7 +29,7 @@ class bchgf(CodeType):
         self.size, self.exp, self.log = self.gf.size, self.gf.exp, self.gf.log
         self.gen = _generator(m, poly, t)
         if len(self.gen) - 1 != n - k:
-            raise ValueError(f"BCH generator has degree {len(self.gen)-1}, but n-k={n-k}")
+            raise ValueError(_s.bch_generator_has_degree_but_n(len_gen=len(self.gen) - 1, n_k=n - k))
 
     def mul(self, a, b):
         return self.gf.mul(a, b)

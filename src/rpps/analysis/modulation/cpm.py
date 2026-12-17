@@ -39,6 +39,8 @@ from ...wave.cpm import Modulation, load
 
 from ... import _accel
 from ...math.fft import fft
+from ... import _strings
+_s = _strings.of(__name__)
 
 SCHEMES = ("fsk/msk", "gmsk/bt0p25", "gmsk/bt0p3", "gmsk/bt0p5", "gmsk/gsm", "soqpsk/rect", "soqpsk/tg")
 _LOADED = {}
@@ -52,8 +54,7 @@ def _scheme(name):
     pre = mod.precoder
     if mod.M != 2 or [str(h) for h in mod.h] != ["1/2"] or (pre is not None and (
             len(pre.stages) != 1 or pre.stages[0][0] != "map" or pre.stages[0][1] > 2 or pre.period > 2)):
-        raise ValueError(f"cpm: {mod.name} is not binary h = 1/2 with at most a map precoder of memory 2 "
-                         "(rp.wave.CPMDemod takes it)")
+        raise ValueError(_s.cpm_is_not_binary_h(mod_name=mod.name))
     return mod
 
 def phase_table(name, ns):
@@ -136,7 +137,7 @@ def mlse(r, name, ns, parity=0, S=None, loop=(0.08, 0.002)):
     S = (3 if _scheme(name).L <= 4 else 5) if S is None else max(2, int(S))
     n = len(r)//ns
     if n < 1:
-        raise ValueError("fewer samples than a symbol")
+        raise ValueError(_s.fewer_samples_than_a_symbol())
     r = r[:n*ns]
     nat = _accel.native
     if nat is not None:
@@ -226,7 +227,7 @@ def front(x, Fs, baud=None):
         from . import fsk
         r = fsk.analyze(x, Fs, force=True)
         if r.baud is None:
-            raise ValueError(f"no symbol rate: no x^2 lines, and {r.why}")
+            raise ValueError(_s.no_symbol_rate_no_x(r_why=r.why))
         baud = r.baud
     ph = np.angle(x[1:]*np.conj(x[:-1]))
     return float(baud), float(np.median(ph)*Fs/(2*np.pi)), 0.0
@@ -242,7 +243,7 @@ def demodulate(x, Fs, scheme="gmsk/bt0p3", baud=None, ns=8, S=None, loop=(0.08, 
     sps = Fs/baud
     nsym = int((len(x) - 16)/sps) - 2
     if nsym < 8:
-        raise ValueError("fewer than 8 symbols")
+        raise ValueError(_s.fewer_than_8_symbols())
     T = 1/baud
     m, tau = _time(x, Fs, baud, scheme, ns, 8/Fs, min(train, nsym), S, loop)
     rate = 1.0

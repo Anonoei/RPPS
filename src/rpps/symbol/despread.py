@@ -6,6 +6,8 @@ from .. import _accel
 from ..base import Meta, Stage
 from ..base.types import Category
 from ..sequence.waveforms import Waveforms
+from .. import _strings
+_s = _strings.of(__name__)
 
 def correlate(x, code: Waveforms, sps=1, method=None):
     """Correlate whole code periods of x (len a multiple of code.length*sps) with every waveform of the set (a chip Code or
@@ -16,7 +18,7 @@ def correlate(x, code: Waveforms, sps=1, method=None):
         x = x.astype(np.complex128)
     sps = int(sps)
     if len(x) % (code.length*sps):
-        raise ValueError(f"{len(x)} samples is not a whole number of {code.length} chip periods at {sps} samples/chip")
+        raise ValueError(_s.samples_is_not_a_whole_number(len_x=len(x), code_length=code.length, sps=sps))
     if _accel.native is not None and method is None and not np.iscomplexobj(code.waveforms) and np.all(np.abs(code.waveforms) == 1):
         return _accel.native.despread(x, np.ascontiguousarray(code.waveforms), sps) # (+-1 chips: the energy is the length)
     chip = x if sps == 1 else x.reshape(-1, sps).sum(axis=1) # Samples of each chip, summed
@@ -37,7 +39,7 @@ class Despread(Stage):
 
     def __init__(self, code: Waveforms, index=0, offset=0, sps=None):
         if not 0 <= int(index) < code.count:
-            raise ValueError(f"index {index}: the code has {code.count} sequences")
+            raise ValueError(_s.index_the_code_has_sequences(index=index, code_count=code.count))
         self.code = code
         self.index = int(index)
         self.offset = int(offset)
@@ -50,7 +52,7 @@ class Despread(Stage):
     def step(self, samples, st, meta: Meta):
         sps = self.sps if self.sps is not None else meta.isps
         if sps < 1:
-            raise ValueError(f"Despread needs samples per chip >= 1, got {sps}: pass sps=")
+            raise ValueError(_s.despread_needs_samples_per_chip(sps=sps))
         N = self._one.length * sps
         x = np.asarray(samples)
         if st.skip:

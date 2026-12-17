@@ -39,6 +39,8 @@ from .control import rate_of
 from .message import Message
 from .search import Try
 from .steps._core import STAGE
+from .. import _strings
+_s = _strings.of(__name__)
 
 _POS = 1 << 20 # Positions a frame has of its own among those messages and publications are placed at
 
@@ -96,7 +98,7 @@ class CompiledRx:
     def __init__(self, profile, batch, kinds=None, **rx):
         self.profile, self.batch, self.kinds, self._rx = profile, int(batch), kinds, rx
         if self.batch < 1:
-            raise ConfigError(f"profile {profile.name}: a batch of 1 frame or more")
+            raise ConfigError(_s.profile_a_batch_of_1_frame(profile_name=profile.name))
         self._ahead = None # a batch whose front end is under way: (its future, fields, positions)
         self._pool = None
         self.reset()
@@ -111,23 +113,21 @@ class CompiledRx:
         ops = [] if trunk is None else [s.op for s in trunk.slots if not s.step.id.startswith("@")] # (the exit)
         front = len(ops) == 3 and hasattr(ops[1], "frames") and hasattr(ops[2], "estimate") and not ops[2].interpolate
         if not (ops and hasattr(ops[0], "frames") and (len(ops) == 1 or front)):
-            raise ConfigError(f"profile {name}: rx(batch=) takes a tracker, OFDM and a channel estimate ahead of the branches")
+            raise ConfigError(_s.profile_rx_batch_takes_a_tracker(name=name))
         self.cell_id = trunk.slots[0].step.id
         plain = all(set(r) <= {"step", "when", "fresh", "comment"} for rules in getattr(run, "select", {}).values()
                     for r in rules)
         ranged = all(set(t) <= {"step", "ranges", "comment"} and t.get("step") == self.cell_id and len(t["ranges"]) == 1
                      and set(t["ranges"][0]) == {"range"} for t in (run.take or {}).values())
         if (run.frame is None) != (len(ops) == 1 and run.framed) or not (plain and ranged):
-            raise ConfigError(f"profile {name}: rx(batch=) takes frames of the tracker's, `take` of one range of each by "
-                              f"the {self.cell_id!r} step's fields and `select` by fields")
+            raise ConfigError(_s.profile_rx_batch_takes_frames_of(name=name, cell_id=self.cell_id))
         self.run, self.trunk, self.name = run, trunk, name
         self.cell, self.ofdm, self.est = ops if front else (ops[0], None, None)
         self.branches = [_Branch(n, run.chains[n]) for n in run.order]
         for b in self.branches: # (what a step says for later ones of its branch is worked out once for each length, `_chain`)
             for sid in b.inside:
                 if not getattr(b.built[b.ids.index(sid)][1], "SAYS_BY_LENGTH", False):
-                    raise ConfigError(f"profile {name}: rx(batch=): in branch {b.name!r} step {sid!r} drives later steps by "
-                                      f"what it reads (only a step like `FrameOrder`, by how much it is given, can)")
+                    raise ConfigError(_s.profile_rx_batch_in_branch_step(name=name, b_name=b.name, sid=sid))
         self.entries = {**trunk.entries, **run.bus.entries}
         self.frames = Frames()
         self.held = [] # blocks of tracked frames not yet read: (samples, fields, positions)
@@ -436,7 +436,7 @@ class CompiledRx:
             size = given.get("frame", tr.frame)
             if lengths[i] and lengths[i] >= size:
                 if lengths[i] != size:
-                    raise ConfigError(f"profile {self.name}: rx(batch=): {b.name} gives {lengths[i]} items for frames of {size}")
+                    raise ConfigError(_s.profile_rx_batch_gives_items_for(name=self.name, b_name=b.name, lengths_i=lengths[i], size=size))
                 reads.append(i)
                 controls.append(given)
         if not reads:

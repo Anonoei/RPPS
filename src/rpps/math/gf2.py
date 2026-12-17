@@ -7,6 +7,8 @@ longer, run a chunk of that many bits at a time. Self-synchronizing scramblers (
 linear recurrences of rpps.sequence are these.
 """
 import numpy as np
+from .. import _strings
+_s = _strings.of(__name__)
 
 def parity_to_gh(n: int, k: int, p: np.ndarray):
     """Generator and parity-check matrices (G, H) of a systematic linear code from its parity block
@@ -16,7 +18,7 @@ def parity_to_gh(n: int, k: int, p: np.ndarray):
     d = n - k
     p = np.asarray(p)
     if p.shape != (k, d):
-        raise IndexError(f"p must be shape ({k},{d})!")
+        raise IndexError(_s.p_must_be_shape(k=k, d=d))
     G = np.concatenate((np.eye(k, dtype=np.uint8), p.astype(np.uint8)), axis=1)
     H = np.concatenate((p.T.astype(np.uint8), np.eye(d, dtype=np.uint8)), axis=1)
     return G, H
@@ -27,7 +29,7 @@ def gh_to_parity(n: int, k: int, G=None, H=None):
         return np.asarray(G)[:k, k:]
     if H is not None:
         return np.asarray(H)[:n-k, :k].T
-    raise ValueError("Need G or H")
+    raise ValueError(_s.need_g_or_h())
 
 def to_checks(h):
     """Dense parity-check matrix -> list of variable index arrays (one per check)"""

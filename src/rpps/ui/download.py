@@ -14,6 +14,8 @@ import numpy as np
 from ..profile import packets as packets_of
 from ..source import Sink, PcapSink
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Download(StrEnum):
     PROFILE = "profile"            # ?name=family/mode
@@ -38,7 +40,7 @@ def safe(name):
 
 def _limit(size):
     if size > settings.server.DOWNLOAD:
-        raise ValueError(f"{size/1e6:.0f} MB: too large to download ({settings.server.DOWNLOAD/1e6:.0f} MB at most)")
+        raise ValueError(_s.mb_too_large_to_download_mb(size=size / 1000000.0, settings_server_download=settings.server.DOWNLOAD / 1000000.0))
 
 def zipped(files):
     """A zip of (name, path or bytes) pairs"""
@@ -57,7 +59,7 @@ def pcap(named):
     sink = PcapSink(out)
     rows = sorted(((p, name) for name, packets in named for p in packets), key=lambda r: r[0].time or 0.0)
     if not rows:
-        raise ValueError("no packets: nothing was decoded, or its capture rules leave it all out")
+        raise ValueError(_s.no_packets_nothing_was_decoded_or())
     for p, name in rows:
         sink.write(p, interface=name)
     return out.getvalue()
@@ -80,7 +82,7 @@ def recording(path, name):
     path = Path(path)
     files = [path.with_suffix(s) for s in (".sigmf-meta", ".sigmf-data")]
     if not all(f.is_file() for f in files):
-        raise ValueError(f"no recording {name}")
+        raise ValueError(_s.no_recording(name=name))
     _limit(sum(f.stat().st_size for f in files))
     return f"{safe(name)}.zip", ZIP, zipped((f.name, f) for f in files)
 
@@ -91,7 +93,7 @@ def _layer(bench, q):
     drawn = bench.drawn()
     layer = layer + len(drawn) if layer < 0 else layer
     if not 0 <= layer < len(drawn):
-        raise ValueError("no such layer")
+        raise ValueError(_s.no_such_layer())
     return layer, drawn[layer]
 
 def of_workbench(bench, kind, q):
@@ -99,7 +101,7 @@ def of_workbench(bench, kind, q):
     if kind == Download.PROFILE:
         ref = str(q.get("name") or "downloaded/chain")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", ref) or ".." in ref:
-            raise ValueError("name it family/mode")
+            raise ValueError(_s.name_it_family_mode())
         with tempfile.TemporaryDirectory(prefix="rpps-download-") as d:
             files = bench.save(ref, d)
             return f"{safe(ref)}.zip", ZIP, zipped((f.relative_to(d).as_posix(), f) for f in files)
@@ -107,22 +109,22 @@ def of_workbench(bench, kind, q):
     stem = f"{stem}-layer{layer}"
     if kind == Download.BITS:
         if y["rep"] != "bits" or not len(y["data"]):
-            raise ValueError("this layer holds no bits")
+            raise ValueError(_s.this_layer_holds_no_bits())
         return f"{stem}.bits", BINARY, np.packbits(np.asarray(y["data"], np.uint8)).tobytes()
     if kind in (Download.MESSAGES, Download.PCAP):
         if not y["messages"]:
-            raise ValueError("this layer holds no messages")
+            raise ValueError(_s.this_layer_holds_no_messages())
         if kind == Download.MESSAGES:
             return f"{stem}.jsonl", LINES, "".join(json.dumps(m) + "\n" for m in y["messages"]).encode()
         return f"{stem}.pcapng", PCAPNG, pcap([(None, packets_of(y["messages"]))])
     if kind == Download.SAMPLES:
         if y["rep"] not in ("samples", "symbols"):
-            raise ValueError("this layer holds no samples")
+            raise ValueError(_s.this_layer_holds_no_samples())
         x = y["data"]
         first = max(0, int(q.get("first", 0)))
         x = x[first:min(len(x), int(q.get("stop", len(x))))]
         if not len(x):
-            raise ValueError("no samples in that span")
+            raise ValueError(_s.no_samples_in_that_span())
         fmt = "cf32" if np.iscomplexobj(x) else "f32"
         _limit(x.nbytes)
         with tempfile.TemporaryDirectory(prefix="rpps-download-") as d:
@@ -131,7 +133,7 @@ def of_workbench(bench, kind, q):
             with Sink(fmt, str(path), Fs=y["Fs"], cf=cf or 0.0) as out:
                 out.write(np.ascontiguousarray(x))
             return recording(path.with_suffix(".sigmf-meta"), stem)
-    raise ValueError(f"no download {kind}")
+    raise ValueError(_s.no_download(kind=kind))
 
 # ---- the run's
 
@@ -145,7 +147,7 @@ def of_run(folder, kind, q):
     if kind == Download.RUN_SIGNALS:
         path = folder.path/"signals.json"
         if not path.is_file():
-            raise ValueError("no signals.json yet")
+            raise ValueError(_s.no_signals_json_yet())
         return f"{run}-signals.json", "application/json", path.read_bytes()
     if kind in (Download.RUN_PCAP, Download.RUN_MESSAGES):
         found = {int(p.parent.name.split("_")[0]) for p in folder.path.glob("*_*/messages.jsonl") if p.parent.name.split("_")[0].isdigit()}

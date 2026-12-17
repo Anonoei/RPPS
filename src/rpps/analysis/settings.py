@@ -72,6 +72,7 @@ class frames: # rpps.analysis.framing.frames
 
 class marked: # rpps.analysis.framing.marked
     MAX_ERRORS = 2 # Bit errors a marker may have and still be one
+    SHORT_CHANCE = 1e-3 # A marker seen twice says frames may be cut short only where two hits by chance are rarer
     MIN_MARKER = 16 # Markers shorter than this match random bits too often to frame anything
     WORDS = 16 # Codewords a code hypothesis is scored on (at most)
 

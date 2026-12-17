@@ -38,6 +38,8 @@ from ...math.prob import gamma_isf
 from ...math.spectral import periodogram_dof
 from .. import settings
 from ...math.spectral import spectrogram
+from ... import _strings
+_s = _strings.of(__name__)
 
 CENTRE, EDGE, SPLATTER = 1, 2, 3 # Inventory.artifact: the receiver's LO at the centre, a band edge, another burst's keying
 _HANN_VAR = 1/3 # bins^2: the power-weighted variance of a tone in a Hann periodogram (its neighbours a quarter of its bin)
@@ -439,7 +441,7 @@ def find(source, Fs=None, cf=None, seconds=None, block=1 << 20, **kw):
     if isinstance(source, np.ndarray) or isinstance(source, (list, tuple)):
         x = np.asarray(source)
         if Fs is None:
-            raise ValueError("find: an array needs Fs")
+            raise ValueError(_s.find_an_array_needs_fs())
         if seconds is not None:
             x = x[:int(seconds*Fs)]
         f = BurstFinder(Fs, cf or 0.0, **kw)

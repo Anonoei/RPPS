@@ -3,7 +3,7 @@
     for b in src(1 << 16) + rp.sync.Bursts(carriers=[{"freq": -1e6, "width": 600e3}, {"freq": 0, "width": 600e3}]):
         print(b.ctx["burst"])          # {"carrier": 0, "freq": -1e6, "start": 0.0123}
 
-    bursts = rp.sync.Bursts(plan=rp.plan.load("mine/network"))   # the plan's carriers; each burst labelled with its place
+    bursts = rp.sync.Bursts(plan=rp.plan.load("mine/network"))   # the plan's carriers; each burst labeled with its place
 
 Detection comes first: each carrier is cut into the bursts that rise out of its own noise floor (rpps.sync.Burst), at
 absolute positions, so a capture with no plan still gives its bursts, and a plan learned from them (rpps.analysis.burst)
@@ -13,8 +13,8 @@ or told by a forward link (rpps.plan) places them. Few carriers are each brought
 the rectangles that hold a burst, or that the plan says do, are made into samples, so the cost follows the band and
 the bursts in it rather than the number of carriers. Then:
 
-  - `plan`: each burst is labelled with its window (superframe, frame, slot, tx type, assignment) and the fields of its
-    tx type (what a profile's controls drive per burst). A burst no window explains is given unlabelled, and counted.
+  - `plan`: each burst is labeled with its window (superframe, frame, slot, tx type, assignment) and the fields of its
+    tx type (what a profile's controls drive per burst). A burst no window explains is given unlabeled, and counted.
   - the plan's time in the capture, `origin` (plan clock ticks at the capture's first sample): given (from a forward
     link's clock reference, rpps.plan), or acquired. Acquiring is block estimation: each detected burst votes for the
     origins that would put it on a slot of its carrier; the most voted, once `lock` bursts agree on it (to `tol`), is
@@ -26,11 +26,11 @@ the bursts in it rather than the number of carriers. Then:
     energy is looked for, so the cost follows the schedule.
 
 Each burst is a Data of its own stream (the steps after it start over), at the carrier's rate, its first sample at its
-position in the carrier's stream; `ctx["burst"]` holds its fields: carrier (index), freq (Hz from the capture's centre),
+position in the carrier's stream; `ctx["burst"]` holds its fields: carrier (index), freq (Hz from the capture's center),
 start (seconds from the capture's first sample), and with a plan its window's fields. `sps` (or a carrier's own) with
 its `rate` brings each carrier to exactly that many samples a symbol (decimated by a whole factor, the rest resampled:
 a capture at any rate), so one profile serves carriers of several rates. Estimates in est["bursts"]:
-per carrier the floor and bursts, the origin, its rate, locked, labelled and unlabelled counts.
+per carrier the floor and bursts, the origin, its rate, locked, labeled and unlabeled counts.
 
 The rest of the burst code: rpps.sync.burst (one carrier's bursts by energy), rpps.profile.burst (a profile's burst step),
 rpps.analysis.burst (bursts demodulated blind; plans learned and checked: its docstring maps it all).
@@ -46,6 +46,8 @@ from ..base.data import Data
 from ..signal.pfbank import PFBank
 from . import settings, track
 from .burst import Burst, BurstTx
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Bursts(Pipe):
     CATEGORY = Category.SYNC
@@ -54,9 +56,9 @@ class Bursts(Pipe):
     def __init__(self, carriers=None, plan=None, origin=None, gate="energy", tol=None, lock=8, margin=None,
                  oversample=3.0, bw=0.25, sps=None, pad=None, **burst):
         if carriers is None and plan is None:
-            raise ValueError("Bursts: the carriers, or a plan that has them")
+            raise ValueError(_s.bursts_the_carriers_or_a_plan())
         if gate not in ("energy", "plan"):
-            raise ValueError(f"Bursts: gate is energy or plan, not {gate!r}")
+            raise ValueError(_s.one_of(what="Bursts: gate", choices=('energy', 'plan'), got=gate))
         self.carriers = None if carriers is None else [dict(c) for c in carriers]
         self.plan, self.origin, self.gate = plan, origin, gate
         self.tol, self.lock, self.margin, self.oversample, self.bw = tol, int(lock), margin, float(oversample), float(bw)
@@ -87,7 +89,7 @@ class Bursts(Pipe):
     # ---- the carriers, and each one's chain
 
     def _carriers(self, cf):
-        """[{freq, width, rate}] from the capture's centre: given, or the plan's (each carrier its windows' frequency)"""
+        """[{freq, width, rate}] from the capture's center: given, or the plan's (each carrier its windows' frequency)"""
         if self.carriers is not None:
             return self.carriers
         return [{"freq": round(f - (cf or 0.0), 3), "width": bw, "rate": r} for f, (bw, r) in self.plan.carriers().items()]
@@ -110,12 +112,12 @@ class Bursts(Pipe):
                 ratio = target*D/Fs
             over = Fs/((D + 0.5)*width)
             out = target
-        freq = c.freq - c.centre
+        freq = c.freq - c.center
         chan = Channelize(freq, width, over)
         Fs_c = channelize(freq, width, Fs, over)[1]
         near = min((abs(float(o["freq"]) - c.freq) for o in carriers if float(o["freq"]) != c.freq), default=None)
         stop = min(0.5*Fs_c, near - 0.5*width) if near else 0.5*Fs_c
-        if stop > 0.6*width: # The neighbours out: channelizing only keeps them from aliasing onto the channel
+        if stop > 0.6*width: # The neighbors out: channelizing only keeps them from aliasing onto the channel
             chan = Pipeline(chan, low_pass_kaiser(0.5*(0.5*width + stop), stop - 0.5*width, 50, Fs_c))
         if ratio is not None and abs(ratio - 1) > 1e-12:
             from ..signal.sample.fractional import FractionalPolyphase
@@ -142,7 +144,7 @@ class Bursts(Pipe):
         for ch in chans:
             ch.columns = bank.columns(ch.span)
             ch.join = bank.synthesis(ch.span)
-            ch.centre = ch.join.centre
+            ch.center = ch.join.center
             at = (ch.span.first + np.arange(ch.span.count))*bank.spacing
             inside = np.abs(at - ch.freq) <= 0.5*ch.width
             if not inside.any():
@@ -160,7 +162,7 @@ class Bursts(Pipe):
         carriers = self._carriers(meta.cf)
         for c in carriers:
             sps, rate = c.get("sps", self.sps), c.get("rate")
-            chans.append(SimpleNamespace(freq=float(c["freq"]), width=float(c.get("width") or rate or meta.Fs), centre=0.0,
+            chans.append(SimpleNamespace(freq=float(c["freq"]), width=float(c.get("width") or rate or meta.Fs), center=0.0,
                                          cut=Burst(**self.burst), stream=Stream(meta.Fs), Fs=None, delay=0.0, held=None,
                                          held_pos=0, sps=float(sps) if sps and rate else None, rate=rate, pending=[],
                                          open=None))
@@ -172,7 +174,7 @@ class Bursts(Pipe):
                 ch.chan, ch.Fs = self._channel(ch, carriers, ch.join.Fs)
                 ch.held_pos = 0
         return SimpleNamespace(chans=chans, bank=bank, carriers=carriers, origin=None, tr=track.new(), votes=[],
-                               labelled=0, unlabelled=0, cut=set(), Fs=meta.Fs, cf=meta.cf or 0.0, waiting=[], fb=[])
+                               labeled=0, unlabeled=0, cut=set(), Fs=meta.Fs, cf=meta.cf or 0.0, waiting=[], fb=[])
 
     def __radd__(self, data):
         from ..base.data import DataBlock, expect
@@ -206,7 +208,7 @@ class Bursts(Pipe):
                 if self._locked(st):
                     f.update(self._label(st, i, st.chans[i], {k: f[k] for k in ("carrier", "freq", "start")}, dur))
                 else:
-                    st.unlabelled += 1
+                    st.unlabeled += 1
             st.waiting = []
         for ch in st.chans:
             out += self._emit(st, ch, data.flush)
@@ -219,8 +221,8 @@ class Bursts(Pipe):
             b.ctx["burst_window"] = f.get("_window")
             bursts.append(b)
         data.meta.stream.est["bursts"] = {"carriers": [{"freq": ch.freq} for ch in st.chans], "origin": self._origin(st),
-                                          "rate": st.tr.rate, "locked": self._locked(st), "labelled": st.labelled,
-                                          "unlabelled": st.unlabelled}
+                                          "rate": st.tr.rate, "locked": self._locked(st), "labeled": st.labeled,
+                                          "unlabeled": st.unlabeled}
         return bursts
 
     def _detect(self, st, data, x, cut=True):
@@ -472,13 +474,13 @@ class Bursts(Pipe):
                 return f
         w, d = self._near(st, i, ch, f["start"], origin, dur)
         if w is None or d > self._tol(st, w):
-            st.unlabelled += 1
+            st.unlabeled += 1
             return f
         key = (w.sequence, w.superframe, w.frame, w.slot)
         if key in st.cut: # (a window cut by the plan already: not twice)
             return {**f, "_dup": True}
         st.cut.add(key)
-        st.labelled += 1
+        st.labeled += 1
         return {**f, **w.fields(self.plan), "_window": w}
 
     def _vote(self, st, i, ch, t, dur=None):
@@ -546,7 +548,7 @@ class Bursts(Pipe):
             a = (w.start - o)/p.clock - margin
             b_ = (w.start + w.length - o)/p.clock + margin
             st.cut.add(key)
-            st.labelled += 1
+            st.labeled += 1
             out.append((int(round((a + ch.delay)*ch.Fs)), int(round((b_ + ch.delay)*ch.Fs)),
                         {"carrier": i, "freq": ch.freq, "start": (w.burst - o)/p.clock, **w.fields(p), "_window": w}))
         return out
@@ -559,7 +561,7 @@ class Bursts(Pipe):
 class PlanTx(BurstTx):
     """Bursts placed by a plan: each burst's fields name its window (sequence, superframe, frame, slot; or `window`),
     and it goes where the plan puts it: `at` its burst start, `freq` its carrier, from the plan's time `origin` (clock
-    ticks at the output's first sample) and the output's centre frequency `cf`
+    ticks at the output's first sample) and the output's center frequency `cf`
 
         tx = rp.sync.PlanTx(plan, origin=0, cf=14e9, Fs=8e6)
         tx.place(burst, {"superframe": 3, "frame": 0, "slot": 7})"""
@@ -574,11 +576,11 @@ class PlanTx(BurstTx):
         return f"PlanTx({self.plan.name})"
 
     def where(self, fields):
-        """(at [s], freq [Hz from the centre], window) of a burst whose fields name its window"""
+        """(at [s], freq [Hz from the center], window) of a burst whose fields name its window"""
         p = self.plan
         f = dict(fields or {})
         if missing := [k for k in ("superframe", "frame", "slot") if k not in f]:
-            raise ValueError(f"PlanTx: a burst's fields name its window in {p.name}: no {', '.join(missing)} in {f}")
+            raise ValueError(_s.plantx_a_burst_s_fields_name(p_name=p.name, join_missing=', '.join(missing), f=f))
         seq = int(f.get("sequence", next(iter(p.sequences))))
         s = p.sequences[seq]
         count = int(f["superframe"])
@@ -587,7 +589,7 @@ class PlanTx(BurstTx):
         ws = [w for w in p.windows(t0, t0 + s.duration, sequences=[seq])
               if w.superframe == count and w.frame == int(f["frame"]) and w.slot == int(f["slot"])]
         if not ws:
-            raise ValueError(f"PlanTx: no window for {f} in {p.name}")
+            raise ValueError(_s.plantx_no_window_for_in(f=f, p_name=p.name))
         w = ws[0]
         return (w.burst - self.origin)/p.clock, w.freq - self.cf, w
 

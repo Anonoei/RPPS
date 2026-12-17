@@ -35,6 +35,8 @@ from ..errors import ConfigWarning
 
 from .._sentinel import SENTINEL
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
@@ -48,10 +50,10 @@ def _number(v):
 
 def _known(obj, keys, where):
     if not isinstance(obj, dict):
-        raise ValueError(f"{where}: an object, not {type(obj).__name__}")
+        raise ValueError(_s.an_object_not(where=where, type_obj_name=type(obj).__name__))
     if unknown := sorted(set(obj) - set(keys)):
         said = ", ".join(f"{k!r}{suggest(k, keys)}" for k in unknown)
-        warnings.warn(f"{where}: unknown keys dropped: {said}", ConfigWarning, stacklevel=2)
+        warnings.warn(_s.unknown_keys_dropped(where=where, said=said), ConfigWarning, stacklevel=2)
         for k in unknown:
             del obj[k]
 
@@ -60,40 +62,40 @@ def check(obj):
     out of it"""
     _known(obj, ("rpps_signals", "source", "config", "signals"), "signals file")
     if obj.get("rpps_signals") != VERSION:
-        raise ValueError(f"signals file: \"rpps_signals\": {VERSION}, not {obj.get('rpps_signals')!r}")
+        raise ValueError(_s.signals_file_rpps_signals_not(version=VERSION, obj_get_rpps_signals=obj.get('rpps_signals')))
     source = obj.get("source")
     _known(source, SOURCE, "source")
     if (source.get("file") is None) == (source.get("device") is None):
-        raise ValueError("source: a file or a device, one of them")
+        raise ValueError(_s.source_a_file_or_a_device())
     if not _number(source.get("Fs")) or source["Fs"] <= 0:
-        raise ValueError("source: Fs, a sample rate above 0")
+        raise ValueError(_s.source_fs_a_sample_rate_above())
     if not isinstance(obj.get("config", []), list):
-        raise ValueError("config: a list of directories")
+        raise ValueError(_s.config_a_list_of_directories())
     ids = set()
     for s in obj.get("signals", []):
         _known(s, SIGNAL, "signal")
         i = s.get("id")
         where = f"signal {i}"
         if not isinstance(i, int) or i in ids:
-            raise ValueError(f"{where}: id, a whole number no other signal has")
+            raise ValueError(_s.id_a_whole_number_no_other(where=where))
         ids.add(i)
         if not _number(s.get("offset")) or not _number(s.get("width")) or s["width"] <= 0:
-            raise ValueError(f"{where}: offset and width [Hz]")
+            raise ValueError(_s.offset_and_width_hz(where=where))
         if "pair" in s and not isinstance(s["pair"], int):
-            raise ValueError(f"{where}: pair, a signal's id")
+            raise ValueError(_s.pair_a_signal_s_id(where=where))
         if "priority" in s and not _number(s["priority"]):
-            raise ValueError(f"{where}: priority, a number")
+            raise ValueError(_s.priority_a_number(where=where))
         if "received" in s:
             _known(s["received"], RECEIVED, f"{where} received")
             if not all(_number(v) for v in s["received"].values()):
-                raise ValueError(f"{where} received: counts")
+                raise ValueError(_s.received_counts(where=where))
         d = s.get("demod")
         if d is not None:
             _known(d, DEMOD, f"{where} demod")
             if "profile" not in d:
-                raise ValueError(f"{where} demod: profile (null: unknown)")
+                raise ValueError(_s.demod_profile_null_unknown(where=where))
             if not isinstance(d.get("params", {}), dict):
-                raise ValueError(f"{where} demod: params, an object")
+                raise ValueError(_s.demod_params_an_object(where=where))
 
 class SignalFile:
     """A signals file (see the module): `source`, `config`, `signals` (dicts, as in the file); `path`: where it is,
@@ -139,7 +141,7 @@ class SignalFile:
         """Write it (at once: a reader never sees half a file). path: default where it came from"""
         path = self.path if path is None else Path(path)
         if path is None:
-            raise ValueError("save: give a path")
+            raise ValueError(_s.save_give_a_path())
         check(self.to_dict())
         # (a name of this writer's own: two never write into one; on the disk before it takes the place)
         f = tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False)
@@ -375,7 +377,7 @@ class SignalFile:
         todo = [s for s in self.signals if not s.get("skip") and (redo or s.get("demod") is None)
                 and (ids is None or s["id"] in ids)]
         if ids is not None and (missing := sorted(set(ids) - {s["id"] for s in self.signals})):
-            raise ValueError(f"no signal {missing} (have {sorted(s['id'] for s in self.signals)})")
+            raise ValueError(_s.no_signal_have(missing=missing, sorted_s_id=sorted((s['id'] for s in self.signals))))
         if not todo:
             return {}
         src = self.open(capture) if source is None else source

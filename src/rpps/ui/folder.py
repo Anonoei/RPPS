@@ -14,6 +14,8 @@ from collections import deque
 from pathlib import Path
 
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 COUNTS = ("messages", "good", "failed", "bits", "dropped")
 HEALTH = ("samples", "rate", "lost", "peak_dbfs", "overload", "gain_db", "unlocked", "paused") # of a "health" line
@@ -101,9 +103,9 @@ class Folder:
     def __init__(self, path):
         self.path = Path(path)
         if not self.path.is_dir():
-            raise ValueError(f"{path}: not a folder")
+            raise ValueError(_s.not_a_folder(path=path))
         if not any((self.path/n).exists() for n in ("signals.json", "status.jsonl")):
-            raise ValueError(f"{path}: no signals.json or status.jsonl (a folder `rpps monitor --out` writes)")
+            raise ValueError(_s.no_signals_json_or_status_jsonl(path=path))
         self._log = Lines(self.path/"status.jsonl")
         self._clear()
 
@@ -133,10 +135,10 @@ class Folder:
         captures (signals.json is a file anyone may have edited)"""
         name = self._captures.get(key)
         if not isinstance(name, str):
-            raise ValueError(f"signal {key} has no samples kept (rpps monitor --keep)")
+            raise ValueError(_s.signal_has_no_samples_kept_rpps(v_key=key))
         path = self.path/name
         if path.resolve().parent != (self.path/"captures").resolve() or not path.with_suffix(".sigmf-meta").is_file():
-            raise ValueError(f"signal {key}: no recording {name}")
+            raise ValueError(_s.signal_no_recording(v_key=key, name=name))
         return path
 
     def source_cut(self, key):
@@ -144,7 +146,7 @@ class Folder:
         from the centre], from, to [s of the file]). ValueError: a radio's run, or a signal never seen"""
         s = self.signals.get(key)
         if self._source is None or s is None or s["offset"] is None or s["width"] is None:
-            raise ValueError(f"signal {key} has no samples kept (rpps monitor --keep)")
+            raise ValueError(_s.signal_has_no_samples_kept_rpps(v_key=key))
         path = Path(self._source)
         if not path.is_absolute():
             path = self.path/path

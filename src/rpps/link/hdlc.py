@@ -3,6 +3,8 @@ import numpy as np
 from ..code.types.code_type import CodeType
 from ._flagged import FlaggedStream
 from ..math import bits as bitops
+from .. import _strings
+_s = _strings.of(__name__)
 
 _REVERSED = bytes(bitops.reflect(i, 8) for i in range(256)) # Each byte with its bits reversed
 
@@ -24,11 +26,11 @@ class hdlc(CodeType, FlaggedStream):
     def __init__(self, log, fcs, flag=0x7E, stuff=5, nrzi=False, min_bytes=4, order="lsb", training="", idle=2):
         super().__init__(log, None, 1, 1)
         if order not in ("lsb", "msb"):
-            raise ValueError(f"HDLC: order is lsb or msb, not {order!r}")
+            raise ValueError(_s.one_of(what="HDLC: order", choices=('msb', 'lsb'), got=order))
         self.fcs, self.flag, self.stuff, self.nrzi, self.min_bytes, self.order = fcs, flag, stuff, nrzi, min_bytes, order
         self.flag_bits = self._bits(bytes([flag]))
         if set(str(training)) - {"0", "1"}:
-            raise ValueError(f"HDLC: training is a string of 0s and 1s, not {training!r}")
+            raise ValueError(_s.hdlc_training_is_a_string_of(training=training))
         self.training, self.idle = np.array([c == "1" for c in str(training)], np.uint8), int(idle)
 
     def _bits(self, data):

@@ -2,6 +2,8 @@
 from ...base.types import Rep
 from ...errors import ConfigError
 from ._core import STAGE, register_step, _need, _given, ARGS, BW, BURST_TX, declare_steps
+from ... import _strings
+_s = _strings.of(__name__)
 
 def _patterns(spec, where):
     """The pattern a step names: "sequence" (a pattern definition) with "args"; "indices": {parameter: [values]}, the
@@ -12,12 +14,12 @@ def _patterns(spec, where):
     def load(**more):
         p = sequence.load(name, **args, **more)
         if not isinstance(p, sequence.Pattern):
-            raise ConfigError(f"{where}: sequence {name!r} is not a pattern")
+            raise ConfigError(_s.sequence_is_not_a_pattern(where=where, name=name))
         return p
     if not indices:
         return load(), load()
     if not isinstance(indices, dict) or len(indices) != 1 or not next(iter(indices.values())):
-        raise ConfigError(f"{where}: indices is {{parameter: [values]}}")
+        raise ConfigError(_s.indices_is(where=where))
     (key, values), = indices.items()
     return {f"{key}{v}": (load(**{key: v}), {key: v}) for v in values}, load(**{key: values[0]})
 
@@ -31,7 +33,7 @@ def _search(kind, spec, rep, ctx):
     from ... import sync
     where = "sync find_pattern"
     if rep is not None and rep != Rep.SAMPLES:
-        raise ConfigError(f"{where}: searches samples, not {rep}")
+        raise ConfigError(_s.searches_samples_not(where=where, rep=rep))
     patterns, first = _patterns(spec, where)
     try:
         op = sync.PatternSearch(patterns, **_given(spec, ("freq", "step", "drift", "drift_step", "pfa", "window_periods:window", "limit",
@@ -52,7 +54,7 @@ def _follow(kind, spec, rep, ctx):
     from ... import sync
     where = "sync track_code"
     if rep is not None and rep != Rep.SAMPLES:
-        raise ConfigError(f"{where}: follows samples, not {rep}")
+        raise ConfigError(_s.follows_samples_not(where=where, rep=rep))
     patterns, first = _patterns(spec, where)
     try:
         op = sync.PatternTrack(patterns, **_given(spec, ("freq", "step", "pfa", "window_periods:window", "spacing", "bw", "misses",
@@ -70,8 +72,7 @@ def _pilot(spec, where):
     from ... import sequence, sync
     bad = set(spec) - {"sequence", "args", "overlay", "sps", "turn", "mode", "level_db", "comment"}
     if bad or "sequence" not in spec or "sps" not in spec:
-        raise ConfigError(f"{where}: pilot is {{\"sequence\", \"args\", \"sps\", \"overlay\", \"turn\", \"mode\", \"level_db\"}}, "
-                          f"not {spec!r}")
+        raise ConfigError(_s.pilot_is_not(where=where, spec=spec))
     s = sequence.load(spec["sequence"], **(spec.get("args") or {}))
     code = s.chips[0] if hasattr(s, "chips") else s.symbols # (chips, or complex symbols: a quadrature pair)
     overlay = None if spec.get("overlay") is None else sequence.load(spec["overlay"]).chips[0]

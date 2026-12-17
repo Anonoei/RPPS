@@ -6,6 +6,8 @@ from ..base.rpps import align
 from .modulation import Modulation
 from ..sequence.code import Code
 from .despread import correlate
+from .. import _strings
+_s = _strings.of(__name__)
 
 class Spread(Modulation):
     """Direct-sequence spreading as an operator: symbols to chips and back, one sample per chip (shape and upsample them
@@ -22,7 +24,7 @@ class Spread(Modulation):
     def __init__(self, code: Code):
         super().__init__()
         if code.count > 1:
-            raise ValueError(f"Spread takes one sequence; {code.name} is a set of {code.count}, which rp.symbol.Keying takes")
+            raise ValueError(_s.spread_takes_one_sequence_is_a(code_name=code.name, code_count=code.count))
         self.code = code
 
     def __str__(self):

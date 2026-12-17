@@ -9,6 +9,8 @@ import numpy as np
 
 from .. import _accel
 from . import settings
+from .. import _strings
+_s = _strings.of(__name__)
 
 def em_stride(L):
     """Noise stride"""
@@ -26,9 +28,9 @@ def weights_of(xp, weights, shape, check=True):
     if w.shape == shape:
         w = xp.broadcast_to(w[:, :, None], (*shape, 2))
     if w.shape != (*shape, 2):
-        raise ValueError(f"weights: {shape} or {(*shape, 2)}, not {w.shape}")
+        raise ValueError(_s.weights_or_not(shape=shape, shape_2=(*shape, 2), w_shape=w.shape))
     if check and w.size and not bool(((w >= 0) & (w < np.inf)).all()):
-        raise ValueError("weights are finite and 0 or more")
+        raise ValueError(_s.weights_are_finite_and_0_or())
     return w
 
 def distances(xp, y, points, weights=None):

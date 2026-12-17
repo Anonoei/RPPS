@@ -6,13 +6,15 @@
 from pathlib import Path
 
 from .. import _config
+from .. import _strings
+_s = _strings.of(__name__)
 
 def read_alist(path):
     """(n, checks): code length and, for each parity check, the bit positions (0-based) it covers"""
     lines = [ln.split() for ln in Path(path).read_text().splitlines() if ln.strip()]
     n, m = int(lines[0][0]), int(lines[0][1])
     if len(lines) < 4 + n + m:
-        raise ValueError(f"{path}: an alist for {n} bits and {m} checks has {4 + n + m} lines, found {len(lines)}")
+        raise ValueError(_s.an_alist_for_bits_and_checks(path=path, n=n, m=m, n_m=4 + n + m, len_lines=len(lines)))
     cols = [[int(x) - 1 for x in ln if int(x) > 0] for ln in lines[4:4 + n]] # Zeros pad the rows to the longest
     rows = [[int(x) - 1 for x in ln if int(x) > 0] for ln in lines[4 + n:4 + n + m]]
     from_cols = [[] for _ in range(m)]
@@ -20,7 +22,7 @@ def read_alist(path):
         for i in c:
             from_cols[i].append(j)
     if [sorted(r) for r in rows] != from_cols:
-        raise ValueError(f"{path}: the row lines and the column lines describe different matrices")
+        raise ValueError(_s.the_row_lines_and_the_column(path=path))
     return n, rows
 
 def import_alist(path, name=None, dest=None, **fields):
