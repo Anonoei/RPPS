@@ -74,6 +74,7 @@ class BurstRunner(Reporting):
         if fields is not None:
             raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
+        self._delay0 = data.meta.delay or 0.0
         if self.pre is not None:
             data = self.pre(data)
         out = []
@@ -96,6 +97,7 @@ class BurstRunner(Reporting):
                 _log.warning("%s: a burst passed over: %s", self.name, e)
             self.refused += 1
             return None
+        run._delay0 = getattr(self, "_delay0", 0.0) # (a burst carries the delay of the steps before the cut: they are in its messages' positions)
         if driven:
             run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
         events.report("burst", "cut", step=self.name, sample=int(b.meta.pos))

@@ -207,6 +207,7 @@ class Runner(ChangeControl, Rerun, Reporting):
     def _start(self):
         """What a stream leaves in the runner, as it is before the first block"""
         self.messages, self._mseq, self._handed, self._input, self._said = [], 0, {}, (1.0, 0.0), ()
+        self._delay0 = None # The delay [s] the input came with, which whoever gave it takes off its positions
         self.ctx = None
         self._calls = 0
         self.emitted = None
@@ -305,6 +306,8 @@ class Runner(ChangeControl, Rerun, Reporting):
                                meta=meta, rep=data.REP)
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
+        if self._delay0 is None:
+            self._delay0 = data.meta.delay or 0.0
         self._forget()
         if self.ctx is not None:
             ctx = dict(self.ctx)
@@ -527,7 +530,7 @@ class Runner(ChangeControl, Rerun, Reporting):
         """A frame a slot's op emitted, at position `at` of its input: placed in the runner's input, kept until taken.
         check: the definition behind ok; frame: (the whole frame's bits, {part: (first bit, bits)}) when the op gave it"""
         from .message import Message
-        sample = int(round(self.back(at, slot.index, 0)))
+        sample = int(round(self.back(at, slot.index, 0) - self._search_delay(slot.index)*self._input[0]))
         kind = kind or slot.step.id
         Fs, cf = self._input
         t0 = self._stream.t0
@@ -538,6 +541,17 @@ class Runner(ChangeControl, Rerun, Reporting):
                     copy.copy(q) if q is not None else None, check, whole, nw, frame[1] if frame is not None else None)
         self.messages.append((self._mseq, slot.index, (slot.index, sample, kind), m))
         self._mseq += 1
+
+    def _search_delay(self, index):
+        """The delay [s] in the positions of slot `index`'s input. A preamble search anchors them where it found the
+        frame, in its own input's samples: late by the filters before it"""
+        from ..sync import Preamble
+        for s in reversed(self.slots[:index]):
+            if isinstance(s.op, Preamble):
+                est = self._stream.est.get(s.op.name) or {}
+                if est.get("found"):
+                    return est["delay"] - (self._delay0 or 0.0)
+        return 0.0
 
     def _new_messages(self):
         """The frames decoded since the last call, by position (each once: a re-run's second decode is not handed out

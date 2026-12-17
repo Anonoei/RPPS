@@ -164,6 +164,8 @@ class ParallelRunner(Runner):
     def _rest(self, piece, data):
         self._calls += 1
         self._input = (piece.meta.Fs or 1.0, piece.meta.cf)
+        if self._delay0 is None:
+            self._delay0 = piece.meta.delay or 0.0
         if self.ctx is not None: # (what the pipes held back: the first slots are stages, which hold nothing there)
             data.ctx = {**self.ctx, FLUSH: piece.ctx.get(FLUSH, False)}
         for i in range(self.ahead, self.stop):
