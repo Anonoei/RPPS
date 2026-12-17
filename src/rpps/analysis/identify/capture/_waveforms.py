@@ -83,7 +83,8 @@ def waveform_steps(chain, p):
         q.steps.append(p.steps[0])
         q.add("waveform", str(w), FOUND, detail=_waveform_detail(w),
               note=f"the linear chain's reading, not used: {p.steps[1].what}" if len(p.steps) > 1 else None)
-        burst_steps(chain, q, np.concatenate(chain.near))
+        if not _verifies(chain): # (a shipped profile that does names it: the blind search has nothing to add, and is slow)
+            burst_steps(chain, q, np.concatenate(chain.near))
         return q
     if kind is None or kind == "constant envelope" and not lost:
         # Only bursts, or a constant envelope the PSK chain locked onto anyway (a carrier is one PSK point): noted
@@ -115,6 +116,13 @@ def waveform_steps(chain, p):
     else:
         fsk_steps(chain, q, np.concatenate(chain.near))
     return q
+
+def _verifies(chain):
+    """Whether a shipped profile of a fixed rate verifies on the chain's signal"""
+    try:
+        return chain.named is not None and bool(chain.named())
+    except Exception: # (a try that fails proves nothing)
+        return False
 
 def burst_steps(chain, q, x):
     """TDMA bursts (rpps.analysis.burst.demodulate: each acquired on its kind's preamble) into q, and for each
