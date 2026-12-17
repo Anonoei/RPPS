@@ -212,3 +212,26 @@ def test_a_profile_param_called_rate():
     assert enc.rate == 1e6 and len(enc.fill(units=400))
     with pytest.raises(TypeError, match="data rate"):
         rp.profile.Encoder("ax25/afsk1200")
+
+@pytest.mark.parametrize("continuous", [False, True])
+def test_audio_profile_is_sent_over_fm(continuous):
+    """A profile that takes an FM channel's audio transmits that channel: the Decoder reads it, 2.5 kHz off"""
+    call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
+    frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + f">over fm {i}".encode() for i in range(3)]
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, kind="frame", continuous=continuous, **({} if continuous else {"gap": 0.05}))
+    parts = [enc.fill(units=10)] if continuous else []
+    for f in frames:
+        parts += [enc.packet(f), enc.fill(units=5)] if continuous else [enc.packet(f)]
+    parts.append(enc.flush())
+    x = np.concatenate([np.asarray(o.data) for o in parts])
+    on = np.abs(x) > 0
+    assert np.allclose(np.abs(x[on]), 1, atol=1e-5) # (constant envelope: FM; the gaps silent)
+    x = x*np.exp(2j*np.pi*2500/48e3*np.arange(len(x)))
+    dec = rp.profile.Decoder("ax25/afsk1200", Fs=48000.0)
+    got = [m.payload for m in dec.feed(x.astype(np.complex64), flush=True) if m.crc_ok]
+    assert got == frames
+
+def test_audio_profile_over_fm_needs_the_rate_for_it():
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, sps=5)
+    with pytest.raises(ConfigError, match="raise its sps"):
+        enc.bits(b"0123456789abcdef", last=True)

@@ -23,11 +23,15 @@ A profile that says what a transmitter sends with no frame to send (its "idle", 
 
 `rp.profile.ContinuousTx` runs that against a radio.
 
+A profile that takes an FM channel's audio (AX.25) says the deviation it is sent with (`requires` "fm"), and the Encoder
+gives that channel, as the Decoder takes it: the transmitter's tones at the profile's `center` as audio, FM modulated.
+
 A profile that ends in branches (rpps.profile.branch_tx) sends each packet as a frame of the branch that gives its kind.
 Its fields are {step id: {field: value}}, a bare field being that kind's step's; a branch code that spans frames gives a
 frame's samples once the packets after it fill it, the rest with `flush()`.
 """
 import numpy as np
+from pysdrlib import units
 
 from .._sentinel import SENTINEL
 
@@ -89,6 +93,34 @@ class Encoder:
         self.kind, self.linktype = kind, linktype
         self._rule = self._op = None
         self.stream, self.Fs, self.count = None, None, 0
+        self._fm = self._fm_of()
+        self._fm_at = (0, 0.0) # (samples sent: the audio's place; the FM phase they ended at)
+
+    def _fm_of(self):
+        """(deviation, audio center) [Hz] of the FM channel the profile's audio is sent on; None: sent as it is"""
+        p = self.profile
+        req = p.obj.get("requires") or {}
+        if "fm" not in req or self.bursts or self.branches:
+            return None
+        from .catalogue import requirements
+        dev = requirements(req, p.params, name=f"profile/{p.name}")["fm"]
+        return (dev, float(p.params.get("center", 0.0))) if dev else None
+
+    def _air(self, o):
+        """The samples of a runner's output as they are sent: an FM channel's audio modulated onto it"""
+        x = np.asarray(o.data, dtype=np.complex64)
+        if self._fm is None or not len(x):
+            return x
+        dev, center = self._fm
+        Fs = float(o.Fs)
+        if Fs < 2*(dev + center):
+            raise ConfigError(_s.encoder_fm_needs_a_rate(profile_name=self.profile.name, fs=units.format(Fs, "S/s"), need=units.format(2*(dev + center), "S/s")))
+        at, phase = self._fm_at
+        t = at + np.arange(len(x), dtype=np.int64)
+        audio = np.real(x*np.exp(2j*np.pi*np.remainder(t*(center/Fs), 1.0)))
+        ph = phase + np.cumsum((2*np.pi*dev/Fs)*audio)
+        self._fm_at = (at + len(x), float(np.remainder(ph[-1], 2*np.pi)))
+        return np.exp(1j*ph).astype(np.complex64)
 
     # ---- bits
 
@@ -134,7 +166,7 @@ class Encoder:
             d = rp.Data(np.asarray(bits, bool), Fs=self.rate, sps=1, stream=self.stream, flush=True)
             self.stream = d.stream
             o = self.tx(d, fields=f)
-            x = np.asarray(o.data, dtype=np.complex64)
+            x = self._air(o)
             if self.gap:
                 x = np.concatenate((x, np.zeros(int(round(self.gap*o.Fs)), np.complex64)))
         self.Fs = o.Fs
@@ -152,7 +184,7 @@ class Encoder:
         if o is None:
             return rp.Data(np.zeros(0, np.complex64), Fs=self.Fs or 1.0)
         self.Fs = o.Fs
-        return rp.Data(np.asarray(o.data, dtype=np.complex64), Fs=o.Fs, sps=o.sps)
+        return rp.Data(self._air(o), Fs=o.Fs, sps=o.sps)
 
     def units(self, seconds):
         """How many of the profile's idle units (a flag, an MPEG packet) last `seconds` at the data rate, at least one"""
@@ -176,7 +208,7 @@ class Encoder:
         if self.bursts:
             self.tx.burst_tx.reset()
         else:
-            self.tx, self.stream = self.profile.tx(), None
+            self.tx, self.stream, self._fm_at = self.profile.tx(), None, (0, 0.0)
         out = self.bits(bits, fields, last=True, override=override, spoil=spoil)
         if self.bursts:
             self.tx.burst_tx.reset()

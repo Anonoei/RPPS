@@ -77,7 +77,7 @@ from .. import _strings
 _s = _strings.of(__name__)
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
-OTHER = ("min_bw", "input", "from_cf", "sps", "band", "channels", "comment")
+OTHER = ("min_bw", "input", "fm", "from_cf", "sps", "band", "channels", "comment")
 INPUTS = ("baseband", "audio")
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
@@ -155,6 +155,8 @@ def requirements(req, values, baud=None, name="profile"):
         out["min_bw"] = None if e is None else float(e)
     except TypeError: # Waits for a baud not given
         out["min_bw"] = None
+    e = req.get("fm") # (a profile that takes an FM channel's audio: the deviation an Encoder sends that audio with, 0 for none)
+    out["fm"] = float((_config.evaluate(e, v, f"{name} requires") if isinstance(e, str) else e) or 0)
     return out
 
 def _definition(name):

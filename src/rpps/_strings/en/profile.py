@@ -306,6 +306,7 @@ continuous_transmit_has_no_gap_what = (
 its_bursts_have_the_branches_send = (
     "{profile_name}: its bursts have the branches {sorted_run_chains}: send with profile.tx()"
 )
+encoder_fm_needs_a_rate = "{profile_name}: its audio is sent over FM, which needs {need} or more and the transmitter makes {fs}: raise its sps, or center=0 for the bare tones"
 fill_is_for_encoder_continuous_true = "{profile_name}: fill() is for Encoder(..., continuous=True)"
 fill_seconds_or_units_one_of = "fill: seconds or units, one of them"
 continuous_transmit_is_one_stream_no = "{profile_name}: continuous transmit is one stream: no single frames"
