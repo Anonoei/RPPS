@@ -171,6 +171,7 @@ def main():
         rec.add("shared memory peak", r["shm"]/2**20, "MB", "lower", tol=64.0)
     for name, v in r["held"].items():
         rec.add(f"{name} held", v, "", "lower")
+    rec.add("signals identified", r["events"].get("identified", 0), "", "higher") # (more of them is more work: read the real time with it)
     rec.add("good messages", r["good"], "", "higher")
     rec.add("first identified at", r["first"].get("identified"), "s", "lower")
     if a.live:
