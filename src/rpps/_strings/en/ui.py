@@ -168,6 +168,7 @@ frames_1_to = "frames: 1 to {settings_profiles_try_frames}"
 header_fields_a_name_and_a = "header fields: a name and a value each"
 noise_is_one_of = "noise is one of {join_settings_profiles}"
 only_a_profile_can_be_run = "{ref}: only a profile can be run"
+nothing_to_run_for = "{ref}: nothing to run: it has no charts of what it does"
 did_not_finish_in_s_try = (
     "{name} did not finish in {settings_profiles_try_seconds:g} s: try `rpps trace {name} --loopback` in a terminal"
 )
@@ -193,3 +194,4 @@ run_deleted = "run {name}: deleted"
 run_started = "run {name} started: rpps monitor {args} (its words: {log})"
 run_asked_to_stop = "run {name}: asked to stop (killed after {seconds:g} s if it has not)"
 run_ended = "run {name} ended ({code})"
+s_own_transmission_holds_no_cell = "{profile}'s own transmission holds no cell it can find"

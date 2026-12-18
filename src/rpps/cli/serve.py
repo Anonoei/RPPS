@@ -1,16 +1,22 @@
 """rpps serve"""
+import os
 import sys
 from pathlib import Path
 
-from .. import _strings
-from .common import _bits_format_arg, _hz
+from .. import _env, _strings
+from .common import _bits_format_arg, _config_args, _hz
 
 _s = _strings.of(__name__)
 
 def cmd_serve(args):
     """Show a monitor's folder, or take a file of samples, symbols or bits apart in the workbench, in a browser (rpps.ui)"""
+    import os
+
+    import rpps as rp
     from rpps import _config
     from rpps.ui.server import serve
+    # (--config and --no-shipped are applied by main; the monitor, the generator and a profile's trial are programs of their own: they read the same directories)
+    _env.put("RPPS_CONFIG", os.pathsep.join(str(r) for r in _config.roots() if r != _config.PATH_CONFIG))
     own = [p for p in _config.roots() if p != _config.PATH_CONFIG]
     if not args.install_service and (args.user or args.memory_max):
         print(_s.user_and_memory_max_go_with(), file=sys.stderr)
@@ -55,7 +61,8 @@ def add_serve(sub):
     p.add_argument("--log", default="INFO", metavar="LEVEL", help=_s.what_is_said_here_as_it())
     p.add_argument("--log-file", metavar="FILE", help=_s.also_write_the_log_to_this())
     p.add_argument("--port", type=int, help=_s.default_settings_server_port())
-    p.add_argument("--config", metavar="FILE", help=_s.options_in_a_toml_file_their())
+    _config_args(p)
+    p.add_argument("--settings", metavar="FILE", help=_s.options_in_a_toml_file_their())
     p.add_argument("--install-service", action="store_true", help=_s.install_a_systemd_service_that_runs())
     p.add_argument("--memory-max", metavar="SIZE", help=_s.with_install_service_the_most_memory())
     p.add_argument("--user", action="store_true", help=_s.with_install_service_a_service_that())

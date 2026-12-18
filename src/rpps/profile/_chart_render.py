@@ -1,4 +1,4 @@
-"""A charted definition (rpps.profile._chart) as a terminal tree, a Mermaid flowchart and a page"""
+"""A charted definition (rpps.profile._chart) as a terminal tree, a Mermaid flowchart, a laid-out graph (data) and a page"""
 import json
 import re
 import textwrap
@@ -254,7 +254,8 @@ svg.flow .node:hover .box, svg.flow .node:focus-visible .box { stroke:var(--acce
 svg.flow .edge { stroke:var(--dim); stroke-width:1.5; fill:none }
 svg.flow .ctl { stroke-width:1.4; stroke-dasharray:5 4; fill:none }
 svg.flow .end { fill:var(--bg); stroke:var(--dim) } svg.flow text.driven { fill:var(--control); font:10.5px ui-monospace, monospace }
-svg.flow.nocontrols .ctl, svg.flow.nocontrols text.driven { display:none }
+svg.flow.nocontrols .ctl:not(.lit) { display:none } svg.flow .ctl.lit { stroke-width:2.6 }
+svg.flow .band { fill-opacity:.1; stroke:var(--line); stroke-opacity:.6 }
 svg.flow.fit { width:100%; height:auto }
 ul.tree { list-style:none; margin:0; padding-left:18px; border-left:1px solid var(--line) }
 #panel { position:fixed; right:16px; bottom:16px; width:min(520px, calc(100vw - 32px)); max-height:70vh; overflow:auto; background:var(--card);
@@ -276,6 +277,7 @@ function list(label, items) { if (!items.length) return null; const d = el('div'
   items.forEach(i => d.append(el('p', i, 'mono'))); return d }
 function step(i) {
   const s = steps[i];
+  for (const c of flow.querySelectorAll('.ctl')) c.classList.toggle('lit', c.dataset.from === s.id || c.dataset.to === s.id);
   show(s.title, s.about && el('p', s.about), s.comment && el('p', s.comment),
     s.operator && el('p', 'operator ' + s.operator + (s.takes ? ':  ' + s.takes + ' to ' + s.gives : ''), 'dim mono'),
     s.where && el('p', s.where, 'dim'), s.memory && el('p', 'holds ' + s.memory, 'dim'), list('as written', Object.entries(s.spec).map(([k, v]) => k + ': ' + JSON.stringify(v))),
@@ -290,8 +292,9 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape') panel.hidden = true;
   if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.step !== undefined) { e.preventDefault(); step(+e.target.dataset.step) } });
 const flow = document.querySelector('svg.flow');
-for (const [id, cls] of [['fit', 'fit'], ['nocontrols', 'nocontrols']]) {
-  const box = document.getElementById(id); if (box) box.addEventListener('change', () => flow.classList.toggle(cls, box.checked)) }
+const fit = document.getElementById('fit'), controls = document.getElementById('controls');
+if (fit) fit.addEventListener('change', () => flow.classList.toggle('fit', fit.checked));
+if (controls) controls.addEventListener('change', () => flow.classList.toggle('nocontrols', !controls.checked));
 """
 
 def _chips(refs):
@@ -333,21 +336,40 @@ def _gate(b):
 
 def _terminator(cx, y, said, out):
     w = min(max(7*len(said) + 28, 90), settings.chart_render.WIDTH)
-    out.append(f'<rect class="end" x="{cx - w/2:g}" y="{y:g}" width="{w:g}" height="{settings.chart_render.END}" rx="{settings.chart_render.END/2:g}"/>'
-               f'<text x="{cx:g}" y="{y + 18:g}" text-anchor="middle">{escape(_clip(said, 36))}</text>')
+    out.append({"t": "end", "x": cx - w/2, "y": y, "w": w, "h": settings.chart_render.END, "text": _clip(said, 36)})
+
+# what the data a step takes is called, and the color it has
+_STAGE = {"SAMPLES": ("samples", "samples"), "SYMBOLS": ("symbols", "symbols"), "CHANNEL": ("channel bits", "bits"),
+          "DATA": ("data bits", "bits"), "PACKETS": ("messages", "messages")}
 
 def _lay(steps, x, y, width, above, out, boxes, driven):
-    """Draw `steps` down from y, centered in [x, x + width]; above: the point the first one hangs from. -> the bottom"""
+    """Lay `steps` out down from y, centered in [x, x + width]; above: the point the first one hangs from. Each part
+    (an end, an edge, a node, a frame, a text, a stage's band) is appended to `out`, in the order it is drawn. A run of
+    steps that take the same data is in a band that names it. -> the bottom"""
+    c = settings.chart_render
     cx = x + width/2
     def edge(to_y, label=""):
         ax, ay = above
-        out.append(f'<path class="edge" marker-end="url(#arrow)" d="M{ax:g} {ay:g}V{ay + 12:g}H{cx:g}V{to_y:g}"/>')
-        if label:
-            out.append(f'<text class="rep" x="{cx + 6:g}" y="{to_y - 7:g}">{escape(label)}</text>')
+        out.append({"t": "edge", "d": f"M{ax:g} {ay:g}V{ay + 12:g}H{cx:g}V{to_y:g}", "label": label, "x": cx + 6, "y": to_y - 7})
+    run = None # [where its parts start, what it takes, the top, the bottom]
+    def close():
+        nonlocal run
+        if run is not None:
+            at, takes, top, bottom = run
+            said, stage = _STAGE.get(takes, (str(takes).lower(), "samples"))
+            out.insert(at, {"t": "band", "x": cx - c.WIDTH/2 - c.BAND, "y": top, "w": c.WIDTH + 2*c.BAND, "h": bottom - top,
+                            "label": said, "stage": stage})
+            run = None
     last = ""
     for s in steps:
-        left, branch = cx - settings.chart_render.WIDTH/2, s["category"] == "branch"
-        edge(y, s.get("takes", ""))
+        left, branch = cx - c.WIDTH/2, s["category"] == "branch"
+        taken = s.get("takes", "")
+        if branch or (run is not None and run[1] != taken):
+            close()
+        if not branch and run is None:
+            run = [len(out), taken, y, y]
+            y += c.BAND_HEAD
+        edge(y)
         i = len(boxes)
         boxes.append((s, left, y))
         title = _split(s) if branch else f"{s['category']} {s['kind']}" + (f" ({s['method']})" if s.get("method") else "")
@@ -355,91 +377,131 @@ def _lay(steps, x, y, width, above, out, boxes, driven):
                   f"frames of {s['frame']} items" if isinstance(s.get("frame"), int) else s.get("operator", ""))
         third = f"to {s['message']} messages" if s.get("message") else s.get("does", "")
         fourth = "; ".join(f"{a}: {', '.join(dict.fromkeys(ps))}" for a, ps in driven.get(s["id"], {}).items())
-        inset = 22 if branch else 14
-        lines = "".join(f'<text x="{left + inset:g}" y="{y + dy:g}"{cls}>{escape(_clip(t, n))}</text>' for t, dy, cls, n in
-                        ((title, 18, ' font-weight="600"', 34), (second, 34, ' class="dim"', 38), (third, 49, ' class="dim"', 40),
-                         (fourth and "set by " + fourth, 65, ' class="driven"', 40)) if t)
+        about = "\n".join(t for t in (s.get("about") or title, third if third != s.get("about") else "", fourth and f"set by {fourth}") if t)
+        lines = [{"text": _clip(title, 30), "dy": 17, "cls": "title"}]
+        if second:
+            lines.append({"text": _clip(second, 36), "dy": 33, "cls": "dim"})
+        if fourth:
+            lines.append({"text": "set", "dy": 17, "cls": "driven", "end": True})
+        out.append({"t": "node", "i": i, "id": s["id"], "category": s["category"], "branch": branch, "x": left, "y": y,
+                    "w": c.WIDTH, "h": c.HEIGHT, "about": about, "takes": taken, "gives": s.get("gives", ""), "lines": lines})
+        if run is not None:
+            run[3] = y + c.HEIGHT + c.BAND_FOOT
+        above, last = (cx, y + c.HEIGHT), s.get("gives", "")
+        y += c.HEIGHT + c.GAP
         if branch:
-            shape = (f'<path class="box" d="M{left + 16:g} {y:g}H{left + settings.chart_render.WIDTH - 16:g}L{left + settings.chart_render.WIDTH:g} {y + settings.chart_render.HEIGHT/2:g}L{left + settings.chart_render.WIDTH - 16:g} {y + settings.chart_render.HEIGHT:g}'
-                     f'H{left + 16:g}L{left:g} {y + settings.chart_render.HEIGHT/2:g}Z"/>')
-        else:
-            shape = (f'<rect class="box" x="{left:g}" y="{y:g}" width="{settings.chart_render.WIDTH}" height="{settings.chart_render.HEIGHT}" rx="6"/>'
-                     f'<rect x="{left:g}" y="{y:g}" width="5" height="{settings.chart_render.HEIGHT}" rx="2" fill="var(--{s["category"]})"/>')
-        about = (s.get("about") or title) + (f"\nset by {fourth}" if fourth else "")
-        out.append(f'<g class="node" tabindex="0" data-step="{i}"><title>{escape(about)}</title>{shape}{lines}</g>')
-        above, last = (cx, y + settings.chart_render.HEIGHT), s.get("gives", "")
-        y += settings.chart_render.HEIGHT + settings.chart_render.GAP
-        if branch:
-            total = sum(_frame(b) for b in s["branches"]) + settings.chart_render.BETWEEN*(len(s["branches"]) - 1)
+            total = sum(_frame(b) for b in s["branches"]) + c.BETWEEN*(len(s["branches"]) - 1)
             bx, bottom, frames = cx - total/2, y, []
             head = 26 + 13*max(len(_gate(b)) for b in s["branches"]) # (one height: the branches' first steps line up)
             for b in s["branches"]:
                 w = _frame(b)
                 mid = bx + w/2
-                out.append(f'<path class="edge" marker-end="url(#arrow)" d="M{above[0]:g} {above[1]:g}V{above[1] + 12:g}H{mid:g}V{y:g}"/>')
-                inner = []
-                inner.append(f'<text x="{bx + settings.chart_render.PAD:g}" y="{y + 18:g}" font-weight="600">branch {escape(b["name"])}</text>')
+                out.append({"t": "edge", "d": f"M{above[0]:g} {above[1]:g}V{above[1] + 12:g}H{mid:g}V{y:g}", "label": "", "x": 0, "y": 0})
+                inner = [{"t": "text", "x": bx + c.PAD, "y": y + 18, "text": f"branch {b['name']}", "cls": "title"}]
                 for k, t in enumerate(_gate(b)):
-                    inner.append(f'<text class="rep" x="{bx + settings.chart_render.PAD:g}" y="{y + 33 + 13*k:g}">{escape(t)}</text>')
-                end = _lay(b["steps"], bx + settings.chart_render.PAD, y + head + settings.chart_render.GAP, w - 2*settings.chart_render.PAD, (mid, y + head), inner, boxes, driven) - settings.chart_render.GAP + settings.chart_render.PAD
+                    inner.append({"t": "text", "x": bx + c.PAD, "y": y + 33 + 13*k, "text": t, "cls": "rep"})
+                end = _lay(b["steps"], bx + c.PAD, y + head + c.GAP, w - 2*c.PAD, (mid, y + head), inner, boxes, driven) - c.GAP + c.PAD
                 frames.append((bx, w, inner))
                 bottom = max(bottom, end)
-                bx += w + settings.chart_render.BETWEEN
+                bx += w + c.BETWEEN
             for fx, w, inner in frames: # (one height for all)
-                out.append(f'<rect class="frame" x="{fx:g}" y="{y:g}" width="{w:g}" height="{bottom - y:g}" rx="10"/>')
+                out.append({"t": "frame", "x": fx, "y": y, "w": w, "h": bottom - y})
                 out.extend(inner)
-            return bottom + settings.chart_render.GAP # (a branch step ends its chain)
+            return bottom + c.GAP # (a branch step ends its chain)
+    close()
     edge(y)
     _terminator(cx, y, f"out: {last.lower()}" if last else "out", out)
-    return y + settings.chart_render.END + settings.chart_render.GAP
+    return y + c.END + c.GAP
 
 def _controls_drawn(d, boxes, right):
     """Right-angle lines from each driving step to those it drives: a lane and a color a driving step"""
+    c = settings.chart_render
     at = {}
     for i, (s, x, y) in enumerate(boxes):
         at.setdefault(s["id"], []).append(i)
     edges = {} # {driver: [driven]}
-    for c in d["controls"]:
-        for a in at.get(c["from"], ())[:1]:
-            for b in at.get(c["to"], ()):
+    for ctl in d["controls"]:
+        for a in at.get(ctl["from"], ())[:1]:
+            for b in at.get(ctl["to"], ()):
                 if a != b and b not in edges.setdefault(a, []):
                     edges[a].append(b)
     lines, most, used, into = [], right, {}, {}
     for k, (a, targets) in enumerate((a, t) for a, t in edges.items() if t):
         _, ax, ay = boxes[a]
         n = used[ax] = used.get(ax, -1) + 1 # (lanes beside one column)
-        lane, y1, colour = ax + settings.chart_render.WIDTH + 14 + 9*n, ay + 14 + 7*(n % 4), _LANES[k % len(_LANES)]
+        lane, y1, colour = ax + c.WIDTH + 14 + 9*n, ay + 14 + 7*(n % 4), _LANES[k % len(_LANES)]
         for b in targets:
             _, bx, by = boxes[b]
             m = into[b] = into.get(b, -1) + 1
             y2 = by + 40 + 8*(m % 4)
             if bx == ax: # the same column: back into its right side
-                path = f"M{ax + settings.chart_render.WIDTH:g} {y1:g}H{lane:g}V{y2:g}H{bx + settings.chart_render.WIDTH:g}"
-            elif ax < bx < lane + settings.chart_render.BETWEEN + settings.chart_render.WIDTH/2: # the next column: into its left side
-                path = f"M{ax + settings.chart_render.WIDTH:g} {y1:g}H{lane:g}V{y2:g}H{bx:g}"
+                path = f"M{ax + c.WIDTH:g} {y1:g}H{lane:g}V{y2:g}H{bx + c.WIDTH:g}"
+            elif ax < bx < lane + c.BETWEEN + c.WIDTH/2: # the next column: into its left side
+                path = f"M{ax + c.WIDTH:g} {y1:g}H{lane:g}V{y2:g}H{bx:g}"
             else: # further off: along the gap above it
-                path = f"M{ax + settings.chart_render.WIDTH:g} {y1:g}H{lane:g}V{by - 21 - 3*(m % 3):g}H{bx + settings.chart_render.WIDTH - 24 - 9*m:g}V{by:g}"
-            lines.append(f'<path class="ctl" style="stroke:var({colour})" marker-end="url(#c{colour[2:]})" d="{path}">'
-                         f'<title>{escape(boxes[a][0]["id"])} drives {escape(boxes[b][0]["id"])}</title></path>')
+                path = f"M{ax + c.WIDTH:g} {y1:g}H{lane:g}V{by - 21 - 3*(m % 3):g}H{bx + c.WIDTH - 24 - 9*m:g}V{by:g}"
+            lines.append({"t": "control", "d": path, "color": colour[2:], "from": boxes[a][0]["id"], "to": boxes[b][0]["id"]})
         most = max(most, lane)
-    return "".join(lines), most
+    return lines, most
+
+def graph(d):
+    """The flow chart as data: {"width", "height", "parts": [...]}, each part a dict with "t": "end" (x, y, w, h, text), "edge" (d,
+    label, x, y), "node" (i, id, category, branch, x, y, w, h, about, takes, gives, lines), "frame" (x, y, w, h), "text"
+    (x, y, text, cls) or "control" (d, color, from, to), in the order they are drawn; `steps`: the nodes' steps, in the
+    order of their "i". Where a node goes is worked out here, once, for the page and for the exported one"""
+    c = settings.chart_render
+    steps = nested(d["steps"])
+    width, out, boxes, driven = _width(steps), [], [], {}
+    for ctl in d["controls"]:
+        driven.setdefault(ctl["to"], {}).setdefault(ctl["from"], []).append(ctl["param"])
+    cx = 10 + width/2
+    _terminator(cx, 10, f"in: {d['steps'][0].get('takes', '').lower() or 'samples'}", out)
+    bottom = _lay(steps, 10, 10 + c.END + c.GAP, width, (cx, 10 + c.END), out, boxes, driven)
+    lines, right = _controls_drawn(d, boxes, width + 10)
+    return {"width": int(right + 24), "height": int(bottom), "parts": out + lines, "steps": [s for s, _, _ in boxes]}
+
+_BAND = {"samples": "--wave", "symbols": "--symbol", "bits": "--code", "messages": "--link"} # (the page's own colors, by stage)
+
+def _part(p):
+    t = p["t"]
+    if t == "end":
+        return (f'<rect class="end" x="{p["x"]:g}" y="{p["y"]:g}" width="{p["w"]:g}" height="{p["h"]}" rx="{p["h"]/2:g}"/>'
+                f'<text x="{p["x"] + p["w"]/2:g}" y="{p["y"] + 18:g}" text-anchor="middle">{escape(p["text"])}</text>')
+    if t == "edge":
+        return (f'<path class="edge" marker-end="url(#arrow)" d="{p["d"]}"/>'
+                + (f'<text class="rep" x="{p["x"]:g}" y="{p["y"]:g}">{escape(p["label"])}</text>' if p["label"] else ""))
+    if t == "band":
+        return (f'<rect class="band" style="fill:var({_BAND[p["stage"]]})" x="{p["x"]:g}" y="{p["y"]:g}" width="{p["w"]:g}" height="{p["h"]:g}" rx="8"/>'
+                f'<text class="rep" x="{p["x"] + 8:g}" y="{p["y"] + 12:g}">{escape(p["label"])}</text>')
+    if t == "frame":
+        return f'<rect class="frame" x="{p["x"]:g}" y="{p["y"]:g}" width="{p["w"]:g}" height="{p["h"]:g}" rx="10"/>'
+    if t == "text":
+        if p["cls"] == "title":
+            return f'<text x="{p["x"]:g}" y="{p["y"]:g}" font-weight="600">{escape(p["text"])}</text>'
+        return f'<text class="{p["cls"]}" x="{p["x"]:g}" y="{p["y"]:g}">{escape(p["text"])}</text>'
+    if t == "control":
+        return (f'<path class="ctl" data-from="{escape(p["from"])}" data-to="{escape(p["to"])}" style="stroke:var(--{p["color"]})" marker-end="url(#c{p["color"]})" d="{p["d"]}">'
+                f'<title>{escape(p["from"])} drives {escape(p["to"])}</title></path>')
+    c, x, y = settings.chart_render, p["x"], p["y"]
+    if p["branch"]:
+        shape = (f'<path class="box" d="M{x + 16:g} {y:g}H{x + c.WIDTH - 16:g}L{x + c.WIDTH:g} {y + c.HEIGHT/2:g}L{x + c.WIDTH - 16:g} {y + c.HEIGHT:g}'
+                 f'H{x + 16:g}L{x:g} {y + c.HEIGHT/2:g}Z"/>')
+    else:
+        shape = (f'<rect class="box" x="{x:g}" y="{y:g}" width="{c.WIDTH}" height="{c.HEIGHT}" rx="6"/>'
+                 f'<rect x="{x:g}" y="{y:g}" width="5" height="{c.HEIGHT}" rx="2" fill="var(--{p["category"]})"/>')
+    inset = 22 if p["branch"] else 14
+    lines = "".join((f'<text x="{x + c.WIDTH - 8:g}" text-anchor="end"' if ln.get("end") else f'<text x="{x + inset:g}"') + f' y="{y + ln["dy"]:g}"'
+                    + (' font-weight="600"' if ln["cls"] == "title" else f' class="{ln["cls"]}"') + f'>{escape(ln["text"])}</text>' for ln in p["lines"])
+    return f'<g class="node" tabindex="0" data-step="{p["i"]}"><title>{escape(p["about"])}</title>{shape}{lines}</g>'
 
 def _flow(d):
     """(the SVG, the boxes' steps in the order the SVG numbers them)"""
-    steps = nested(d["steps"])
-    width, out, boxes, driven = _width(steps), [], [], {}
-    for c in d["controls"]:
-        driven.setdefault(c["to"], {}).setdefault(c["from"], []).append(c["param"])
-    cx = 10 + width/2
-    _terminator(cx, 10, f"in: {d['steps'][0].get('takes', '').lower() or 'samples'}", out)
-    bottom = _lay(steps, 10, 10 + settings.chart_render.END + settings.chart_render.GAP, width, (cx, 10 + settings.chart_render.END), out, boxes, driven)
-    lines, right = _controls_drawn(d, boxes, width + 10)
-    w, h = int(right + 24), int(bottom)
+    g = graph(d)
     marker = lambda i, c: (f'<marker id="{i}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">'
                            f'<path d="M0 0L8 4L0 8z" fill="var({c})"/></marker>')
     markers = marker("arrow", "--dim") + "".join(marker("c" + c[2:], c) for c in _LANES)
-    return (f'<svg class="flow" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="flow chart">'
-            f'<defs>{markers}</defs>{"".join(out)}{lines}</svg>', [s for s, _, _ in boxes])
+    return (f'<svg class="flow nocontrols" width="{g["width"]}" height="{g["height"]}" viewBox="0 0 {g["width"]} {g["height"]}" role="img" aria-label="flow chart">'
+            f'<defs>{markers}</defs>{"".join(_part(p) for p in g["parts"])}</svg>', g["steps"])
 
 def _step_data(d, drawn):
     """What the panel says of each drawn step"""
@@ -448,7 +510,7 @@ def _step_data(d, drawn):
     for s in drawn:
         driven = [f"{c['from']}: {c['param']} = {c['value']}" for c in d["controls"] if c["to"] == s["id"]]
         drives = [f"{c['to']}.{c['param']} = {c['value']}" for c in d["controls"] if c["from"] == s["id"]]
-        out.append({"title": _split(s) if s["category"] == "branch" else _title(s), "where": where.get(id(s), ""),
+        out.append({"id": s["id"], "title": _split(s) if s["category"] == "branch" else _title(s), "where": where.get(id(s), ""),
                     "about": s.get("about") or s.get("does", ""), "comment": s.get("comment", ""), "operator": s.get("operator", ""),
                     "takes": s.get("takes", ""), "gives": s.get("gives", ""), "spec": s.get("spec", {}), "uses": s.get("uses", []),
                     "message": s.get("message", ""), "memory": size(s["bytes"]) if s.get("bytes") else "", "driven": driven, "drives": drives})
@@ -499,7 +561,7 @@ def html(d):
         branches = sum(len(s["branches"]) for s, _ in _flat(d["steps"]) if s["category"] == "branch")
         toggles = '<label><input type="checkbox" id="fit"> fit to the page</label>'
         if d["controls"]:
-            toggles += ' &nbsp; <label><input type="checkbox" id="nocontrols"> hide controls (dashed: the step that sets another; colors tell them apart)</label>'
+            toggles += ' &nbsp; <label><input type="checkbox" id="controls"> show every control line (dashed: a step whose fields set the parameters of another; a step selected shows its own)</label>'
         out.append(f"<h2>Flow, in receive order</h2><p class='dim'>{len(every)} steps, {branches} branches, {len(d['controls'])} controls. "
                    f"Select a step for its details.</p><p>{toggles}</p><div class='wide'>{svg}</div>")
         table = [(e(where), f"<code>{e(s['id'])}</code>", e(_title(s)), e(f"{s['takes']} to {s['gives']}" if s.get("takes") else ""),

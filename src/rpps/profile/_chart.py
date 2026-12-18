@@ -21,7 +21,7 @@ import numpy as np
 from .. import _config, _strings
 from ..errors import ConfigError
 from . import settings
-from ._chart_render import html, mermaid, text
+from ._chart_render import graph, html, mermaid, text
 
 _s = _strings.of(__name__)
 
@@ -40,6 +40,10 @@ class Chart:
 
     def html(self):
         return html(self.data)
+
+    def graph(self):
+        """The flow chart as data, laid out: {"width", "height", "parts", "steps"} (rpps.profile._chart_render.graph)"""
+        return graph(self.data)
 
     def json(self):
         return json.dumps(self.data, indent=1, default=str)
@@ -73,9 +77,9 @@ def chart(ref, **params):
     if unknown:
         raise ConfigError(_s.no_params_it_takes(full=full, unknown=unknown, sorted_declared_or=sorted(declared) or 'none'))
     values = {k: v for k, v in {**_config.examples(obj), **params}.items() if v is not None}
-    data = {"ref": full, "file": _shown(file), "comment": obj.get("comment", ""), "standard": obj.get("ref", ""),
+    data = {"ref": full, "file": file_name(file), "comment": obj.get("comment", ""), "standard": obj.get("ref", ""),
             "tags": list(obj.get("tags") or []), "link": _config.check_link(obj.get("link"), "link"), "abstract": bool(obj.get("abstract")),
-            "parents": _parents(file), "children": _children(domain, file), "named_by": _named_by(domain, name, full),
+            "parents": parents(file), "children": _children(domain, file), "named_by": _named_by(domain, name, full),
             "params": [_param(k, v, values) for k, v in declared.items()],
             "requires": {}, "steps": [], "left_out": [], "controls": [], "kinds": {}, "capture": {}, "detect": {},
             "uses": [], "definitions": {}}
@@ -99,7 +103,8 @@ def _ref(domain, name):
     file, parts = _config.locate(domain, name)
     return "/".join((domain, *parts)) if parts else f"{domain}/{name}"
 
-def _shown(file):
+def file_name(file):
+    """A definition's file as it is said: a shipped one below config/, another as its path"""
     f = str(file)
     for root in _config.roots():
         if f.startswith(str(root)):
@@ -111,7 +116,7 @@ def first_sentence(comment, most=160):
     s = re.split(r"(?<=[a-z0-9)\]])[.:;] ", " ".join(str(comment or "").split()), maxsplit=1)[0].rstrip(".")
     return s if len(s) <= most else s[:most - 3].rsplit(" ", 1)[0] + "..."
 
-def _parents(file):
+def parents(file):
     """The files a definition extends, nearest first, as references"""
     out, seen = [], set()
     while file is not None and str(file) not in seen:
@@ -190,7 +195,7 @@ def _follow(ref, definitions, depth):
         return
     raw = _config.expand(file)
     entry = definitions[ref] = {"comment": raw.get("comment", ""), "about": first_sentence(raw.get("comment")),
-                                "standard": raw.get("ref", ""), "file": _shown(file), "uses": []}
+                                "standard": raw.get("ref", ""), "file": file_name(file), "uses": []}
     if depth <= 0 or domain == "table":
         return
     with _config.recording() as found:

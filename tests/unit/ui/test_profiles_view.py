@@ -27,6 +27,14 @@ def test_a_profile_is_its_chart_and_its_file():
     assert [s["id"] for s in d["steps"]][:3] == ["am", "shape", "preamble"]
     assert said["source"] == _config.find("profile", "adsb/mode_s").read_text()
 
+def test_a_profile_comes_with_its_graph_and_a_definition_without():
+    said = profiles.shown("profile/p25/channel")
+    g = said["graph"]
+    nodes = [p for p in g["parts"] if p["t"] == "node"]
+    assert nodes and "steps" not in g and g["width"] > 0 and any(n["branch"] for n in nodes)
+    json.dumps(said, allow_nan=False)
+    assert profiles.shown("crc/crc32_ieee")["graph"] is None
+
 def test_a_definition_a_profile_uses():
     used = profiles.shown("profile/adsb/mode_s")["chart"]["uses"]
     word = next(r for r in used if r.startswith("sequence/"))
@@ -78,12 +86,34 @@ def test_the_socket_answers(tmp_path):
                 assert "no such" in (await read(ws, "error"))["text"]
     asyncio.run(run())
 
+def test_the_sources_of_a_profile_are_its_files_and_where_each_key_is_from():
+    uses = list(profiles.shown("profile/dvbs2/mpe")["chart"]["definitions"])
+    said = profiles.sources("profile/dvbs2/mpe", uses)
+    files = said["files"]
+    assert [f["ref"] for f in files[:4]] == ["profile/dvbs2/mpe", "profile/dvbs2/sections", "profile/dvbs2/ts", "profile/dvbs2/normal"]
+    assert [f["role"] for f in files[:4]] == ["this", "extends", "extends", "extends"] and {f["role"] for f in files[4:]} == {"uses"}
+    assert [f["ref"] for f in files[4:]] == uses and all(f["text"] and f["resolved"] and not f["cut"] for f in files)
+    origin = files[0]["origin"] # (what mpe has itself is its own, the rest is from what it extends)
+    assert origin["steps"] == "profile/dvbs2/mpe" and origin["link"] == "profile/dvbs2/normal"
+    assert files[0]["file"].endswith("dvbs2/mpe.json") and not files[0]["file"].startswith("/")
+    json.dumps(said, allow_nan=False)
+
+def test_sources_are_cut_where_the_limit_is_and_a_bad_reference_is_refused(monkeypatch):
+    from rpps.ui import settings
+    monkeypatch.setattr(settings.profiles, "SOURCE_BYTES", 300)
+    files = profiles.sources("profile/dvbs2/mpe", ["table/dvbs2/modcod"])["files"]
+    assert files[-1]["cut"] and sum(len(f["text"]) + len(f["resolved"]) for f in files) <= 300
+    with pytest.raises(ValueError):
+        profiles.sources("profile/dvbs2/mpe", ["../../etc/passwd"])
+    with pytest.raises(ValueError):
+        profiles.sources("profile/dvbs2/mpe", "crc/crc16_x25")
+
 def test_the_other_definitions_are_listed_and_open():
     refs = profiles.definitions()["refs"]
     assert "crc/crc16_x25" in refs and not any(r.startswith("profile/") for r in refs)
 
-@pytest.mark.parametrize("ref, show", [("constellation/psk/qpsk", "points"), ("sequence/word/p25_fs", "word"),
-                                       ("header/link/p25_nid", "fields"), ("crc/crc16_x25", None)])
+@pytest.mark.parametrize("ref, show", [("constellation/psk/qpsk", "parts"), ("sequence/word/p25_fs", "word"),
+                                       ("header/link/p25_nid", "parts"), ("crc/crc16_x25", "parts"), ("header/link/aero_su", "parts")])
 def test_what_is_easier_seen_than_read_has_a_preview(ref, show):
     preview = profiles.shown(ref)["preview"]
     assert (preview and preview["show"]) == show

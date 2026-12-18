@@ -249,6 +249,18 @@ def shoot_bursts(cap, work, out):
         page.screenshot(path=str(out))
 
 
+def shoot_profiles(cap, work, out):
+    with serve(str(cap), "--fs", "4M", work=work) as url, browser() as page:
+        page.goto(url + "?view=profiles&profile=dvbs2/normal")
+        page.wait_for_timeout(4000)
+        page.locator("#prof-tabs button", has_text="Chain").click()
+        page.locator("svg.flow .node[data-id=pls]").click()
+        for fold in page.locator(".prof-def > summary").all()[:1]:
+            fold.click()
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(out))
+
+
 @dataclass
 class Scene:
     name: str       # media/ui_<name>.png
@@ -262,6 +274,7 @@ SCENES = [
     Scene("workbench", qpsk_hdlc, shoot_workbench, "the Workbench after Search all on QPSK carrying HDLC frames"),
     Scene("unknown", keyed_remote, shoot_unknown, "a keyed remote nothing names, taken apart"),
     Scene("bursts", net, shoot_bursts, "the burst map of a hopper and two other systems"),
+    Scene("profiles", qpsk_hdlc, shoot_profiles, "the Profiles view: DVB-S2's flow chart, its header step open, with the definition it reads"),
 ]
 
 

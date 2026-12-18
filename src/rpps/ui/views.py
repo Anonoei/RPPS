@@ -13,7 +13,7 @@ from rpps._compat import StrEnum
 from .. import __version__, _strings, events
 from ..analysis import Region
 from ..analysis.chain import Kind
-from . import download, settings, work
+from . import download, previews, settings, work
 from . import profiles as library
 from ._log import refused
 from .bursts import Finding
@@ -92,7 +92,10 @@ class Ask(StrEnum):
     PROFILES = "profiles"   # (the profiles view's, from here: what there is)
     DEFINITION = "definition" # and one of them, or a definition one uses
     DEFINITIONS = "definitions" # the other definitions there are
+    SOURCES = "sources"     # the files a definition is made of
     TRY = "try"             # a profile, run on what it transmits
+    BEHAVIOR = "behavior"   # the charts of what a definition does, which run it
+    BEHAVIOR_STOP = "behavior_stop" # ends that run: "ref"
     FRAME = "frame"         # where a decoded message's fields are among its bits
     NEAR = "near"           # which profiles a signal may be
     NEW_PROFILE = "new_profile" # one of your own, from one there is
@@ -131,7 +134,10 @@ class Say(StrEnum):
     PROFILES = "profiles" # the profiles there are
     DEFINITION = "definition" # what one definition does and needs
     DEFINITIONS = "definitions" # the other definitions there are
+    SOURCES = "sources" # the files a definition is made of, to read together
     TRIED = "tried" # how a profile did on what it transmits
+    BEHAVED = "behaved" # what a definition does, once made
+    BEHAVING = "behaving" # how far making it has come: "ref", "fraction", "text"
     FRAME = "frame" # a decoded message's fields, placed
     NEAR = "near" # the profiles a signal may be, and why not others
     CREATED = "created" # a profile of your own is made
@@ -1146,6 +1152,7 @@ class Catalogue:
     def __init__(self, dest):
         self.dest = dest
         self._tasks = set()
+        self._stopping = set() # (the definitions whose charts of what they do were given up on)
 
     async def start(self):
         pass
@@ -1165,10 +1172,24 @@ class Catalogue:
         does = {Ask.PROFILES: (Say.PROFILES, lambda m: library.listing()),
                 Ask.DEFINITION: (Say.DEFINITION, lambda m: library.shown(m.get("ref"))),
                 Ask.DEFINITIONS: (Say.DEFINITIONS, lambda m: library.definitions()),
+                Ask.SOURCES: (Say.SOURCES, lambda m: library.sources(m.get("ref"), m.get("uses") or ())),
                 Ask.TRY: (Say.TRIED, lambda m: library.tried(m.get("ref"), m)),
+                Ask.BEHAVIOR: (Say.BEHAVED, lambda m: library.behaved(m.get("ref"), progress(m))),
                 Ask.FRAME: (Say.FRAME, lambda m: {"key": m.get("key"), "layout": library.laid_out(m.get("message"))}),
                 Ask.NEAR: (Say.NEAR, lambda m: {"key": m.get("key"), **library.near(m)}),
                 Ask.NEW_PROFILE: (Say.CREATED, self._created)}
+        loop = asyncio.get_running_loop()
+        if msg.get("type") == Ask.BEHAVIOR_STOP:
+            self._stopping.add(msg.get("ref"))
+            return
+        if msg.get("type") == Ask.BEHAVIOR:
+            self._stopping.discard(msg.get("ref"))
+        def progress(m):
+            def say(fraction, text):
+                if m.get("ref") in self._stopping:
+                    raise previews.Stopped()
+                loop.call_soon_threadsafe(server.push, ws, {"view": "profiles", "type": Say.BEHAVING, "ref": m.get("ref"), "fraction": round(float(fraction), 3), "text": text})
+            return say
         async def go():
             try:
                 say, method = does[msg.get("type")]
@@ -1287,7 +1308,7 @@ class App:
                            Ask.DEVICES, Ask.RECORD, Ask.FIGURE),
               s.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD, Ask.BURSTS_ADD, Ask.BURSTS_MEASURE),
               self.compose: (Ask.GEN_FORM, Ask.GEN_MAKE, Ask.GEN_SEND, Ask.GEN_STEPS, Ask.GEN_TAP, Ask.GEN_UNTAP),
-              self.catalogue: (Ask.PROFILES, Ask.DEFINITION, Ask.DEFINITIONS, Ask.TRY, Ask.FRAME, Ask.NEAR, Ask.NEW_PROFILE)}
+              self.catalogue: (Ask.PROFILES, Ask.DEFINITION, Ask.DEFINITIONS, Ask.SOURCES, Ask.TRY, Ask.BEHAVIOR, Ask.BEHAVIOR_STOP, Ask.FRAME, Ask.NEAR, Ask.NEW_PROFILE)}
         view = next((view for view, takes in of.items() if msg.get("type") in takes), s.bench)
         await view.message(ws, msg, server)
 

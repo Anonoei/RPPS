@@ -69,7 +69,9 @@ names, and "tab", the one shown; "tab" {"tab"} shows another, "tab_close" {"tab"
 Profiles (its own view): "profiles" gives {"type": "profiles", "profiles", "link", "tags"} (every profile with its link and
 tags, and what their values mean) and "definition" {"ref"} {"type": "definition", "ref", "chart", "source"} (`rp.profile.chart`'s
 data of a profile or of any definition it uses, the definition as written, and a "preview" of one that is easier seen
-than read). "definitions" gives {"type", "refs"} (the other definitions there are), "try" {"ref", and of what to send "kind", "text",
+than read). "definitions" gives {"type", "refs"} (the other definitions there are), "sources" {"ref", "uses": [refs]} {"type": "sources", "ref",
+"files", "left_out"} (the definition as written and with what it extends merged, those it extends, and the definitions
+`uses` names, to read together; a definition's chart also carries its flow chart as "graph", laid out), "try" {"ref", and of what to send "kind", "text",
 "frames", "fields", "noise"} "tried" (the profile's receiver on what it transmits, step by step), "frame" {"key", "message"} {"type": "frame", "key", "layout"}
 (`rp.profile.layout`: a message's bits and where each field was read from), "near" {"key", "baud", "bw", "cf"} {"type":
 "near", "key", "fits", "near"} (the profiles a signal may be, and why the nearest others are not) and "new_profile"

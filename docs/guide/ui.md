@@ -407,13 +407,24 @@ A profile has these tabs:
 
 - **Overview**: what it is, its link with what each value means, the frequencies and rates it needs, its parameters, and
   the definitions it uses and is used by (a CRC, a sync word, a code: each opens).
-- **Chain**: its steps in receive order, by where the data is (samples, symbols, channel bits, data bits), with its
-  branches as a tree: one that runs on what another read is under it, with its condition. A step opens to show its
-  settings. It is what `rpps graph family/mode` prints.
+- **Chain**: the receiver drawn in receive order, a box a step, with the steps that work on the same data (samples,
+  symbols, channel bits, data bits) in a band that names it. A branch is a frame for each of its branches, with the
+  condition that picks it and the items it gets. A step that another sets says *set*: choose either to see the dashed
+  lines between them, or tick *every control line* to see them all. **−**, **+** and **Fit** (or Ctrl and the wheel, or a
+  pinch) zoom the chart and a drag moves it. Select a step, or move between them with the arrow keys, for its settings,
+  what sets it and what it sets, the definitions it reads (open one to see it: a constellation drawn, a sync word with its
+  autocorrelation, a header's fields) and, for the step that gives messages, the frame laid out among its bits. After
+  **Try it** has run, each box says what it gave and the first that gave nothing is marked. **List** is the same chain
+  as cards, as `rpps graph family/mode` prints it, and is what a screen reader walks. **Graph** or **List** is kept in
+  the browser. `rpps graph --html` writes the same flow chart as a page.
 - **Try it**: transmits the profile's own test data, or text or hex you type, with the noise, frames and header fields
   you choose, and runs its receiver on that: what each step gave, the first that gave nothing if one did, and the
   messages that came out, marked where they are what you sent.
-- **Source**: the definition as written.
+- **Sources** (**Source** where a definition extends and reads nothing): the definition as written, then every file it
+  extends and every definition it reads, to read together. *With what it extends* shows what the profile comes to once
+  its parents are merged, and where each key is from; the box finds a word in all the files.
+
+![The Profiles view: DVB-S2's receiver as a flow chart, its header step selected with the definitions it reads](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_profiles.png)
 
 **Compare…** puts another profile beside it as a diff: their steps with each one's settings, their link, needs and
 parameters, or the two definitions as written.
@@ -621,7 +632,7 @@ work = "/var/lib/rpps"
 ```
 
 ```
-rpps serve --config /etc/rpps/serve.toml --install-service
+rpps serve --settings /etc/rpps/serve.toml --install-service
 ```
 
 The page has no password (see above): `--host 0.0.0.0` is for a network you trust, and with `--allow-tx` anyone on it can

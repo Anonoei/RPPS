@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .. import _strings
 from .._definitions_doc import rows as _rows
-from .common import CATEGORIES, _capture, _capture_args, _front_args, _param_arg, _params, _rate_hint, _show, _size
+from .common import CATEGORIES, _capture, _config_args, _capture_args, _front_args, _param_arg, _params, _rate_hint, _show, _size
 
 _s = _strings.of(__name__)
 
@@ -495,6 +495,7 @@ def add_ls(sub):
     p_ls.add_argument("--all", action="store_true", help=_s.also_the_abstract_parents_other_definitions())
     p_ls.add_argument("--blind", action="store_true",
                       help=_s.only_what_the_blind_tools_survey())
+    _config_args(p_ls)
     p_ls.set_defaults(fn=cmd_ls)
 
 def add_steps(sub):
@@ -526,6 +527,7 @@ def add_show(sub):
     p_show.add_argument("ref", help=_s.resource_name())
     p_show.add_argument("--param", action="append", default=[], metavar="NAME=VALUE",
                         help=_s.fill_the_params_in_this_one())
+    _config_args(p_show)
     p_show.set_defaults(fn=cmd_show)
 
 def add_check(sub):
@@ -542,6 +544,7 @@ def add_check(sub):
     p_ck.add_argument("--delay", type=float, default=0.0, help=_s.air_the_signal_this_many_samples())
     p_ck.add_argument("--clock", type=float, default=0.0, help=_s.air_the_sample_clocks_this_many())
     p_ck.add_argument("--block", type=int, help=_s.air_samples_a_receiver_call_default())
+    _config_args(p_ck)
     p_ck.set_defaults(fn=cmd_check)
 
 def add_trace(sub):
@@ -558,6 +561,7 @@ def add_trace(sub):
     p_t.add_argument("--set", action="append", default=[], metavar="STEP.KEY=VALUE", help=_s.change_a_key_of_a_step())
     p_t.add_argument("--sweep", metavar="NAME=A,B,C", help=_s.run_once_for_each_value_of())
     p_t.add_argument("--messages", type=int, default=0, metavar="N", help=_s.show_the_fields_of_the_first())
+    _config_args(p_t)
     p_t.set_defaults(fn=cmd_trace)
 
 def cmd_compare(args):
@@ -593,6 +597,7 @@ def add_compare(sub):
     _param_arg(p_c, "a parameter of --profile")
     p_c.add_argument("--frame", type=int, help=_s.samples_a_frame_default_the_profile())
     p_c.add_argument("--tol", type=float, help=_s.an_error_over_this_much_of())
+    _config_args(p_c)
     p_c.set_defaults(fn=cmd_compare)
 
 def add_new(sub):
@@ -612,6 +617,7 @@ def add_graph(sub):
     out.add_argument("--mermaid", action="store_true", help=_s.a_mermaid_flowchart())
     out.add_argument("--html", metavar="FILE", help=_s.write_a_self_contained_page())
     out.add_argument("--json", action="store_true", help=_s.the_chart_s_data())
+    _config_args(p_gr)
     p_gr.set_defaults(fn=cmd_graph)
 
 def add_fmt(sub):

@@ -92,7 +92,8 @@ function fold() {
 
 function side() {
     $("bursts-find").disabled = !file || !!busy;
-    $("bursts-said").textContent = busy ?? refused ?? (!file || !found ? "" : !found.total && found.groups.every(g => g.hand) ? `systems set up by hand, of ${file}` :
+    $("bursts-said").textContent = busy ?? refused ?? (!file || !found ? "" : !found.total && !found.groups.length ? `no bursts in ${sec(found.seconds)} of ${file}` :
+        !found.total && found.groups.every(g => g.hand) ? `systems set up by hand, of ${file}` :
         `${found.total} bursts in ${sec(found.seconds)} of ${file}${found.seconds < 0.999 * found.length ? ` (of ${sec(found.length)})` : ""}` +
         `${found.total > found.bursts.length ? `, the ${found.bursts.length} biggest drawn` : ""}`);
     $("systems-part").hidden = !found?.groups.length;

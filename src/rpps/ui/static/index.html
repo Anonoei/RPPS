@@ -24,30 +24,32 @@
     <span id="folder"></span>
     <span id="source" class="muted"></span>
     <span id="clock" class="muted"></span>
-    <span id="note" class="warning"></span>
+    <span id="note" class="warning" role="status" title="click to dismiss"></span>
     <span class="right muted" id="counts"></span>
 </div>
 <div id="drop" aria-hidden="true" hidden><span>Drop the file to open it in the Workbench</span></div>
 <datalist id="radios"></datalist>
 <div class="body" id="view-monitor" hidden>
+    <div id="run-control" class="toolbar" role="group" aria-label="the run">
+        <span id="run-state"><span id="run-dot" class="status"></span> <strong id="run-word">Idle</strong> <span id="run-about" class="muted"></span></span>
+        <button type="button" id="start-run" class="primary">▶ Start</button>
+        <button type="button" id="pause" class="primary" hidden title="hold the run: the radio stays open, and nothing is read into it until it goes on">❚❚ Pause</button>
+        <button type="button" id="halt" class="danger" hidden title="end the run; it stays under Runs">■ Stop</button>
+        <span id="run-shown" role="group" aria-label="the run shown">
+            <strong id="shown-name">no run shown</strong>
+            <span id="shown-about" class="muted"></span>
+            <button type="button" id="back-running" hidden>Back to the running run</button>
+        </span>
+        <span id="run-status" role="status" hidden></span>
+        <span class="right muted" id="shown-counts"></span>
+        <button type="button" id="run-plots" title="persistence, and the signals' bursts in time and frequency">Plots</button>
+        <span id="changed" hidden>
+            <span></span>
+            <button type="button" id="restart" title="stop, and start again with these settings">Restart with these</button>
+            <button type="button" id="revert" title="back to the settings the run started with">Revert</button>
+        </span>
+    </div>
     <div class="side">
-        <section id="run-control" class="card" aria-labelledby="run-head">
-            <h4 id="run-head">Run</h4>
-            <div id="run-state"><span id="run-dot" class="status"></span> <strong id="run-word">Idle</strong> <span id="run-about" class="muted"></span></div>
-            <div class="actions">
-                <button type="button" id="start-run" class="primary">▶ Start</button>
-                <button type="button" id="pause" class="primary" hidden title="hold the run: the radio stays open, and nothing is read into it until it goes on">❚❚ Pause</button>
-                <button type="button" id="halt" class="danger" hidden title="end the run; it stays under Runs">■ Stop</button>
-            </div>
-            <div id="run-status" role="status" hidden></div>
-            <div id="changed" hidden>
-                <span></span>
-                <div class="actions">
-                    <button type="button" id="restart" title="stop, and start again with these settings">Restart with these</button>
-                    <button type="button" id="revert" title="back to the settings the run started with">Revert</button>
-                </div>
-            </div>
-        </section>
         <details class="section card" id="sec-radio" open hidden>
             <summary>Radio <small>applies at once</small></summary>
             <div id="radio-controls"></div>
@@ -79,13 +81,6 @@
         <details class="section card" id="log" hidden><summary>Log <small>the run's output</small></summary><pre></pre></details>
     </div>
     <div class="left">
-        <div class="toolbar" id="showing">
-            <strong id="shown-name">no run shown</strong>
-            <span id="shown-about" class="muted"></span>
-            <span class="right muted" id="shown-counts"></span>
-            <button type="button" id="run-plots" title="persistence, and the signals' bursts in time and frequency">Plots</button>
-            <button type="button" id="back-running" hidden>Back to the running run</button>
-        </div>
         <div id="empty" class="muted">
             <p>Nothing shown yet. Choose a source on the left, then start a run, or pick an earlier run under <strong>Runs</strong>.</p>
             <button type="button" id="empty-start" class="primary">▶ Start</button>
@@ -104,7 +99,7 @@
                 <option value="30" selected>30 s</option>
                 <option value="60">60 s</option>
             </select></label>
-            <span id="drawn" hidden><span></span> <button type="button" id="drawn-open" title="open that part of the run's file in the Workbench">Open in Workbench</button> <button type="button" id="drawn-drop" title="drop the box (Esc)">✕</button></span>
+            <span id="drawn" hidden><span></span> <button type="button" id="drawn-open" title="open that part of the run's file in the Workbench">Open in Workbench</button> <button type="button" id="drawn-drop" class="x" title="drop the box (Esc)" aria-label="drop the box">✕</button></span>
         </div>
         <canvas id="spectrum" title="spectrum now; click a boxed signal" hidden></canvas>
         <canvas id="map" title="signals by frequency (across) and time (down, newest on top); click one, or drag a box of your own"></canvas>
@@ -233,7 +228,7 @@
             <div id="adder" hidden>
                 <section class="mode auto">
                     <div class="head"><strong>✦ Automatic</strong>
-                        <button type="button" id="build" class="primary" title="search layer after layer from the last one, and add what is found">Search and add</button></div>
+                        <button type="button" id="build" class="primary" title="tries each layer in turn, from the last one, and adds what it finds">Search and add</button></div>
                     <small class="muted">tries each layer in turn, from the last one, and adds what it finds</small>
                 </section>
                 <section class="mode options">
@@ -273,11 +268,11 @@
             <span class="cluster" role="group" aria-label="find signals"><span class="muted">Find signals</span>
             <button type="button" id="survey" title="find the signals in the spectra and waterfalls shown, and box each one">Survey</button>
             <label title="again each time what is shown changes"><input type="checkbox" id="surveying"> keep surveying</label>
-            <span id="surveyed" class="muted"></span>
             <button type="button" id="hand-open" title="set up a signal yourself: a continuous one or a system of bursts, to try on the file">Add signal…</button>
             <button type="button" id="bursts-find" title="every burst of the file, at every frequency, sorted into systems">Find bursts</button>
+            <span id="surveyed" class="muted"></span>
             <span id="bursts-said" class="muted"></span></span>
-            <span id="selection" hidden><span></span> <button type="button" title="drop the selection (Esc)">✕</button></span>
+            <span id="selection" hidden><span></span> <button type="button" class="x" title="drop the selection (Esc)" aria-label="drop the selection">✕</button></span>
         </div>
         <div id="panes"></div>
         <section id="in-file" aria-label="what is in the file">
@@ -401,15 +396,19 @@
         </div>
         <input type="search" id="prof-filter" placeholder="find: gmsk, maritime, M.1371…" title="only those holding every word typed">
         <div id="prof-levels" class="rows"></div>
+        <div id="defs-levels" class="rows" hidden></div>
         <div id="prof-count" class="muted"></div>
         <div id="prof-tree"></div>
     </div>
     <div class="main" id="prof-main">
-        <div id="prof-empty" class="muted">Choose a profile to see what it does.</div>
+        <div id="prof-empty" class="muted">Choose a profile or a definition to see what it does.</div>
         <div id="prof-head" hidden>
             <div class="toolbar">
                 <strong id="prof-name"></strong>
                 <span id="prof-standard" class="muted"></span>
+                <span class="right" id="prof-def-actions" hidden>
+                    <button type="button" id="prof-compare-def" title="this definition beside another of its kind: their pictures, on the same axes">Compare…</button>
+                </span>
                 <span class="right" id="prof-actions">
                     <button type="button" id="prof-new" title="a profile of your own that starts as this one">New from this…</button>
                     <button type="button" id="prof-compare" title="this profile beside another: what differs">Compare…</button>
@@ -458,6 +457,7 @@
 <script src="ask.js"></script>
 <script src="frame.js"></script>
 <script src="code.js"></script>
+<script src="graph.js"></script>
 <script src="plots.js"></script>
 <script src="dock.js"></script>
 <script src="figure.js"></script>
@@ -467,6 +467,7 @@
 <script src="workbench.js"></script>
 <script src="bursts.js"></script>
 <script src="generator.js"></script>
+<script src="charts.js"></script>
 <script src="profiles.js"></script>
 <script src="palette.js"></script>
 <script src="resize.js"></script>

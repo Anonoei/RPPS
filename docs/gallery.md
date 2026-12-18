@@ -26,3 +26,10 @@ A signal opened from the monitor, taken down to its bits.
 ![The Workbench's burst systems, the map of every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
 
 A 16-channel hopper's channels and hop sequence, learned from its bursts.
+
+## A profile's flow chart
+
+![The Profiles view: DVB-S2's receiver as a flow chart, its header step selected with the definitions it reads](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_profiles.png)
+
+A profile's steps drawn in receive order, with the frame fields that set later steps as dashed lines; a step opens to what it
+does and the definitions it reads, with their fields.

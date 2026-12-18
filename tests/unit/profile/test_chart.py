@@ -36,9 +36,20 @@ def test_the_page_draws_every_step_and_what_it_holds():
     every = list(steps(c.data["steps"]))
     assert c.data["memory"] == sum(s.get("bytes", 0) for s in every) > 2**16
     page = c.html()
-    assert page.count('class="node"') == len(every) and "<svg class=\"flow\"" in page and "of arrays as built" in page
+    assert page.count('class="node"') == len(every) and "<svg class=\"flow nocontrols\"" in page and "of arrays as built" in page
     assert page.count('class="ctl"') and "of arrays as built" in c.text()
     assert "memory" not in rp.profile.chart("fec/block/rs/204_188").data
+
+def test_the_graph_is_the_flow_chart_as_data():
+    c = rp.profile.chart("gsm/downlink")
+    g = c.graph()
+    nodes = [p for p in g["parts"] if p["t"] == "node"]
+    assert [n["i"] for n in nodes] == list(range(len(nodes))) and len(g["steps"]) == len(nodes)
+    assert [n["id"] for n in nodes] == [s["id"] for s in g["steps"]]
+    assert {"end", "edge", "frame", "text", "control"} <= {p["t"] for p in g["parts"]}
+    assert all(0 <= n["x"] and n["x"] + n["w"] <= g["width"] and n["y"] + n["h"] <= g["height"] for n in nodes)
+    assert any(n["branch"] for n in nodes) and any(p["t"] == "control" and p["from"] == "sch" for p in g["parts"])
+    assert c.html().count('class="node"') == len(nodes) # (the exported page draws these)
 
 def test_params_choose_the_variant():
     c = rp.profile.chart("dvbsh/ofdm", constellation="16qam")

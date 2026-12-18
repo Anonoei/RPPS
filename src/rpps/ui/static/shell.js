@@ -21,6 +21,17 @@ const button = (text, go) => {
     return b;
 };
 
+// the one close button: a square ✕ that says what it closes
+const closer = (go, title = "close") => {
+    const b = button("✕", go);
+    b.className = "x";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    return b;
+};
+
+$("note").addEventListener("click", e => { e.currentTarget.textContent = ""; }); // (a message is dismissed by a click on it)
+
 // a menu at the pointer (a right-click): items are [text, what to do, whether it is off]; gone at the next click, key or scroll
 const context = (event, items) => {
     event.preventDefault();

@@ -80,6 +80,8 @@ function draw() {
             const b = make("button", text);
             b.type = "button";
             b.title = title;
+            b.setAttribute("aria-label", title);
+            if (text === "✕") b.className = "x";
             b.disabled = off;
             b.addEventListener("click", () => { act(); changed(); });
             head.append(b);

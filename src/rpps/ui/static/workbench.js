@@ -403,8 +403,7 @@ function tabs() {
         shown.title = i === 0 ? "the file's own chain" : "this system's chain: its bursts cut out and the steps after them";
         tab.append(shown);
         if (i > 0) {
-            const close = button("✕", () => shell.send({type: "tab_close", tab: i}));
-            close.title = "close this chain";
+            const close = closer(() => shell.send({type: "tab_close", tab: i}), "close this chain");
             close.setAttribute("aria-label", `close ${name}`);
             tab.append(close);
         }
@@ -433,7 +432,7 @@ function constellations() {
 function gave(l, assumed = false) {
     let text = l.rep === "messages" || l.messages ? `${l.messages.toLocaleString()} ${l.bursts ? "bursts" : "messages"}`
         : `${l.count.toLocaleString()} ${l.rep}`;
-    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} a symbol${assumed ? " (assumed)" : ""}`;
+    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} samples a symbol${assumed ? " (assumed)" : ""}`;
     if (l.rep === "symbols") text += ` · ${hz(l.Fs, "Bd")}`;
     if (l.words) {
         const good = l.words.words - l.words.failed;
@@ -1050,15 +1049,14 @@ function frame(p, rep, type, why) {
         head.append(png);
     }
     measurable(p, body);
-    const close = button("✕", () => {
+    const close = closer(() => {
         if (panes.length < 2) return;
         watched.unobserve(p.box.children[1]);
         panes = panes.filter(q => q !== p);
         for (const q of panes) if (q.type) q.plot ??= q.type; // (an unchosen plot goes by the view's place: these keep theirs)
         docked.render();
         keep();
-    });
-    close.title = "close this view";
+    }, "close this view");
     close.classList.add("dock-close");
     const max = docked.maximizer(p);
     max.classList.add("right");
@@ -1570,10 +1568,9 @@ function list_boxes() {
     $("marked-list").replaceChildren(...all.map((entry, i) => {
         const row = el("li");
         const where = entry.set.layer ? ` (layer ${entry.set.layer})` : "";
-        const cut = button("Cut out", () => cut_out(entry)), drop = button("✕", () => drop_box(entry));
+        const cut = button("Cut out", () => cut_out(entry)), drop = closer(() => drop_box(entry), "remove this box");
         const search = button("Search", () => cut_out(entry, true));
         search.title = "cut it out, then search for what comes next";
-        drop.title = "remove this box";
         row.append(el("b", String(i + 1)), el("span", told(entry) + where), cut, search, drop);
         return row;
     }));

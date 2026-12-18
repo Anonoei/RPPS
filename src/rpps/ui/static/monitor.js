@@ -439,7 +439,10 @@ const HEARD = {
         heard.set(msg.id, [...msg.reset ? [] : heard.get(msg.id) ?? [], ...msg.items].slice(-MESSAGES));
         if (msg.id === chosen) addMessages(msg.items, msg.reset);
     },
-    error: msg => { $("note").textContent = msg.text; },
+    error: msg => {
+        if (msg.asked === "figure" && run_plot?.body.isConnected) plot_empty(msg.text);
+        else $("note").textContent = msg.text;
+    },
     figure: msg => plotted(msg),
 };
 const handle = msg => HEARD[msg.type]?.(msg);
@@ -453,7 +456,18 @@ function ask_plot() {
 }
 function plotted(msg) {
     if (run_plot?.p.type !== msg.plot || !run_plot.body.isConnected) return;
+    const fig = msg.figure;
+    if (!fig?.panels?.length && fig?.note) { plot_empty(fig.note); return; } // (nothing to draw: said in words, in the middle)
+    run_plot.body.hidden = false;
+    if (run_plot.empty) run_plot.empty.hidden = true;
     figures.draw(run_plot.p, run_plot.body, new TextEncoder().encode(JSON.stringify(msg.figure)).buffer);
+}
+// what the dialog of the run's plots says in place of a plot it has nothing to draw for
+function plot_empty(text) {
+    run_plot.body.hidden = true;
+    if (!run_plot.empty) { run_plot.empty = el("p", "", "run-plot-empty muted"); run_plot.body.before(run_plot.empty); }
+    run_plot.empty.textContent = text;
+    run_plot.empty.hidden = false;
 }
 function plot_of(type) {
     const p = {type, opts: run_plot.p?.opts ?? {}, view: null}, body = el("div", undefined, "content run-figure");
@@ -470,6 +484,8 @@ function open_plots() {
     menu.append(...Object.entries(RUN_PLOTS).map(([value, text]) => Object.assign(el("option", text), {value})));
     let body = plot_of("persistence");
     menu.addEventListener("change", () => {
+        run_plot.empty?.remove();
+        run_plot.empty = null;
         const next = plot_of(menu.value);
         body.replaceWith(next);
         body = next;
@@ -526,6 +542,7 @@ function header() {
     for (const s of kept) { now += there(s); got += received(s); }
     $("shown-counts").textContent = monitor.folder ? `${kept.length} signal${kept.length === 1 ? "" : "s"}, ${now} there now, ${got} received` : "";
     $("empty").hidden = !!monitor.folder;
+    $("empty").parentElement.classList.toggle("no-run", !monitor.folder); // (with nothing shown, the map and table are not drawn empty)
     $("back-running").hidden = !going || !runs.includes(going) || monitor.folder === going;
 }
 
@@ -739,7 +756,7 @@ function waterfall() {
 // the time the map spans: with a spectrum, that of its rows up to the span chosen, then rolling; else the whole run
 function times() {
     const first = rows.length ? Math.max(0, rows[0].time - (rows[1] ? rows[1].time - rows[0].time : rows[0].time)) : 0;
-    const to = Math.max(first + 1e-3, monitor.time, rows.at(-1)?.time ?? 0);
+    const to = Math.max(first + 1e-3, rows.length ? rows.at(-1).time : monitor.time); // (with a spectrum, its newest row is at the top: not the run's clock, which can be ahead)
     const from = rows.length ? Math.max(first, to - Number($("span").value)) : 0;
     return [from, to];
 }
