@@ -153,7 +153,7 @@ function stated(msg) {
     if (msg.profiles) $("profiles").replaceChildren(...msg.profiles.map(p => el("option", p)));
     document.body.classList.toggle("has-file", !!msg.layers?.length);
     const another = !state || msg.file !== state.file;
-    const changed = another || JSON.stringify(msg.layers) !== JSON.stringify(state.layers);
+    const changed = another || msg.tab !== state.tab || JSON.stringify(msg.layers) !== JSON.stringify(state.layers); // (another chain of the file: another set of layers)
     const carded = changed || msg.cf !== state.cf;
     const grew = another || msg.layers.length > state.layers.length;
     const steps = state && !another ? state.layers.length : 0;
@@ -302,7 +302,9 @@ const HEARD = {
     },
     busy: msg => busy({what: msg.what, since: performance.now() - msg.seconds * 1000}),
     progress: msg => {
-        $("busy-text").textContent = msg.total ? `${msg.text} (${msg.done} of ${msg.total})` : msg.text;
+        const seconds = working ? (performance.now() - working.since) / 1000 : 0;
+        const left = msg.total && msg.done > 0 && seconds > 3 ? Math.max(0, Math.round(seconds * (msg.total - msg.done) / msg.done)) : null; // (a guess, from the pace so far)
+        $("busy-text").textContent = msg.total ? `${msg.text} (${msg.done} of ${msg.total}${left === null ? "" : `, about ${left} s left`})` : msg.text;
         if (msg.total) $("busy-bar").value = msg.done / msg.total;
         else $("busy-bar").removeAttribute("value"); // (how much is left is not known)
     },
@@ -389,8 +391,30 @@ function binary(buffer) {
 
 const here = () => shell.is("workbench");
 
+// the chains of the file: its own and one for each burst system taken apart (Demodulate)
+function tabs() {
+    const names = state.tabs ?? [], was = $("chain-tabs").dataset.tab;
+    if (was !== String(state.tab)) { $("chain-tabs").dataset.tab = state.tab; $("side-scroll").scrollTop = 0; }
+    $("chain-tabs").hidden = names.length < 2;
+    $("chain-tabs").replaceChildren(...names.map((name, i) => {
+        const tab = el("div", undefined, i === state.tab ? "tab current" : "tab"), shown = button(name, () => { if (i !== state.tab) shell.send({type: "tab", tab: i}); });
+        shown.setAttribute("role", "tab");
+        shown.setAttribute("aria-selected", i === state.tab);
+        shown.title = i === 0 ? "the file's own chain" : "this system's chain: its bursts cut out and the steps after them";
+        tab.append(shown);
+        if (i > 0) {
+            const close = button("✕", () => shell.send({type: "tab_close", tab: i}));
+            close.title = "close this chain";
+            close.setAttribute("aria-label", `close ${name}`);
+            tab.append(close);
+        }
+        return tab;
+    }));
+}
+
 function header() {
     if (!here()) return;
+    tabs();
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
     $("clock").textContent = "";
@@ -579,7 +603,9 @@ function chain() {
     $("profile-group").hidden = !state.layers.length;
     undoable();
     $("history").hidden = !state.layers.length;
-    $("save-button").disabled = $("profile-download").disabled = chained(state.layers).length < 2 || chained(state.layers).some(l => l.error);
+    const empty = chained(state.layers).length < 2, failed = chained(state.layers).some(l => l.error);
+    $("save-button").disabled = $("profile-download").disabled = empty || failed;
+    $("save-hint").textContent = empty ? "Add a step first: there is nothing to save yet." : failed ? "A step has an error: take it back to save." : "";
     for (const p of panes) if (p.box) layers_of(p);
 }
 
@@ -1491,6 +1517,7 @@ function survey() {
 }
 
 // what a survey found takes the place of what the last one of those samples did; the boxes drawn stay
+let hand_read = null; // (a function, while "Add signal…" waits for a survey to read a continuous signal off)
 function surveyed(layer, {start, from, length}, found) {
     const set = boxes_of(layer), top = Math.min(1, start / (state.layers[layer].count || 1));
     const seconds = share => from + (top + share * (1 - top)) * length;
@@ -1499,6 +1526,7 @@ function surveyed(layer, {start, from, length}, found) {
         time: (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
     $("surveyed").textContent = `${found.length} signal${found.length === 1 ? "" : "s"} found`;
     list_boxes();
+    if (hand_read) { const read = hand_read; hand_read = null; read(set.items.filter(box => !box.drawn)); }
 }
 
 // a box taken out as steps (the server's `cut`). One a survey found is given some room round it
@@ -1543,8 +1571,10 @@ function list_boxes() {
         const row = el("li");
         const where = entry.set.layer ? ` (layer ${entry.set.layer})` : "";
         const cut = button("Cut out", () => cut_out(entry)), drop = button("✕", () => drop_box(entry));
+        const search = button("Search", () => cut_out(entry, true));
+        search.title = "cut it out, then search for what comes next";
         drop.title = "remove this box";
-        row.append(el("b", String(i + 1)), el("span", told(entry) + where), cut, drop);
+        row.append(el("b", String(i + 1)), el("span", told(entry) + where), cut, search, drop);
         return row;
     }));
     panes.forEach(p => p.box && boxed(p));
@@ -2516,6 +2546,84 @@ shell.view("workbench", {
     shown() { if (state) { chain(); header(); look(); } },
     opened: () => !!state?.layers.length,
 });
-}
 
 $("origin-back").addEventListener("click", () => $("tabs").querySelector('[data-tab="monitor"]').click());
+
+// a signal set up by hand: a continuous one is a box of the first layer; a system of bursts is told to the server, which lists it
+// with those found (and demodulates them as any)
+{
+    const kind = () => document.querySelector("input[name=hand-kind]:checked").value;
+    const unit_for = hz => hz >= 2e6 ? ["MHz", 1e6] : hz < 2e3 ? ["Hz", 1] : ["kHz", 1e3]; // (the unit that reads well for a width)
+    const field = id => { const v = $(id).value.trim(); return v === "" ? null : Number(v); };
+    const show = () => {
+        const bursts = kind() === "bursts";
+        $("hand-continuous").hidden = bursts;
+        $("hand-bursts").hidden = !bursts;
+        $("hand-center-unit").textContent = state?.cf ? "MHz" : "kHz from the center";
+        $("hand-help").textContent = bursts
+            ? "Channels, their width and when each burst comes: the system is listed with the bursts found, to plan and demodulate."
+            : "A box on the signal, as if drawn: cut it out, and search it for what is in it.";
+        $("hand-said").textContent = "";
+    };
+    document.querySelectorAll("input[name=hand-kind]").forEach(r => r.addEventListener("change", show));
+    // the boxes of the file's own samples, to read a system off
+    const hand_boxes = () => listed().filter(({set}) => set.layer === 0);
+    $("hand-open").addEventListener("click", () => {
+        if (!state?.layers?.length) { $("note").textContent = "open a file first"; return; }
+        $("hand-box").replaceChildren(new Option("none: use the center and width"), ...hand_boxes().map((entry, i) => new Option(`${i + 1} · ${told(entry)}`, String(i))));
+        show();
+        $("hand").showModal();
+    });
+    $("hand-find").addEventListener("click", () => {
+        const at = $("hand-box").value, boxes = hand_boxes();
+        let low, high, first = null, last = null;
+        if (at !== "") {
+            ({low, high} = boxes[Number(at)].box);
+            [first, last] = boxes[Number(at)].box.time ?? [null, null];
+        } else if (field("hand-center") !== null && field("hand-width") !== null) { // (the channels, from the first on)
+            const unit = Number($("hand-unit").value), wide = kind() === "bursts" ? Math.max(0, (field("hand-count") ?? 1) - 1) * (field("hand-spacing") ?? 0) * unit : 0;
+            const middle = hertz("hand-center") - (state.cf ?? 0);
+            low = middle - field("hand-width") * unit / 2; high = middle + wide + field("hand-width") * unit / 2;
+        } else { $("hand-said").textContent = "choose a box, or give a center and width to look round"; return; }
+        if (kind() === "bursts") {
+            $("hand-said").textContent = "";
+            shell.send({type: "bursts_measure", low, high, first, last});
+            return;
+        }
+        // a continuous signal: the survey's, the one that most of the box is on
+        if (asked.has(0)) { $("hand-said").textContent = "a survey is running: try again in a moment"; return; }
+        $("hand-said").textContent = "looking…";
+        hand_read = found => {
+            const over = b => Math.min(high, b.high) - Math.max(low, b.low);
+            const best = found.filter(b => over(b) > 0 && (first === null || !b.time || (b.time[1] >= first && b.time[0] <= last)))
+                .sort((x, y) => over(y) / (y.high - y.low) - over(x) / (x.high - x.low) || over(y) - over(x))[0];
+            if (!best) { $("hand-said").textContent = "no signal was found in the box: draw it round the signal, or widen it"; return; }
+            $("hand-center").value = Number((((best.low + best.high) / 2 + (state.cf ?? 0)) / (state.cf ? 1e6 : 1e3)).toPrecision(9));
+            { const [name, by] = unit_for(best.high - best.low); $("hand-unit").value = by; $("hand-width").value = Number(((best.high - best.low) / by).toPrecision(4)); }
+            $("hand-from").value = best.time ? Number(best.time[0].toPrecision(6)) : "";
+            $("hand-to").value = best.time ? Number(best.time[1].toPrecision(6)) : "";
+            $("hand-said").textContent = `found a signal${best.snr == null ? "" : ` of ${best.snr.toFixed(0)} dB`}${best.baud ? ` at ${hz(best.baud, "Bd")}` : ""}. Change what is not right, then Add.`;
+        };
+        asked.set(0, {start: first_shown(), ...looked()});
+        shell.send({type: "survey", layer: 0, start: first_shown()});
+    });
+    $("hand-cancel").addEventListener("click", () => $("hand").close());
+    const hertz = id => field(id) * (state?.cf ? 1e6 : 1e3); // [Hz] (absolute, with a center; else from it)
+    $("hand-form").addEventListener("submit", e => {
+        e.preventDefault();
+        const unit = Number($("hand-unit").value), width = field("hand-width") * unit;
+        if (kind() === "continuous") {
+            const middle = hertz("hand-center") - (state.cf ?? 0), from = field("hand-from"), to = field("hand-to");
+            const time = from === null && to === null ? null : [from ?? 0, to ?? state.layers[0].count / state.layers[0].Fs];
+            boxes_of(0).items.push({low: middle - width / 2, high: middle + width / 2, time, drawn: true});
+            list_boxes();
+            $("hand").close();
+            return;
+        }
+        shell.send({type: "bursts_add", center: hertz("hand-center"), width, count: field("hand-count") ?? 1, spacing: (field("hand-spacing") ?? 0) * unit,
+                    length: (field("hand-length") ?? 0) / 1e3, period: (field("hand-period") ?? 0) / 1e3, start: (field("hand-start") ?? 0) / 1e3,
+                    hops: $("hand-hops").checked});
+        $("hand").close();
+    });
+}
+}

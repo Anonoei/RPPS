@@ -121,7 +121,8 @@ monitoring it. It is then listed under **Recording**: **Start** monitors it, and
 `captures/` of its folder: the newest 4 million, of 500 signals at most). Choose a signal and press **Open in
 Workbench**; it opens with a note of what the Monitor made of it (and **Back to the Monitor**). A monitor started in a shell does the same with `--keep`.
 
-**Right-click** a signal in the table for open in the Workbench, try again and copy the frequency; a step of the Workbench's chain for edit, move and remove; a box for cut out, cut out and search, measure and delete.
+**Drag** across the waterfall for a box of your own (its band, and the time): **Open in Workbench** cuts that part of the
+file the run read out in the Workbench (a run of a radio has no file to cut). **Right-click** a signal in the table for open in the Workbench, try again and copy the frequency; a step of the Workbench's chain for edit, move and remove; a box for cut out, cut out and search, measure and delete.
 
 **The signal table** numbers each signal as its box on the map is, and can be sorted by any column (click its head: again
 reverses it, a third time goes back to the best first), filtered by what you type (number, frequency, answer) and by
@@ -159,6 +160,9 @@ off one reaches it as a recording, or as a signal's samples (**Open in Workbench
 
 - **Draw one.** Drag across a signal on a spectrum (the band), or round it on a waterfall or the **whole file** view
   (the band and the time; a box as tall as the plot keeps all of the time).
+- **Type one.** **Add signal…** (above the views), **Continuous**: its center, width and, if it comes and goes, from
+  when to when. It is a box as if drawn. You will not know them exactly: draw a rough box round the signal, choose it
+  under **Find it in** and press **Find**, and the survey's signal in it fills them in.
 - **Survey**, above the views, boxes every signal in the spectra and waterfalls shown (what `rp.analysis.survey` finds:
   on a waterfall, over the time each is on). **keep surveying** does it again each time what is shown changes. The sidelobes of a strong signal can come out as signals of their own.
 
@@ -485,36 +489,45 @@ there:
    `rpps monitor --keep`).
 2. Press **Search and add**. For a keyed remote this finds the shift, a low-pass, the bursts, the demodulator, the symbol
    timing and the demapper: the bits of each burst.
-3. In a **raster** view, set the row to one burst's length (here 492 bits in 3 bursts: 164). The preamble, the sync
+3. In a **raster** view, set the row to one burst's length (here 514 bits in 3 bursts: 171). The preamble, the sync
    word and whatever else repeats line up; the strip above the rows marks the constant columns.
 
-![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
+![An unknown remote's bursts in the Workbench: each burst's bits as a message, as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
 
 From there **Read the messages** compares the bursts for fields, counters and checks; it has more to go on the more
 bursts there are, so record (in the Monitor) or keep a longer stretch if three are not enough.
 
 ## Bursts, time plans and frequency plans
 
-The bursts are part of the **Workbench**, not a page of their own: **Find bursts** (above the steps) looks through the
-open file (its first minute), at every frequency at once, and then a map of every burst appears above the views, with the
-systems they make above the steps. It is for what comes and goes: TDMA, hoppers, remotes.
+The bursts are part of the **Workbench**, not a page of their own: **Find bursts** (in the toolbar, beside **Survey**)
+looks through the open file (its first minute), at every frequency at once. It is for what comes and goes: TDMA,
+hoppers, remotes. What it finds is one list under the views, **Burst systems**, a row for each; Survey's boxes and
+the bursts you marked sit above it in the same place.
 
-![The burst map in the Workbench: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
+![The burst systems of the Workbench: each with its time plan, what it is and its demodulator, under a map of every burst on time against frequency, a hopper's channels and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
 
-1. Open a file, then press **Find bursts**. Each burst is drawn on time (across) against frequency
-   (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
-   double-click cuts it out, as a box does.
-2. The bursts are sorted into **systems**: those of one width, on one grid of channels. Choosing one lists its channels
-   (its frequency plan) and how many bursts each holds. Gray bursts are the radio's own (its leakage at the center, the
-   band edges, a strong burst's keying) and are in no system.
+0. To say what the bursts are yourself, press **Add signal…** and choose **Bursts**. Draw a box round them first (or give a
+   center and width), choose it under **Find it in** and press **Find**: it measures the bursts in the box and fills in the rest, which you can change.
+   The form asks for the first channel's center, the
+   width, how many channels and their spacing, how long each burst lasts, how often one comes (start to start) and when the
+   first does. **hops** puts the bursts one after another on the channels in turn; without it every channel has one that
+   often. The system is listed (marked *set by hand*) with those found, and **Time plan**, **What is it?** and
+   **Demodulate** work on it: the bursts are cut where you said, so say when they come. **Find bursts** keeps them.
+1. Open a file, then press **Find bursts**. The bursts are sorted into **systems**: those of one width, on one grid
+   of channels. Choosing one lists its channels (its frequency plan) and how many bursts each holds. Gray bursts are the
+   radio's own (its leakage at the center, the band edges, a strong burst's keying) and are in no system.
+2. Under the list, the **Burst map** draws each burst on time (across) against frequency (up): the wheel zooms the
+   time (with Shift, the frequency), a drag moves, a click says what one burst is, and a double-click cuts it out, as
+   a box does.
 3. **Time plan** learns when its bursts come: the unit (slot) they are timed in, the frame that repeats, and its slots.
    Under **Folded on the frame**, the bursts are folded on it, a row a channel, with the slots boxed; the line under it gives the channels
    in the frame's time order (a hopper's sequence). The line beside **Fold every** says how many bursts the plan
    explains: check it. Type another length (or **÷2**, **×2**) to see for yourself whether the bursts line up.
-4. **Demodulate** puts the system's receive steps in place of the chain's. For FSK and on-off keying that is all the way
+4. **Demodulate** opens the system's receive steps as a **second chain**, a tab above the steps beside the file's own,
+   so your steps stay as they were. For FSK and on-off keying the chain goes all the way
    to bits. For anything else it is one step, **Find bursts**, which cuts every burst out of every channel of the system:
    then **Look for options** (or **+ Add next step**) as on any file, and each step runs on each burst. At the end of the chain a
-   burst is a message. **↶ Undo** takes it back.
+   burst is a message. The tab's **✕** closes it, and **↶ Undo** takes back a step of the one shown.
 5. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
    them.
 6. **Save** writes the plan into `--dest`, as `plan/guess/<name>`, which `rp.plan.load("guess/<name>")` reads.
@@ -522,6 +535,17 @@ systems they make above the steps. It is for what comes and goes: TDMA, hoppers,
 The same from a script is `rp.analysis.burst`: `find`, `.groups()`, `learn_plan`, `check_plan`, `trial`,
 and a trial's `symbol_steps` and `cut_steps`. Carriers whose
 bands touch can be seen as one wide burst where they send at once.
+
+## The page itself
+
+- The views are tabs: **←** and **→** move between them. A segment (File, Stream, Recording) says which is chosen to screen readers.
+- A file dragged over the page shows where it will go (the Workbench); drop it anywhere.
+- **Delete**, **Rename** and the check before the Workbench's file is replaced ask in the page, and Delete says how much goes (the
+  runs and their size).
+- When the server is gone the banner says when it was last there and when the page tries again; **Try now** does it at once.
+  What is on the page can still be looked through.
+- The Monitor's holds, boxes, waterfall length and filter are kept in the browser (the address, if it says them, wins).
+- Widths in the signal table read in Hz, kHz or MHz by the widest.
 
 ## From another machine
 

@@ -61,8 +61,11 @@ one stream that never stops, its idle between); {"type": "tap", "tap"} says how 
 and what file is open ("opened"). A "start" of symbols or bits searches them in the workbench.
 Bursts (a part of the workbench page: its burst map and systems): "bursts_find" looks through the workbench's file (a new state: its bursts and systems); "bursts_plan"
 {"group"} gives {"type": "plan"}, "bursts_try" {"group"} {"type": "trial"}, "bursts_save" {"group", "name"} writes the
-plan learned into `--dest`, "bursts_demod" {"group"} puts that system's receive steps in the workbench's chain, and
-"bursts_open" {"burst"} cuts that burst out in the workbench.
+plan learned into `--dest`, "bursts_demod" {"group"} opens that system's receive steps as another chain of the file (a tab: the state has "tabs", their
+names, and "tab", the one shown; "tab" {"tab"} shows another, "tab_close" {"tab"} closes one but the file's own), and
+"bursts_open" {"burst"} cuts that burst out in the workbench (the file's own chain), and "bursts_add" {"center" [Hz],
+"width", "length" and "period" [s], "spacing", "count", "start", "hops"} lists a system the user describes among the found
+(its group has "hand": true; the monitor's "take" {"region": [low, high, from, to]} opens such a box of a run's file).
 Profiles (its own view): "profiles" gives {"type": "profiles", "profiles", "link", "tags"} (every profile with its link and
 tags, and what their values mean) and "definition" {"ref"} {"type": "definition", "ref", "chart", "source"} (`rp.profile.chart`'s
 data of a profile or of any definition it uses, the definition as written, and a "preview" of one that is easier seen

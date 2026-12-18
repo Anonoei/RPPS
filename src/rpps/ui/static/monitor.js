@@ -29,7 +29,7 @@ let going = null, said_last = "", failed = false, since = 0, time_was = 0; // th
 let run_paused = false, settings = null, restarting = false, last_code = null; // settings: what the run going was started with
 let recording = null; // the radio being recorded
 let any_file = false; // a file is open: samples to monitor, or symbols or bits to search
-let captures = [], run_file = null, labels = {}, begun = {}, summaries = {}, unread = []; // labels, begun, summaries: of each run
+let listed_once = false, captures = [], run_file = null, labels = {}, begun = {}, summaries = {}, unread = []; // labels, begun, summaries: of each run
 let picked = null, shown_run = null; // the run clicked in the list (null: the one loaded), and the one that was loaded
 // what the address (or a server come back) asks to be shown again, until it is
 const asked = shell.opened.query.view === "monitor" ? shell.opened.query : {};
@@ -91,7 +91,7 @@ function hold({mean, peak}) {
 function unchosen() {
     detailed = "";
     $("detail").className = "muted";
-    $("detail").textContent = "Choose a signal on the map or in the table to see what the Monitor made of it.";
+    $("detail").textContent = "Choose a signal on the map or in the table (rows take Tab and Enter) to see what the Monitor made of it.";
     $("message-bar").hidden = true;
     $("messages").replaceChildren();
 }
@@ -125,6 +125,7 @@ function work(msg) {
     captures = msg.captures;
     runs = msg.runs;
     unread = msg.unread ?? [];
+    if (!listed_once) { listed_once = true; $("sec-runs").open = runs.length > 0 || unread.length > 0; } // (nothing under Runs: the first run starts from the empty state)
     run_file = msg.file;
     labels = msg.labels ?? {};
     begun = msg.started ?? {};
@@ -136,7 +137,7 @@ function work(msg) {
     $("file-rate").hidden = !opened?.fs;
     if (opened?.fs && document.activeElement !== $("file-fs")) $("file-fs").value = hz(opened.fs);
     $("file-does").textContent = !opened ? "" : opened.kind === "samples" ? "Start monitors its signals."
-        : `Start searches its ${opened.kind} for codes and frames, in the workbench.`;
+        : `Start searches its ${opened.kind} for codes and frames, in the Workbench.`;
     if (msg.running !== going) {
         const was = going;
         going = msg.running;
@@ -249,8 +250,9 @@ function list_runs() {
     $("run-actions").hidden = !runs.includes(of) && !unread.includes(of);
     $("run-load").disabled = of === monitor.folder || unread.includes(of);
     for (const name of ticked) if (!all.includes(name) || name === going) ticked.delete(name);
-    const gone = all.filter(n => n !== going); // (the running one is stopped first, not deleted)
     $("run-delete").disabled = !ticked.size;
+    $("run-delete").title = ticked.size ? "delete the ticked runs" : "tick the runs to delete first";
+    const gone = all.filter(n => n !== going); // (the running one is stopped first, not deleted)
     $("run-delete").textContent = ticked.size ? `Delete ${ticked.size}…` : "Delete…";
     $("run-all").checked = gone.length > 0 && ticked.size === gone.length;
     $("run-all").indeterminate = ticked.size > 0 && ticked.size < gone.length;
@@ -353,6 +355,7 @@ function build_controls(list) {
 }
 
 // a count as people read it: 2.40 M, 512 k
+const size_of = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${Math.max(1, Math.round(n / 1e3))} kB`;
 const short = n => n >= 1e9 ? `${(n / 1e9).toFixed(2)} G` : n >= 1e6 ? `${(n / 1e6).toFixed(2)} M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)} k` : `${n.toFixed(0)} `;
 
 // the source's state as the run last said it, a problem in color
@@ -404,11 +407,14 @@ function status() {
     $("pause").textContent = run_paused ? "▶ Resume" : "❚❚ Pause";
     const why_not = going ? "" : blocked();
     $("start-run").disabled = !!why_not;
+    $("empty-start").disabled = !!why_not || !!going;
+    $("empty-why").textContent = why_not || "";
     const text = starting ? `${said_last || "loading"}. A radio can take 20 s to open.`
         : quiet && stopping ? `Stopping: the run is writing what it has (${waited} s).`
         : quiet && fixed_source() ? `Nothing new for ${waited} s: the run is reading or identifying the ${settings.from === "file" ? "file" : "recording"}.`
         : quiet ? `Nothing new for ${waited} s: the run is busy, or its source has stalled.`
         : failed ? said_last
+        : !going && last_code !== null && said_last && unread.includes([...runs, ...unread].sort().at(-1)) ? `Nothing was read: ${said_last}` // (a file too short to monitor: the run left nothing under Runs)
         : why_not || (!going && last_code !== null ? "That run is saved, under Runs. Start begins a new one." : "");
     const box = $("run-status");
     box.hidden = !text;
@@ -540,6 +546,10 @@ function table() {
     for (const th of $("signal-head").querySelectorAll("th")) th.setAttribute("aria-sort", th.dataset.sort !== sorted.key ? "none" : sorted.down ? "descending" : "ascending");
     $("shown").textContent = list.length > ROWS ? `the first ${ROWS} of ${list.length}` : `${list.length}`;
     $("table-unit").textContent = unit();
+    // widths in the unit that reads well for the widest of them: Hz for a narrow set, MHz for a wide one
+    const widest = Math.max(0, ...list.map(s => s.width ?? 0));
+    const [wunit, wdiv, wdigits] = widest >= 2e6 ? ["MHz", 1e6, 2] : widest < 2e3 ? ["Hz", 1, 0] : ["kHz", 1e3, 1];
+    $("width-unit").textContent = wunit;
     const body = $("signals"), shown = list.slice(0, ROWS), keep = new Set();
     let before = body.firstElementChild;
     for (const s of shown) {
@@ -561,7 +571,7 @@ function table() {
         keep.add(row);
         const name = `${there(s) || monitor.ended ? "" : "gone"} ${s.id === chosen ? "chosen" : ""} ${s.profile || s.analog || received(s) ? "" : "unknown"}`;
         if (row.className !== name) row.className = name;
-        const cells = [s.id, mhz(s), s.width === null ? "" : (s.width / 1e3).toFixed(1), s.snr === null ? "" : s.snr.toFixed(0),
+        const cells = [s.id, mhz(s), s.width === null ? "" : (s.width / wdiv).toFixed(wdigits), s.snr === null ? "" : s.snr.toFixed(0),
             what(s), s.messages || "", s.failed || ""];
         cells.forEach((text, i) => {
             const cell = row.cells[i], said = String(text);
@@ -637,8 +647,10 @@ function spectrum() {
         g.stroke();
         g.fillText(`${v} dB`, 4 * ratio, y(v) - 2);
     }
-    const lines = [[peak, 0.35, "--info"], [mean, 1, "--info"], [most, 0.9, "--warning"], [least, 0.9, "--success"]];
-    for (const [values, alpha, name] of lines) {
+    // (the holds beneath and the live view on top; the live view's peaks dotted)
+    const lines = [[most, 0.9, "--trace-max", [], 1.5], [least, 0.9, "--trace-min", [], 1.5], [peak, 0.3, "--trace-live", [1, 3], 1],
+                   [mean, 1, "--trace-live", [], 1.5]];
+    for (const [values, alpha, name, dash, width] of lines) {
         if (!values) continue;
         // (a column of pixels shows the strongest bin in it)
         const first = Math.floor(band[0] * values.length), count = Math.max(2, Math.ceil(band[1] * values.length) - first);
@@ -649,9 +661,13 @@ function spectrum() {
         }
         g.globalAlpha = alpha;
         g.strokeStyle = color(name);
+        g.lineWidth = width * ratio;
+        g.setLineDash(dash.map(d => d * ratio));
         g.beginPath();
         top.forEach((v, i) => i ? g.lineTo((i + 0.5) * w / cols, y(v)) : g.moveTo(0.5 * w / cols, y(v)));
         g.stroke();
+        g.setLineDash([]);
+        g.lineWidth = ratio;
         g.globalAlpha = 1;
     }
     if ($("boxes").checked) boxes(g, w, foot, ratio, y, paint);
@@ -785,6 +801,15 @@ function map() {
             if (span.id === chosen) g.strokeRect(...box);
         }
     }
+    if (drawn_box) { // (a box of the user's: dashed, brighter than the signals')
+        const b = drawn_box, top = y(Math.min(b.to, to)), bottom = y(Math.max(b.from, from));
+        g.globalAlpha = 1;
+        g.strokeStyle = color("--info");
+        g.lineWidth = 2 * ratio;
+        g.setLineDash([6 * ratio, 4 * ratio]);
+        g.strokeRect(x(b.low), top, x(b.high) - x(b.low), Math.max(2, bottom - top));
+        g.setLineDash([]);
+    }
     g.globalAlpha = 1;
     g.lineWidth = 1;
     ages(g, h, ratio, from, to);
@@ -881,10 +906,13 @@ function detail() {
         actions.append(again);
     }
     const of = () => ({id: s.id});
-    if (s.messages > 0) actions.append(shell.downloader("pcap", "its packets, for Wireshark", "signal-pcap", of),
+    const downloads = document.createElement("div"); // (a row of its own, below what to do with the signal)
+    downloads.className = "actions";
+    if (s.messages > 0) downloads.append(shell.downloader("pcap", "its packets, for Wireshark", "signal-pcap", of),
         shell.downloader("messages", "its messages, a JSON object a line", "signal-messages", of));
+    if (s.capture) downloads.append(shell.downloader("samples", "its samples as a SigMF recording, in a zip", "signal-samples", of));
+    if (downloads.children.length) box.append(downloads);
     if (!s.capture && !s.source) return;
-    if (s.capture) actions.append(shell.downloader("samples", "its samples as a SigMF recording, in a zip", "signal-samples", of));
     const take = document.createElement("button");
     take.type = "button";
     take.textContent = "Open in Workbench";
@@ -930,6 +958,7 @@ function plot_signal() {
 
 function choose(id) {
     chosen = id;
+    for (const [at, row] of lines) row.classList.toggle("chosen", at === id); // (at once: a run that has ended draws no more rows)
     $("message-bar").hidden = true; // (shown by `detail` once it has messages)
     listed_messages();
     if (!heard.has(id) && !shell.online()) $("messages").replaceChildren(Object.assign(document.createElement("div"),
@@ -1063,7 +1092,49 @@ $("hold-clear").addEventListener("click", () => {
     for (const s of signals.values()) if (!there(s)) dropped.add(s.id);
     redraw();
 });
+// a box of your own: drag across the map (its band, and the time down it); it opens in the Workbench as a signal's does
+let drawn_box = null, dragging = null, dragged = false; // drawn_box: {low, high, from, to}, Hz from the center and seconds of the run
+const drawn_text = () => drawn_box && `${at((drawn_box.low + drawn_box.high) / 2)} ${unit()}, ${freq(drawn_box.high - drawn_box.low)} wide, ${plotting.duration(drawn_box.from)} to ${plotting.duration(drawn_box.to)}`;
+function drawn_show() {
+    $("drawn").hidden = !drawn_box;
+    if (drawn_box) {
+        $("drawn").firstElementChild.textContent = `${at((drawn_box.low + drawn_box.high) / 2)} ${unit()}, ${freq(drawn_box.high - drawn_box.low)}`;
+        $("drawn").firstElementChild.title = drawn_text(); // (the time too)
+    }
+    redraw(false);
+}
+{
+    const place = e => {
+        const r = $("map").getBoundingClientRect(), [from, to] = times();
+        return [offset_at(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))), to - Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * (to - from), r];
+    };
+    $("map").addEventListener("pointerdown", e => {
+        if (e.button !== 0 || !monitor.Fs || !monitor.time) return;
+        const [f, t, r] = place(e);
+        dragging = {f, t, x: e.clientX, y: e.clientY, r};
+        dragged = false;
+        $("map").setPointerCapture(e.pointerId);
+    });
+    $("map").addEventListener("pointermove", e => {
+        if (!dragging) return;
+        if (!dragged && Math.hypot(e.clientX - dragging.x, e.clientY - dragging.y) < 5) return;
+        dragged = true;
+        const [f, t] = place(e);
+        drawn_box = {low: Math.min(f, dragging.f), high: Math.max(f, dragging.f), from: Math.min(t, dragging.t), to: Math.max(t, dragging.t)};
+        drawn_show();
+    });
+    $("map").addEventListener("pointerup", () => { dragging = null; });
+    $("drawn-drop").addEventListener("click", () => { drawn_box = null; drawn_show(); });
+    $("drawn-open").addEventListener("click", () => {
+        if (!drawn_box) return;
+        $("note").textContent = "";
+        shell.handoff = {text: `a box of ${monitor.folder ?? "the run"}: ${drawn_text()}`, at: Date.now()};
+        shell.send({type: "take", region: [drawn_box.low, drawn_box.high, drawn_box.from, drawn_box.to]});
+    });
+    addEventListener("keydown", e => { if (e.key === "Escape" && drawn_box && !e.target.closest?.("input, select, textarea")) { drawn_box = null; drawn_show(); } });
+}
 $("map").addEventListener("click", e => {
+    if (dragged) { dragged = false; return; } // (the end of a drag: not a click on a signal)
     if (!monitor.Fs || !monitor.time) return;
     const box = e.target.getBoundingClientRect();
     const f = offset_at((e.clientX - box.left) / box.width);
@@ -1126,6 +1197,7 @@ function start() {
     shell.send({type: "start", ...form()});
 }
 $("start-run").addEventListener("click", start);
+$("empty-start").addEventListener("click", start);
 $("tune").addEventListener("submit", e => { // (Enter in a field)
     if (!shell.is("monitor")) return;
     e.preventDefault();
@@ -1164,31 +1236,33 @@ $("file-fs").addEventListener("change", () => {
     else $("note").textContent = "a sample rate, as 2.4M";
 });
 $("run-load").addEventListener("click", () => shell.send({type: "run", name: target()}));
-$("run-settings").addEventListener("click", () => {
+$("run-settings").addEventListener("click", async () => {
     const name = target(), of = begun[name];
     if (!of) return;
     if (of.from === "file") { // (the workbench holds one file: what was done to another goes with it)
-        if (run_file && run_file !== of.file && !confirm(`Open ${of.file} in the workbench, in place of ${run_file}?`)) return;
+        if (run_file && run_file !== of.file && !await asking.sure({title: "Replace the Workbench's file?",
+            text: `Open ${of.file} in the Workbench, in place of ${run_file}? The steps and boxes made on ${run_file} go with it.`, ok: "Open it"})) return;
         shell.send({type: "reopen", name});
     }
     $("sec-source").open = true;
     fill(of, of.from);
     status();
 });
-$("run-rename").addEventListener("click", () => {
-    const name = target(), label = prompt("A name for this run (empty: the one it had)", labels[name] ?? named(name).what);
+$("run-rename").addEventListener("click", async () => {
+    const name = target(), label = await asking.ask({title: "Rename the run", label: "A name for it (empty: the one it had)", value: labels[name] ?? named(name).what, ok: "Rename"});
     if (label !== null) shell.send({type: "rename", name, label});
 });
 $("run-all").addEventListener("click", () => {
-    if ($("run-all").checked) for (const n of [...runs, ...unread]) if (n !== going) ticked.add(n);
+    if ($("run-all").checked) { for (const n of [...runs, ...unread]) if (n !== going) ticked.add(n); }
     else ticked.clear();
     list_runs();
 });
-$("run-delete").addEventListener("click", () => {
+$("run-delete").addEventListener("click", async () => {
     const names = [...ticked];
     if (!names.length) return;
     const what = names.length === 1 ? (labels[names[0]] ?? names[0]) : `${names.length} runs`;
-    if (confirm(`Delete ${what}, with messages and samples? This can't be undone.`)) {
+    const bytes = names.reduce((n, name) => n + (summaries[name]?.bytes ?? 0), 0);
+    if (await asking.sure({title: `Delete ${what}?`, text: `${what}${bytes ? `, ${size_of(bytes)},` : ""} with their messages and samples, will be gone. This cannot be undone.`, ok: "Delete", danger: true})) {
         shell.send({type: "delete", names});
         ticked.clear();
     }
@@ -1207,16 +1281,24 @@ function link() {
         boxes: $("boxes").checked ? "" : 0, span: $("span").value === "30" ? "" : $("span").value, source: of === "file" ? "" : of, blind: $("blind").checked ? 1 : "",
         ...of === "capture" ? {recording: wantRecording ?? $("captures").value} : of === "stream" ? tuned.link() : {}}};
 }
-// the form as the address says it
-for (const [id, value] of [["show", asked.show]]) {
+// the form as the address says it; where the address says nothing of the Monitor, as this browser last had it
+const VIEW_KEPT = "monitor-view";
+let kept_view = {};
+try { kept_view = JSON.parse(localStorage.getItem(VIEW_KEPT)) ?? {}; } catch { /* nothing kept */ }
+const said = shell.opened.query.view === "monitor" ? asked : kept_view;
+for (const [id, value] of [["show", said.show]]) {
     if (![...$(id).options].some(o => o.value === value)) continue;
     $(id).value = value;
     $(id).dispatchEvent(new Event("change"));
 }
 if (asked.blind) $("blind").checked = true;
-for (const name of (asked.hold ?? "").split(",")) if (Object.hasOwn(HOLDS, name)) $(HOLDS[name]).checked = true;
-if (asked.boxes === "0") $("boxes").checked = false;
-if ([...$("span").options].some(o => o.value === asked.span)) $("span").value = asked.span;
+for (const name of (said.hold ?? "").split(",")) if (Object.hasOwn(HOLDS, name)) $(HOLDS[name]).checked = true;
+if (said.boxes === "0") $("boxes").checked = false;
+if ([...$("span").options].some(o => o.value === said.span)) $("span").value = said.span;
+for (const id of [...Object.values(HOLDS), "boxes", "span", "show"]) $(id).addEventListener("change", () => {
+    const q = link().query;
+    localStorage.setItem(VIEW_KEPT, JSON.stringify({show: q.show, hold: q.hold, boxes: String(q.boxes), span: q.span || "30"}));
+});
 $("halt").addEventListener("click", () => { restarting = false; stopping = true; status(); shell.send({type: "halt"}); });
 
 shell.view("monitor", {

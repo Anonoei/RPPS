@@ -362,7 +362,7 @@ def test_what_a_run_came_to(tmp_path):
     assert work.summary(run.name) == {}
     (run/"status.jsonl").write_text('{"event": "health", "time": 3.5}\n{"event": "gone", "id": 1, "time": 4.0}\n{"event": "he')
     (run/"signals.json").write_text('{"source": {"Fs": 1e6, "cf": 915e6}, "signals": [{"id": 1}, {"id": 2}]}')
-    assert work.summary(run.name) == {"signals": 2, "cf": 915e6, "seconds": 4.0}
+    assert work.summary(run.name) == {"signals": 2, "cf": 915e6, "seconds": 4.0, "bytes": sum(p.stat().st_size for p in run.iterdir())}
 
 def test_a_run_that_read_nothing_is_listed_and_can_be_deleted(tmp_path):
     work = Work(tmp_path)

@@ -155,8 +155,8 @@ const HEARD = {
     state: msg => {
         allowed = msg.tx;
         $("gen-profiles").replaceChildren(...msg.profiles.map(p => Object.assign(make("option"), {value: p})));
-        for (const id of ["gen-tx", "gen-send-card", "gen-tap-card"]) $(id).hidden = !allowed;
-        $("gen-notx").hidden = allowed;
+        for (const id of ["gen-tx", "gen-tap-card"]) $(id).hidden = !allowed;
+        $("gen-notx").hidden = allowed; // (Send stays, off, with the reason)
         settled();
     },
     form: msg => {
@@ -273,6 +273,9 @@ $("gen-open-with").addEventListener("click", () => {
     document.querySelector('#tabs [data-tab="workbench"]').click();
 });
 $("gen-ok").addEventListener("change", settled);
+// the leave to transmit is for what was said when it was given: another radio, frequency or gain asks again
+const regate = e => { if (e.target.id !== "gen-ok" && $("gen-ok").checked) { $("gen-ok").checked = false; $("gen-sent").textContent = "The radio or gain changed: tick the box again to transmit."; settled(); } };
+for (const id of ["gen-radio", "gen-gain"]) $(id).addEventListener("change", regate);
 $("gen-send").addEventListener("click", () => {
     if (!made || !$("gen-ok").checked) return;
     $("gen-send").disabled = true;

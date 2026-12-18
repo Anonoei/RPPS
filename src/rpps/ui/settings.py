@@ -4,6 +4,7 @@ class bursts: # rpps.ui.bursts
     SECONDS = 60.0 # Of a file looked through for bursts, from its start, at most
     BLOCK = 1 << 20 # Samples read of it at once
     SHOWN = 20000 # Bursts drawn at most, the biggest
+    HAND = 5000 # Bursts of a system set up by hand, at most
 
 class folder: # rpps.ui.folder
     TAIL = 200 # Messages of a signal given when it is chosen

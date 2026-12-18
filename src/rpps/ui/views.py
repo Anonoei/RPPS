@@ -79,6 +79,10 @@ class Ask(StrEnum):
     BURSTS_SAVE = "bursts_save"
     BURSTS_OPEN = "bursts_open"
     BURSTS_DEMOD = "bursts_demod"
+    BURSTS_ADD = "bursts_add" # (a system set up by hand)
+    BURSTS_MEASURE = "bursts_measure" # (what the bursts in a box say of one)
+    TAB = "tab"                 # the workbench's chain shown: one of those there are
+    TAB_CLOSE = "tab_close"
     GEN_FORM = "gen_form"   # (the generator's, from here)
     GEN_MAKE = "gen_make"
     GEN_SEND = "gen_send"
@@ -113,6 +117,7 @@ class Say(StrEnum):
     RECORDED = "recorded" # a recording asked for is made
     BOXES = "boxes" # what a survey of a layer found
     PLAN = "plan"   # a system's burst time plan
+    MEASURED = "measured" # what the bursts in a box say of a system
     TRIAL = "trial" # what a system is
     FILES = "files" # what a folder of the server's holds
     FORM = "form"   # what a profile's transmitter takes
@@ -396,6 +401,14 @@ class Monitor:
         key = msg.get("id")
         if self.folder is None:
             raise ValueError(_s.no_run_is_shown())
+        if "region" in msg: # (a box drawn on the map, of a run of a file: that part of the file)
+            low, high, first, last = (float(x) for x in msg["region"])
+            path = self.folder.source_path()
+            if not path.exists():
+                raise ValueError(_s.run_read_no_file_a_box())
+            await self.bench_of(ws).take(ws, server, path, "a box of " + self.folder.monitor["folder"],
+                                         Region(low, high, first, last))
+            return
         s = self.folder.signals.get(key, {})
         said = f"signal {key} of {self.folder.monitor['folder']}" + (
             f", identified as {s['profile']}: open that profile to receive it" if s.get("profile") else "")
@@ -509,6 +522,7 @@ class Bench:
         self.dest = None if dest is None else Path(dest)
         self.work, self.folders = work_, folders
         self._forms, self._usually, self._profiles = shared # (what every page is given of the library: read once)
+        self._tabs, self._tab = [], 0 # the chains of the file: [workbench, name]; the one shown (the first is the file's own)
         self.bench = None if path is None else Workbench(path, format, dest, **held)
         self._fmt = held.get("fmt") # (the sample format of a raw file, for a monitor of it)
         self.browsers = set()
@@ -518,18 +532,73 @@ class Bench:
         self._busy = set()   # (tasks of changes running)
         self._running = None # {"what", "stop": a threading.Event, "since"} of the change running
 
+    @property
+    def bench(self):
+        """The workbench shown: the file's own or another chain of it (None: no file)"""
+        return self._tabs[self._tab][0] if self._tabs else None
+
+    @bench.setter
+    def bench(self, bench):
+        """A file: one chain, the file's own, in place of those there were (closed by `_replace`)"""
+        self._tabs, self._tab = ([] if bench is None else [[bench, ""]]), 0
+
+    @property
+    def root(self):
+        """The workbench of the file itself, whichever chain is shown"""
+        return self._tabs[0][0] if self._tabs else None
+
     def close(self):
         if self._running is not None:
             self._running["stop"].set()
-        if self.bench is not None:
-            self.bench.close()
+        for bench, _ in self._tabs:
+            bench.close()
         if self._sent is not None:
             self._sent.cleanup()
 
     def _state(self):
         empty = {"file": None, "kind": None, "cf": None, "layers": [], "found": None, "searching": False, "mod": "qpsk",
                  "dest": None if self.dest is None else str(self.dest)}
-        return {"type": Say.STATE, "view": "workbench", **(empty if self.bench is None else self.bench.state())}
+        tabs = {"tabs": [name or (self.root.path.name if self.root else "") for _, name in self._tabs], "tab": self._tab}
+        return {"type": Say.STATE, "view": "workbench", **(empty if self.bench is None else self.bench.state()), **tabs}
+
+    def show_root(self):
+        """The file's own chain shown (quietly: the change that follows tells the browsers)"""
+        self._tab = 0
+
+    async def _tab_shown(self, ws, server, msg):
+        """Another chain of the file shown, for every browser"""
+        if self._running is not None:
+            raise ValueError(_s.is_running_wait_for_it_or(running_what=self._running['what']))
+        k = int(msg["tab"])
+        if not 0 <= k < len(self._tabs):
+            raise ValueError(_s.no_such_tab())
+        self._tab = k
+        self._everyone(server)
+
+    async def _tab_closed(self, ws, server, msg):
+        if self._running is not None:
+            raise ValueError(_s.is_running_wait_for_it_or(running_what=self._running['what']))
+        k = int(msg["tab"])
+        if not 1 <= k < len(self._tabs): # (the file's own stays)
+            raise ValueError(_s.no_such_tab())
+        self._tabs.pop(k)[0].close()
+        self._tab = k - 1 if self._tab == k else self._tab - (self._tab > k)
+        self._everyone(server)
+
+    async def new_tab(self, ws, server, name, steps):
+        """Another chain of the file, with what `steps()` gives for its steps, shown"""
+        if self._running is not None:
+            raise ValueError(_s.is_running_wait_for_it_or(running_what=self._running['what']))
+        def call():
+            tab = self.root.fork()
+            try:
+                tab.set_steps(steps())
+            except BaseException:
+                tab.close()
+                raise
+            self._tabs.append([tab, name])
+            self._tab = len(self._tabs) - 1
+        self._begin(ws, server, _Work("Demodulating", ""), call)
 
     async def join(self, ws, server):
         self.browsers.add(ws)
@@ -570,8 +639,8 @@ class Bench:
 
     def _replace(self, bench, folder=None, fmt=None):
         """`bench` in place of the file there is"""
-        if self.bench is not None:
-            self.bench.close()
+        for old, _ in self._tabs:
+            old.close()
         if self._sent is not None:
             self._sent.cleanup()
         self.bench, self._sent, self._fmt = bench, folder, fmt
@@ -586,7 +655,7 @@ class Bench:
 
     def samples_file(self):
         """The name of the file open, when it is one a monitor can read"""
-        b = self.bench
+        b = self.root
         return b.path.name if b is not None and b.input.kind == "samples" else None
 
     def monitor_args(self):
@@ -824,7 +893,7 @@ class Bench:
         anytime = {Ask.UPLOAD: self._upload, Ask.STOP: self._stop, # (these need no file open)
                    Ask.BROWSE: self._browse, Ask.PICK: self._pick}
         reads = {Ask.VIEW: self._view, Ask.MESSAGES: self._messages, Ask.SAVE: self._save, Ask.SURVEY: self._survey,
-                 Ask.TRACE: self._trace}
+                 Ask.TRACE: self._trace, Ask.TAB: self._tab_shown, Ask.TAB_CLOSE: self._tab_closed}
         try:
             if kind in anytime:
                 await anytime[kind](ws, server, msg)
@@ -853,6 +922,7 @@ class Bursts:
         self._busy = None    # what is being done
         self._tasks = set()
         self._told = None    # the file as the browsers last heard it
+        self._scan = None    # (the workbench, its Finding) of what `_measure` looked through
 
     async def start(self):
         pass
@@ -861,14 +931,14 @@ class Bursts:
         return self.bench.samples_file()
 
     def _state(self):
-        if self.bench.bench is not self._of:
-            self._of, self.found = self.bench.bench, None
+        if self.bench.root is not self._of:
+            self._of, self.found = self.bench.root, None
         return {"type": Say.STATE, "view": "bursts", "file": self._file(), "busy": self._busy,
                 "found": None if self.found is None else self.found.state()}
 
     async def join(self, ws, server):
         self.browsers.add(ws)
-        self._told = (self.bench.bench, self._file())
+        self._told = (self.bench.root, self._file())
         await server.send(ws, self._state())
 
     def leave(self, ws):
@@ -879,17 +949,43 @@ class Bursts:
             server.push(ws, {"view": "bursts", **obj})
 
     async def follow(self, server):
-        now = (self.bench.bench, self._file())
+        now = (self.bench.root, self._file())
         if now != self._told:
             self._told = now
             self._tell(server, self._state())
 
     def _find(self, msg):
-        b = self.bench.bench
+        b = self.bench.root
         if self._file() is None:
             raise ValueError(_s.open_a_file_of_samples_in())
+        by_hand = self.found.told if self.found is not None and b is self._of else []
         self._of, self.found = b, Finding(b.input, b.cf or 0.0)
+        for told in by_hand: # (the systems set up by hand stay)
+            self.found.add_by_hand(**told)
         return self._state()
+
+    def _add(self, msg):
+        b = self.bench.root
+        if self._file() is None:
+            raise ValueError(_s.open_a_file_of_samples_in())
+        if self.found is None or b is not self._of:
+            self._of, self.found = b, Finding.empty(b.input, b.cf or 0.0)
+        f = lambda k, default=0.0: float(msg.get(k) or default) # (Hz and seconds, as the page converts them)
+        self.found.add_by_hand(f("center"), f("width"), f("length"), f("period"), f("spacing"), int(msg.get("count") or 1),
+                               f("start"), bool(msg.get("hops", True)))
+        return self._state()
+
+    def _measure(self, msg):
+        b = self.bench.root
+        if self._file() is None:
+            raise ValueError(_s.open_a_file_of_samples_in())
+        if self._scan is None or self._scan[0] is not b:
+            have = self.found if self.found is not None and self._of is b and self.found.scanned else None
+            self._scan = (b, have or Finding(b.input, b.cf or 0.0))
+        first, last = msg.get("first"), msg.get("last")
+        said = self._scan[1].measure(float(msg["low"]), float(msg["high"]), None if first is None else float(first),
+                                     None if last is None else float(last))
+        return {"type": Say.MEASURED, **said}
 
     def _plan(self, msg):
         return {"type": Say.PLAN, **self._have().plan(int(msg["group"]))}
@@ -902,7 +998,7 @@ class Bursts:
         return {"type": Say.SAVED, "files": [str(file)]}
 
     def _have(self):
-        if self.found is None or self.bench.bench is not self._of:
+        if self.found is None or self.bench.root is not self._of:
             raise ValueError(_s.find_the_bursts_first())
         return self.found
 
@@ -925,14 +1021,18 @@ class Bursts:
 
     async def message(self, ws, msg, server):
         does = {Ask.FIND_BURSTS: ("finding the bursts", self._find), Ask.BURSTS_PLAN: ("learning the time plan", self._plan),
-                Ask.BURSTS_TRY: ("trying what it is", self._try), Ask.BURSTS_SAVE: ("saving", self._save)}
+                Ask.BURSTS_TRY: ("trying what it is", self._try), Ask.BURSTS_SAVE: ("saving", self._save),
+                Ask.BURSTS_ADD: ("setting up the system", self._add),
+                Ask.BURSTS_MEASURE: ("looking in the box", self._measure)}
         try:
             if msg.get("type") == Ask.BURSTS_OPEN:
-                await self.bench.cut(ws, server, self._have().region(int(msg["burst"])))
+                region = self._have().region(int(msg["burst"]))
+                self.bench.show_root() # (a burst is of the file: cut from its own chain)
+                await self.bench.cut(ws, server, region)
                 return
             if msg.get("type") == Ask.BURSTS_DEMOD:
                 found, k = self._have(), int(msg["group"])
-                await self.bench.put(ws, server, "Demodulating", lambda: found.steps(k))
+                await self.bench.new_tab(ws, server, f"System {k + 1}", lambda: found.steps(k))
                 return
             if self._busy is not None:
                 raise ValueError(_s.wait_for_it(busy=self._busy))
@@ -1185,7 +1285,7 @@ class App:
         s = self._of[ws]
         of = {self.monitor: (Ask.SELECT, Ask.TAKE, Ask.START, Ask.HALT, Ask.PAUSE, Ask.RETRY, Ask.TUNE, Ask.RUN, Ask.RENAME, Ask.DELETE, Ask.REOPEN,
                            Ask.DEVICES, Ask.RECORD, Ask.FIGURE),
-              s.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD),
+              s.bursts: (Ask.FIND_BURSTS, Ask.BURSTS_PLAN, Ask.BURSTS_TRY, Ask.BURSTS_SAVE, Ask.BURSTS_OPEN, Ask.BURSTS_DEMOD, Ask.BURSTS_ADD, Ask.BURSTS_MEASURE),
               self.compose: (Ask.GEN_FORM, Ask.GEN_MAKE, Ask.GEN_SEND, Ask.GEN_STEPS, Ask.GEN_TAP, Ask.GEN_UNTAP),
               self.catalogue: (Ask.PROFILES, Ask.DEFINITION, Ask.DEFINITIONS, Ask.TRY, Ask.FRAME, Ask.NEAR, Ask.NEW_PROFILE)}
         view = next((view for view, takes in of.items() if msg.get("type") in takes), s.bench)

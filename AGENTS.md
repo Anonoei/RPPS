@@ -31,6 +31,7 @@ python -m rpps build            # build the C++ kernels in place (rpps._native),
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
+python tools/screenshots.py      # media/ui_*.png for the README and UI guide: retake before each release (chromium, so `dx` here)
 python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, reply, survey, identify, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory

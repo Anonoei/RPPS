@@ -434,6 +434,19 @@ passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second
 Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
 (`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
 
+**Before a release**, check what a release has missed before:
+
+- **Screenshots.** `python tools/screenshots.py` retakes `media/ui_*.png` from synthetic captures and stamps `media/VERSION`
+  (`tests/unit/policy/test_screenshots.py` fails until it matches the release). Look at each picture: if a scene no longer
+  shows what its caption says, change the scene in the tool. It needs chromium, so run it in `dev` with `dx`.
+- **The UI guide** (`docs/guide/ui.md`) against the page, tab by tab. Every renamed button, new view or moved tab in the
+  changelog is in the guide too.
+- **Generated docs.** `python tools/builder.py -d` regenerates them and builds the site (`--strict`).
+- **Numbers in prose:** the profile count, install lines, `docs/guide/docker.md`'s version and the pysdrlib floor agree with
+  `pyproject.toml`, `docker/Dockerfile` and `config/`.
+- **The roadmap** lists what is new and nothing built as missing (`python tools/register.py`).
+- **Benchmarks** (`bench_*.py --check`) and the examples.
+
 To release: check CHANGELOG.md's section against [Changelog](#changelog) and rename its `## Unreleased` heading to
 `## X.Y.Z (date)`; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
 `src/rpps/__init__.py` and `docker/Dockerfile`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.

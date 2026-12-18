@@ -214,6 +214,15 @@ def test_a_train_is_a_superframe_of_its_bursts():
     starts = [w.start for w in p.windows(0, 2*60000)]
     assert starts == [100*i for i in range(10)] + [60000 + 100*i for i in range(10)]
 
+def test_carriers_are_cut_whatever_samples_a_symbol_the_file_is_given(rng):
+    """A file's samples a symbol is a guess (the workbench assumes four): each carrier's own rate sets how many a symbol its
+    channel has, not that guess scaled by the decimation (0.8 here, taken for symbols)"""
+    x = (rng.standard_normal(1 << 18) + 1j*rng.standard_normal(1 << 18)).astype(np.complex64)*0.01
+    x[100000:108000] += 0.3*np.exp(2j*np.pi*0.1*np.arange(8000))
+    C = [{"freq": 0.4e6, "width": 170e3, "rate": 100009.359}] # (no whole factor to 8 samples a symbol: a resampler too)
+    got = rp.Data(x, Fs=4e6, sps=4, flush=True) + rp.sync.Bursts(carriers=C, sps=8, factor=6, win=8)
+    assert len(got) >= 1 and all(b.REP == rp.Rep.SAMPLES for b in got)
+
 def test_a_plan_learned_from_detected_bursts(rng, tmp_path, config_layer):
     """No forward link: the plan learned from the bursts detection finds (its BTU, frame, slots), saved and loaded as a
     definition, then used to place them: the same slot of every frame gets the same name"""

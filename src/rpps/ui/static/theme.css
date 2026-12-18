@@ -18,6 +18,11 @@
     --shadow: hsl(0 0% 0% / 0.55);
     --scrim-light: hsl(0 0% 0% / 0.3);
 
+    /* the spectrum's traces: pyspecan's (live yellow, max hold red, min hold blue) */
+    --trace-live: #e6d84a;
+    --trace-max: #d9534f;
+    --trace-min: #5b9bd5;
+
     /* what something means */
     --danger: hsl(9 26% 64%);
     --warning: hsl(52 19% 57%);

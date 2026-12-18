@@ -310,7 +310,7 @@ class Work:
 
     def summary(self, name):
         """What run `name` came to, for a list of them: {"cf" [Hz], "seconds" of the stream it read, "signals" it
-        found}, what is not known left out"""
+        found, "bytes" its folder holds}, what is not known left out"""
         folder = self.path/"runs"/name
         files = folder/"signals.json", folder/"status.jsonl"
         stamp = tuple(p.stat().st_mtime_ns if p.exists() else None for p in files)
@@ -330,6 +330,8 @@ class Work:
                 break
             except (ValueError, KeyError, TypeError):
                 continue
+        if size := sum(p.stat().st_size for p in folder.rglob("*") if p.is_file()):
+            got["bytes"] = size
         self._summaries[name] = stamp, got
         return got
 

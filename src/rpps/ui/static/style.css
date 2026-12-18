@@ -62,7 +62,7 @@ tbody tr.gone { color: var(--text-muted); }
 }
 
 input, button { background: var(--bg-light); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; padding: 1px 5px; }
-button { cursor: pointer; }
+button, summary, select, label:has(> input[type=checkbox], > input[type=radio]) { cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: default; }
 .side { width: 24em; flex: none; overflow: auto; padding: 8px; border-right: 1px solid var(--border); }
 #save { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
@@ -152,13 +152,20 @@ button:disabled { opacity: 0.4; cursor: default; }
     min-width: 8px; height: 1.4em; box-sizing: border-box; }
 .content .signal.drawn { border-color: var(--success); }
 .content.picks canvas { cursor: crosshair; touch-action: none; }
-#marked { flex: none; font-size: 0.8rem; margin-top: 4px; }
-#marked summary { cursor: pointer; }
-#marked summary button { margin-left: 8px; }
-#marked ol { list-style: none; margin: 4px 0 0; padding: 0; max-height: 9em; overflow-y: auto; }
-#marked li { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
-#marked li b { min-width: 2em; text-align: right; }
-#marked li span { font-family: monospace; min-width: 34em; }
+/* what is in the file: the boxes (a survey's, or drawn) and the burst systems, under the views */
+#in-file { flex: none; font-size: 0.8rem; margin-top: 4px; max-height: 45vh; overflow-y: auto; border-top: 1px solid var(--border); }
+#in-file:not(:has(> :not([hidden]))) { display: none; }
+#in-file h5 { margin: 4px 0 2px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: normal; }
+#in-file h5 button { margin-left: 8px; text-transform: none; letter-spacing: 0; }
+#in-file ol { list-style: none; margin: 2px 0 0; padding: 0; }
+#in-file li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 1px 0; }
+#in-file li b { min-width: 2em; text-align: right; }
+#in-file li > span:not(.swatch) { font-family: monospace; }
+#marked li span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+#systems li { cursor: pointer; padding: 2px 4px; border-left: 3px solid transparent; }
+#systems li.chosen { border-left-color: var(--info); background: var(--bg-light); }
+#systems li .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#system { padding: 2px 4px 6px; }
 .content .box { position: absolute; border: 1px solid var(--success); outline: 1px solid var(--bg-dark); pointer-events: none; }
 #adder .head { gap: 6px; flex-wrap: wrap; }
 #mod { max-width: 8em; }
@@ -257,9 +264,9 @@ button.primary { border-color: var(--success); }
 #run-list li { display: flex; align-items: center; gap: 4px; }
 #run-list li input { flex: none; }
 #run-list li:has(> button:first-child) { padding-left: 20px; }
-#run-list button { display: flex; flex: 1; min-width: 0; gap: 8px; align-items: baseline; text-align: left; border-radius: 0; border-color: var(--border-muted); }
+#run-list button { display: flex; flex-wrap: wrap; flex: 1; min-width: 0; gap: 0 8px; align-items: baseline; text-align: left; border-radius: 0; border-color: var(--border-muted); }
 #run-list button span { flex: none; white-space: nowrap; }
-#run-list button .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#run-list button .what { flex: 1; min-width: 6em; overflow: hidden; text-overflow: ellipsis; }
 #run-list button.chosen { border-color: var(--info); }
 #run-list .tag { color: var(--success); }
 #files-list { list-style: none; margin: 2px 0; padding: 0; max-height: 14em; overflow: auto; }
@@ -301,11 +308,9 @@ button.download { font-size: 0.75rem; padding: 0 6px; flex: none; }
 #picker { overflow: visible; }
 .entry:focus-visible button { visibility: visible; }
 :is(.entry, .layer, tbody tr):focus-visible { outline: 2px solid var(--info); outline-offset: -2px; }
-#bursts-side > summary { cursor: pointer; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 #message-bar { flex-wrap: wrap; font-size: 0.78rem; }
 #message-bar input[type=search] { flex: 1; min-width: 6em; }
 .side { width: clamp(18em, 30vw, 24em); }
-#bursts-side { margin-top: 14px; border-bottom: none; }
 /* a narrow window: the panels one over another, the page scrolling */
 @media (max-width: 800px) {
     body { height: auto; min-height: 100dvh; }
@@ -772,3 +777,51 @@ button.resizer-fold { position: absolute; top: 50%; left: 50%; transform: transl
 .plottile span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .plottile b { font-size: 0.75rem; font-weight: normal; color: var(--text); }
 .plottile small { font-size: 0.65rem; color: var(--text-muted); line-height: 1.25; }
+
+/* the bursts view */
+#bursts-top { flex: none; border-bottom: 1px solid var(--border); }
+#bursts-top summary { cursor: pointer; font-size: 0.8rem; padding: 2px 6px; }
+#bursts-top .toolbar { flex-wrap: wrap; }
+#bursts-top .toolbar label, #plan-save { white-space: nowrap; }
+.map { height: 18vh; min-height: 120px; position: relative; background: var(--bg-dark); border-bottom: 1px solid var(--border); overflow: hidden; }
+.map canvas { position: absolute; left: 0; top: 0; }
+#burst-map { cursor: crosshair; touch-action: none; }
+#folding .map { height: 14vh; }
+#system-text, #system-trial { margin: 4px 0; overflow-wrap: anywhere; }
+#channels th:nth-child(n), #channels td:nth-child(n) { width: auto; text-align: right; }
+#plan-slots { padding: 3px 6px; overflow-wrap: anywhere; }
+
+/* the chains of a file: its own and a burst system's each in a tab above the steps */
+#chain-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: -8px -8px 6px; padding: 8px 8px 4px; position: sticky; top: -8px; z-index: 2; background: var(--bg); } /* (stays in view as the steps scroll) */
+#chain-tabs[hidden] { display: none; }
+#chain-tabs .tab { display: flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+#chain-tabs .tab button { border: none; border-radius: 0; padding: 3px 8px; background: transparent; }
+#chain-tabs .tab.current { border-color: var(--info); background: var(--bg-light); }
+#chain-tabs .tab button + button { padding: 3px 5px; color: var(--text-muted); }
+.whole { white-space: nowrap; } /* (a command is not broken at its hyphens) */
+
+#hand { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 12px 16px; max-width: 34em; }
+#hand h4 { margin: 0 0 6px; }
+#hand label { display: block; margin: 4px 0; }
+#hand .segments { display: flex; gap: 14px; }
+#hand .segments label { display: inline; }
+#hand input[type=number] { width: 7em; }
+#hand .actions { display: flex; gap: 8px; margin-top: 8px; }
+
+#empty { padding: 24px 16px; max-width: 34em; }
+#empty button { font-size: 1rem; padding: 6px 18px; }
+.hint { font-size: 0.75rem; margin: 2px 0 4px; }
+
+#profile-group .sub { display: block; margin: 6px 0 2px; font-size: 0.72rem; color: var(--text-muted); }
+#save-hint:empty { display: none; }
+
+.toolbar .cluster { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#history kbd { font-size: 0.65rem; opacity: 0.7; margin-left: 4px; }
+
+#drop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; pointer-events: none;
+        background: var(--shadow); border: 3px dashed var(--info); font-size: 1.4rem; color: var(--text-strong); }
+#drop[hidden] { display: none; }
+dialog.asking { width: min(30em, calc(100vw - 32px)); }
+dialog.asking form.ask { padding: 14px 16px; gap: 10px; }
+dialog.asking h4 { margin: 0; font-size: 1rem; }
+dialog.asking p { margin: 0; }

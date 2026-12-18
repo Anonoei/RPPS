@@ -4,6 +4,21 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## 0.12.1 (unreleased)
+
+### Added
+
+#### `rpps serve`
+- Workbench bursts: **Find bursts** in the toolbar, one list of burst systems under the views (with **Time plan**, **What is it?** and **Demodulate**), and Demodulate opens its steps as a second chain tab beside the file's own
+- Workbench **Add signal…**: type a continuous signal (a box) or a system of bursts (channels, width, length, period), or draw a box and press **Find** to measure it, then cut it out, plan and demodulate it; in the Monitor, drag a box on the waterfall and open it in the Workbench
+
+- `rpps serve` page: tabs and segments say what is chosen (arrow keys move between tabs); Delete, Rename and the replace-the-file check ask in the page's own dialog, and Delete says how much goes; the offline banner says when the server was last there, when it tries again, and has **Try now**; a full-page overlay when a file is dragged over; the Monitor's empty state has **Start**; the Monitor's holds, boxes, span and filter are kept in the browser; widths read in Hz, kHz or MHz by size; **Open** and **Save** are labeled and Save says why it is off; the Workbench toolbar groups its finding tools and Undo and Redo show their keys; progress says about how long is left; Send stays on the Generator page, off, with its reason, and a changed radio or gain asks for the leave to transmit again
+
+### Fixed
+
+- `sync.Bursts` on carriers with a symbol rate no longer fails on a file whose samples a symbol are guessed: the Workbench's **Demodulate** of a GFSK system (and any `sync: burst` step with `carriers` and `sps` on such a file) reads to bits
+- `rpps serve`: clicking a box in the Monitor's waterfall highlights its row at once; the Workbench's chain tabs stay in view; run names in the Runs list are not cut to one character; a run that read nothing (a file too short) says so; summaries, selects and checkbox labels show a pointer
+
 ## 0.12.0 (2026-12-17)
 
 ### Highlights

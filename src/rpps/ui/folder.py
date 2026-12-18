@@ -142,17 +142,22 @@ class Folder:
             raise ValueError(_s.signal_no_recording(v_key=key, name=name))
         return path
 
+    def source_path(self):
+        """The file the run read (a run of a radio has none: ValueError), as the workbench opens it"""
+        if self._source is None:
+            raise ValueError(_s.run_read_no_file_a_box())
+        path = Path(self._source)
+        if not path.is_absolute():
+            path = self.path/path
+        return path.with_suffix(".sigmf-meta") if path.suffix == ".sigmf-data" else path
+
     def source_cut(self, key):
         """Where signal `key` is in the file the run read, for a run with no samples kept: -> (the file, low, high [Hz
         from the center], from, to [s of the file]). ValueError: a radio's run, or a signal never seen"""
         s = self.signals.get(key)
         if self._source is None or s is None or s["offset"] is None or s["width"] is None:
             raise ValueError(_s.signal_has_no_samples_kept_rpps(v_key=key))
-        path = Path(self._source)
-        if not path.is_absolute():
-            path = self.path/path
-        if path.suffix == ".sigmf-data":
-            path = path.with_suffix(".sigmf-meta")
+        path = self.source_path()
         times = [(e["from"], e["to"]) for e in self.spans if e["id"] == key and e["from"] is not None]
         first = min((a for a, _ in times), default=None)
         last = max((self.monitor["time"] if b is None else b for _, b in times), default=None)
