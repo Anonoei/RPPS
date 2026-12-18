@@ -30,12 +30,14 @@ padded to its end (what a profile's header then frames). `*` refuses: a Data doe
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit, publish
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.control import publish, anchor, emit
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 KEYS = ("header", "padding", "length", "first", "last", "id", "total", "fields", "check", "tx")
 
@@ -46,11 +48,11 @@ class Definition:
         self.name = name
         missing = [k for k in ("header", "padding", "length", "first", "last", "id", "total", "fields") if k not in obj]
         if missing:
-            raise ConfigError(f"encapsulation {name}: needs {missing}")
+            raise ConfigError(_s.encapsulation_needs(name=name, missing=missing))
         self.header = [(f["name"], int(f["bits"])) for f in obj["header"]]
         bits = sum(b for _, b in self.header)
         if bits % 8 or obj["length"] not in dict(self.header):
-            raise ConfigError(f"encapsulation {name}: the header is whole bytes, one field of them the \"length\"")
+            raise ConfigError(_s.encapsulation_the_header_is_whole_bytes(name=name))
         self.head_bytes, self.length = bits//8, obj["length"]
         self.longest = (1 << dict(self.header)[self.length]) - 1
         self.padding, self.first, self.last = obj["padding"], obj["first"], obj["last"]
@@ -120,7 +122,7 @@ class Encapsulation(Pipe):
         self.keep = {k: set(v) for k, v in (keep or {}).items()}
         unknown = set(self.keep) - {f["name"] for f in self.spec.fields}
         if unknown:
-            raise ConfigError(f"encapsulation {self.spec.name}: \"keep\" names {sorted(unknown)}, not a PDU's field")
+            raise ConfigError(_s.encapsulation_keep_names_not_a_pdu(spec_name=self.spec.name, sorted_unknown=sorted(unknown)))
         self.name = name or self.spec.name.split("/")[-1]
         self.check_name = self.spec.check_name
         self._start = True
@@ -138,7 +140,7 @@ class Encapsulation(Pipe):
         self._start = True
 
     def encode(self, data):
-        raise ConfigError(f"encapsulation {self.spec.name}: transmitting is `pack(pdus, size)` (packets fill each frame)")
+        raise ConfigError(_s.encapsulation_transmitting_is_pack_pdus_size(spec_name=self.spec.name))
 
     def pack(self, pdus, size, ids=None):
         """Frames of `size` bytes carrying the PDUs [(payload bytes, {field: value})] in packets: whole where they fit,
@@ -170,7 +172,7 @@ class Encapsulation(Pipe):
                 fields += raw
             body = fields + data
             if len(body) > spec.longest:
-                raise ValueError(f"encapsulation {spec.name}: a PDU over {spec.longest} bytes with its fields")
+                raise ValueError(_s.encapsulation_a_pdu_over_bytes_with(spec_name=spec.name, spec_longest=spec.longest))
             h = spec.head_bytes
             if room() < h + len(fields) + 1: # (no room for this packet's header and a byte: the next frame)
                 close()
@@ -178,7 +180,7 @@ class Encapsulation(Pipe):
                 cur += head(True, True, widths, body)
                 continue
             if spec.check is None:
-                raise ValueError(f"encapsulation {spec.name}: a PDU that does not fit a frame, and no \"check\" to fragment")
+                raise ValueError(_s.encapsulation_a_pdu_that_does_not(spec_name=spec.name))
             total = len(body).to_bytes(int(spec.total["bytes"]), "big")
             rest = body + spec.crc(total + body)
             first = True

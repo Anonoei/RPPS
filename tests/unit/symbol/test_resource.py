@@ -43,7 +43,7 @@ def test_values_from_sequences_and_factors():
     ([{"role": "pilot", "value": 1, "where": "k > 0 and k < 2"}], "& and"),
     ([{"role": "pilot", "values": [1, 1]}], "2 values for 4"),
     ([{"role": "spare"}], "role"),
-    ([{"role": "data", "carrier": [1]}], "no key")])
+    ([{"role": "data", "carrier": [1]}], "unknown keys \"carrier\"")])
 def test_mistakes_are_named(cells, match):
     with pytest.raises(ConfigError, match=match):
         rp.symbol.load_map({"n_fft": 8, "cp": 0, "carriers": [-2, -1, 1, 2], "cells": cells})

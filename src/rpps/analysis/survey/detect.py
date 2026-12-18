@@ -6,6 +6,7 @@ from ...math.prob import gamma_isf, norm_isf
 from ...math.spectral import periodogram_dof
 from .frames import _paint
 
+
 class _Detector:
     """Thresholds and detection on a whitened spectrum (the module's step 3)"""
 
@@ -40,7 +41,7 @@ class _Detector:
     def detect(self, Z, m, local=1.0):
         """Occupied bins of the whitened spectrum Z (a mean of m frames; its noise at `local`): at each width k = 2^L,
         finest first, the means of k bins at a stride of k/2, seeded over the high threshold and grown over the low one;
-        a run of windows marks the bins from its first window's centre - k/4 to its last's + k/4. What a width marks is
+        a run of windows marks the bins from its first window's center - k/4 to its last's + k/4. What a width marks is
         set back to the noise (excised, as CLEAN does) before the next: a wider width finds only what the narrower ones
         could not, not a strong narrow signal again with its surroundings.
 
@@ -79,6 +80,7 @@ class _Detector:
         pool = 1
         occ, score, kmin = np.zeros(n_pad, bool), np.full(n_pad, -np.inf, np.float32), np.full(n_pad, np.inf)
         B = None # block sums of Zx, blocks of h = k/2
+        h = None
         for L in range(self.levels):
             k = 1 << L
             if k > n:

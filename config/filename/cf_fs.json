@@ -1,0 +1,8 @@
+{
+  "comment": [
+    "Center and rate in Hz as the last two fields, before a sample format's extension (x_12330117000_100000000.cs16);",
+    "not a date and a time. Tried after the others"
+  ],
+  "priority": -10,
+  "match": "(?!.*_(?:19|20)\\d{6}_\\d{6}\\.)^.*_(?P<cf>\\d{6,11})_(?P<Fs>\\d{4,10})\\.(?:cs16|cs8|cu8|ci16|ci8|sc16|sc8|cf32|fc32|cfile|iq)$"
+}

@@ -1,0 +1,25 @@
+{
+  "extends": "t1",
+  "comment": [
+    "Wireless M-Bus S1 (EN 13757-4), 868.3 MHz: 32.768 kchip/s 2-FSK, Manchester coded (01 is a one, 10 a zero), a",
+    "preamble of `pairs` 01 chip pairs (279: the long header of S1; 15:",
+    "the short one of S1-m and S2), the sync word 000111011010010110 and frame format A (link header `wmbus_a`).",
+    "A frame is found by the last fifteen pairs and the sync word, so either preamble reads;",
+    "transmitting, the rest of the long one goes before the first frame of a burst.",
+    "The sync word and the Manchester sense are rtl-wmbus's, and read a telegram recorded off the air.",
+    "The capture is one channel at `sps` samples per chip (262.144 kS/s: 8)"
+  ],
+  "tags": ["wmbus"],
+  "params": {
+    "rate": {"default": 32768.0, "type": "float", "choices": [32768.0], "comment": "chips a second"},
+    "pairs": {"default": 279, "type": "int", "min": 15, "comment": "01 chip pairs of preamble, transmitting"}
+  },
+  "steps": {
+    "burst": {"max_s": 0.3, "gap_s": 0.006},
+    "sync_wave": {"word": "wmbus_s_start"},
+    "+before:sync": [{"code": "insert", "lead": {"word": "0b01", "repeat": {"expr": "pairs - 15"}}}],
+    "sync": {"word": "wmbus_s_start"},
+    "fec": null,
+    "+after:sync": [{"code": "line", "name": "manchester"}]
+  }
+}

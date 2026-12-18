@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def received(rng, early, offset=0, bits=12000):
     """A k=7 rate 1/2 code's bits, 2% of them wrong, `early`'s rail one symbol ahead of the other, `offset` bits cut off"""
     data = rng.integers(0, 2, bits).astype(bool)

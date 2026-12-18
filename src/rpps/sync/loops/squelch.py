@@ -6,6 +6,7 @@ import numpy as np
 from ... import _accel
 from ...base import Stage
 
+
 class Squelch(Stage):
     """Silence the signal while it is quieter than `threshold_db` (power, dB re 1.0), with hysteresis
 

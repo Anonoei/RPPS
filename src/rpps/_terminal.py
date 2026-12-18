@@ -94,7 +94,7 @@ def outcome(p):
     """(the code a SignalID names or "-", how it ended)"""
     code = next((s.what.split()[1] if s.what.startswith("conv ") else s.what.split()[-1] for s in p.steps
                  if s.kind == "fec" and s.status != "unsolved" and s.what), "-")
-    end = p.profile_name or ("no data" if not p.carries_data else "solved" if p.solved else
+    end = p.profile_name or ((p.analog or "no data") if not p.carries_data else "solved" if p.solved else
                              f"at {p.unsolved.kind}" if p.unsolved is not None else "?")
     return code, end
 

@@ -3,9 +3,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import _strings
 from ..analysis.chain import INPUTS, Input, Kind
 from ..source import read_bits
 from . import settings
+
+_s = _strings.of(__name__)
 
 def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, count=None):
     """The Input a file holds. kind: None: by what it is, as `rpps identify` reads it: a SigMF recording, a file named
@@ -16,7 +19,7 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
     from pysdrlib.file.sigmf import is_sigmf
     path = Path(path)
     if kind not in (None, *INPUTS):
-        raise ValueError(f"as {kind!r}: {', '.join(INPUTS)}")
+        raise ValueError(_s.s_as(kind=kind, join_inputs=', '.join(INPUTS)))
     kind = None if kind is None else Kind(kind)
     npy = path.suffix == ".npy"
     array = np.load(path, mmap_mode="r", allow_pickle=False) if npy and path.is_file() else None
@@ -31,7 +34,7 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
         return Input(Kind.BITS, read_bits(path, format, settings.workbench.BITS))
     if array is not None:
         if not np.iscomplexobj(array):
-            raise ValueError(f"{path}: {kind} are complex values")
+            raise ValueError(_s.are_complex_values(path=path, kind=kind))
         whole = array.reshape(-1)
         total = len(whole)
         at = lambda a, n: np.array(whole[a:a + n], np.complex64)
@@ -46,7 +49,7 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
         def at(a, n):
             x = np.asarray(src.peek(max(0, min(int(n), total - int(a))), int(a)))
             if not np.iscomplexobj(x):
-                raise ValueError(f"{path}: {kind} are complex values (an I/Q sample format)")
+                raise ValueError(_s.are_complex_values_an_i_q(path=path, kind=kind))
             return x.reshape(-1).astype(np.complex64)
     start = max(0, min(int(start), max(0, total - 1)))
     count = settings.workbench.SAMPLES if count is None else max(1, min(int(count), settings.workbench.SAMPLES))
@@ -56,12 +59,13 @@ def read(path, kind=None, format=None, fmt=None, fs=None, sps=None, start=0, cou
     if kind == "symbols":
         sps = 1.0
     if not Fs > 0 or not sps > 0:
-        raise ValueError("the sample rate and the samples a symbol are above 0")
+        raise ValueError(_s.the_sample_rate_and_the_samples())
     return Input(kind, x, Fs, sps, start, total, at, settings.workbench.SAMPLES)
 
 def center(path):
-    """The centre frequency [Hz] of what a file holds, None: it says none"""
+    """The center frequency [Hz] of what a file holds, None: it says none"""
     from pysdrlib.file.sigmf import is_sigmf
+
     from .. import source
     return (source.SigMF(str(path)).cf or None) if is_sigmf(str(path)) else None
 

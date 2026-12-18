@@ -1,5 +1,6 @@
 """Bluetooth BR/EDR packets built from the Core spec Vol 2 Part B text (access code, HEC, whitening, header), for the tests"""
 import numpy as np
+
 from . import radio_tx
 from .radio_tx import lsb, whitener
 

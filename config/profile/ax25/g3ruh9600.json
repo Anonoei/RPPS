@@ -8,6 +8,14 @@
   ],
   "ref": "AX.25 v2.2 3; J. Miller G3RUH, 9600 Baud Packet Radio Modem Design (AMSAT); Dire Wolf gen_tone.c for the order of NRZI and scrambler",
   "tags": ["ax.25", "hdlc"],
+  "link": {
+    "access": "csma",
+    "role": "peer",
+    "topology": ["broadcast", "mesh", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 5, "type": "int", "min": 3, "comment": "samples per bit (48 kS/s: 5)"},
     "deviation": {"default": 3000.0, "type": "float", "comment": "peak FM deviation [Hz]"},
@@ -24,12 +32,20 @@
       "method": "oerder_meyr",
       "comment": "short packets: 256-symbol windows, no gate, the phase alone, tracked",
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }
   },
-  "loopback": {"bytes": 60, "frames": 6},
+  "loopback": {"bytes": 60, "frames": 6, "continuous": 0.05},
+  "idle": {
+    "fill": "flag",
+    "at": "frame",
+    "comment": [
+      "continuous transmit: with no frame to send the transmitter sends flags (flags between frames, TXDELAY flags",
+      "ahead of the first)"
+    ]
+  },
   "steps": [
     {"signal": "lowpass", "cutoff": 9000.0, "transition": 5000.0, "atten_db": 40},
     {"wave": "fm", "deviation": {"param": "deviation"}},
@@ -40,7 +56,7 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "scramble", "name": "feedthrough/g3ruh"},
     {"code": "line", "name": "nrzi"},
-    {"link": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
+    {"link": "framing", "id": "frame", "name": "ax25", "lead": {"expr": "txdelay*1200"}}
   ],
   "capture": {"frame": {"linktype": "ax25", "include": ["payload"], "fields": true}}
 }

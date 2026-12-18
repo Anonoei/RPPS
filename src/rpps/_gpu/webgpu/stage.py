@@ -4,9 +4,14 @@ stages (`Rows_`)
 A stage declares what a row keeps with `state_of`, and `kept()` and `restart()` follow from it; it names in `COUNTERS` the
 positions all its rows share, and `counters()` and `set_counters()` follow from that. Its `push` takes its input with
 `rows_in` or `samples_in` and builds its dispatches with `step`, whose bind groups live and die with the stage."""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from .core import DeviceArray
+
+_s = _strings.of(__name__)
 
 
 class Rows_:
@@ -42,6 +47,8 @@ class Kept:
 
 class RowStage:
     """An operation over `rows` streams, a block of each at a time (see the module)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     COUNTERS = () # Attributes that say where all rows are together
 
     def __init__(self, core, rows):
@@ -118,7 +125,7 @@ class RowStage:
             return [], self.none, self.none, 0
         rows, n = x.data.shape
         if rows != self.rows or n > incap:
-            raise ValueError(f"{type(self).__name__}: {self.rows} rows of {incap} items at most, not {(rows, n)}")
+            raise ValueError(_s.rows_of_items_at_most_not(type_name=type(self).__name__, rows=self.rows, incap=incap, rows_n=(rows, n)))
         steps, x.data.steps = list(x.data.steps), []
         return steps, x.data.buffer, x.counts, n  # (no stage's rows come with buffers to zero)
 
@@ -130,8 +137,7 @@ class RowStage:
             x = np.ascontiguousarray(x, np.complex64)
         rows, n = x.shape
         if rows != self.rows or most is not None and n > most:
-            raise ValueError(f"{type(self).__name__}: {self.rows} rows of {most or 'any number of'} samples at most, "
-                             f"not {(rows, n)}")
+            raise ValueError(_s.rows_of_samples_at_most_not(type_name=type(self).__name__, rows=self.rows, most_or_any=most or 'any number of', rows_n=(rows, n)))
         if not device:
             return [], [], self.core.upload(name, x), n
         steps, x.steps = list(x.steps), []

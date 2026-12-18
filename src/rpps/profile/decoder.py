@@ -1,12 +1,12 @@
 """A selected signal's samples to a profile's messages, block by block: for a program that shows what a signal carries
 
     dec = rp.profile.Decoder("adsb/mode_s", Fs=20e6, offset=-3.2e6, cf=1093.2e6)
-    for start, x, t in blocks:                       # the analyser's blocks: its own sample index, the block's time
+    for start, x, t in blocks:                       # the analyzer's blocks: its own sample index, the block's time
         for m in dec.feed(x, start=start, time=t):   # rp.profile.Message, placed in the caller's index and time
             print(m.kind, m.crc_ok, m.fields)
     dec.status                                       # {"state": "searching" | "measuring" | "locked" | "lost", "why", ...}
 
-The Decoder brings the signal at `offset` from the samples' centre to the profile's rate (rp.profile.info: requires):
+The Decoder brings the signal at `offset` from the samples' center to the profile's rate (rp.profile.info: requires):
 a shift and staged decimation (rp.signal.channelize), then a fractional resampler (FractionalPolyphase) to the exact rate;
 an FM demodulator between them for a profile that takes an FM channel's audio (AX.25). A profile whose symbol rate the
 standard leaves open (DVB-S, CCSDS) takes `baud`, or the Decoder measures it first (rp.sync.Lock.find on the channel, `bw`
@@ -34,18 +34,25 @@ import time as _time
 import numpy as np
 from pysdrlib import units
 
+from .. import _strings
 from ..errors import NoLock
-from .catalogue import info as _info, matched as _matched, picked as _picked, rolloffs as _rolloffs, searched as _searched
-from .message import _plain
-from .runner import outputs
 from ..sync import settings as sync_settings
 from . import settings
+from .catalogue import info as _info
+from .catalogue import matched as _matched
+from .catalogue import picked as _picked
+from .catalogue import rolloffs as _rolloffs
+from .catalogue import searched as _searched
+from .message import _plain
+from .runner import outputs
+
+_s = _strings.of(__name__)
 
 class Decoder:
     """A profile's receiver behind a front end that brings a selected signal to it (see module)
 
-    name: the profile; Fs: the rate of the samples fed; offset: the signal's centre from the samples' centre [Hz];
-    cf: the samples' centre frequency [Hz] (for Message.freq, and the params that follow from it: BLE's channel, NR's fc);
+    name: the profile; Fs: the rate of the samples fed; offset: the signal's center from the samples' center [Hz];
+    cf: the samples' center frequency [Hz] (for Message.freq, and the params that follow from it: BLE's channel, NR's fc);
     baud: the symbol rate, for a profile that leaves it open; bw: the channel's width when there is no rate to work it out
     from (for measuring one: the selected signal's width); sync: the profile's sync settings; fill: the longest gap filled
     with zeros [s]; kinds: the message kinds wanted (ProfileInfo.kinds), None for all: only the steps they need run
@@ -90,14 +97,13 @@ class Decoder:
             desc = _info(name, baud=baud, **params)
         if self.kinds is not None and not self.kinds <= set(desc.kinds): # (before a rate is measured)
             from ..errors import ConfigError
-            raise ConfigError(f"profile {name}: no message kinds {sorted(self.kinds - set(desc.kinds))} (gives {desc.kinds})")
+            raise ConfigError(_s.profile_no_message_kinds_gives(name=name, sorted_kinds_set=sorted(self.kinds - set(desc.kinds)), desc_kinds=desc.kinds))
         self.params, self.req = params, desc.requires
         self.bw = self._bw if self._bw is not None else self.req["bw"]
         if self._bw is None and "baud" in self._pending.values():
             self.bw = self._widest(self.bw)
         if self.bw is not None and self.bw > self.Fs:
-            raise ValueError(f"{name} needs {units.format(self.bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold "
-                             f"{units.format(self.Fs, 'Hz')}")
+            raise ValueError(_s.needs_of_channel_samples_at_hold(name=name, units_format_bw=units.format(self.bw, 'Hz'), units_format_fs=units.format(self.Fs, 'S/s'), units_format_fs_2=units.format(self.Fs, 'Hz')))
         if self.bw is None: # No channel said: what the profile's rate holds, or the samples as they are
             self.bw = min(self.req["Fs"] or self.Fs, self.Fs)
         self._load = None
@@ -113,15 +119,28 @@ class Decoder:
                     bw = w
         return bw
 
+    def front(self, samples):
+        """(what the front end makes of the whole of `samples`, its rate [Hz]): the signal at `offset`, at the rate the profile's
+        first step takes, without running the profile (rp.profile.trace of a capture that is not there yet). ValueError where
+        the rate has to be measured first"""
+        from ..base import Data
+        if self._front is None:
+            raise ValueError(_s.leaves_the_symbol_rate_open_give(name=self.name))
+        x = np.asarray(samples)
+        if self.inverted_spectrum:
+            x = np.conj(x)
+        y = Data(x.astype(np.complex64), Fs=self.Fs, sps=1, flush=True) + self._front
+        return np.asarray(y.data), self._Fs_req
+
     @classmethod
     def from_demod(cls, demod, Fs, cf=None, **kwargs):
         """The Decoder for what rpps.analysis.identify says receives a signal (SignalID.demod, or the same read back from
-        JSON): {"profile", "params", "offset", "baud", "bw", "inverted_spectrum"}, offset from the centre of samples at
-        Fs. cf: that centre's frequency [Hz]; kwargs: more of the Decoder's own (fill, kinds, sync)"""
+        JSON): {"profile", "params", "offset", "baud", "bw", "inverted_spectrum"}, offset from the center of samples at
+        Fs. cf: that center's frequency [Hz]; kwargs: more of the Decoder's own (fill, kinds, sync)"""
         d = dict(demod)
         name, params = d.pop("profile"), d.pop("params", {})
         if unknown := sorted(set(d) - {"offset", "baud", "bw", "inverted_spectrum"}):
-            raise ValueError(f"demod: unknown keys {unknown}")
+            raise ValueError(_s.demod_unknown_keys(unknown=unknown))
         return cls(name, Fs, cf=cf, **d, **kwargs, **params)
 
     @property
@@ -154,7 +173,7 @@ class Decoder:
         Fs_req = req["Fs"]
         bw = self.bw or req["bw"]
         if self.Fs < bw:
-            raise ValueError(f"{self.name} needs {units.format(bw, 'Hz')} of channel; samples at {units.format(self.Fs, 'S/s')} hold {units.format(self.Fs, 'Hz')}")
+            raise ValueError(_s.needs_of_channel_samples_at_hold(name=self.name, units_format_bw=units.format(bw, 'Hz'), units_format_fs=units.format(self.Fs, 'S/s'), units_format_fs_2=units.format(self.Fs, 'Hz')))
         front, Fs_mid, _ = signal.channelize(self._shift, bw, self.Fs,
                                              **({} if Fs_req is None else {"oversample": max(Fs_req/bw, 1.0)}))
         stages = [front]
@@ -172,7 +191,8 @@ class Decoder:
         from ..base import Pipeline
         self._front = Pipeline(*stages)
         self._Fs_req = Fs_req
-        self._rx = load(self.name, sync=self.sync, **self.params).rx(kinds=self.kinds)
+        p = load(self.name, sync=self.sync, **self.params)
+        self._rx = p.message_rx(self.kinds) if self.data is None else p.rx(kinds=self.kinds)
         self._stream = None
         self._delay = None
 
@@ -187,7 +207,7 @@ class Decoder:
         t_wall = _time.perf_counter()
         x = np.asarray(samples)
         if x.ndim != 1:
-            raise ValueError("samples: one channel, a 1-D array")
+            raise ValueError(_s.samples_one_channel_a_1_d())
         if self.inverted_spectrum:
             x = np.conj(x)
         if start is None:
@@ -296,8 +316,8 @@ class Decoder:
 
     def _place(self, m):
         """A message from the profile's stream (its rate, from its start) in the caller's index and time"""
-        k = self._seg + (m.sample/self._Fs_req - (self._delay or 0.0))*self.Fs
-        m = m.placed(k, self.Fs)
+        here = lambda k: self._seg + (k/self._Fs_req - (self._delay or 0.0))*self.Fs
+        m = m.placed(here(m.sample), self.Fs, start=None if m.start is None else here(m.start))
         anchors = [a for a in self._anchors if a[0] <= m.sample] or self._anchors[:1]
         if anchors:
             s0, t0 = anchors[-1]

@@ -19,6 +19,10 @@ import sys
 import warnings
 from pathlib import Path
 
+from .. import _env, _strings
+
+_s = _strings.of(__name__)
+
 INTERFACE, MONITOR = "rpps", "rpps-monitor"
 NAME = "rpps_extcap"
 
@@ -30,7 +34,7 @@ ARGS = [
     ("radio", "Radio", "selector", "The radios found here and on the servers (the refresh button beside it looks again), instead of a capture file", "Source"),
     ("device", "Radio (by name)", "string", "Instead of the list: a driver (hackrf, hackrf@SERIAL), a radio on a pysdrlib server (192.168.1.10/b210) or raw I/Q from the network (tcpiq://host:port, udpiq://:port)", "Source"),
     ("fs", "Sample rate [Hz]", "string", "As 2.4M; a SigMF recording says its own", "Tuning"),
-    ("cf", "Centre frequency [Hz]", "string", "As 433.92M", "Tuning"),
+    ("cf", "Center frequency [Hz]", "string", "As 433.92M", "Tuning"),
     ("gain", "Gain", "string", "A fraction 0-1 of the radio's range, decibels (30dB) or auto", "Tuning"),
     ("kinds", "Message kinds", "string", "Only these, comma separated (default: all)", "Signal"),
     ("params", "Profile parameters", "string", "NAME=VALUE, comma separated", "Signal"),
@@ -54,7 +58,7 @@ def config(interface=INTERFACE):
             for group, names in sorted(rp._config.ls("profile").items()):
                 for n in names:
                     p = f"{group}/{n}" if group else n
-                    print(f"value {{arg={i}}}{{value={p}}}{{display={p}}}")
+                    print(_s.value_arg_value_display(i=i, p=p))
 
 def radios(servers=""):
     """[(target, label)] of the radios here and on `servers` (comma separated), attached ones first. The vendor libraries write
@@ -74,23 +78,22 @@ def _server_address(device):
 
 def radio_values(number, servers=""):
     """The radio selector's values: none (a capture file or the name below), then each radio found"""
-    print(f"value {{arg={number}}}{{value=}}{{display=(none)}}{{default=true}}")
+    print(_s.value_arg(number=number))
     for target, label in radios(servers):
-        print(f"value {{arg={number}}}{{value={target}}}{{display={label}}}")
+        print(_s.extcap_value_arg_value_display(number=number, target=target, label=label))
 
 def capture_argv(a):
     """The `rpps rx` (or `rpps monitor`) command line of what Wireshark's dialog asked: ValueError: it asks for nothing
     to receive"""
     monitor = a.extcap_interface == MONITOR
     if not monitor and not a.profile:
-        raise ValueError("choose a profile")
+        raise ValueError(_s.choose_a_profile())
     a.device = (a.device or a.radio or "").strip() # (the name typed wins over the list)
     if bool(a.file) == bool(a.device):
         what = f" (the dialog has the file {a.file} and the radio {a.device}: Wireshark keeps what was last set, clear one)" if a.file and a.device else ""
-        raise ValueError("a capture file or a radio, one of them" + what)
+        raise ValueError(_s.file_or_radio_both(file=a.file, device=a.device) if what else _s.file_or_radio())
     if a.device and _server_address(a.device): # (a pysdrlib server's: it needs the radio on it named)
-        raise ValueError(f"{a.device} is a pysdrlib server, not a radio: choose one from the Radio list (set Radio servers, "
-                         "then refresh), or name it as 192.168.1.10/b210")
+        raise ValueError(_s.is_a_pysdrlib_server_not_a(a_device=a.device))
     argv = ["monitor", *([a.file] if a.file else ["--device", a.device]), "--out", _folder()] if monitor else \
            ["rx", a.profile, *([a.file] if a.file else ["--device", a.device])]
     for flag, value in (("--fs", a.fs), ("--cf", a.cf), ("--gain", a.gain), ("--kinds", a.kinds)):
@@ -108,9 +111,9 @@ def capture(a):
     try:
         argv = capture_argv(a)
     except ValueError as e:
-        print(f"rpps extcap: {e}", file=sys.stderr)
+        print(_s.rpps_extcap(e=e), file=sys.stderr)
         return 1
-    os.environ.setdefault("PYTHONWARNINGS", "ignore") # (workers it starts inherit it: their warnings are not Wireshark's errors)
+    _env.default("PYTHONWARNINGS", "ignore") # (workers it starts inherit it: their warnings are not Wireshark's errors)
     from . import parser as cli_parser
     args = cli_parser().parse_args(argv)
     if a.spectrum:
@@ -148,23 +151,23 @@ def cmd_extcap(args):
     if args.install is not None:
         return install(args.install)
     if args.interfaces:
-        print("extcap {version=1.0}{display=RPPS}")
-        print(f"interface {{value={INTERFACE}}}{{display=RPPS: a profile's packets}}")
-        print(f"interface {{value={MONITOR}}}{{display=RPPS monitor: every signal of a capture or radio}}")
+        print(_s.extcap())
+        print(_s.interface_value(interface=INTERFACE))
+        print(_s.extcap_interface_value(monitor=MONITOR))
     elif args.dlts:
         from ..source.pcap import USER0
-        print(f"dlt {{number={USER0}}}{{name=USER0}}{{display=RPPS packets}}")
+        print(_s.dlt_number(user0=USER0))
     elif args.config and args.extcap_reload_option == "radio":
         radio_values(next(i for i, (n, *_) in enumerate(dialog(args.extcap_interface)) if n == "radio"), args.server)
     elif args.config:
         config(args.extcap_interface)
     elif args.capture:
         if not args.fifo:
-            print("rpps extcap: --capture needs --fifo", file=sys.stderr)
+            print(_s.rpps_extcap_capture_needs_fifo(), file=sys.stderr)
             return 1
         return capture(args)
     elif not args.extcap_reload_option:
-        print("rpps extcap is run by Wireshark: `rpps extcap --install` puts it in Wireshark's extcap folder", file=sys.stderr)
+        print(_s.rpps_extcap_is_run_by_wireshark(), file=sys.stderr)
         return 1
     return 0
 
@@ -177,19 +180,17 @@ def shim():
 def install(where):
     """Write the program Wireshark runs into its extcap folder (`where`, or its personal one)"""
     name, text = shim()
-    d = Path(where) if where else (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "extcap"
+    d = Path(where) if where else (Path(_env.outside("APPDATA", Path.home() / "AppData" / "Roaming")) / "Wireshark" / "extcap"
                                    if sys.platform == "win32" else Path.home() / ".local" / "lib" / "wireshark" / "extcap")
     d.mkdir(parents=True, exist_ok=True)
     f = d / name
     f.write_bytes(text.encode()) # (bytes: a .bat's CRLF stays one)
     f.chmod(0o755)
-    print(f"wrote {f}: restart Wireshark or Capture > Refresh Interfaces, then choose \"RPPS\"")
+    print(_s.wrote_restart_wireshark_or_capture_refresh(f=f))
     return 0
 
 def add_extcap(sub):
-    p = sub.add_parser("extcap", parents=[parser()], help="RPPS as a Wireshark capture interface: run by Wireshark, or --install it",
-                       description="Wireshark's extcap protocol (--extcap-*, --capture, --fifo, and the options of its dialog); "
-                       "run by Wireshark, not by hand. --install is yours.")
-    p.add_argument("--install", nargs="?", const="", metavar="DIR", help="write the program Wireshark runs into its personal "
-                   "extcap folder (or DIR)")
+    p = sub.add_parser("extcap", parents=[parser()], help=_s.rpps_as_a_wireshark_capture_interface(),
+                       description=_s.wireshark_s_extcap_protocol_extcap_capture())
+    p.add_argument("--install", nargs="?", const="", metavar="DIR", help=_s.write_the_program_wireshark_runs_into())
     p.set_defaults(fn=cmd_extcap)

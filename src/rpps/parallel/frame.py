@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-
 OK, DROPPED = "ok", "dropped"
 
 @dataclass

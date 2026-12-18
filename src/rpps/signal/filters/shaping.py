@@ -1,6 +1,9 @@
 import numpy as np
 
+from ... import _strings
 from .filter import FIR
+
+_s = _strings.of(__name__)
 
 def rrc_pulse(t, beta=0.35):
     """Root-raised-cosine pulse, t in symbols. Handles the t=0 and |t|=1/(4*beta) limits"""
@@ -29,12 +32,12 @@ class ShapingFilter(FIR):
         return np.convolve(samples, self.pulse, mode="same")
 
 def _centred(taps, sps):
-    """Time axis, in symbols, of `taps` samples centred on the middle of the pulse"""
+    """Time axis, in symbols, of `taps` samples centered on the middle of the pulse"""
     return (np.arange(taps) - (taps - 1)/2)/sps
 
 def _default_taps(sps, span=25):
     taps = int(round(sps*span))
-    return taps | 1 # Odd, so there is a centre tap
+    return taps | 1 # Odd, so there is a center tap
 
 def rc_pulse(t, beta=0.35):
     """Raised-cosine pulse, t in symbols. Handles the |t| = 1/(2*beta) limit"""
@@ -94,12 +97,12 @@ class ShapingRect(ShapingFilter):
 
 class ShapingHalfSine(ShapingFilter):
     def __init__(self, sps, gain=1.0):
-        """Half-sine pulse lasting one symbol: sin(pi*n/sps) for n = 0..sps, so the ends are zero and, for an even sps, the centre
+        """Half-sine pulse lasting one symbol: sin(pi*n/sps) for n = 0..sps, so the ends are zero and, for an even sps, the center
         is a whole sample (sps + 1 taps, peak `gain`). On both rails of O-QPSK (staggered by half a symbol) it is MSK
         sps: samples per symbol"""
         sps = int(round(sps))
         if sps < 2:
-            raise ValueError(f"A half-sine pulse needs at least 2 samples per symbol, got {sps}")
+            raise ValueError(_s.a_half_sine_pulse_needs_at(sps=sps))
         self.pulse = gain*np.sin(np.pi*np.arange(sps + 1)/sps)
 
 class ShapingGaussian(ShapingFilter):
@@ -131,7 +134,7 @@ def _lrc(obj, t, L):
     return 1 - np.cos(2*np.pi*t/L)
 
 def _wsrc(obj, t, L):
-    """u = t / 2, t from the centre (the definition counts t / 2T, T the symbol)"""
+    """u = t / 2, t from the center (the definition counts t / 2T, T the symbol)"""
     rho, B, T1, T2 = obj["rho"], obj["b"], obj["t1"], obj["t2"]
     u = (t - L/2)/2
     x = rho*B*u
@@ -152,7 +155,7 @@ def pulse_span(obj):
     """The symbols a frequency pulse definition covers, L (a rect's may be a fraction of one)"""
     t = obj.get("type")
     if t not in PULSES:
-        raise ValueError(f"pulse type {t!r} has no finite frequency pulse: one of {list(FREQUENCY_TYPES)}")
+        raise ValueError(_s.pulse_type_has_no_finite_frequency(t=t, list_frequency_types=list(FREQUENCY_TYPES)))
     return PULSES[t][0](obj)
 
 def frequency_pulse(obj, t):

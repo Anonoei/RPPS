@@ -1,10 +1,10 @@
 "use strict";
-// What the views' plots share: the waterfall's colours as pixels, a share of an axis zoomed and moved, and what is
+// What the views' plots share: the waterfall's colors as pixels, a share of an axis zoomed and moved, and what is
 // under the pointer said beside it
 const plotting = (() => {
     const NARROWEST = 1 / 64; // the narrowest share of the band zoomed to (the server's, settings.plots.ZOOM)
 
-    let shades = null; // the waterfall's colours as an image's pixels, little end first
+    let shades = null; // the waterfall's colors as an image's pixels, little end first
     const SHADES = () => shades ??= Uint32Array.from({length: 256}, (_, v) => {
         const [r, g, b] = shell.shade(v);
         return (255 << 24 | b << 16 | g << 8 | r) >>> 0;
@@ -53,6 +53,7 @@ const plotting = (() => {
     // said(x, y, event): x and y as shares of the element -> the words, or null
     function readout(element, said) {
         element.addEventListener("pointermove", e => {
+            if (e.target.closest?.(".boxmenu, .context")) { hide(); return; } // (not over a menu)
             const r = element.getBoundingClientRect();
             show(said((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e), e.clientX, e.clientY);
         });

@@ -25,8 +25,11 @@ import threading
 
 import numpy as np
 
+from .. import _strings
 from ..math.gf2 import berlekamp_massey, fir, recur
 from . import settings
+
+_s = _strings.of(__name__)
 
 
 def _bits(v, L, order="lsb"):
@@ -35,13 +38,13 @@ def _bits(v, L, order="lsb"):
     if isinstance(v, (list, tuple, np.ndarray)):
         b = np.asarray(v, dtype=np.uint8)
         if len(b) != L:
-            raise ValueError(f"{len(b)} seed bits for a {L}-bit sequence")
+            raise ValueError(_s.seed_bits_for_a_bit_sequence(len_b=len(b), l=L))
         return b
     v = int(v)
     if v >> L:
-        raise ValueError(f"seed {v:#x} is wider than {L} bits")
-    idx = np.arange(L) if order == "lsb" else np.arange(L - 1, -1, -1)
-    return ((v >> idx) & 1).astype(np.uint8)
+        raise ValueError(_s.seed_is_wider_than_bits(v=v, l=L))
+    b = np.unpackbits(np.frombuffer(v.to_bytes((L + 7)//8, "little"), np.uint8), bitorder="little")[:L] # (a seed of any width)
+    return b if order == "lsb" else b[::-1].copy()
 
 def _galois_outputs(L, taps, state, n, read=None):
     s = list(int(b) for b in state)
@@ -62,17 +65,17 @@ class _Component:
         if obj.get("register") == "galois":
             read = obj.get("read")
             if read is not None and (not read or min(read) < 0 or max(read) >= L):
-                raise ValueError(f"read: positions in 0..{L-1}, not {read}")
+                raise ValueError(_s.read_positions_in_0_not(l=L - 1, read=read))
             span = L*(1 if read is None else len(read)) # The recurrence of the outputs interleaved is this long at most
             first = _galois_outputs(L, taps, _bits(obj["state"], L, "msb"), 2*span, read)[:2*span]
             C2, L2 = berlekamp_massey(first)
             rtaps = [L2 - j for j in range(1, L2 + 1) if C2 >> j & 1] # s[t+L] = XOR s[t+L-j]
             self.L, self.taps, self.s = L2, rtaps, first[:max(L2, 1)].copy()
         elif obj.get("register") not in (None, "recurrence"):
-            raise ValueError(f"register {obj['register']!r}: 'galois' or 'recurrence'")
+            raise ValueError(_s.register_galois_or_recurrence(obj_register=obj['register']))
         else:
             if not taps or max(taps) >= L or min(taps) < 0:
-                raise ValueError(f"recurrence taps {taps} must lie in 0..{L-1}")
+                raise ValueError(_s.recurrence_taps_must_lie_in(taps=taps, l=L - 1))
             self.L, self.taps, self.s = L, taps, _bits(obj["init"], L, obj.get("init_order", "lsb"))
         self._lock = threading.Lock()
 
@@ -117,14 +120,14 @@ class Recurrence:
         self.name = name
         self.group = int(group)
         if self.group < 0:
-            raise ValueError(f"{name}: a group is 0 or more outputs")
+            raise ValueError(_s.a_group_is_0_or_more(name=name))
         self.specs = [dict(c) for c in components]
         self.components = [_component(c) for c in self.specs]
         self.advance = [int(c.get("advance", 0)) for c in self.specs] # outputs each component starts after (a Gold code's n)
         if min(self.advance, default=0) < 0:
-            raise ValueError(f"{name}: a component's \"advance\" is 0 or more")
+            raise ValueError(_s.a_component_s_advance_is(name=name))
         if not self.components:
-            raise ValueError(f"{name}: a sequence needs at least one component")
+            raise ValueError(_s.a_sequence_needs_at_least_one(name=name))
         self.skip = int(skip)
 
     def seeded(self, seed, component=0):
@@ -135,7 +138,7 @@ class Recurrence:
         key = "state" if obj.get("register") == "galois" else "init"
         obj[key] = [int(b) for b in seed] if np.ndim(seed) else int(seed)
         if not np.ndim(seed) and int(seed) < 0:
-            raise ValueError(f"{self.name}: a seed is not negative")
+            raise ValueError(_s.a_seed_is_not_negative(name=self.name))
         specs[component] = obj
         return Recurrence(self.name, specs, self.skip, self.group)
 
@@ -143,10 +146,10 @@ class Recurrence:
         """This recursion from the outputs `bits` on (the first `register` of them set it: what a receiver reads where it
         knows what was scrambled). ValueError for a sequence of several components, or too few bits"""
         if len(self.components) != 1:
-            raise ValueError(f"{self.name}: outputs set one component's register, not {len(self.components)} XOR'd")
+            raise ValueError(_s.outputs_set_one_component_s_register(name=self.name, len_components=len(self.components)))
         c = self.components[0]
         if len(bits) < c.L:
-            raise ValueError(f"{self.name}: {len(bits)} bits for a register of {c.L}")
+            raise ValueError(_s.bits_for_a_register_of(name=self.name, len_bits=len(bits), c_l=c.L))
         spec = {"length": int(c.L), "taps": [int(t) for t in c.taps], "init": [int(b) for b in bits[:c.L]]}
         return Recurrence(self.name, [spec], 0, self.group)
 

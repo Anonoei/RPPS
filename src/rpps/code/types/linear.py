@@ -1,18 +1,21 @@
 import numpy as np
-from ...math import gf2
 
-from .code_type import CodeType, register
+from ... import _strings
+from ...math import gf2
 from ...math.gf2 import parity_to_gh
+from .code_type import CodeType, register
+
+_s = _strings.of(__name__)
 
 def parity_rows(parity, n, k):
     """The (k, n-k) parity block of parity equations: parity bit j is the XOR of the message bits parity[j] lists"""
     if len(parity) != n - k:
-        raise ValueError(f"parity: {len(parity)} equations for {n - k} parity bits")
+        raise ValueError(_s.parity_equations_for_parity_bits(len_parity=len(parity), n_k=n - k))
     p = np.zeros((k, n - k), dtype=np.uint8)
     for j, eq in enumerate(parity):
         for i in eq:
             if not 0 <= int(i) < k:
-                raise ValueError(f"parity bit {j}: message bit {i} is not one of 0..{k-1}")
+                raise ValueError(_s.parity_bit_message_bit_is_not(j=j, i=i, k=k - 1))
             p[int(i), j] ^= 1
     return p
 
@@ -50,7 +53,7 @@ class linear(CodeType):
         "extend": an overall parity bit after the codeword"""
         forms = [f for f in ("p", "parity", "g") if obj.get(f) is not None]
         if len(forms) != 1:
-            raise ValueError(f"linear code: give one of \"g\" (with \"h\"), \"p\" or \"parity\", not {forms or 'none'}")
+            raise ValueError(_s.linear_code_give_one_of_g(forms_or_none=forms or 'none'))
         if forms == ["g"]: # Explicit generator and check matrices: (n, k) are their shape
             g, h = np.array(obj["g"], dtype=np.uint8), np.array(obj["h"], dtype=np.uint8)
         else:

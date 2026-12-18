@@ -11,13 +11,13 @@ last complete sweep, the average of the last 8 and the peak hold, a spectrogram 
 
 Keeping artifacts and level steps out of the display (each can be switched off, see --help):
 * each tile's gain is pysdrlib's (`sweep(gain="auto-clip")`): the highest at which the amplitude stays under --headroom of full scale (not only under clipping: intermodulation shows well before it).
-* each tile is flattened: the shape every tile has in common (the analog filter's roll-off at the edges, spurs at a fixed offset from the tile centre) is the median over recent tiles of the tile minus its own local floor,
+* each tile is flattened: the shape every tile has in common (the analog filter's roll-off at the edges, spurs at a fixed offset from the tile center) is the median over recent tiles of the tile minus its own local floor,
   and is subtracted. A real signal sits at a different offset in each tile, so it does not enter the median.
-* the level error of each gain setting is learned from the joins between neighbouring tiles that were measured at different settings (the strip both measured beyond the kept width) and removed; a real slope of
+* the level error of each gain setting is learned from the joins between neighboring tiles that were measured at different settings (the strip both measured beyond the kept width) and removed; a real slope of
   the floor along the band is left alone.
 * alternate sweeps use another sample rate (80 % of the first), another tile grid and 6 dB less gain: combs and images move with the first two, overload and intermodulation products of the front end (the same
   frequencies whatever the tuning) fall with the gain, real signals stay put. The average, peak hold, spectrogram and signal list use a sweep
-  only where it agrees with the neighbouring sweep (within 4 dB, else the lower value); the unconfirmed average stays on screen as a dim trace. The peak hold decays (--peak-decay) and can be reset.
+  only where it agrees with the neighboring sweep (within 4 dB, else the lower value); the unconfirmed average stays on screen as a dim trace. The peak hold decays (--peak-decay) and can be reset.
 Still not removed: anything that is the same at every sample rate and tile position, and a signal that only the first of two consecutive sweeps saw (bursts). wide_survey.py's two-pass confirmation remains the
 tool for deciding what is real.
 """
@@ -41,7 +41,7 @@ from quantities import gain_fraction, count, db, mhz, mhz_span, seconds  # noqa:
 import radio_io  # noqa: E402
 import wide_survey  # noqa: E402
 
-BIN = 50e3; D0, D1 = -130.0, -10.0          # 50 kHz bins whatever the sample rate; the dB range the quantised bytes cover
+BIN = 50e3; D0, D1 = -130.0, -10.0          # 50 kHz bins whatever the sample rate; the dB range the quantized bytes cover
 DEFAULTS = dict(step=16.0, fs=0.0, dwell=dict(unit="samples", value=2**19), settle=0.0, gain=None, alt=True, alt_fs=True, alt_gain=True, flatten=True, match=True, headroom=0.5, peak_decay=0.25)   # fs 0 = automatic: the tile width / 0.8, at most 20 MS/s
 KEEP = 240                                  # sweeps kept for the spectrogram
 ALT_DB = 6.0                                # odd sweeps back off this far from the gain found: overload products move 3 dB per dB of gain, signals 1
@@ -57,7 +57,7 @@ def unq(b):
 
 
 def pmean(rows):
-    """Mean power (not mean dB) of quantised rows, where they have data; 0 = no data anywhere. Averaging dB would bias noise-like bins low."""
+    """Mean power (not mean dB) of quantized rows, where they have data; 0 = no data anywhere. Averaging dB would bias noise-like bins low."""
     data = np.array([unq(r) for r in rows]); have = np.array([r > 0 for r in rows]); cnt = have.sum(0)
     pw = np.where(have, 10**(data/10), 0.0).sum(0)
     out = np.zeros(len(rows[0]), np.uint8); m = cnt > 0
@@ -66,20 +66,20 @@ def pmean(rows):
 
 
 def persistent(row, other, tol=4.0):
-    """`row` (quantised) kept only where `other` (the neighbouring sweep, taken with another sample rate or tile grid) agrees: where they differ by more than `tol` dB the lower value is used, since an artifact
-    moves with the sweep geometry and a signal does not. Where `other` has no data the row is unchanged; where only `other` has data (the masked centre of a tile) it is used."""
+    """`row` (quantized) kept only where `other` (the neighboring sweep, taken with another sample rate or tile grid) agrees: where they differ by more than `tol` dB the lower value is used, since an artifact
+    moves with the sweep geometry and a signal does not. Where `other` has no data the row is unchanged; where only `other` has data (the masked center of a tile) it is used."""
     if other is None:
         return row.copy()
     both = (row > 0) & (other > 0)
-    low = np.minimum(row, other)    # quantisation is monotonic: the lower byte is the lower level
+    low = np.minimum(row, other)    # quantization is monotonic: the lower byte is the lower level
     differ = both & (np.abs(row.astype(np.int16) - other.astype(np.int16))*(D1 - D0)/254 > tol)
-    return np.where(differ, low, np.where(row == 0, other, row)).astype(np.uint8)    # a bin this sweep did not measure (the tile centre) is the neighbour's
+    return np.where(differ, low, np.where(row == 0, other, row)).astype(np.uint8)    # a bin this sweep did not measure (the tile center) is the neighbor's
 
 
 class TileShape:
     """What every tile has in common. Per tile, the residual is the spectrum minus the level of its own middle (30th percentile of the inner 60 %: the noise floor there, not a signal); the shape is the median of
-    the last `keep` residuals at each offset from the tile centre, with its own median removed so levels stay absolute. A real signal is at a different offset in each tile and falls out of the median; the
-    filter's roll-off towards the tile edges and spurs at a fixed offset from the centre (the HackRF's, whatever the tuned frequency) stay. (A floor that followed the roll-off locally would remove it from the
+    the last `keep` residuals at each offset from the tile center, with its own median removed so levels stay absolute. A real signal is at a different offset in each tile and falls out of the median; the
+    filter's roll-off toward the tile edges and spurs at a fixed offset from the center (the HackRF's, whatever the tuned frequency) stay. (A floor that followed the roll-off locally would remove it from the
     residual: it has to be referred to one level per tile.)"""
     def __init__(self, nf, keep=48, minimum=8):
         self.nf, self.minimum = nf, minimum; self.res = deque(maxlen=keep)
@@ -104,7 +104,7 @@ def match_offset(prev_idx, prev_db, idx, db, limit=6.0, minimum=10):
 
 
 class RungCal:
-    """Level error of each gain setting, from the joins between neighbouring tiles that were measured at different settings. The nominal correction (the gain in dB) is not what the radio does, so the
+    """Level error of each gain setting, from the joins between neighboring tiles that were measured at different settings. The nominal correction (the gain in dB) is not what the radio does, so the
     input-referred floor steps where the setting changes. At a join, `prev - this` over the strip both measured is the difference of the two settings' errors; the errors are the least-squares solution
     over all joins seen, each setting pulled weakly to 0 (settings no join connects keep the nominal level) and the most used one held at 0. Joins between tiles at the SAME setting give nothing: a real slope
     of the floor along the band is not a gain error and is left alone (a chain correction along the sweep removed it, then ran out of range and let the steps back)."""
@@ -137,7 +137,7 @@ class RungCal:
 
 
 def overlap(fs, step):
-    """MHz beyond each edge of the kept tile that are still usable for matching neighbours (0.45 fs is where the HackRF's band ends); at most 1.5"""
+    """MHz beyond each edge of the kept tile that are still usable for matching neighbors (0.45 fs is where the HackRF's band ends); at most 1.5"""
     return float(max(0.0, min(1.5, 0.45*fs - step/2)))
 
 
@@ -153,7 +153,7 @@ class Sweeper:
         with self.lock:
             self.lo, self.hi = float(lo), float(hi)
             self.n = int(round((self.hi - self.lo)*1e6/BIN))
-            self.f0 = self.lo     # cell i is centred on lo + i*BIN: the FFT bins of a tile on the 50 kHz grid fall exactly on these centres (a centre on a cell EDGE made every other bin a tie that rounded half-to-even: alternate cells empty)
+            self.f0 = self.lo     # cell i is centered on lo + i*BIN: the FFT bins of a tile on the 50 kHz grid fall exactly on these centers (a center on a cell EDGE made every other bin a tie that rounded half-to-even: alternate cells empty)
             self.live = np.zeros(self.n, np.uint8); self.avg = np.zeros(self.n, np.uint8); self.peak = np.zeros(self.n, np.uint8); self.raw = np.zeros(self.n, np.uint8)
             self.peak_f = np.full(self.n, -np.inf, np.float32); self.prows = deque(maxlen=KEEP)
             self.rows = deque(maxlen=KEEP); self.sweeps = 0; self.tile = dict(cf=None, gain=None, i=0, n=0); self.emitters = []; self.changed = True
@@ -234,7 +234,7 @@ class Sweeper:
                 self.sdr = None; time.sleep(3)
 
     def psd(self, blocks, nf):
-        """Power spectrum (nf bins, centred) averaged over a tile's blocks: `sweep(reduce=)`, so a long dwell needs no memory"""
+        """Power spectrum (nf bins, centered) averaged over a tile's blocks: `sweep(reduce=)`, so a long dwell needs no memory"""
         win = np.hanning(nf); acc = np.zeros(nf); cnt = 0
         for x in blocks:
             f = fft.framed_psd(x, nf, window=win); acc += f.sum(0); cnt += len(f)
@@ -329,11 +329,11 @@ class Sweeper:
         with self.lock:
             if self.restart:
                 return
-            confirm = p["alt_fs"] or p["alt"] or p["alt_gain"]      # the neighbouring sweeps differ in rate, grid or gain
+            confirm = p["alt_fs"] or p["alt"] or p["alt_gain"]      # the neighboring sweeps differ in rate, grid or gain
             self.rows.appendleft((self.sweeps, live.copy()))
             self.sweeps += 1; self.t_sweep = time.time() - t0
             if confirm:
-                # a sweep is confirmed by both neighbours: the previous one is final now (the newest only has its older neighbour, and is revised when the next one is done)
+                # a sweep is confirmed by both neighbors: the previous one is final now (the newest only has its older neighbor, and is revised when the next one is done)
                 self.prows.appendleft((self.sweeps - 1, persistent(live, self.rows[1][1] if len(self.rows) > 1 else None)))
                 if len(self.rows) > 1:
                     prev = persistent(self.rows[1][1], self.rows[2][1] if len(self.rows) > 2 else None)

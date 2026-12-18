@@ -6,8 +6,17 @@
   ],
   "ref": "MIL-STD-188-181A 5.1.3, 5.1.8",
   "tags": ["milstd188181"],
+  "link": {
+    "access": ["scpc", "fdma"],
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol, in and out"}},
   "requires": {"baud": null, "Fs": "baud*sps", "bw": "1.5*baud", "min_samples": "sps*8192"},
+  "idle": {"random": 8, "tail": 512, "comment": "the modem never stops: with no data, pseudo-random bits"},
   "steps": [
     {"sync": "cpm", "name": "soqpsk/milstd188181", "sps": {"param": "sps"}},
     {"wave": "cpm", "name": "soqpsk/milstd188181"},

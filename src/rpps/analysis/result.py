@@ -4,6 +4,7 @@ import numpy as np
 
 from ..math.prob import z_critical
 
+
 class Hypothesis:
     __slots__ = ("kind", "name", "z", "params", "coding", "guess")
     def __init__(self, kind, name, z, params=None, coding=None, guess=None):
@@ -74,6 +75,8 @@ class Guess:
         d = self.definition
         if self.kind == "block":
             if d.get("type") == "product":
+                if "axes" in d:
+                    return f"<Guess product of {len(d['axes'])} axes {self.evidence}>"
                 return f"<Guess product ({d['rows']['n']},{d['rows']['k']}) x ({d['cols']['n']},{d['cols']['k']}) {self.evidence}>"
             if "checks" in d:
                 return f"<Guess {d.get('type', 'block')} n={d['n']} k={d['k']} {len(d['checks'])} checks {self.evidence}>"

@@ -2,11 +2,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import settings
+from .. import _strings
 from ..base import Stage
-from ..base.rpps import FRAME
 from ..base.control import anchor
+from ..base.rpps import FRAME
 from ..math.interp import parabolic_offset
+from . import settings
+
+_s = _strings.of(__name__)
 
 _SHARED = {} # (n_fft, span's middle and width, noise) -> (solved neighbourhoods, filters kept)
 
@@ -63,11 +66,12 @@ class _Wiener:
         """values (..., observed) -> (..., targets)"""
         idx, w = self.filter(observed, targets)
         v = np.asarray(values).astype(np.complex64, copy=False)
+        at = factors = None
         if self.turn is not None:
             at, factors = self.turn
             v = v*np.conj(factors[np.searchsorted(at, observed)])
         out = v.take(idx[:, 0], axis=-1)*w[:, 0]
-        for j in range(1, idx.shape[1]): # (a neighbour at a time: no (rows, targets, neighbours) array)
+        for j in range(1, idx.shape[1]): # (a neighbor at a time: no (rows, targets, neighbors) array)
             out += v.take(idx[:, j], axis=-1)*w[:, j]
         if self.turn is not None:
             out *= factors[np.searchsorted(at, targets)]
@@ -122,7 +126,7 @@ class PilotEqualizer(Stage):
         T = m.cycle_end
         seen = [m.active[m.symbol(l).pilots] for l in range(T)]
         if not any(len(s) for s in seen):
-            raise ValueError(f"PilotEqualizer: {m.name} holds no pilot or training cells")
+            raise ValueError(_s.pilotequalizer_holds_no_pilot_or_training(m_name=m.name))
         self.carriers = np.unique(np.concatenate(seen)) # (every carrier that is ever known)
         if span is None:
             union = np.unique(np.concatenate([m.active[m.symbol(l).training] for l in range(T)])) if self.training else self.carriers
@@ -328,7 +332,7 @@ class PilotPhase(Stage):
         payload = symbols + rp.sync.PilotPhase("dvbs2/pilots", data=360*90)
 
     Block estimation per frame, data-aided: the phase of each of the layout's blocks of known symbols
-    (rpps.symbol.layout: the mean of the symbols times the conjugate values) at its centre, unwrapped in order, and a
+    (rpps.symbol.layout: the mean of the symbols times the conjugate values) at its center, unwrapped in order, and a
     least-squares line through them (and through `lead`: a position before the payload where the phase is known to be 0,
     the frame's preamble once a frame sync took its phase off). A frame is held until it is whole. `left`: a frequency
     (cycles a symbol) known to be on the frame still, taken off from `lead` first
@@ -355,7 +359,7 @@ class PilotPhase(Stage):
         self.left, self.repeat = float(left), bool(repeat)
         self.search = None if search is None else float(search)
         if self.search is not None and not 0 < self.search < 0.5:
-            raise ValueError(f"PilotPhase({name}): `search` in (0, 0.5) cycles a symbol")
+            raise ValueError(_s.pilotphase_search_in_0_0(name=name))
         self.number = None
         self._start = True
 

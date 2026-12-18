@@ -3,13 +3,14 @@
 // frequency, their systems, and one system's bursts folded on its frame
 
 {
-const COLOURS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
-const colour = (k, light = 62) => k < 0 ? "hsl(0 0% 40%)" : `hsl(${COLOURS[k % COLOURS.length]} 55% ${light}%)`;
+const COLORS = [210, 45, 140, 0, 280, 180, 320, 90]; // hues, a system each, around again
+const themed = name => getComputedStyle(document.documentElement).getPropertyValue(name); // (a canvas is told its colors: theme.css's)
+const color = (k, light = 62) => k < 0 ? themed("--highlight") : `hsl(${COLORS[k % COLORS.length]} 55% ${light}%)`;
 const LEFT = 62, BOTTOM = 16; // pixels of the axes
 
 let file = null, found = null, chosen = null, busy = null, refused = null; // the last thing the server would not do
 const plans = new Map(), trials = new Map(); // system -> what the server said
-let view = null; // [t0, t1, f0, f1] of the map: seconds, Hz from the centre
+let view = null; // [t0, t1, f0, f1] of the map: seconds, Hz from the center
 
 const make = (tag, text, cls) => {
     const e = document.createElement(tag);
@@ -50,13 +51,13 @@ function map() {
     g.clip();
     for (const [a, b, f, width, , k, artifact] of found.bursts) {
         if (b < t0 || a > t1 || f + width / 2 < f0 || f - width / 2 > f1) continue;
-        g.fillStyle = colour(artifact ? -1 : k);
+        g.fillStyle = color(artifact ? -1 : k);
         g.globalAlpha = chosen === null || k === chosen ? 1 : 0.25;
         g.fillRect(x(a), y(f + width / 2), Math.max(1, x(b) - x(a)), Math.max(1, y(f - width / 2) - y(f + width / 2)));
     }
     g.restore();
     g.globalAlpha = 1;
-    g.fillStyle = "hsl(0 0% 69%)";
+    g.fillStyle = themed("--text-muted");
     for (const f of ticks(f0, f1, 6)) g.fillText(hz(f + found.cf), 2, Math.max(10, y(f) + 4)); // (the top one within the canvas)
     for (const t of ticks(t0, t1, 8)) g.fillText(sec(t), x(t), h - 3);
 }
@@ -70,7 +71,7 @@ function fold() {
     const row = f => channels.reduce((best, c, i) => Math.abs(c - f) < Math.abs(channels[best] - f) ? i : best, 0);
     const x = t => LEFT + t / period * (w - LEFT), high = (h - BOTTOM) / rows, y = i => (rows - 1 - i) * high;
     const phase = t => ((t - origin) % period + period) % period;
-    g.fillStyle = colour(chosen);
+    g.fillStyle = color(chosen);
     g.globalAlpha = 0.45;
     for (const [a, b, f, , , k] of found.bursts) {
         if (k !== chosen) continue;
@@ -80,10 +81,10 @@ function fold() {
     }
     g.globalAlpha = 1;
     if (plan && Math.abs(plan.frame - period) < 1e-6 * period) {
-        g.strokeStyle = "hsl(0 0% 95%)";
+        g.strokeStyle = themed("--text");
         for (const s of plan.slots) g.strokeRect(x(s.start) + 0.5, y(row(s.freq)) + 0.5, x(s.start + s.length) - x(s.start), high - 1);
     }
-    g.fillStyle = "hsl(0 0% 69%)";
+    g.fillStyle = themed("--text-muted");
     const every = Math.max(1, Math.ceil(rows / ((h - BOTTOM) / 12)));
     for (let i = 0; i < rows; i += every) g.fillText(hz(system.channels[i]), 2, y(i) + high / 2 + 4);
     for (const t of ticks(0, period, 8)) g.fillText(sec(t), x(t), h - 3);
@@ -97,7 +98,7 @@ function side() {
     $("systems").replaceChildren(...(found?.groups ?? []).map((s, k) => {
         const b = make("button", undefined, k === chosen ? "system chosen" : "system"), swatch = make("span", undefined, "swatch");
         b.type = "button";
-        swatch.style.background = colour(k);
+        swatch.style.background = color(k);
         b.append(swatch, make("span", `${s.bursts} bursts, ${s.channels.length > 1 ? `${s.channels.length} channels ${hz(s.spacing)} apart` : hz(s.channels[0])}`),
             make("small", `${hz(s.width)} wide${s.lengths.length ? `, ${s.lengths.slice(0, 2).map(([t]) => sec(t)).join(" and ")} long` : ""}`, "muted"));
         b.addEventListener("click", () => choose(k === chosen ? null : k));

@@ -2,7 +2,7 @@
 `rp.link.load("crc/crc32_mpeg2")`
 
     crc    {"base": "crc", "type": "crc", "width": 16, "poly": "0x1021", "init": "0x0", "xorout": "0x0",
-            "refin": false, "refout": false,       the reveng catalogue fields (numbers or hex strings)
+            "refin": false, "refout": false,       the reveng catalog fields (numbers or hex strings)
             "check": "0x29b1"}                      optional: the CRC of b"123456789", verified on load
            width is 1 to 64 bits; encode / decode / syndrome work on bit streams of any length (see `crc`)
            {"base": "crc", "type": "composite",     a check from CRC parts over transformed views of the message
@@ -25,10 +25,12 @@
 """
 from pathlib import Path
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from .encap import CRC, Frame
 from .compression import Compression
+from .encap import CRC, Frame
+
+_s = _strings.of(__name__)
 
 KINDS = ("crc", "frame", "header", "compression")
 
@@ -41,7 +43,7 @@ _CRC = {"width": "int bits", "poly": "int|str polynomial", "init": "int|str", "x
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"})
 _config.declare_definition("crc", {**_CRC, "width": "int! bits", "poly": "int|str! polynomial"}, "crc")
 _config.declare_definition("crc", {"width": "int bits", "algorithm": "str the checksum", "check": "int|str", "endian": "str", "modulus": "int",
-    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str",
+    "negate": "bool", "word": "int bits a word", "xorout": "int|str", "refin": "bool", "order": "str", "digits": "str{hex} the value sent as ASCII hex digits",
     "taps": "list parity: message bit positions per check bit", "poly": "int|str lfsr: the generator",
     "key": "int|str lfsr: the key register's start", "shift": "str{right,left} lfsr: which way it shifts"}, "checksum")
 _config.declare_definition("crc", {"parts": "list! checks over views of the message", "combine": "str concatenated or XORed", "width": "int",
@@ -52,7 +54,8 @@ _FRAME = {"flag": "str|int the flag", "min_bytes": "int the shortest frame", "fc
     "payload_fields": "list fields read of the payload"}
 
 _config.declare_definition("frame", {**_FRAME, "fcs": "str|dict! its check", "stuff": "int ones before a stuffed 0", "nrzi": "bool", "order": "str{msb,lsb}",
-    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames"}, "hdlc")
+    "training": "str bits sent before a transmission's flags (a modem's run-in)", "idle": "int flags either side of the frames",
+    "burst": "dict the frames in a burst with its length and Reed-Solomon (rpps.link.counted)"}, "hdlc")
 _config.declare_definition("frame", {**_FRAME, "escape": "str|int the escape byte", "escaped": "list", "escapes": "dict", "xor": "str|int", "refin": "bool"}, "bytes")
 
 
@@ -63,7 +66,7 @@ _config.declare_definition("compression", {**_COMPRESS, "wrap": "str the stream'
     "given": "str", "window": "int"}, "deflate")
 _config.declare_definition("compression", {**_COMPRESS, "given": "str", "max": "int"}, "lzs")
 _config.declare_definition("compression", {"codes": "dict!", "contexts": "int|dict!", "header": "list!", "length": "str|int!", "types": "dict!", "update": "list",
-    "verify": "list", "valid": "str", "lost": "str", "given": "dict", "tx": "dict"}, "context")
+    "verify": "list", "valid": "str", "lost": "str", "lead": "dict", "given": "dict", "tx": "dict"}, "context")
 
 DOMAINS = {"crc": _config.register_domain("crc", {"crc": CRC.load}), "frame": _config.register_domain("frame", {"frame": Frame.load}),
            "compression": _config.register_domain("compression", {"compression": Compression.load})}
@@ -77,13 +80,13 @@ def _header(name, obj):
     if t == "link":
         from .header import Header as LinkHeader
         return LinkHeader.load(name, obj)
-    raise ConfigError(f"header {name}: type is physical or link, not {t!r}")
+    raise ConfigError(_s.one_of(what=f"header {name}: type", choices=('physical', 'link'), got=t))
 
 
 _config.declare_definition("header", {"fields": "list! the header's fields", "crc": "str|dict its CRC", "fcs": "str|dict a check over the frame",
     "framed": "bool fixed frames", "groups": "dict", "length": "int", "order": "str{msb,lsb}", "payload": "str|int|dict its length",
     "payload_fields": "list", "payload_order": "str", "preamble": "dict known bits before", "postamble": "dict transmitting, known bits after the FCS",
-    "whiten": "str|dict a sequence XORed onto the payload alone", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
+    "whiten": "str|dict a sequence XORed onto the payload alone", "failed": "str drop or keep: a payload the code under it failed", "valid": "str an expression over the fields: where it fails the header failed", "payload_valid": "str an expression over the fields and the payload's: where it fails the frame failed",
     "with": "dict numbers `valid` may use", "blocks": "dict the payload as blocks of data bytes each with a CRC ({\"crc\", \"bytes\"})",
     "trailer": "int transmitting, zero bits after the frame (a tail; a `pad_to` control pads on to a multiple)"}, "link")
 _config.declare_definition("header", {"code": "dict! the short code", "constellation": "str! its points", "fields": "list! the fields", "known": "dict known symbols",
@@ -114,10 +117,10 @@ def load(ref: str, path=None, **params):
     hits = [(k, *_config.locate(k, rest, "link" if k == "header" else None, path)) for k in kinds]
     hits = [h for h in hits if h[1] is not None]
     if len(hits) > 1:
-        raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{rest}' for k, _, _ in hits]}")
+        raise ConfigError(_s.is_ambiguous(ref=ref, f_k_rest=[f'{k}/{rest}' for k, _, _ in hits]))
     if not hits:
         have = [f"{kind}/{n}" for kind, names in ls(path).items() for n in names]
-        raise FileNotFoundError(f"{ref}: no link definition (give <kind>/<name>, kind one of {KINDS}){_config.hint(ref.partition('/')[0], ref, have)}")
+        raise FileNotFoundError(_s.no_link_definition_give_kind_name(ref=ref, kinds=KINDS, config_hint_ref=_config.hint(ref.partition('/')[0], ref, have)))
     k, file, parts = hits[0]
     build = lambda: _config.load_obj(k, parts[-1], _config.resolve_file(file, params, f"{k}/{rest}"))
     return _config.shared(k, file, params, build) if k in ("header", "crc", "frame") else build() # (a search shares its headers, CRCs and frames: `_config.shared`)

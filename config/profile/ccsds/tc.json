@@ -13,6 +13,14 @@
   ],
   "ref": "CCSDS 231.0-B-4 3, 5, 6; CCSDS 232.0-B-4 4.1",
   "tags": ["ccsds"],
+  "link": {
+    "access": "scpc",
+    "role": "forward",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "header": {"default": "ccsds_tc", "choices": ["ccsds_tc", "ccsds_tc_fecf"], "comment": "without or with the FECF"},
@@ -45,43 +53,36 @@
   "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": "rrc/0p35"},
-    {"sync": "timing", "method": "oerder_meyr", "min_symbols": 128, "gate": 0, "clock": false},
-    {"sync": "carrier", "order": 2, "constellation": "bpsk", "min_symbols": 256, "gate": 0},
+    {"sync": "timing", "method": "oerder_meyr", "clock": false, "tune": {"min_symbols": 128, "gate": 0}},
+    {"sync": "carrier", "order": 2, "constellation": "bpsk", "tune": {"min_symbols": 256, "gate": 0}},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
-      "bits": 16,
       "keep": true,
       "polarity": true,
       "errors": {"param": "errors"},
       "when": "length == 0"
     },
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "start",
       "word": "0xEB90",
-      "bits": 16,
       "length": {"param": "length"},
       "keep": true,
       "polarity": true,
       "errors": {"param": "errors"},
       "when": "length > 0"
     },
-    {"code": "surround", "lead": {"word": "0x55", "bits": 8, "repeat": {"param": "acquisition"}}},
+    {"code": "insert", "lead": {"word": "0x55", "repeat": {"param": "acquisition"}}},
     {
-      "code": "marker",
+      "code": "insert",
       "id": "marker",
       "word": "0xEB90",
-      "bits": 16,
-      "tail": {
-        "word": "0xC5C5C5C5C5C5C57955",
-        "bits": 72,
-        "comment": "the tail sequence, then an octet of idle sequence"
-      }
+      "tail": {"word": "0xC5C5C5C5C5C5C57955", "comment": "the tail sequence, then an octet of idle sequence"}
     },
-    {"code": "block", "id": "bch", "name": "bch/ccsds_tc"},
+    {"code": "fec", "id": "bch", "name": "bch/ccsds_tc"},
     {"code": "scramble", "id": "random", "name": "additive/ccsds_tc"},
     {"link": "header", "id": "frame", "name": {"param": "header"}}
   ],

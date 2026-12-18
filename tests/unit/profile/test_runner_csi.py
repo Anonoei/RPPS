@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.profile import blocks
 
+
 def block(pos, n, ports):
     d = rp.Data(np.arange(pos, pos + n).astype(np.complex64), Fs=1.0)
     d.meta.pos = pos

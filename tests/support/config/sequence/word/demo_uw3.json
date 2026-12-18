@@ -1,0 +1,7 @@
+{
+  "type": "word",
+  "comment": "Unique word of the test MF-TDMA profile",
+  "word": "0x9b13b424b5b54e82",
+  "bits": 64,
+  "order": "msb"
+}

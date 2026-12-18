@@ -5,6 +5,7 @@ import numpy as np
 
 from rpps.profile.rerun import _snapshot
 
+
 class Other:
     def __init__(self):
         self.items = [1, 2]

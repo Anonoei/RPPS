@@ -22,11 +22,10 @@ from pathlib import Path
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps import _memory
 from rpps.signal import channel as ch
-
-import _bench
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.gridref: the LTE and NR transmitters)
 
@@ -89,7 +88,7 @@ def sig_adsb(name, rng, seconds):
     return p, x, o.Fs, o.meta.sps, 83*len(msgs)
 
 def sig_ax25(name, rng, seconds):
-    p = rp.profile.load(name, centre=0, sps=10)
+    p = rp.profile.load(name, center=0, sps=10)
     pk = [bytes(rng.integers(0, 256, 40).astype(np.uint8)) for _ in range(max(10, int(seconds*1200/(8*50))))]
     x, o = _frames(p, pk, 1200.0)
     return p, x, o.Fs, o.meta.sps, 8*40*len(pk)

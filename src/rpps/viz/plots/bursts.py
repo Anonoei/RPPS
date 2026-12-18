@@ -1,8 +1,11 @@
 """A burst time plan and the bursts detected, on the time-frequency plane: whether the plan explains them"""
 import numpy as np
 
-from ..base import axes, styled, subplots
+from ... import _strings
 from ...math.spectral import spectrogram
+from ..base import axes, styled, subplots
+
+_s = _strings.of(__name__)
 
 # Tx types: categorical hues, in order (none of the status hues); a burst's place: status hues, each with its own hatch
 TX = ["#3987e5", "#199e70", "#d55181", "#9085e9", "#5598e7", "#3fc1c9", "#e87ba4", "#8b8b8b"]
@@ -22,15 +25,15 @@ def bursts(ax, check, fold=False, x=None, Fs=None, nfft=256, span=None):
     in its superframe's row. A right plan keeps every bar inside a column all the way down; a wrong frame period slants
     them across the rows, a wrong BTU or slot layout puts them across the columns' edges. Over each column, the share
     of the superframes a burst used it in. (A hopping sequence's slots are drawn where its first superframe has them.)"""
-    with styled(): # (the legend and colour bar made now: in rpps' style, as the axes were)
+    with styled(): # (the legend and color bar made now: in rpps' style, as the axes were)
         if fold:
             return _raster(ax, check)
         return _draw(ax, check, x, Fs, nfft, span)
 
 def _draw(ax, check, x, Fs, nfft, span):
-    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Rectangle
     ax = axes(ax, layout="constrained")
     c, plan = check, check.plan
     if not np.isfinite(c.origin):
@@ -97,8 +100,8 @@ def _draw(ax, check, x, Fs, nfft, span):
 
 def _legend(ax, c, colour, types, filled, solid):
     """Tx types (shaded or outlined) and the bursts' places (solid or outlined), and the counts in the title"""
-    from matplotlib.patches import Patch
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Patch
     cnt, plan = c.counts, c.plan
     handles = [Patch(facecolor=to_rgba(colour[t], 0.4) if filled else "none", edgecolor="black" if filled else colour[t],
                      label=f"tx type {t}" + (f" ({_kind(plan, t)})" if _kind(plan, t) else "")) for t in types]
@@ -111,9 +114,9 @@ def _legend(ax, c, colour, types, filled, solid):
 
 def _raster(ax, c):
     """fold=True: one row per superframe, one block of rows per carrier (see `bursts`)"""
-    from matplotlib.patches import Rectangle
     from matplotlib.collections import PatchCollection
     from matplotlib.colors import to_rgba
+    from matplotlib.patches import Rectangle
     ax = axes(ax, layout="constrained")
     plan = c.plan
     if not np.isfinite(c.origin):
@@ -183,7 +186,7 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
     the plan's carriers, not a filtered band's empty edges), at most `cols`
     time columns (the frames' power averaged), time along [ms]; returns the image"""
     if Fs is None:
-        raise ValueError("viz.bursts: the capture's Fs with x")
+        raise ValueError(_s.viz_bursts_the_capture_s_fs())
     a, b = max(int(xlim[0]*1e-3*Fs), 0), min(int(np.ceil(xlim[1]*1e-3*Fs)), len(x))
     hop = nfft//2
     n = (b - a - nfft)//hop + 1
@@ -204,21 +207,21 @@ def _spectrogram(ax, x, Fs, nfft, cf, xlim, ylim, cols=1600):
 # ---- the bursts' timing, layout, transmitters, and the plan's evidence
 
 def _groups(keys, top=len(TX) - 1):
-    """Categorical colours for keys in order of first appearance; past `top` of them, one gray "other" """
+    """Categorical colors for keys in order of first appearance; past `top` of them, one gray "other" """
     seen = list(dict.fromkeys(keys))
     col = {k: TX[i] for i, k in enumerate(seen[:top])}
     return lambda k: col.get(k, TX[-1]), seen[:top], len(seen) > top
 
 def burst_timing(ax, check, by="carrier"):
     """Each burst's start error (PlanCheck.error: its start minus its slot's, at the fitted origin and clock) against
-    capture time, coloured by its carrier, slot or tx type (`by`), the tolerance shaded. A line leaning is a clock the fit
+    capture time, colored by its carrier, slot or tx type (`by`), the tolerance shaded. A line leaning is a clock the fit
     did not follow, a step the plan's time jumping, a slot or carrier off the rest a transmitter late (its ranging),
     a wide scatter a start detector smeared by noise. Bursts in no slot have no error: counted in the title"""
     with styled():
         ax = axes(ax, layout="constrained")
         c = check
         if by not in ("carrier", "slot", "kind"):
-            raise ValueError(f"burst_timing: by carrier, slot or kind, not {by!r}")
+            raise ValueError(_s.burst_timing_by_carrier_slot_or(by=by))
         key = {"carrier": lambda w: w.freq, "slot": lambda w: (w.frame, w.slot), "kind": lambda w: w.tx_type}[by]
         pts = [(r["start"], 1e6*e, key(w)) for r, e, w in zip(c.bursts, c.error, c.window) if w is not None]
         ax.axhspan(-1e6*c.tol, 1e6*c.tol, color="0.5", alpha=0.15, lw=0)
@@ -271,7 +274,7 @@ def burst_stack(ax, result, kind=0, what="phase"):
                            extent=ext)
             label = "magnitude (over the median)"
         else:
-            raise ValueError(f"burst_stack: what is phase or magnitude, not {what!r}")
+            raise ValueError(_s.one_of(what="burst_stack: what", choices=('phase', 'magnitude'), got=what))
         ax.figure.colorbar(im, ax=ax, pad=0.01, fraction=0.03, label=label)
         n = rows[0].known[1] if rows[0].known else 0
         for v in (-0.5, n - 0.5):
@@ -298,14 +301,14 @@ TERMINAL = {"cfo": (lambda b: b.cfo/1e3, "carrier offset [kHz]"), "gain": (lambd
 
 def burst_terminals(ax, result, x="cfo", y="gain", by="slot"):
     """Each demodulated burst (rp.analysis.burst.demodulate's) as a point of two of its measures (`x`, `y`:
-    cfo, gain, clock, evm), coloured by its slot, its kind or nothing (`by`: "slot", "kind", None). A transmitter keeps
+    cfo, gain, clock, evm), colored by its slot, its kind or nothing (`by`: "slot", "kind", None). A transmitter keeps
     its oscillator's offset and its link's power from burst to burst, so each one is a cluster: how many there are, and
     which slots each has, without decoding them"""
     with styled():
         ax = axes(ax, layout="constrained")
         for k in (x, y):
             if k not in TERMINAL:
-                raise ValueError(f"burst_terminals: a measure is one of {sorted(TERMINAL)}, not {k!r}")
+                raise ValueError(_s.one_of(what="burst_terminals: a measure", choices=sorted(TERMINAL), got=k))
         ok = [b for b in result.bursts if b.ok]
         fx, lx = TERMINAL[x]
         fy, ly = TERMINAL[y]
@@ -313,7 +316,7 @@ def burst_terminals(ax, result, x="cfo", y="gain", by="slot"):
             ax.plot([fx(b) for b in ok], [fy(b) for b in ok], "o", ms=4, color=TX[0], alpha=0.8)
         else:
             if by not in ("slot", "kind"):
-                raise ValueError(f"burst_terminals: by slot, kind or None, not {by!r}")
+                raise ValueError(_s.burst_terminals_by_slot_kind_or(by=by))
             key = (lambda b: b.slot) if by == "slot" else (lambda b: b.kind)
             colour, shown, other = _groups([key(b) for b in ok])
             for g in shown + (["other"] if other else []):
@@ -340,7 +343,7 @@ def plan_evidence(axs, guess):
         a, b = axs
         sc = guess.scores
         if sc is None:
-            raise ValueError("plan_evidence: a learn_plan Guess or NoPlan error (their scores)")
+            raise ValueError(_s.plan_evidence_a_learn_plan_guess())
         if sc["quantum"] is None:
             a.set_title(f"BTU given: {1e3*sc['btu']:.4g} ms", fontsize="medium")
         else:

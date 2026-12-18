@@ -1,11 +1,14 @@
-"""Frames found by a preamble of frequency-shifted repetitions that carries signalling (rpps.sequence.repeated)"""
+"""Frames found by a preamble of frequency-shifted repetitions that carries signaling (rpps.sequence.repeated)"""
 from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
-from ..base.control import anchor, publish, emit
+from ..base.control import anchor, emit, publish
 from ..math.fft import fft
+
+_s = _strings.of(__name__)
 
 class RepeatedPreambleSync(Stage):
     """Frames that begin with a preamble of frequency-shifted repetitions: samples in, whole frames out, from each
@@ -16,7 +19,7 @@ class RepeatedPreambleSync(Stage):
 
     Searching, a frame's length of samples is looked through: at every start each copy of the preamble is correlated
     against its source (turned back by its shift), and the metric is the geometric mean of the copies' normalized
-    correlations (1 clean). Each start of `gate` or more, the earliest peak first, is checked by its signalling: the
+    correlations (1 clean). Each start of `gate` or more, the earliest peak first, is checked by its signaling: the
     copies' phases give the offset's fraction of a carrier of the preamble's symbol, its carriers every whole carrier of
     -`shifts` .. `shifts` and the fields' words; accepted when the words agree from `match` (1 clean) and the fields hold
     `select` ({field: value}). The cyclic prefixes of the frame's symbols (`prefix`) then refine the offset to a finer
@@ -41,7 +44,7 @@ class RepeatedPreambleSync(Stage):
         if isinstance(preamble, ResourceMap) or (isinstance(preamble, str) and not preamble.startswith("preamble/")):
             m = load_map(preamble, **params)
             if m.preamble is None or not m.frame:
-                raise ValueError(f"RepeatedPreambleSync: {m.name} has no frames behind a preamble \"gap\"")
+                raise ValueError(_s.repeatedpreamblesync_has_no_frames_behind_a(m_name=m.name))
             preamble, length = m.preamble, length or m.frame_samples
             if prefix is None:
                 prefix = (np.concatenate([m.offset(l) + np.arange(m.cp_of(l)) for l in range(m.frame)]), m.n_fft)
@@ -49,7 +52,7 @@ class RepeatedPreambleSync(Stage):
             preamble = sequence.load(preamble, **params)
         self.preamble, self.name = preamble, name
         if length is None or int(length) < preamble.length:
-            raise ValueError(f"RepeatedPreambleSync: a frame's length, the preamble's {preamble.length} samples or more")
+            raise ValueError(_s.repeatedpreamblesync_a_frame_s_length_the(preamble_length=preamble.length))
         self.F = int(length)
         self.prefix = None if prefix is None or not len(prefix[0]) else (np.asarray(prefix[0], np.int64), int(prefix[1]))
         self.shifts, self.gate, self.match = int(shifts), float(gate), float(match)
@@ -107,7 +110,7 @@ class RepeatedPreambleSync(Stage):
 
     def _find(self, seg, base, first, last):
         """(start in seg, fields, cycles a sample, metric, match) of the first preamble starting in first..last - 1 whose
-        signalling reads, or None"""
+        signaling reads, or None"""
         metric, sums = self._correlate(seg, base)
         m = metric[:last].copy()
         m[:first] = 0

@@ -8,7 +8,10 @@ import wave
 
 import numpy as np
 
+from .. import _strings
 from .source import Source
+
+_s = _strings.of(__name__)
 
 def _pcm(x, peak=None):
     """Samples as int16: floats in [-1, 1) (`peak`: first scaled so the largest is that fraction of full scale), clipped;
@@ -23,7 +26,7 @@ def _pcm(x, peak=None):
     return np.clip(np.round(x*32767), -32768, 32767).astype(np.int16)
 
 def write_wav(path, x, rate, peak=None):
-    """Write audio (frames, or (frames, channels)) as a 16-bit WAV at `rate` Hz. peak: normalise to that fraction of full scale"""
+    """Write audio (frames, or (frames, channels)) as a 16-bit WAV at `rate` Hz. peak: normalize to that fraction of full scale"""
     y = _pcm(x, peak)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1 if y.ndim == 1 else y.shape[1])
@@ -45,7 +48,7 @@ class WavSink:
         if self._w is None:
             rate = self.rate or getattr(data, "Fs", None)
             if not rate:
-                raise ValueError("WavSink: give `rate`, or write Data that carries its Fs")
+                raise ValueError(_s.wavsink_give_rate_or_write_data())
             self._w = wave.open(self.path, "wb")
             self._w.setnchannels(self.channels)
             self._w.setsampwidth(2)
@@ -69,16 +72,16 @@ class WavSink:
 class Wav(Source):
     """A PCM WAV file as a source, scaled to [-1, 1): one channel gives real samples (audio); two give I and Q
     (`iq=True`: an SDR's IQ recording) or, with iq=False, the first channel. Fs is the file's rate"""
-    def __init__(self, path, iq=None, cf=0.0):
+    def __init__(self, path, iq=None, cf=0.0, sps=0.0):
         self.path = str(path)
         with wave.open(self.path, "rb") as w:
             self.channels, self.width, rate, self.frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
         if self.width not in (1, 2, 4):
-            raise ValueError(f"{path}: {8*self.width}-bit samples (8, 16 or 32-bit PCM)")
+            raise ValueError(_s.bit_samples_8_16_or(path=path, width=8 * self.width))
         self.iq = self.channels == 2 if iq is None else bool(iq)
         if self.iq and self.channels != 2:
-            raise ValueError(f"{path}: IQ needs 2 channels, it has {self.channels}")
-        super().__init__(float(rate), cf)
+            raise ValueError(_s.iq_needs_2_channels_it_has(path=path, channels=self.channels))
+        super().__init__(float(rate), cf, sps)
 
     def __str__(self):
         return f"Wav({self.path}, {self.channels} ch, {8*self.width}-bit, {self.Fs:g} Hz)"

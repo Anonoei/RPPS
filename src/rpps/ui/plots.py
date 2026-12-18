@@ -1,10 +1,11 @@
 """What the page draws of a layer of samples or symbols: the numbers a plot takes, as float32 or bytes. Spectra are the
 library's (rpps.analysis.survey); here they are only cut to what a screen can show"""
-from enum import StrEnum
-
 import numpy as np
 
+from rpps._compat import StrEnum
+
 from . import settings
+
 
 class Plot(StrEnum):
     """The views a browser asks for (Workbench.view)"""
@@ -17,6 +18,28 @@ class Plot(StrEnum):
     IQ = "iq"
     CONSTELLATION = "constellation"
     SLICER = "slicer"
+    # (figures: rpps.ui.figures)
+    AMPLITUDE = "amplitude"
+    PHASE = "phase"
+    FREQUENCY = "frequency"
+    EYE = "eye"
+    ANALOG = "analog"
+    PERSISTENCE = "persistence"
+    LINES = "lines"
+    CYCLIC = "cyclic"
+    OFDM = "ofdm"
+    AUTOCORRELATION = "autocorrelation"
+    SYNC = "sync"
+    COLUMNS = "columns"
+    EVM = "evm"
+    SOFT = "soft"
+    SYMBOL_RASTER = "symbol_raster"
+    IMPULSE = "impulse"
+    BURSTS = "bursts"
+    HOPS = "hops"
+    TIME_PLAN = "time_plan"
+    BURST_STATS = "burst_stats"
+    TIMELINE = "timeline"
 
 def _nfft(n, most):
     return min(most, 1 << (max(n, 1).bit_length() - 1))
@@ -69,7 +92,7 @@ def waterfall(x, Fs, band=None, count=0):
     return {**head, "band": [a/nfft, b/nfft], "span": int(len(x))}, data
 
 def _cells(P, nfft):
-    """The rows' powers as bytes over the range a waterfall's colours span"""
+    """The rows' powers as bytes over the range a waterfall's colors span"""
     db = 10*np.log10(P + 1e-20)
     hi = float(db.max())
     lo = max(float(np.median(db)) - 3.0, hi - settings.plots.RANGE)

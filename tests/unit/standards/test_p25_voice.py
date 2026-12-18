@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 
 from support.lmr import fm4
+from support.p25_voice import SIDE, VOICE, encryption_sync, ldu, link_control, receive, signal  # noqa: F401
 
-from support.p25_voice import VOICE, SIDE, ldu, link_control, encryption_sync, signal, receive # noqa: F401
 
 @pytest.mark.parametrize("block", [4096, 1777])
 def test_ldu_pair(rng, block):

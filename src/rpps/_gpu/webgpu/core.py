@@ -20,8 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-from ... import events
+from ... import _strings, events
 from .. import settings
+
+_s = _strings.of(__name__)
 
 _DIR = Path(__file__).resolve().parent
 
@@ -338,7 +340,7 @@ class Core:
         """What `other`'s row `from_row` keeps (its kept()), into `stage`'s row `row`"""
         for (dest, n), (source, m) in zip(stage.kept(), other.kept(), strict=True):
             if n != m:
-                raise ValueError(f"rows of {m} bytes into rows of {n}: {type(stage).__name__}s of other settings")
+                raise ValueError(_s.rows_of_bytes_into_rows_of(m=m, n=n, type_stage_name=type(stage).__name__))
             if n:
                 self.copy(source, from_row*n, dest, row*n, n)
 

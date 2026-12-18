@@ -8,6 +8,7 @@ import rpps as rp
 from rpps.base import Mod
 from rpps.base.types import Rep
 
+
 def syms(rng, n):
     return np.asarray((rp.Data(rng.integers(0, 2, 2*n).astype(bool)) * rp.symbol.load("qpsk")).data, np.complex64)
 

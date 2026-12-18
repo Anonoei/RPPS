@@ -48,7 +48,7 @@ def test_a_wrong_step_changes_nothing_and_code_of_its_own_is_refused(rs_file):
         _refused(w)
 
 def _refused(w):
-    for step in ({"code": "block", "name": "rs/no_such"}, {"code": "class", "class": "os.system"},
+    for step in ({"code": "fec", "name": "rs/no_such"}, {"code": "class", "class": "os.system"},
                  {"code": "line", "name": "invert", "class": "x"}, {"sync": "timing"}, {"signal": "lowpass"}):
         with pytest.raises(Exception):
             w.add(step)
@@ -70,11 +70,11 @@ def test_bits_in_each_format(tmp_path):
 def test_forms_come_from_the_declared_keys():
     f = forms()
     assert not any("class" in kinds for kinds in f.values())
-    assert f["sync"]["align"]["on"] == ["bits"] and f["wave"]["shape"]["on"] == ["samples"]
+    assert f["sync"]["find_period"]["on"] == ["bits"] and f["wave"]["shape"]["on"] == ["samples"]
     assert f["wave"]["shape"]["pick"] == "pulse" and "rrc/0p35" in f["wave"]["shape"]["names"]
     assert "mat" in f["sync"]["timing"]["keys"]["method"]["choices"]
     assert "qpsk" in f["sync"]["carrier"]["keys"]["constellation"]["choices"]
-    block = f["code"]["block"]
+    block = f["code"]["fec"]
     assert block["keys"]["name"]["required"] and "rs/204_188" in block["names"]
     for category, kinds in f.items(): # every key of every kind: there is nothing the page can't draw
         for kind, form in kinds.items():
@@ -83,13 +83,13 @@ def test_forms_come_from_the_declared_keys():
 
 def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
     with Workbench(rs_file, dest=tmp_path/"mine") as w:
-        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "block", "name": "rs/204_188"})
+        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "fec", "name": "rs/204_188"})
         w.move(1, 0) # decoding before descrambling: every word fails
-        assert [s["code"] for s in w.steps] == ["block", "scramble"]
+        assert [s["code"] for s in w.steps] == ["fec", "scramble"]
         assert w.state()["layers"][1]["words"]["failed"] == 30
         w.move(0, 1)
         assert w.state()["layers"][2]["words"]["failed"] == 0
-        w.add({"link": "frame", "name": "hdlc"})
+        w.add({"link": "framing", "name": "hdlc"})
         w.move(2, 0) # bytes after packets: refused by the library, and the layer says so
         layers = w.state()["layers"]
         assert any(l["error"] for l in layers)
@@ -104,6 +104,7 @@ def test_steps_move_and_one_that_then_fails_says_so(rs_file, tmp_path):
 def test_over_the_socket_a_file_is_sent_and_taken_apart(rs_file, tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
 
     async def run():
@@ -173,20 +174,20 @@ def test_a_guessed_definition_is_saved_with_the_profile(tmp_path, config_layer):
 
 def test_a_step_is_changed_in_place(rs_file):
     with Workbench(rs_file) as w:
-        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"sync": "skip", "count": 8})
-        w.replace(1, {"sync": "skip", "count": 16})
+        w.add({"code": "scramble", "name": "feedthrough/v35"}, {"code": "take", "first": 8})
+        w.replace(1, {"code": "take", "first": 16})
         assert w.state()["layers"][2]["count"] == w.state()["layers"][1]["count"] - 16
-        for k, step in ((1, {"sync": "skip", "count": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
+        for k, step in ((1, {"code": "take", "first": "many"}), (0, {"code": "class", "class": "os.system"}), (5, w.steps[0])):
             with pytest.raises(Exception):
                 w.replace(k, step)
-        assert w.steps[1] == {"sync": "skip", "count": 16} and not any(l["error"] for l in w.state()["layers"])
+        assert w.steps[1] == {"code": "take", "first": 16} and not any(l["error"] for l in w.state()["layers"])
 
 def test_what_is_listed_to_pick_can_be_added(rs_file):
     """The picker adds a listed definition with a click: its name must be written as a step writes it"""
     f = forms()
     assert "qpsk" in f["symbol"]["constellation"]["names"]
-    picks = [("code", "block", "rs/204_188"), ("code", "line", "invert"), ("code", "scramble", "feedthrough/v35"),
-             ("link", "frame", "hdlc"), ("link", "crc", "crc32_ieee")]
+    picks = [("code", "fec", "rs/204_188"), ("code", "line", "invert"), ("code", "scramble", "feedthrough/v35"),
+             ("link", "framing", "hdlc"), ("link", "crc", "crc32_ieee")]
     with Workbench(rs_file) as w:
         for category, kind, name in picks:
             assert name in f[category][kind]["names"] and f[category][kind]["verb"]
@@ -194,7 +195,7 @@ def test_what_is_listed_to_pick_can_be_added(rs_file):
             w.remove(0)
 
 def qpsk(bits, rng, offset=800.0, Fs=4e6):
-    """QPSK at Fs/4 with a root raised cosine, off centre, with noise"""
+    """QPSK at Fs/4 with a root raised cosine, off center, with noise"""
     send = rp.profile.Profile("t", {"steps": [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4},
                                               {"symbol": "constellation", "name": "qpsk"}]}).tx()
     x = np.asarray(send(rp.Data(bits, sps=1, flush=True)).data)
@@ -280,7 +281,7 @@ def test_the_whole_chain_is_searched_for(tmp_path):
         good = sum(m["crc_ok"] is True for m in w.messages(len(w.steps)))
         assert good >= 190
         assert w.state()["layers"][-1]["messages"] >= len(frames) - 3
-        assert w.build() == "nothing more was found"
+        assert w.build().startswith("nothing more was found")
 
 def test_symbols_are_turned_and_what_follows_goes_with_them(tmp_path):
     y = np.array([1, 1j, -1, -1j]*8, np.complex64)*np.exp(1j*np.pi/4)
@@ -333,14 +334,14 @@ def test_an_inverted_spectrum_is_found(tmp_path):
     np.conj(qpsk(bits, np.random.default_rng(1))).tofile(tmp_path/"a.cf32")
     with Workbench(tmp_path/"a.cf32", fs=4e6) as w:
         w.build()
-        assert {"signal": "conjugate"} in w.steps
+        assert any(s.get("signal") == "conjugate" for s in w.steps)
         assert w.state()["layers"][-1]["messages"] >= len(frames) - 3
         assert sum(m["crc_ok"] is True for m in w.messages(len(w.steps))) >= 70
 
 def test_forms_come_from_the_profile_schema():
     from rpps.ui.workbench import forms
     f = forms()
-    delimit = f["sync"]["delimit"]["keys"]
+    delimit = f["sync"]["find_word"]["keys"]
     assert delimit["order"]["choices"] == ["msb", "lsb"] and delimit["errors"]["types"] == ["integer"]
     assert delimit["keep"]["types"] == ["boolean"] and delimit["errors"]["help"]
     assert f["signal"]["lowpass"]["keys"]["cutoff"]["required"] and f["link"]["crc"]["keys"]["name"]["title"] == "Definition"
@@ -355,14 +356,14 @@ def test_undo_and_redo(tmp_path, rng):
     with Workbench(path) as w:
         assert not w.undo() and not w.redo()
         w.add({"code": "line", "name": "invert"})
-        w.add({"sync": "skip", "count": 8})
+        w.add({"code": "take", "first": 8})
         steps, count = list(w.steps), w.state()["layers"][-1]["count"]
         w.remove(0)
         assert w.undo() and w.steps == steps and w.state()["layers"][-1]["count"] == count
         assert w.undo() and w.steps == steps[:1] and w.state()["redo"]
         assert w.redo() and w.steps == steps
         with pytest.raises(Exception):
-            w.add({"code": "block", "name": "nothing/at_all"})
+            w.add({"code": "fec", "name": "nothing/at_all"})
         assert w.steps == steps and w.state()["redo"] # (a change that failed is not one)
         w.add({"code": "line", "name": "invert"})
         assert not w.redo()
@@ -397,7 +398,7 @@ def test_a_search_a_browser_stops(rs_file, tmp_path, monkeypatch):
         assert "wait for it, or stop it" in server.said[-1]["text"]
         await say(type="stop")
         async with asyncio.timeout(30):
-            await asyncio.gather(*app.bench._busy)
+            await asyncio.gather(*app.bench_of(ws)._busy)
         app.close()
         return server.said
 
@@ -419,3 +420,74 @@ def test_a_survey_of_a_layer(tmp_path):
         assert abs(best["from"] - 0.25) < 0.05 and abs(best["to"] - 0.5) < 0.05, best
         w.add({"signal": "resample", "up": 1, "down": 2})
         assert w.survey(1) and w.survey(0, start=n//2 + 4096) == []
+
+
+def test_every_step_is_named_and_said():
+    """The picker names each step and says what it does: a name of its own (no kind capitalized), told apart from every
+    other, and a sentence"""
+    from rpps.analysis import chain_steps
+    f = forms()
+    verbs = {}
+    for category, kinds in f.items():
+        for kind, form in kinds.items():
+            if not rp.profile.steps.REGISTRY[category][kind].__module__.startswith("rpps."): # (one a test registered)
+                continue
+            assert (category, kind) in chain_steps.VERBS, f"{category} {kind} has no name"
+            assert form["about"], f"{category} {kind} says nothing of what it does"
+            assert form["about"].endswith("."), f"{category} {kind}: a sentence"
+            assert verbs.setdefault(form["verb"], (category, kind)) == (category, kind), \
+                f"{form['verb']!r} names {verbs[form['verb']]} and {(category, kind)}"
+
+
+def test_what_usually_comes_next_is_counted_from_the_profiles():
+    """The picker's "Usually next": every step it names is one the picker has, and FM demodulation is followed by
+    what the shipped profiles follow it with"""
+    from rpps.ui.workbench import usually
+    usually.cache_clear() # (counted over the profiles of the config in force: another test's layer may have been counted)
+    u, f = usually(), forms()
+    usually.cache_clear()
+    assert u[""], "no profile starts a chain"
+    for before, follows in u.items():
+        for key, n in [[before, 1]] * bool(before) + follows:
+            category, kind = key.split(" ")
+            assert kind in f[category], key
+            assert n > 0
+    assert {"sync preamble", "wave shape"} & {k for k, _ in u["wave fm"]}
+
+
+@pytest.mark.kernels # (a blind Reed-Solomon search: 15 minutes without the kernels)
+def test_steps_a_search_adds_say_so(rs_file, config_layer):
+    """What a search adds carries a comment that it was found (saved with the profile); a step added by hand, or one with a
+    comment of the user's own, is left as it is"""
+    from rpps.ui.workbench import FOUND
+    with Workbench(rs_file) as w:
+        w.search()
+        w.apply(0)
+        assert w.steps[0]["comment"].startswith(FOUND)
+        w.add({"code": "line", "name": "invert"}, {"code": "line", "name": "nrzi", "comment": "mine"})
+        w._found_by_search(1)           # (what `apply` and `build` do after they add: a comment already there stays)
+        assert w.steps[1]["comment"] == FOUND and w.steps[2]["comment"] == "mine"
+        by_hand = Workbench(rs_file)
+        by_hand.add({"code": "line", "name": "invert"})
+        assert "comment" not in by_hand.steps[0]
+
+
+def test_a_step_that_inserts_on_transmit_is_offered_to_a_receiver():
+    f = forms()
+    assert f["code"]["insert"]["receive"] is True
+    assert f["code"]["fec"]["receive"] is True
+
+
+def test_the_samples_a_symbol_are_assumed_until_something_says_them(tmp_path):
+    """The default is shown as assumed; a value given (even one equal to it) or a step a search found takes that off"""
+    from rpps.ui import settings
+    rs_file = tmp_path/"x.cf32"
+    (np.random.default_rng(1).normal(size=40000) + 0j).astype(np.complex64).tofile(rs_file)
+    with Workbench(rs_file, fs=1e6) as w:
+        assert w.state()["assumed_sps"]
+        w.set_source(sps=8)
+        assert not w.state()["assumed_sps"]
+        w.set_source(sps=settings.workbench.SPS)
+        assert not w.state()["assumed_sps"]
+    with Workbench(rs_file, fs=1e6, sps=settings.workbench.SPS) as w:
+        assert not w.state()["assumed_sps"]

@@ -13,11 +13,11 @@ import re
 
 import pytest
 from pysdrlib import options as radio_options
-from support.paths import ROOT
 
 import rpps as rp
 from rpps import _config, _env
 from rpps.cli import parser
+from support.paths import ROOT
 
 pytestmark = pytest.mark.skipif(not (ROOT / "src" / "rpps").is_dir() or not (ROOT / "tools").is_dir(),
                                 reason="the source tree (a wheel test has only tests, examples and docs)")

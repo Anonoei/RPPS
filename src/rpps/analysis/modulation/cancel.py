@@ -2,7 +2,7 @@
 
     c = rp.analysis.modulation.cancel.cancel(x, Fs, symbols, sps, tau)   # x: samples; symbols: decided (or re-encoded) symbols,
                                                               # symbol k at sample tau + k sps
-    print(c)       # e.g. "excess 0.2 dB over the floor: SNR 18.3 dB after cancelling, 18.5 dB the floor allows"
+    print(c)       # e.g. "excess 0.2 dB over the floor: SNR 18.3 dB after canceling, 18.5 dB the floor allows"
     c.residual     # x without the signal: run rp.analysis.survey / cyclic.features on it for what was underneath
 
 The paired-carrier (PCMA) receiver's step, used as a measurement. A linear modulation is x[n] = sum_k s_k h(n - tau -
@@ -13,16 +13,19 @@ drift are followed. What the fit cannot take off is noise plus whatever our mode
 faster than a block, non-linearity, symbol decisions that are wrong, interference, a slip.
 
 The measure is the residual's density in the signal's band against the noise floor outside it (the capture must be
-wider than the signal): `excess_db` 0 means everything left is thermal noise, and the SNR after cancelling equals the
+wider than the signal): `excess_db` 0 means everything left is thermal noise, and the SNR after canceling equals the
 SNR the floor allows; every dB of excess is signal we are not locked to. `profile` is the excess block by block (where
 lock is lost or a burst of interference arrives). The residual is also how a second, weaker signal under the first is
 found: the strong one taken off, survey the rest.
 """
+from typing import Any
+
 import numpy as np
 
-from ..spectrum.cyclic import spectrum_floor
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from ..spectrum.cyclic import spectrum_floor
+
 
 class Cancelled:
     """Result of `cancel`. residual: x less the regenerated signal; model: the regenerated signal; excess_db: residual
@@ -32,6 +35,8 @@ class Cancelled:
     in-band power the model takes off"""
     __slots__ = ("residual", "model", "excess_db", "snr_cancel_db", "snr_floor_db", "profile", "bandwidth", "cfo",
                  "explained", "taps")
+    residual: Any; model: Any; excess_db: Any; snr_cancel_db: Any; snr_floor_db: Any; profile: Any; bandwidth: Any
+    cfo: Any; explained: Any; taps: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -43,10 +48,10 @@ class Cancelled:
 
     def __str__(self):
         if self.excess_db is None:
-            return (f"SNR {self.snr_cancel_db:.1f} dB after cancelling ({100*self.explained:.1f}% of the in-band power "
+            return (f"SNR {self.snr_cancel_db:.1f} dB after canceling ({100*self.explained:.1f}% of the in-band power "
                     "taken off); no out-of-band floor to compare with")
         bad = int(np.sum(np.asarray(self.profile) > 3.0))
-        return (f"excess {self.excess_db:.2f} dB over the floor: SNR {self.snr_cancel_db:.1f} dB after cancelling, "
+        return (f"excess {self.excess_db:.2f} dB over the floor: SNR {self.snr_cancel_db:.1f} dB after canceling, "
                 f"{self.snr_floor_db:.1f} dB the floor allows (loss {self.loss_db:.2f} dB); {bad} of "
                 f"{len(self.profile)} blocks more than 3 dB over")
 
@@ -168,7 +173,7 @@ def cancel(x, Fs, symbols, sps, tau=0.0, span=6, block=256, widely=False, cfo=No
 
 def align(x, symbols, sps, search=None, span=6):
     """Where the symbols are in x: tau (samples) of symbol 0, from the cross-correlation of x with the symbols shaped by
-    the basis's centre kernel. Only the symbol offset needs to be right: the fitted pulse takes up any timing error
+    the basis's center kernel. Only the symbol offset needs to be right: the fitted pulse takes up any timing error
     within a few symbols. search: the samples tau may be in (default the first quarter of x)"""
     x = np.asarray(x, dtype=np.complex128)
     n = len(x)

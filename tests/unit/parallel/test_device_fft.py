@@ -4,6 +4,7 @@ import pytest
 
 from rpps import _accel
 
+
 @pytest.mark.parametrize("n,rows", [(2, 3), (64, 100), (1024, 7), (1 << 16, 4)])
 def test_rows_of_transforms_match_numpy(n, rows):
     gpu = _accel.gpu()

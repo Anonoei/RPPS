@@ -69,7 +69,7 @@ The profile side (`"controls"` in a profile, keyed by the header step's id):
 A "calc" is an expression (as `{"expr": ...}` takes) worked out when the fields arrive; an "expr" or a "param" in a profile
 is worked out when it is loaded, from the profile's parameters (a schedule of `{"modcod": {"param": "modcod"}}`).
 
-Signalling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
+Signaling sent over and over (a multiplex's configuration, repeated several times a second) applies its changes at
 every repeat: a code starts a frame there, a framed header too. Where the repeats don't land on the driven steps' frame
 starts, "on_change": true drives only when a value differs from the one this entry drove last, or, before it has driven
 one, from what the step was built with (each repeat that says the same is ignored; a change drives all its values). Each branch of a profile compares what drives its own steps.
@@ -103,11 +103,12 @@ convolutional code's "name": the new map's symbol 0 from the position).
 """
 import bisect
 import copy
-import functools
 import re
 
-from .. import _config
+from .. import _cache, _config, _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 LIVE, RESTART = "live", "restart"
 
@@ -130,11 +131,11 @@ class Table:
         self.columns = list(columns)
         missing = [k for k in self.key if k not in self.columns]
         if missing:
-            raise ConfigError(f"table {name}: key {missing} is not a column of {self.columns}")
+            raise ConfigError(_s.table_key_is_not_a_column(name=name, missing=missing, columns=self.columns))
         self.rows = {}
         for r in rows:
             if len(r) != len(self.columns):
-                raise ConfigError(f"table {name}: row {r} has {len(r)} values for {len(self.columns)} columns")
+                raise ConfigError(_s.table_row_has_values_for_columns(name=name, r=r, len_r=len(r), len_columns=len(self.columns)))
             d = dict(zip(self.columns, r))
             self.rows[tuple(_norm(d[k]) for k in self.key)] = d
 
@@ -153,7 +154,7 @@ class Table:
     def load(name, obj):
         for k in ("key", "columns", "rows"):
             if k not in obj:
-                raise ConfigError(f"table {name}: needs '{k}'")
+                raise ConfigError(_s.table_needs(name=name, k=k))
         return Table(name, obj["key"], obj["columns"], obj["rows"], obj.get("only"))
 
 def _norm(v):
@@ -185,7 +186,7 @@ _config.declare_definition("table", {"columns": "list! the columns", "rows": "li
 
 DOMAIN = _config.register_domain("table", {"table": Table.load})
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def table(name):
     """Load a table resource by name: `rp.profile.table("dvbs2/modcod")`"""
     return _config.load("table", name)
@@ -199,7 +200,7 @@ class Entry:
     def __init__(self, header, obj, where):
         self.header = header
         if not isinstance(obj, dict) or ("drive" not in obj and "params" not in obj):
-            raise ConfigError(f"{where}: controls[{header!r}] needs 'drive': {{step id: {{parameter: source}}}}")
+            raise ConfigError(_s.controls_needs_drive_step_id(where=where, header=header))
         names = obj.get("table") or []
         tables = [table(n) for n in ([names] if isinstance(names, str) else names)]
         self.table = tables[0] if tables else None
@@ -217,11 +218,11 @@ class Entry:
         self.hold = bool(obj.get("hold", False))
         self.delay = obj.get("delay") # items after a frame's start at which a change reaches the steps before the header
         if self.on not in ("rx", "tx", "both"):
-            raise ConfigError(f"{where}: controls[{header!r}] 'on' is rx, tx or both, not {self.on!r}")
+            raise ConfigError(_s.one_of(what=f"{where}: controls[{header!r}] 'on'", choices=('rx', 'tx', 'both'), got=self.on))
         self.drive = {sid: dict(ps) for sid, ps in obj.get("drive", {}).items()}
         self.params = dict(obj.get("params", {})) # {profile parameter: source}: a burst step's (rpps.profile.burst)
         if obj.get("at") not in (None, "frame"):
-            raise ConfigError(f"{where}: controls[{header!r}] 'at' is \"frame\", not {obj['at']!r}")
+            raise ConfigError(_s.controls_at_is_frame_not(where=where, header=header, obj_at=obj['at']))
         self.from_frame = obj.get("at") == "frame" # Drives later branches from the frame's start (rpps.profile.branch)
         # The fields `values` can read: every name its sources and definitions say, and the columns its tables are picked by
         self._ready()
@@ -313,7 +314,7 @@ class Entry:
             return None
         v = self._value(self.delay, self.names(fields)[0], fields)
         if v is _NA or v is None:
-            raise ConfigError(f"controls[{self.header!r}]: delay {self.delay} not given by fields {fields}")
+            raise ConfigError(_s.controls_delay_not_given_by_fields(header=self.header, delay=self.delay, fields=fields))
         return int(v)
 
     def frame_items(self, fields):
@@ -322,7 +323,7 @@ class Entry:
             return None
         v = self._value(self.frame, self.names(fields)[0], fields)
         if v is _NA or v is None:
-            raise ConfigError(f"controls[{self.header!r}]: frame {self.frame} not given by fields {fields}")
+            raise ConfigError(_s.controls_frame_not_given_by_fields(header=self.header, frame=self.frame, fields=fields))
         return int(v)
 
     def revert(self, fields):
@@ -349,8 +350,7 @@ def parse(obj, steps, where):
     def one(sid, what):
         hits = by_id.get(sid, [])
         if len(hits) != 1:
-            raise ConfigError(f"{where}: controls {what} {sid!r}: {'no such step' if not hits else 'several steps have that id'}"
-                              f" (step ids: {sorted(by_id)})")
+            raise ConfigError(_s.controls_step_ids(where=where, what=what, sid=sid, no_such_step='no such step' if not hits else 'several steps have that id', sorted_by_id=sorted(by_id)))
         return hits[0]
     out = {}
     for header, e in obj.items():
@@ -362,8 +362,7 @@ def parse(obj, steps, where):
                 how = st.takes_change(p)
                 if how not in (LIVE, RESTART):
                     also = f", and {st.loads}.<key>" if st.loads else ""
-                    raise ConfigError(f"{where}: controls[{header!r}] drives {sid}.{p}, which {st.category}:{st.kind} cannot "
-                                      f"take (it takes {sorted(st.controls) or 'no controlled parameters'}{also})")
+                    raise ConfigError(_s.controls_drives_which_cannot_take_it(where=where, header=header, sid=sid, p=p, st_category=st.category, st_kind=st.kind, sorted_st_controls=sorted(st.controls) or 'no controlled parameters', also=also))
         out[header] = entry
     _check_args(out, by_id, where)
     return out
@@ -380,7 +379,7 @@ def _check_args(entries, by_id, where):
             continue
         have = _config.declared(_config.read(file))
         if p.partition(".")[2] not in have:
-            raise ConfigError(f"{where}: controls drive {sid}.{p}, but its definition takes {sorted(have) or 'no parameters'}")
+            raise ConfigError(_s.controls_drive_but_its_definition_takes(where=where, sid=sid, p=p, sorted_have_or=sorted(have) or 'no parameters'))
 
 # ---- Positions through a step
 

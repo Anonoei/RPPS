@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.wave.cpm import load
 from support.native import both
 
+
 @pytest.mark.parametrize("name,reduce", [("fsk/msk", 1), ("soqpsk/irig106", 2), ("multih/artm", 3), ("fsk/pcmfm", 1)])
 def test_correlate_metrics_reference(name, reduce):
     rng = np.random.default_rng(0)

@@ -1,7 +1,7 @@
 {
   "extends": "dvbsh/tdm",
   "comment": [
-    "DVB-SH TDM that finds what it receives: the modulation at acquisition (the candidate whose signalling field",
+    "DVB-SH TDM that finds what it receives: the modulation at acquisition (the candidate whose signaling field",
     "checks), the SH frame's length from that field. Any frame length up to the longest of table 5.12 (952 capacity",
     "units in QPSK). Receive only; dvbsh/tdm is the same chain with both given, and transmits. Synthetic tests only"
   ],

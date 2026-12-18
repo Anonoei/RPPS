@@ -3,7 +3,7 @@
 Transmitting runs the receive chain the other way: data goes through the pipes (`*`), then the stages (`+`) that make
 samples, and into a sink, which is a file or a radio. For a standard that ships, its profile does all of it.
 
-Transmit only where you are allowed to: a license-free band within its limits, a licence of your own, or a cable with an
+Transmit only where you are allowed to: a license-free band within its limits, a license of your own, or a cable with an
 attenuator.
 
 ## With a profile
@@ -62,6 +62,47 @@ with rp.source.DeviceSink("hackrf", cf=2.426e9, Fs=wave.Fs, tx_gain=0.1) as radi
 - A radio on a pysdrlib server (`--device radiohost/hackrf-0`) needs the server started with `--allow-tx`: without it
   every radio is hosted as one that only receives.
 
+## A transmitter that never stops
+
+A radio link that is keyed once and sends flags between its frames (AX.25 over a TNC, a packet modem on a leased line) is not
+a burst a packet. A profile says what its transmitter sends with no frame to send, in its `"idle"` block, and such a
+transmitter sends that, with each packet put into it where the flag being sent ends. `rpps tx` reads it from the profile:
+packets of an interface or a pcap go out as one stream when the profile has an idle, and as a burst each when it has none
+(`--no-continuous`, or a `--gap`, keeps one that has to bursts; `--continuous` sends `--in` and `--random` data the same way):
+
+```
+rpps tx ax25/afsk1200 --device hackrf --cf 433.8M --gain 0.1 --rate 1200 --from-tap rpps0 --raw-packets
+```
+
+```python
+# docs: skip
+enc = rp.profile.Encoder("ax25/afsk1200", 1200.0, continuous=True)
+radio.write(enc.fill(0.2))                               # keyed: TXDELAY flags, then flags
+radio.write(enc.packet(pkt))                             # a frame between flags: no gap, no restart
+radio.write(enc.flush())                                 # the flags a transmission ends with
+```
+
+AX.25 at 1200 baud goes out as a radio sends it: the tones as audio on an FM channel, which is what `rpps rx` reads
+(`--param deviation=3000` sets the deviation, `--param center=0` sends the bare tones at baseband instead).
+
+`rp.profile.ContinuousTx` is that against a radio, and `rpps tx` runs it; `profile.continuous()` says whether a profile is one. Packets come from an interface, a
+pcap (`--from-pcap`), or the data of `--in` and `--random` (`--packet N` bytes a frame); `--idle --duration S` sends flags
+alone, and a source that ends ends the run (flags to its end, `--duration` to keep on).
+
+- **The profile says what idle is**, from its standard: `"idle": {"fill": "flag", "at": "frame"}` for HDLC and byte-stuffed
+  framing (the framing's flag, its training and TXDELAY `lead` before the first frame, its idle flags after the last), and
+  for a transmitter of fixed units (MPEG null packets) `"unit"`, `"warm"`, `"tail"`
+  ([`rpps.profile.idle`](../api/profile.md)). `tx()` of such a profile is what it was; `tx(continuous=True)` is the stream.
+- **Flags need no byte boundary.** A stuffed frame is any number of bits and the next flag follows on the next bit; line
+  coding (NRZI), scrambling and shaping run over frames and flags as one stream, and more than one bit a symbol carries its
+  leftover bits across. A framing that does its own NRZI (`hdlc_nrzi`) can't be filled: use a `line` step.
+- **A packet its receiver would not read is not sent**: a frame shorter than the framing's `min_bytes` is left out, and
+  counted (`left`). The pump holds only a few chunks ahead of the radio (`settings.continuous.AHEAD_S`, chunks of
+  `CHUNK_S`): a packet waits for those and for the frame being sent, plus what the radio's driver holds
+  (`tx_pipeline()` in pysdrlib), and the run reports it (`--report`: `latency_s`, `latency_max_s`).
+- **It transmits until it ends**: `--duration`, Ctrl-C, or the end of its source. An underrun (the radio sent silence for want
+  of samples) is counted. Everything that applies to transmitting at all applies for as long as it runs.
+
 ## Before it goes on the air
 
 ```
@@ -72,3 +113,17 @@ python -m rpps trace ble/adv --loopback      # the same, step by step
 A loopback proves a profile agrees with itself, not with the standard: compare with the standard's sample data, or
 receive it on a second radio or receiver. To test how a receiver you own takes wrong or unexpected frames, see
 [Testing a receiver](profiles.md#testing-a-receiver).
+
+Whether a transmitter never stops follows from the signal, as its receiver reads it: a signal found and cut into bursts is sent as bursts, any other is a stream. A stream's definition says what it sends with no data, an `"idle"` block that the standard gives, and without one `rpps tx --continuous` refuses and says that fact is missing. The block feeds the profile's own chain, so counters, scrambling and line coding run over idle and data alike:
+
+```json
+"idle": {"fill": "flag", "at": "frame"}                         // HDLC flags, at whatever bit a frame ended
+"idle": {"unit": {"bits": 1504, "head": "0x471FFF10", "fill": 255}, "warm": 16, "tail": 16, "frame": 8}   // MPEG null packets
+"idle": {"payload": "0x1FFF"}  "idle": {"zeros": 64}  "idle": {"random": 64, "seed": 1}
+"idle": {"carrier": true}                                       // nothing but the bare carrier between transmissions
+"idle": {"branches": {"tch": {"unit": {"bits": 260}}, "ccch": {"unit": {"bits": 184}}}}   // one feed per branch that draws items
+```
+
+A profile that ends in branches is a stream where its frames are those of a plan or counters: each frame's branches take their items from the packets waiting, else from their feed, so a packet waits at most one frame. A branch that wants items and has no feed is named in the error.
+
+A stream profile with no `idle` is missing a fact: `rpps tx` with a packet source refuses it and says so. `--no-continuous` sends each packet on its own, and `--gap` as bursts spaced by it.

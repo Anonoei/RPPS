@@ -1,0 +1,65 @@
+{
+  "comment": [
+    "Honeywell 5800 series security sensors (door and window contacts, motion, smoke) and compatibles, 345 MHz:",
+    "on-off keying at about 6750 chips a second, Manchester coded, a preamble of ones, frame sync 0xFFFE and 48 bits",
+    "under a CRC-16. Chips are timed from the lengths of the runs they make, within 15% of `rate` (sensors differ by a",
+    "tenth). Transmitting, a message is its fields; a sensor repeats it several times, each a burst of its own.",
+    "The capture is the channel at `sps` samples a chip (54 kS/s: 8)"
+  ],
+  "ref": "rtl_433 (honeywell.c); checked on recordings",
+  "tags": ["honeywell-5800"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 6800.0, "type": "float", "comment": "chips a second"},
+    "lead": {
+      "default": 16,
+      "type": "int",
+      "min": 0,
+      "comment": "ones of preamble before the fifteen the sync word holds, transmitting"
+    },
+    "bw": {"default": 40000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*30e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"channel": 8, "id": 0, "event": 0},
+      "drive": {"message": {"channel": "channel", "id": "id", "event": "event"}}
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/4"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.008,
+      "max_s": 0.2,
+      "gap_s": 0.001,
+      "lead": 64,
+      "tune": {"factor": 6.0, "window_samples": 32}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.85/rate"}, {"expr": "1.15/rate"}],
+      "on": [1, 2],
+      "off": [1, 2, 8],
+      "tune": {"window_s": 0.05}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x000000"}, "tail": {"word": "0x000000"}},
+    {"code": "insert", "id": "preamble", "lead": {"word": "0b10", "repeat": {"expr": "lead"}}},
+    {"sync": "find_word", "id": "sync", "word": "honeywell_5800_start", "errors": 1, "polarity": false, "length": 96},
+    {"code": "line", "id": "chips", "name": "manchester"},
+    {"link": "header", "id": "message", "name": "honeywell_5800"}
+  ]
+}

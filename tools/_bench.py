@@ -10,7 +10,8 @@ A benchmark adds the flags with `add_args(ap)`, records each number with `Record
     python tools/<bench>.py --compare FILE      # compare with any saved run
 
 A result is worse when it moves the wrong way by more than its tolerance: relative (--threshold, default 25%) for
-rates and times, absolute (in its unit) where `add` gives `tol` (an Es/N0 threshold in dB). A baseline from another
+rates and times, absolute (in its unit) where `add` gives `tol` (an Es/N0 threshold in dB). Memory (unit MB) is relative
+too, but a change under MEMORY_FLOOR MB is noise (what the allocator happens to hold). A baseline from another
 machine, another native-kernel state or other options is compared with a warning.
 """
 import json
@@ -148,6 +149,8 @@ def _save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=1))
 
+MEMORY_FLOOR = 16.0 # MB a memory result must change by, as well as by the threshold, to count
+
 def compare(base, cur, threshold):
     """[(name, status, base value, value, change)], status regression / improvement / ok / new / gone"""
     rows = []
@@ -169,6 +172,8 @@ def compare(base, cur, threshold):
             change = (cv - bv)/abs(bv) if bv else (0.0 if cv == bv else math.copysign(math.inf, cv - bv))
             gain, tol = sign*change, threshold
         status = "regression" if gain < -tol else "improvement" if gain > tol else "ok"
+        if status != "ok" and c["unit"] == "MB" and c["tol"] is None and abs(cv - bv) < MEMORY_FLOOR:
+            status = "ok"
         rows.append((name, status, bv, cv, change))
     rows += [(name, "gone", b["value"], None, None) for name, b in base["results"].items() if name not in cur["results"]]
     return rows

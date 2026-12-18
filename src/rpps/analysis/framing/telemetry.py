@@ -18,18 +18,22 @@ apart from the others. Per subcarrier:
   4. idle (alternating or constant bits), else frames: the period of the bits' autocorrelation, the fixed bits within
      it, and counters (a field that steps by one every frame)
 """
+from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
-from ..modulation import pm as _pm
-from .. import settings
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from .. import settings
+from ..modulation import pm as _pm
+
 
 class TelemetryFrame:
     """period (bits), fixed (bits constant over the frames), frames (how many folded), counters [(bit, width, step)]"""
     __slots__ = ("period", "r", "fixed", "frames", "counters")
+    period: Any; r: Any; fixed: Any; frames: Any; counters: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -44,6 +48,8 @@ class Subcarrier:
     soft symbols' size), esn0 (dB), manchester, differential, rate (data bits/s), idle (None, or what pattern),
     bits (data), frame (TelemetryFrame or None), why (when no symbols split)"""
     __slots__ = ("freq", "baud", "quality", "esn0", "manchester", "differential", "rate", "idle", "bits", "frame", "why")
+    freq: Any; baud: Any; quality: Any; esn0: Any; manchester: Any; differential: Any; rate: Any; idle: Any; bits: Any
+    frame: Any; why: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -212,7 +218,7 @@ def frame(bits):
 
 def line_code(chips):
     """(manchester, differential, data bits) of hard chips: Manchester when nearly every pair is opposite; differential
-    when the XOR of neighbours frames with more bits fixed than the bits themselves"""
+    when the XOR of neighbors frames with more bits fixed than the bits themselves"""
     frac, _, data = manchester(chips)
     man = frac >= settings.telemetry.MANCHESTER
     bits = data if man else chips
@@ -271,7 +277,7 @@ def symmetry(x, Fs, carrier, nfft=4096, band=None, snr_db=None):
     Phase modulation by a real phase whose sign flips as often as not (data) has a real autocorrelation, so a spectrum
     symmetric about its carrier, with sidebands that hold power; a tone beside another signal mirrors badly, a tone in
     noise has no sidebands. A Hann window keeps a strong carrier's own leakage out of them.
-    band (Hz, centred) and snr_db (the signal's SNR in it): x was filtered to that band, so the noise is band-limited, not
+    band (Hz, centered) and snr_db (the signal's SNR in it): x was filtered to that band, so the noise is band-limited, not
     the median bin (which sits in the filter's stopband: in-band noise alone would stand clear of it, and mirror). Its
     level is then the band's mean over 1 + SNR"""
     x = np.asarray(x)

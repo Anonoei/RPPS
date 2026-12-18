@@ -17,9 +17,11 @@ symbol n then lies (L - Lr)/2 symbols later in the samples (`delay`).
 """
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...code.types import Trellis
 from .. import settings
+
+_s = _strings.of(__name__)
 
 class Receiver:
     """Of `mod` at `ns` samples a symbol, spanning Lr symbols
@@ -31,12 +33,12 @@ class Receiver:
     trellis onto itself, so that a carrier is only needed modulo this (2 pi: it must be known whole)"""
     def __init__(self, mod, ns, Lr):
         if not 1 <= Lr <= mod.L:
-            raise ValueError(f"CPM receiver: 1 .. {mod.L} symbols of the pulse, not {Lr}")
+            raise ValueError(_s.cpm_receiver_1_symbols_of_the(mod_l=mod.L, lr=Lr))
         if ns < 2:
-            raise ValueError(f"CPM receiver: 2 samples a symbol or more, not {ns}")
+            raise ValueError(_s.cpm_receiver_2_samples_a_symbol(ns=ns))
         D = (mod.L - Lr)/2
         if abs(D*ns - round(D*ns)) > 1e-9:
-            raise ValueError(f"CPM receiver: {Lr} of {mod.L} symbols shifts by half a symbol: an even number of samples a symbol")
+            raise ValueError(_s.cpm_receiver_of_symbols_shifts_by(lr=Lr, mod_l=mod.L))
         self.mod, self.ns, self.Lr = mod, ns, Lr
         self.delay = int(round(D*ns))
         alphabet = mod.alphabet
@@ -78,7 +80,7 @@ class Receiver:
                     todo.append((q, n))
                     total += 1
                     if total > settings.trellis.MAX_STATES*T:
-                        raise ValueError(f"CPM receiver of {mod.name}: more than {settings.trellis.MAX_STATES} states: reduce")
+                        raise ValueError(_s.cpm_receiver_of_more_than_states(mod_name=mod.name, settings_trellis_max_states=settings.trellis.MAX_STATES))
         states = [sorted(r) for r in reach]
         index = [{s: i for i, s in enumerate(l)} for l in states]
         labels = {}

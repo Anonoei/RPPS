@@ -3,6 +3,7 @@ import numpy as np
 
 from rpps.analysis.monitor.channels import narrow
 
+
 def test_the_newest_samples_of_a_channel_alone():
     rng = np.random.default_rng(0)
     x = (rng.standard_normal(1 << 18) + 1j*rng.standard_normal(1 << 18)).astype(np.complex64)

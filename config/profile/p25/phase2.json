@@ -8,16 +8,24 @@
     "slot boundary: 24 words, the one found saying `slot`, `free` and `count`), and every slot's burst type is read",
     "from the four dibits spread over it (`duid`: 4 messages a third, in slot order).",
     "Nothing read here is scrambled, so no system identifiers are needed;",
-    "the bursts' signalling and voice are not read. The capture is the channel at `sps` samples a symbol, its carrier",
+    "the bursts' signaling and voice are not read. The capture is the channel at `sps` samples a symbol, its carrier",
     "taken off"
   ],
   "ref": "TIA-102.BBAB",
   "tags": ["p25-phase2"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "only the ISCH and each slot's burst type are read: a transmitter would send them without the bursts' signalling and voice",
   "identify": false,
   "params": {"sps": {"default": 8, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 8)"}},
   "requires": {"baud": "6000", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [{"$use": {"$use": "tdma", "$with": {"sps": {"param": "sps"}, "frame_id": "fs"}}}],
   "controls": {"fs": {"drive": {"slots": {"frame": "frame"}}}}
 }

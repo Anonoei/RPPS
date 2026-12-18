@@ -35,16 +35,22 @@ the first kept subcarrier (an integer carrier offset shifts it); a common
 phase that wanders over the lag (phase noise, a symbol clock off by ppm over a long lag) weakens the coherence (the
 per-symbol common phase is taken out against the previous period first).
 """
+from typing import Any
+
 import numpy as np
 
-from ...math.interp import interpolate
+from ... import _strings
 from ...math.fft import fft, ifft
+from ...math.interp import interpolate
+
+_s = _strings.of(__name__)
 
 class Grid:
     """`grid`: Y (symbols, K) complex cells (kept subcarriers only), k (K,) their FFT bins (0 = the carrier, signed),
     starts (symbols,) each symbol's start (samples at fs), on (symbols,) bool, N (FFT size), ncp (CP samples at fs),
     fs (the resampled rate), cfo (Hz: the fractional offset taken out), rho (symbols,) each CP correlation"""
     __slots__ = ("Y", "k", "starts", "on", "N", "ncp", "fs", "cfo", "rho")
+    Y: Any; k: Any; starts: Any; on: Any; N: Any; ncp: Any; fs: Any; cfo: Any; rho: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -74,6 +80,7 @@ def _smooth_starts(starts, good, max_q=16):
     icpt = np.median(sg - slope*tg)
     res = sg - (icpt + slope*tg)
     best = None
+    off = q = None
     for q in range(1, max_q + 1):
         off = np.array([np.median(res[tg % q == r]) if np.any(tg % q == r) else 0.0 for r in range(q)])
         spread = float(np.mean(np.abs(res - off[tg % q])))
@@ -98,7 +105,7 @@ def grid(x, Fs, tu, tcp, floor_db=10.0, off_db=10.0, max_symbols=None):
     Ns = N + ncp
     rho, s = _cp_metric(x, N, ncp)
     if len(rho) < 2*Ns:
-        raise ValueError("fewer than two symbols")
+        raise ValueError(_s.fewer_than_two_symbols())
     # the first symbol: the strongest peak in the first two periods
     n0 = int(np.argmax(rho[:2*Ns]))
     n0 = n0 % Ns if n0 >= Ns and rho[n0 % Ns] > 0.5*rho[n0] else n0
@@ -134,7 +141,7 @@ def grid(x, Fs, tu, tcp, floor_db=10.0, off_db=10.0, max_symbols=None):
     top = np.percentile(pk[live], 95)
     used = pk > top*10**(-floor_db/10) # within floor_db of the signal's plateau
     if not used.any():
-        raise ValueError("no subcarriers over the floor")
+        raise ValueError(_s.no_subcarriers_over_the_floor())
     a, b = np.flatnonzero(used)[[0, -1]]
     keep = np.arange(a, b + 1) # contiguous: nulls inside the band (DC, comb gaps) stay, they are part of the pattern
     return Grid(Y=Y[:, keep], k=bins[keep], starts=win, on=on, N=N, ncp=ncp, fs=fs, cfo=cfo, rho=rhos[:len(win)])
@@ -146,6 +153,8 @@ class Pilots:
     grid (Grid), lattices {row: (spacing, offset, t)}: each row's pilot lattice (spacing 1: the whole symbol known)"""
     __slots__ = ("period", "mask", "empty", "coherence", "scattered", "step", "spacing", "continual", "boost_db",
                  "lags", "grid", "lattices")
+    period: Any; mask: Any; empty: Any; coherence: Any; scattered: Any; step: Any; spacing: Any; continual: Any
+    boost_db: Any; lags: Any; grid: Any; lattices: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -214,7 +223,7 @@ def discover(x, Fs, o=None, tu=None, tcp=None, max_lag=None, share=0.6, row_cohe
             from . import waveform
             o = waveform.ofdm(x, Fs)
             if o is None:
-                raise ValueError("not OFDM (rpps.analysis.spectrum.waveform.ofdm found no cyclic prefix)")
+                raise ValueError(_s.not_ofdm_rpps_analysis_spectrum_waveform())
         tu, tcp = _symbol_of(o)
     g = grid(x, Fs, tu, tcp, max_symbols=max_symbols)
     Y = g.Y/np.sqrt(np.mean(np.abs(g.Y[g.on])**2))
@@ -338,5 +347,5 @@ def _symbol_of(o):
     tu = o.comb*o.tu
     cps = [cp*1e-6 for _, stu, cp in numerologies() if abs(stu*1e-6 - tu)/tu < 0.01]
     if not cps:
-        raise ValueError(f"a comb of {o.comb} at {o.tu*1e6:.2f} us, but no system with Tu {tu*1e6:.2f} us: give tcp")
+        raise ValueError(_s.a_comb_of_at_us_but(o_comb=o.comb, o_tu=o.tu * 1000000.0, tu=tu * 1000000.0))
     return tu, min(cps)

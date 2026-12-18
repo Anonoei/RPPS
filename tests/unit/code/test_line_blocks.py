@@ -1,9 +1,10 @@
-"""4B5B and 8b/10b: the data characters of the two block line codes (FDDI, 100BASE-TX; Fibre Channel, 802.3z)"""
+"""4B5B and 8b/10b: the data characters of the two block line codes (FDDI, 100BASE-TX; Fiber Channel, 802.3z)"""
 import numpy as np
 
 import rpps as rp
 from support.line_8b10b import encode, tables
-from support.signals import hard, as_data_bits, as_llr
+from support.signals import as_data_bits, as_llr, hard
+
 
 def sent(code, bits):
     return np.asarray((rp.Data(np.asarray(bits, bool)) * code).data).astype(int)

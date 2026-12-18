@@ -1,5 +1,7 @@
 """A region's symbol operations (region.wgsl, permute.wgsl; the callers: rpps.symbol.kernels, rpps.sync.kernels). Rows
 come from the host or from the operation before (a DeviceArray) and are left on the device"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .. import settings
@@ -7,6 +9,8 @@ from .core import DeviceArray, operation
 
 
 class Region:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def _rows(self, x):
         """`x` as a DeviceArray: itself, or uploaded"""
         if isinstance(x, DeviceArray):

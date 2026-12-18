@@ -20,12 +20,14 @@ cannot tell either well: the tests' input-size recommendations are kept (each te
 serial and entropy lengths grow with n).
 """
 from math import erfc, log, sqrt
+from typing import Any
 
 import numpy as np
 
+from ..._sentinel import SENTINEL
 from ...math.prob import igamc
 from .. import settings
-from ..._sentinel import SENTINEL
+
 
 def _phi(x):
     """Standard normal CDF"""
@@ -120,6 +122,7 @@ class Result:
     """`test`: p {test: P-value}, alpha (per test, after the multiple-test correction), passed, failed [test names],
     entropy (bits a byte), n (bits tested), verdict"""
     __slots__ = ("p", "alpha", "passed", "failed", "entropy", "n", "verdict")
+    p: Any; alpha: Any; passed: Any; failed: Any; entropy: Any; n: Any; verdict: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

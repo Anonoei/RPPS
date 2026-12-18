@@ -18,7 +18,7 @@ namespace {
 // y[i] = sum_l w[i, l] x[j0_i + l], j0_i = ceil(c_i - span sps), w[i, l] = rrc((j0_i - c_i + l)/sps) scaled to unit
 // energy: matrix_mf and _rrc_rows fused, a row at a time (never the whole matrix). The sines and cosines come by angle
 // addition from tables of the lags, as _rrc_rows does; the limits t = 0 and |t| = 1/(4 beta) take rrc_pulse's values.
-// Double arithmetic (numpy's float64 weights times the samples). A row's weights are one branch-free loop (vectorised),
+// Double arithmetic (numpy's float64 weights times the samples). A row's weights are one branch-free loop (vectorized),
 // then the few lags that can sit on a limit point are checked.
 inline double rrc_limit(double t, double beta) {
     if (std::abs(t) < 1e-9)

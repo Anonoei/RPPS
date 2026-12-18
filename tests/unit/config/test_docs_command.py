@@ -2,6 +2,7 @@
 
 from rpps.cli import main
 
+
 def out(capsys, *args):
     assert main(["docs", *args]) == 0
     return capsys.readouterr().out

@@ -9,6 +9,14 @@
   ],
   "ref": "IS-GPS-200N 3.3.2.3, 20.3",
   "tags": ["gps"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "prn": {"default": 1, "type": "int", "min": 1, "max": 32, "comment": "satellite PRN signal number"},
     "sps": {"default": 2, "type": "int", "min": 1, "comment": "samples per chip"},
@@ -38,12 +46,13 @@
     "min_samples": "Fs*24"
   },
   "defaults": {
-    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false},
-    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0}
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false},
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window_s": 0}
   },
   "steps": [
     {
-      "sync": "follow",
+      "sync": "track_code",
+      "id": "follow",
       "sequence": "pattern/gps_l1ca",
       "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
       "freq": {"param": "doppler"},
@@ -55,17 +64,16 @@
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "period": 300,
-      "unit": 1,
-      "acquire": {"param": "acquire"},
       "threshold": 0.7,
-      "misses": 4,
       "check": {
         "all": [{"word": "0x8B", "bits": 8}, {"code": "gps_lnav", "at": [0, 30, 60, 90, 120, 150, 180, 210, 240, 270]}]
-      }
+      },
+      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4},
+      "polarity": true
     },
-    {"code": "words", "name": "gps_lnav"},
+    {"code": "fec", "id": "words", "name": "gps_lnav"},
     {"link": "header", "name": "gps_lnav_subframe"}
   ],
   "controls": {

@@ -3,23 +3,23 @@ import copy
 
 import numpy as np
 
-from ...code.coding import puncture_period, cached
-from ..result import Hypothesis, Report, pick
-from ..code.conv.mother import scan_defined_conv, guess_conv
+from ... import events
+from ...code.coding import cached, puncture_period
+from .. import settings
+from ..code.block import linear as blind_block
 from ..code.block.linear import recover_dual
+from ..code.conv.mother import guess_conv, scan_defined_conv
 from ..framing.bits import frame_markers, scan_hdlc
 from ..framing.marked import layer, layer_info
-from ._window import digest, keep, upright
-from ..code.block import linear as blind_block
-
-from ._blind import _blind, _llrs, bits
 from ..framing.repeat import repeat_period
+from ..result import Hypothesis, Report, pick
+from ._blind import _blind, _llrs, bits
 from ._detection import CodeDetection
 from ._profiles import _finish, _profile_codes
 from ._scans import config_blocks, decode_tail, detect_fec, guess_block, scan_block, scan_rs
 from ._streams import _constellation, bit_streams, diff_alphabets
-from ... import events
-from .. import settings
+from ._window import digest, keep, upright
+
 
 def symbols(x, constellation, names=None, blind=False, differential=True, profiles=True, baud=None, prior=None, measured=None):
     """Which code from config/fec timed, carrier-corrected symbols carry, under which map, and how to decode it
@@ -44,6 +44,8 @@ def symbols(x, constellation, names=None, blind=False, differential=True, profil
     y = np.asarray(x, dtype=np.complex128)
     P = repeat_period(y) if len(y) >= 1024 else None
     out = _identify(y, constellation, names, blind, differential, profiles, baud, prior, measured)
+    if profiles:
+        out = _as_twin(out, y, constellation, differential, baud, measured)
     if P is not None:
         # A code over copies is only as good as it is on one: the layers inside it (RS behind a convolutional code over
         # repeated packets) still use every copy
@@ -92,9 +94,13 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                  lambda b, h: h.params["mismatch"] < 0.5*(b.params["mismatch"] + b.params["baseline"]))
     if conv is not None and profiles:
         # Codes that are one another under a different map (a rate 1/2 code with its generators swapped is the same code
-        # with I and Q swapped) fit as well, and which one wins is chance: prefer the one a shipped profile decodes with
+        # with I and Q swapped) fit exactly as well: of those, the one most shipped profiles decode with (`symbols` reads
+        # the signal as the others when that one names no profile). One no profile uses gives way to one that fits nearly as well
         shipped = _profile_codes()
-        if conv.coding[1] not in shipped:
+        twins = [h for h in _twins(rep, conv) if h.coding[1] in shipped]
+        if twins:
+            conv = max(twins, key=lambda h: shipped[h.coding[1]])
+        elif conv.coding[1] not in shipped:
             alike = [h for h in rep.hyps if h.coding[1] in shipped and h.z > rep.z_crit
                      and h.params["mismatch"] < 0.5*(conv.params["mismatch"] + conv.params["baseline"])]
             if alike:
@@ -108,8 +114,8 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                             period=puncture_period(cached("/".join(conv.coding))),
                             equivalent=[h.params["stream"] for h in same], z=conv.z, mismatch=conv.params["mismatch"],
                             baseline=conv.params["baseline"], report=rep, n=len(y))
-        steps = pre + symbol_steps(key) + [{"sync": "puncture", "conv": out.name},
-                                           {"code": "conv", "name": out.name}]
+        steps = pre + symbol_steps(key) + [{"sync": "puncture_phase", "conv": out.name},
+                                           {"code": "fec", "name": out.name}]
         info = decode_tail(bit_streams(y, c, differential, keys=[key])[key], cached("/".join(conv.coding)))
         events.emit("trying", f"what is inside {out.name}")
         # Frames behind a marker first, the code inside them (CCSDS TM concatenated): found, a Reed-Solomon scan over
@@ -148,10 +154,10 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
                 out.complete = False # Too few codewords to see the markers that start them: more symbols may show them
             if pat is not None:
                 p["pattern"] = pat
-                steps += [{"sync": "align", "period": n, "pattern": pat, "name": "packets"}]
+                steps += [{"sync": "find_period", "period": n, "pattern": pat, "id": "packets"}]
                 if p["interleaver"]:
                     steps += [{"code": "interleave", "name": p["interleaver"]}]
-                steps += [{"code": "block", "name": rs.name}]
+                steps += [{"code": "fec", "name": rs.name}]
         out.steps = steps
         return _finish(out, c, profiles, baud, measured)
 
@@ -175,7 +181,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
         v = rep.verdict
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="hdlc", name=v.coding[1], stream=v.params["stream"],
                             offset=0, period=None, z=v.z, report=rep, n=len(y))
-        out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "frame", "name": out.name}]
+        out.steps = pre + symbol_steps(out.stream) + [{"code": "uncoded"}, {"link": "framing", "id": "frame", "name": out.name}]
         return _finish(out, c, profiles, baud, measured)
 
     events.emit("trying", "configured block codes")
@@ -194,7 +200,7 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
     if v is not None:
         out = CodeDetection(found=True, complete=True, mod=c.name, kind="block", name=v.coding[1], stream=v.params["stream"],
                             offset=v.params["offset"], period=v.params["n"], z=v.z, report=rep, n=len(y))
-        out.steps = pre + symbol_steps(out.stream) + [{"code": "block", "name": out.name}]
+        out.steps = pre + symbol_steps(out.stream) + [{"code": "fec", "name": out.name}]
         if blind: # Its words may be the rows of a product code (a turbo product code): columns of them that are codewords too
             coded, n1 = head[out.stream], out.period
             p = blind_block.product(coded, n1, out.offset)
@@ -211,6 +217,30 @@ def _identify(x, constellation, names, blind, differential, profiles, baud, prio
     out.short_frames = short # (a sync marker repeats, but fewer times than the frames' search needs: more symbols may show them)
     out.complete = len(y) >= settings.streams.CONV_SYMBOLS and not short # The scans above look no further: more symbols would not change this
     return _blind_tiers(out, head, c, y) if blind else out
+
+
+def _twins(rep, conv):
+    """The hypotheses that fit exactly as `conv` does, `conv`'s own code first: the same code under other maps"""
+    fit = lambda h: np.isclose([h.params["mismatch"], h.params["baseline"]], [conv.params["mismatch"], conv.params["baseline"]],
+                               rtol=1e-9, atol=1e-12).all()
+    return [conv] + [h for h in rep.hyps if h is not conv and h.z > rep.z_crit and fit(h)]
+
+
+def _as_twin(out, y, constellation, differential, baud, measured):
+    """`out`, or when its convolutional code names no profile and a twin of it does, the signal read as that twin"""
+    if not (out.found and out.kind == "conv" and out.profile_name is None and out.report is not None):
+        return out
+    conv = next((h for h in out.report.hyps if h.coding[1] == out.name and h.params["stream"] == out.stream), None)
+    if conv is None:
+        return out
+    shipped = _profile_codes()
+    for name in dict.fromkeys(h.coding[1] for h in _twins(out.report, conv)):
+        if name != out.name and name in shipped:
+            other = _identify(y, constellation, [name], False, differential, True, baud, None, measured)
+            if other.profile_name is not None:
+                other.report = out.report
+                return other
+    return out
 
 
 def _framed_layer(y, c, differential):

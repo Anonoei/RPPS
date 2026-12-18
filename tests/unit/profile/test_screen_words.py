@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def _llr(x):
     return rp.Data(np.asarray(x, np.float32), Fs=1.0).derive(np.asarray(x, np.float32), rp.base.Category.CODE,
                                                              rp.base.dtype.LLR, rp.base.Mod, rep=rp.base.Rep.CHANNEL)
@@ -38,8 +39,8 @@ def test_a_screen_decides_soft_words_and_takes_a_payload_sent_least_significant_
 
 def test_a_screened_search_reads_what_an_unscreened_one_does(monkeypatch):
     """btbr/edr's eSCO: each of 64 clocks times a range of lengths"""
-    from support.bluetooth import access_code, header, edr_burst, edr_ev_payload
     from rpps.profile import search
+    from support.bluetooth import access_code, edr_burst, edr_ev_payload, header
     x = edr_burst(access_code(0x111111) + header(1, 6, 0, 0, 0, 0x5A, 22), edr_ev_payload(0x5A, 22, bytes(range(20))))
 
     def read():

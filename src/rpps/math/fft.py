@@ -15,9 +15,10 @@ import os
 import numpy as np
 from pysdrlib import fft as _fft
 
-from .. import _accel, _env
-from .. import _batcher
+from .. import _accel, _batcher, _env, _strings
 from . import settings
+
+_s = _strings.of(__name__)
 
 _SET = None # the threads pysdrlib.fft was given
 
@@ -37,7 +38,7 @@ def kernel_takes(n):
 
 def _fits(out, shape, dtype):
     if out.shape != shape or out.dtype != dtype or not (out.flags.c_contiguous and out.flags.writeable):
-        raise ValueError(f"fft: out must be a writable C-order {dtype} array of shape {shape}, not {out.dtype} of {out.shape}")
+        raise ValueError(_s.fft_out_must_be_a_writable(dtype=dtype, shape=shape, out_dtype=out.dtype, out_shape=out.shape))
 
 def fast_length(n):
     """The longest length up to n whose only prime factors are 2, 3 and 5: numpy transforms it several times faster than
@@ -89,7 +90,7 @@ def zoom(x, m, k0, count):
     return out[0] if np.ndim(k0) == 0 else np.array(out)
 
 def autocorrelation(x, lags):
-    """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalised). The
+    """sum x[i] x[i + k] over what there is, for k = 0 .. lags-1, of real x (no mean taken off, not normalized). The
     transform is a power of 2 long: padding to twice len(x), where that has a large prime factor, takes 10x the time"""
     x = np.asarray(x)
     lags = min(int(lags), len(x))

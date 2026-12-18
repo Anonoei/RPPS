@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 # --- channel ---
 @pytest.mark.parametrize("db", [0, 6, 15])
 def test_awgn_sets_the_snr(db, rng):
@@ -22,7 +23,7 @@ def test_awgn_is_repeatable_and_seeds_differ():
     a, b, c = ((rp.Data(x) + rp.signal.channel.AWGN(5, seed=s)).data for s in (1, 1, 2))
     assert np.array_equal(a, b) and not np.array_equal(a, c)
 
-def test_cfo_leaves_the_centre_frequency():
+def test_cfo_leaves_the_center_frequency():
     d = rp.Data(np.ones(100, dtype=np.complex64), Fs=1e4, cf=1e6) + rp.signal.channel.CFO(300)
     assert d.cf == 1e6
     f = np.angle(d.data[1:]*np.conj(d.data[:-1]))*1e4/(2*np.pi)

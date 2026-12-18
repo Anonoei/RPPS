@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from support.radio_tx import crc, field, octets, fsk, receive
+import rpps as rp
+from support.radio_tx import crc, field, fsk, octets, receive
 
 VOICE = {"bs": 0x755FD7DF75F7, "ms": 0x7F7D5DD57DFD} # the voice sync words
 LEVEL = {(0, 1): 3, (0, 0): 1, (1, 0): -1, (1, 1): -3}
@@ -197,7 +198,7 @@ def idle_burst(cc):
 @pytest.mark.parametrize("slot", [1, 2])
 def test_a_base_station_sends_the_cach_and_idles_the_other_slot(slot):
     """BS sourced: each CACH's TACT (the inbound slot of the channel after it busy, that channel, the short LC's LCSS)
-    and its short LCs, and the other slot's idle bursts: as table D.2's idle message, with the colour code's slot type"""
+    and its short LCs, and the other slot's idle bursts: as table D.2's idle message, with the color code's slot type"""
     rng = np.random.default_rng(8)
     lc = bytes(rng.integers(0, 256, 9, dtype=np.uint8))
     got = [superframe(rng, VOICE["bs"], 7, lc) for _ in range(2)]
@@ -249,3 +250,13 @@ def test_a_mobile_is_received_with_noise_between_its_bursts(snr_db):
     got = [np.unpackbits(np.frombuffer(bytes(m.payload), np.uint8)) for m in msgs if m.kind == "voice"]
     want = [v for s in voices for v in s]
     assert len(got) == len(want) and sum(int(np.sum(g[:216] != w)) for g, w in zip(got, want)) <= 12
+
+
+@pytest.mark.parametrize("off", [-400.0, 400.0, 1000.0])
+def test_off_frequency(off):
+    """A carrier off frequency is a constant on the discriminator's output: the sync word's fit takes it off"""
+    sig, lcs, voices = signal(0, esn0=20)
+    x = np.asarray(getattr(sig, "data", sig))
+    z = (x*np.exp(2j*np.pi*off/48e3*np.arange(len(x)))).astype(np.complex64)
+    d = rp.profile.Decoder("dmr/voice", 48e3)
+    check(list(d.feed(z, flush=True)), lcs, voices)

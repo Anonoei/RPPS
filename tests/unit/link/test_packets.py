@@ -14,7 +14,7 @@ from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.link.packets import Packets
 from support.ccsds import transmit_frames
-from support.ts import ts_stream, receive_ts, ts_packets, mux, through_dvbs2
+from support.ts import mux, receive_ts, through_dvbs2, ts_packets, ts_stream
 
 TSHARK = shutil.which("tshark")
 

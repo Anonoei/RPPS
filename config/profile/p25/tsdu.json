@@ -1,7 +1,7 @@
 {
   "extends": "base",
   "comment": [
-    "P25 phase 1 control channel: Trunking Signalling Data Units of one to three TSBKs, C4FM at 4800 symbols a second",
+    "P25 phase 1 control channel: Trunking Signaling Data Units of one to three TSBKs, C4FM at 4800 symbols a second",
     "(4FSK, h 0.25: the levels +-1, +-3 at +-600, +-1800 Hz). Filtered to the channel first (3.5 kHz:",
     "a discriminator over wider noise falls under its threshold; 20 dB Es/N0 at 48 kS/s passed 3 of 9 TSBKs without",
     "it, 9 with it; at 8 dB C/N in 9.6 kHz, 3.5 kHz passed 97 % of TSBKs, 5.5 kHz 79 %).",
@@ -16,6 +16,14 @@
   ],
   "ref": "TIA-102.BAAA-A 7, 8, 9",
   "tags": ["p25-phase1"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "identify": false,
   "params": {"sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
@@ -27,7 +35,7 @@
         "no gate, the phase alone, tracked)"
       ],
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }

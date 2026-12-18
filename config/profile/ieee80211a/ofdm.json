@@ -12,6 +12,14 @@
   ],
   "ref": "IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11a"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {"factor": {"default": 3.0, "comment": "a burst's power over the noise floor"}},
   "loopback": {"branches": {"data": 768}, "frames": 3, "rate": 16000000.0, "fields": {"signal": {"rate": 13}}},
   "requires": {
@@ -25,42 +33,37 @@
       "baud: the subcarrier spacing. channels: 2.4 GHz 1, 6, 11 and 5 GHz 36-48, 149-165 (rpps monitor tries them)"
     ]
   },
+  "defaults": {"map": "ieee80211a/20mhz"},
   "steps": [
     {
       "sync": "burst",
-      "factor": {"param": "factor"},
-      "win": 80,
       "tail": 80,
       "min_s": 2e-05,
-      "settle": 64,
-      "gap_s": 3.4e-05
+      "gap_s": 3.4e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": 80, "settle": 64}
     },
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": 16,
-      "window": 96,
       "search": 600,
-      "gate": 0.5,
-      "offset": -64,
-      "correct": true
+      "offset_samples": -64,
+      "correct": true,
+      "tune": {"window_samples": 96, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": "ieee80211a/20mhz",
       "symbols": [1, 2],
       "repeat": 64,
-      "window": 64,
       "search": 600,
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": 64, "gate": 0.4}
     },
-    {"wave": "ofdm", "map": "ieee80211a/20mhz", "back": 4},
-    {"sync": "pilots", "map": "ieee80211a/20mhz", "span": [-4, 14]},
-    {"symbol": "carriers", "map": "ieee80211a/20mhz"},
+    {"wave": "ofdm", "back": 4},
+    {"sync": "equalize", "method": "pilots", "span_samples": [-4, 14]},
+    {"symbol": "carriers"},
     {
       "branch": "fields",
       "tx": {"frame": null, "fields": {"signal": {"length": "(data + 32)//8"}}},
@@ -72,13 +75,13 @@
         "signal": [
           {"symbol": "constellation", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "data": [
           {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "deint", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "inner", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "inner", "name": "k7_133_171/1_2"},
           {"code": "scramble", "id": "scr", "name": "additive/ieee80211a_ofdm", "recover": 7, "clear": 6},
           {"link": "header", "id": "psdu", "name": "ieee80211a_psdu"}
         ]

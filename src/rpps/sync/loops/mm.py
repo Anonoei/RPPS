@@ -2,10 +2,12 @@
 from types import SimpleNamespace
 
 import numpy as np
-from ... import _accel
-from ...base import Meta, Stage
 
+from ... import _accel, _strings
+from ...base import Meta, Stage
 from ...signal.sample import up
+
+_s = _strings.of(__name__)
 
 class MM(Stage):
     """Mueller & Muller timing recovery
@@ -31,7 +33,7 @@ class MM(Stage):
 
     def __init__(self, alpha=0.3, est=0.0, interp=32, biphase=False, ted="mm"):
         if ted not in ("mm", "gardner"):
-            raise ValueError(f"ted must be mm or gardner, not {ted!r}")
+            raise ValueError(_s.one_of(what="ted", choices=('mm', 'gardner'), got=ted))
         self.ted = ted
         self.alpha = alpha
         self.est = est # Initial estimate
@@ -51,7 +53,7 @@ class MM(Stage):
     def step(self, samples, st, meta: Meta):
         sps = meta.isps
         if sps < 1:
-            raise ValueError(f"MM needs meta.sps >= 1, got {meta.sps}")
+            raise ValueError(_s.mm_needs_meta_sps_1_got(meta_sps=meta.sps))
         ratio = self.interp.ratio
         samples = np.copy(samples)
         if st.buffer is not None:
@@ -62,6 +64,7 @@ class MM(Stage):
             i_in = st.pos
             pulse = self.interp.pulse.pulse
             native = _accel.native is not None and samples.dtype == np.complex64 and N*ratio >= len(pulse)
+            interp = None
             if native: # Interpolates only the points it reads
                 out, i_in = self._native(samples, pulse, i_in, st, ratio, sps)
             else:

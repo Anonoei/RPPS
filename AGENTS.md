@@ -7,6 +7,22 @@ signals: filters, sync, modulation, FEC, framing, and whole standards (DVB-S/S2,
 LTE and 5G NR to SIB1) as JSON profiles, plus blind analysis of unknown signals. It stays **signal agnostic**: a new
 signal should be new definitions plus existing operators.
 
+## If you have a recording
+
+Look here before writing a script. Captures are raw samples, `.npy`, `.wav` (two channels: I and Q) or SigMF; a raw one
+needs `--fs` unless its name says the rate.
+
+| To | Run |
+|---|---|
+| see the frames a profile decodes | `rpps rx P capture --messages` |
+| the capture is at another rate than P's, or the signal is off center | add `--freq 0`, or the offset: `--freq 250k` (P leaves the symbol rate open: `--baud 9600`) |
+| it decodes nothing: find the step that loses the signal | `rpps trace P capture` (the same `--fs`, `--freq`, `--baud`) |
+| look at what a step gave | `rpps trace P capture --until STEP --out step.npy` |
+| check bits against a standard's sample data | `rpps trace P capture --until STEP --expect 0x1acffc1d` |
+| compare with another decoder | `rpps rx P capture --against frames.txt` (a frame a line, in hex) |
+| make a file for another decoder to read | `rpps tx P out.wav --rate BAUD --random 4k` or `rpps tx P out.cf32 --rate BAUD --in data.bin` |
+| not know what the signal is | `rpps identify capture` |
+
 ## Commands
 
 ```
@@ -55,7 +71,7 @@ samples -> symbols -> channel bits -> data bits -> packets
 - A profile (`config/profile/<family>/<mode>.json`) lists a signal's steps in receive order; `p.rx()` runs them,
   `p.tx()` runs the transforms inverted in reverse. Headers drive later steps through `controls` (positions, not time).
 
-Full design: the `rpps.base` docstring (model, rule, categories, contracts, grey areas, type tags, streaming rules).
+Full design: the `rpps.base` docstring (model, rule, categories, contracts, gray areas, type tags, streaming rules).
 
 ## Where things are
 
@@ -114,6 +130,10 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
 - **Decoders return status, never keep it** (`decode(x, status=True)`), so one loaded code serves many threads.
 - **Read the standard** when a decode does not work, instead of guessing.
 - **Statistical tests** assert with a margin measured over many seeds.
+- **No `out=` on a reduction or an accumulation** (`np.sum`, `max`, `mean`, `any`, `median`, `cumsum`, `cumprod`, `.reduce`,
+  `.reduceat`, `.accumulate`): numpy 2.3.0 to 2.3.4 never free that array, and a long `rpps monitor` grows until it is
+  killed. Assign the result (`c[1:] = np.cumsum(x)`), even where `out=` looks like the obvious saving
+  (`tests/unit/policy/test_numpy_out.py`).
 - **Docs live with what they describe:** concepts in the package/module docstring, usage in a guide that embeds an
   example script. Python blocks in README.md and `docs/` run in the tests (mark untestable ones
   `# docs: skip`). User-facing changes go in CHANGELOG.md under Unreleased: a line or

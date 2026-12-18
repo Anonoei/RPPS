@@ -6,6 +6,7 @@ import rpps as rp
 from rpps import cli, events
 from support.signals import shaped
 
+
 @pytest.fixture(scope="module")
 def ble(tmp_path_factory):
     """Three BLE advertising packets"""

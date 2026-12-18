@@ -1,14 +1,14 @@
 from types import SimpleNamespace
 
-from ...base import Meta
-from .sample import Sample
-from ... import _accel
+import numpy as np
 
+from ... import _accel
+from ...base import Meta
 from ..filters import shaping
 from ..filters.filter import FIR
 from ..filters.filters import ConvFilter
+from .sample import Sample
 
-import numpy as np
 
 class Upsample(Sample):
     __slots__ = ("ratio")
@@ -69,6 +69,7 @@ class Interpolate(Upsample):
             st.hist = buf[len(buf) - (L - 1):]
         else: # Each phase an FIR over the input (the reference)
             hist, outs = st.hist, []
+            new = None
             for p in range(R):
                 y, new = FIR.stream(samples, st.phases[p], hist)
                 outs.append(y)
@@ -87,7 +88,7 @@ class Sinc(Interpolate):
     def __init__(self, ratio, taps=None):
         ratio = int(ratio)
         taps = max(ratio*12, 31) if taps is None else int(taps)
-        super().__init__(ratio, ConvFilter(np.sinc((np.arange(taps | 1) - (taps | 1)//2)/ratio))) # Streaming: symmetric, centre tap
+        super().__init__(ratio, ConvFilter(np.sinc((np.arange(taps | 1) - (taps | 1)//2)/ratio))) # Streaming: symmetric, center tap
         self.pulse = shaping.ShapingSinc(taps, ratio, 1) # One-shot kernel
 
     def __str__(self):

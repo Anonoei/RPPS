@@ -3,14 +3,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import events
+from ... import _strings, events
 from ...base import Stage
 from ...errors import ConfigError
 from ...math import interp
 from ...math.interp import parabolic_offset
 from ...signal.filters.convolve import correlate
-from .. import track
-from .. import settings
+from .. import settings, track
+
+_s = _strings.of(__name__)
 
 class WordTiming(Stage):
     """Symbol timing from a word sent at the start of every segment of `period` symbols: samples in, one symbol each out,
@@ -41,11 +42,10 @@ class WordTiming(Stage):
         w = np.real(np.asarray(word)).astype(np.float64)
         self.period = int(period)
         if w.ndim != 1 or len(w) < 2 or self.period <= len(w) or window < 1 or acquire < 2*settings.word.SUB:
-            raise ConfigError(f"WordTiming: a word of 2 or more symbols, shorter than the period; window 1 or more segments, "
-                              f"acquire {2*settings.word.SUB} or more")
+            raise ConfigError(_s.wordtiming_a_word_of_2_or(settings_word_sub=2 * settings.word.SUB))
         self.word = w - w.mean()
         if not np.any(self.word):
-            raise ConfigError("WordTiming: the word must not be constant")
+            raise ConfigError(_s.wordtiming_the_word_must_not_be())
         self.sps, self.window, self.acquire = None if sps is None else float(sps), int(window), int(acquire)
         self.clock, self.bw, self.gate, self.relock, self.name = float(clock), float(bw), float(gate), int(relock), name
 
@@ -55,7 +55,7 @@ class WordTiming(Stage):
     def new_state(self, meta):
         sps = float(self.sps or meta.sps)
         if sps < 1.2:
-            raise ConfigError(f"WordTiming: at least 1.2 samples a symbol, not {sps:g}")
+            raise ConfigError(_s.wordtiming_at_least_1_2_samples(sps=sps))
         return SimpleNamespace(sps=sps, buf=np.zeros(0, np.complex64), base=0, locked=False, origin=0.0, k=0,
                                tr=track.new(), amp=0.0, miss=0, locks=0, metric=0.0)
 

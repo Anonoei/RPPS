@@ -45,11 +45,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import _config, events
+from .. import _config, _strings, events
 from ..base.types import Rep
 from . import settings
 from .chain_search import Searching, _good
-from .chain_steps import CATEGORIES, Kind, INPUTS, turned, turn_step
+from .chain_steps import CATEGORIES, INPUTS, Kind, turn_step, turned
+
+_s = _strings.of(__name__)
 
 LABELS = ("address", "length", "counter", "checksum", "data", "constant", "id", "flags") # what a named field can be said to be
 
@@ -71,15 +73,15 @@ def _header(fields, length):
     for f in sorted(fields, key=lambda f: int(f["start"])):
         name, start, bits, kind = str(f["name"]).strip(), int(f["start"]), int(f["bits"]), f.get("type") or "data"
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
-            raise ValueError(f"{name!r} is not a name: letters, digits and _, not starting with a digit")
+            raise ValueError(_s.is_not_a_name_letters_digits(name=name))
         if name in seen:
-            raise ValueError(f"two fields are called {name}")
+            raise ValueError(_s.two_fields_are_called(name=name))
         if kind not in LABELS:
-            raise ValueError(f"{kind!r} is none of {', '.join(LABELS)}")
+            raise ValueError(_s.is_none_of(kind=kind, join_labels=', '.join(LABELS)))
         if bits < 1 or start < at:
-            raise ValueError(f"{name}: bits {start} to {start + bits - 1} overlap the field before it" if bits >= 1 else f"{name} has no bits")
+            raise ValueError(_s.bits_overlap_the_field_before(name=name, start=start, last=start + bits - 1) if bits >= 1 else _s.has_no_bits(name=name))
         if start + bits > length:
-            raise ValueError(f"{name} ends at bit {start + bits}: the frames are {length} bits long")
+            raise ValueError(_s.ends_at_bit_the_frames_are(name=name, start_bits=start + bits, length=length))
         seen.add(name)
         if start > at:
             entries.append({"name": f"bits_{at}", "bits": start - at})
@@ -87,7 +89,7 @@ def _header(fields, length):
         named.append(f"{name} ({kind}, bits {start} to {start + bits - 1})")
         at = start + bits
     if not named:
-        raise ValueError("no field named")
+        raise ValueError(_s.no_field_named())
     said = ", ".join(named)
     return ({"base": "header", "type": "link", "order": "msb", "framed": True, "length": length, "fields": entries,
              "payload": f"length - {at}", "comment": f"Fields named in the rpps workbench: {said}"},
@@ -158,7 +160,7 @@ class Input:
     def part(self, start, count):
         """The record from `start`, `count` of it"""
         if self.at is None:
-            raise ValueError(f"{self.kind} have no other part")
+            raise ValueError(_s.have_no_other_part(kind=self.kind))
         start = max(0, min(int(start), max(0, self.total - 1)))
         count = max(1, int(count) if self.most is None else min(int(count), self.most))
         return Input(self.kind, self.at(start, count), self.Fs, self.sps, start, self.total, self.at, self.most)
@@ -172,13 +174,13 @@ class Chain(Searching):
             self.input = data
         else:
             if kind not in INPUTS:
-                raise ValueError(f"kind {kind!r}: {', '.join(INPUTS)}")
+                raise ValueError(_s.kind(kind=kind, join_inputs=', '.join(INPUTS)))
             kind = Kind(kind)
             if kind == "bits":
                 self.input = Input(kind, np.asarray(data, np.uint8).ravel())
             else:
                 if not Fs or Fs <= 0:
-                    raise ValueError(f"{kind} need their rate, Fs")
+                    raise ValueError(_s.need_their_rate_fs(kind=kind))
                 sps = 1.0 if kind == Kind.SYMBOLS else float(sps or settings.chain.SPS)
                 self.input = Input(kind, np.asarray(data, np.complex64).ravel(), float(Fs), sps)
         self._record = self.input # (as it came: `look_at(None)` goes back to it)
@@ -191,6 +193,7 @@ class Chain(Searching):
         self.found = None    # what the last search found of layer len(steps), None: not searched
         self.searching = False
         self.building = False # `build` is under way: the chain is not to be changed
+        self.analog = [] # what the last `build` found at its start that has nothing to receive (an FM station), in words
         self._bands = {} # steps a cut gave, as JSON -> half the width of its band [Hz]
         self.base = None # of a chain started from a profile: {"ref", "obj": its other keys, "params", "baud"}
         self.lock = threading.Lock()
@@ -222,7 +225,7 @@ class Chain(Searching):
         """Another record (an Input of the same kind: a radio recorded again) in place of the input: the steps are kept
         and run on it, at the samples a symbol there were"""
         if record.kind != self.input.kind:
-            raise ValueError(f"the chain starts from {self.input.kind}, not {record.kind}")
+            raise ValueError(_s.the_chain_starts_from_not(input_kind=self.input.kind, record_kind=record.kind))
         with self.lock, self._whole():
             record.sps = self.input.sps
             self.input, self.span = record, None
@@ -261,13 +264,14 @@ class Chain(Searching):
                         done=k + 1, total=len(steps))
             try:
                 if failed and self.base is None: # (a profile's step may only build with those after it)
-                    raise ValueError("the step before it fails")
+                    raise ValueError(_s.the_step_before_it_fails())
                 layers.append(self._run(steps[:k + 1]))
             except Exception as e: # (whatever the library raises of an order that does not work)
                 failed = True
                 layers.append(self._layer(layers[-1]["rep"], np.zeros(0, np.uint8), error=str(e) or type(e).__name__))
         for k in range(same, len(steps)):
             self._say_nothing(steps[k], layers[k], layers[k + 1])
+            self._say_idle(steps[k], layers[k + 1])
         if self.base is not None: # (a step that fails only until those after it are there is not an error)
             ran = max((k for k, y in enumerate(layers) if not y["error"]), default=0)
             for y in layers[:ran]:
@@ -283,6 +287,16 @@ class Chain(Searching):
         after["note"] = "gave nothing"
         if step.get("sync") == "timing": # (a rectangular pulse's |x|^2 is constant: there is no line to time by)
             after["note"] += (": no symbol timing found. Filter to the pulse shape first, or check the samples a symbol")
+
+    @staticmethod
+    def _say_idle(step, after):
+        """A note on the layer of a pulse that only shapes what is transmitted: its samples are the step before's"""
+        pulse = step.get("pulse") if step.get("wave") == "shape" else None
+        if after["error"] or after["note"] or not isinstance(pulse, str):
+            return
+        found = _config.find("pulse", pulse)
+        if found is not None and _config.read(found).get("kind", "symbol") != "symbol":
+            after["note"] = "transmit only: a frequency pulse has no receive filter, so these are the samples before it"
 
     def _profile(self, steps, sps):
         from ..errors import ConfigError, ConfigWarning
@@ -421,7 +435,7 @@ class Chain(Searching):
         stop)}, without those it can't be traced to (messages, branches). The positions are the steps' own maps, to
         within a filter's reach at their edges; bursts joined end to end are traced by each burst's span"""
         if not 0 <= layer < len(self.layers) or not 0 <= first < stop:
-            raise ValueError("trace: a layer, and a span of its items")
+            raise ValueError(_s.trace_a_layer_and_a_span())
         a, b = self._input_of(layer, first), self._end_of(layer, stop)
         return {} if a is None or b is None else self._spread(a, b)
 
@@ -445,12 +459,15 @@ class Chain(Searching):
         has in the first layer of bits (what was sent; short of the whole frame where a code between made it shorter)"""
         messages = self.layers[layer]["messages"] if 0 <= layer < len(self.layers) else []
         if not 0 <= index < len(messages):
-            raise ValueError("trace: no such message")
+            raise ValueError(_s.trace_no_such_message())
         m = messages[index]
         a, n = m.get("sample"), m.get("frame_bits") or m.get("bits") or 0
         if a is None:
             return {}
-        for k in range(layer + 1):
+        # a frame's length is of the bits its step read: the last bits before the layer that first holds messages (a
+        # code between, as Manchester's, changed the count of those before)
+        made = next((k for k in range(layer + 1) if self.layers[k]["messages"]), layer)
+        for k in [*range(made - 1, -1, -1), *range(made, layer + 1)] if m.get("frame_bits") else range(layer + 1):
             y = self.layers[k]
             if y["rep"] != Kind.BITS or y["error"] or not (len(y["data"]) and n):
                 continue
@@ -468,7 +485,7 @@ class Chain(Searching):
         no rule: exported PDU data)"""
         from ..profile import packets
         if not 0 <= layer < len(self.layers):
-            raise ValueError("no such layer")
+            raise ValueError(_s.no_such_layer())
         return packets(self.layers[layer]["messages"])
 
     def add(self, *steps):
@@ -480,6 +497,7 @@ class Chain(Searching):
                 events.emit("trying", f"running step {len(new)}: {next((step[c] for c in CATEGORIES if c in step), '?')}")
                 layers.append(self._run(new))
                 self._say_nothing(step, layers[-2], layers[-1])
+                self._say_idle(step, layers[-1])
             self.steps, self.layers, self.found = new, layers, None
 
     def set_steps(self, steps):
@@ -520,23 +538,24 @@ class Chain(Searching):
     def cut(self, region, layer=0):
         """Take a Region out: its time becomes the part of the record looked at, its band steps after `layer`, in place
         of those that came after it (a band too wide to resample is left alone). A search of what that gives keeps to
-        the signals in the band: its neighbours are still in the samples. -> what was done, in words"""
+        the signals in the band: its neighbors are still in the samples. -> what was done, in words"""
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "samples":
-            raise ValueError("only samples are cut out")
+            raise ValueError(_s.only_samples_are_cut_out())
         Fs, sps = self.layers[layer]["Fs"], self.layers[layer]["sps"]
         steps, said = list(self.steps), []
         with self.lock, self._whole():
             if region.t0 is not None or region.t1 is not None:
                 if any(s.get("sync") == "burst" for s in self.steps[:layer]):
-                    raise ValueError("after bursts are cut a time can't be picked: pick it on the input")
+                    raise ValueError(_s.after_bursts_are_cut_a_time())
                 i = self.input
                 start, count = region.span(i.Fs, i.total)
                 if count < settings.chain.SHORTEST:
-                    raise ValueError(f"the record holds {i.total/i.Fs:g} s: take {settings.chain.SHORTEST} samples or more of it")
+                    raise ValueError(_s.the_record_holds_s_take_samples(i_total_i=i.total / i.Fs, settings_chain_shortest=settings.chain.SHORTEST))
                 was = i.start
                 self.look_at((start, count))
                 steps = self._follow(steps, was)
                 said.append(f"{len(self.input.data)/i.Fs:.4g} s from {start/i.Fs:.4g} s")
+            band = high = low = None
             if region.low is not None or region.high is not None:
                 if (band := region.steps(Fs, sps)) is None:
                     if not said:
@@ -561,12 +580,12 @@ class Chain(Searching):
         has at most one of each at its place, a mute first: spans added to it join those there, as positions among
         the samples they all are given. -> what was done, in words"""
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] not in (Kind.SAMPLES, Kind.SYMBOLS):
-            raise ValueError("only samples or symbols are erased")
+            raise ValueError(_s.only_samples_or_symbols_are_erased())
         if not spans:
-            raise ValueError("no span to erase")
+            raise ValueError(_s.no_span_to_erase())
         spans = [[int(a), None if b is None else int(b)] for a, b in spans]
         if any(a < 0 or (b is not None and b <= a) for a, b in spans):
-            raise ValueError("a span is from a position to a later one")
+            raise ValueError(_s.a_span_is_from_a_position())
         with self.lock:
             steps = list(self.steps)
             def here(want):
@@ -594,7 +613,7 @@ class Chain(Searching):
         """(the bit rows of layer's frames, their length): messages cut out (their frames, else their payloads), or bits
         in rows of `length`"""
         if not 0 <= layer < len(self.layers):
-            raise ValueError("no such layer")
+            raise ValueError(_s.no_such_layer())
         y = self.layers[layer]
         found = [m for m in y["messages"] if m["frame"] or m["payload"]]
         if found:
@@ -602,7 +621,7 @@ class Chain(Searching):
                     for m in found]
             return rows, length or len(rows[0])
         if y["rep"] != Kind.BITS or not length or int(length) < 1:
-            raise ValueError("fields are named in messages cut out, or in bits with the length of a frame")
+            raise ValueError(_s.fields_are_named_in_messages_cut())
         bits = np.asarray(y["data"]).astype(np.uint8).reshape(-1)
         n = len(bits)//int(length)
         return list(bits[:n*int(length)].reshape(n, int(length))), int(length)
@@ -614,7 +633,7 @@ class Chain(Searching):
         from .framing import messages
         rows, length = self._rows(layer, length)
         if len(rows) < 4:
-            raise ValueError(f"{len(rows)} frames: it takes 4 to tell fields from chance")
+            raise ValueError(_s.frames_it_takes_4_to_tell(len_rows=len(rows)))
         fields, check = messages.suggest(rows)
         return {"fields": fields, "check": check, "length": sum(f["bits"] for f in fields)}
 
@@ -636,7 +655,7 @@ class Chain(Searching):
         off), or after bits that are frames of `length` already. Bits between the fields are named `bits_<first>`; those
         after the last are the payload. -> what was done, in words"""
         if not 0 <= layer < len(self.layers):
-            raise ValueError("no such layer")
+            raise ValueError(_s.no_such_layer())
         y = self.layers[layer]
         last = self.steps[layer - 1] if layer else {}
         framed = "message" in last
@@ -644,10 +663,10 @@ class Chain(Searching):
             rows = [m for m in y["messages"] if m["frame"] or m["payload"]]
             length = None if not rows else rows[0]["frame_bits"] if rows[0]["frame"] else rows[0]["bits"]
         if length is None or int(length) < 1:
-            raise ValueError("how many bits long are the frames?")
+            raise ValueError(_s.how_many_bits_long_are_the())
         length = int(length)
         if not framed and y["rep"] != Kind.BITS:
-            raise ValueError("fields are named in bits, or in messages cut out of them")
+            raise ValueError(_s.fields_are_named_in_bits_or())
         header, comment = _header(fields, length)
         name = f"wb{secrets.token_hex(4)}"
         from .result import Guess
@@ -676,9 +695,9 @@ class Chain(Searching):
         with self.lock:
             if invert:
                 if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] not in (Kind.SAMPLES, Kind.SYMBOLS):
-                    raise ValueError("only samples and symbols are inverted")
+                    raise ValueError(_s.only_samples_and_symbols_are_inverted())
             elif not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "symbols":
-                raise ValueError("only symbols are turned")
+                raise ValueError(_s.only_symbols_are_turned())
             steps = list(self.steps)
             def does(k):
                 if not 0 <= k < len(steps):
@@ -731,7 +750,7 @@ class Chain(Searching):
             takes = (Rep.SYMBOLS,) if kind == Kind.SYMBOLS else (Rep.CHANNEL, Rep.DATA)
             at = next((k for k, s in enumerate(p.steps) if s.takes in takes), None)
             if at is None:
-                raise ValueError(f"{ref} has no step that takes {kind}")
+                raise ValueError(_s.has_no_step_that_takes(ref=ref, kind=kind))
             steps, sps, need = steps[at:], i.sps, None
             if at:
                 said.append(f"from step {at + 1}, the first that takes {kind}")
@@ -752,12 +771,12 @@ class Chain(Searching):
             if after and all(y["error"] for y in after):
                 error = after[0]["error"]
                 self.base, i.sps, self.steps, self.layers = was
-                raise ValueError(f"{ref} does not run on this file: {error}")
+                raise ValueError(_s.does_not_run_on_this_file(ref=ref, error=error))
         return "; ".join(said)
 
     def _check(self, k):
         if not 0 <= k < len(self.steps):
-            raise ValueError(f"no step {k}")
+            raise ValueError(_s.no_step(k=k))
 
     def remove(self, k):
         """Take step k (from 0) away"""
@@ -790,7 +809,7 @@ class Chain(Searching):
         with self.lock:
             at, layer = len(self.steps), self.layers[-1]
             if layer["error"] or not (len(layer["data"]) or layer["messages"]):
-                raise ValueError("the last layer is empty: there is nothing to search")
+                raise ValueError(_s.the_last_layer_is_empty_there())
         self.searching = True
         try:
             with self._reporting(progress):
@@ -811,7 +830,7 @@ class Chain(Searching):
         """The layer the chain would end in with `steps` added (in place of its last `drop`; sps: another samples a
         symbol of the input): run, and nothing changed. ValueError where they do not run"""
         if not steps:
-            raise ValueError("no step to preview")
+            raise ValueError(_s.no_step_to_preview())
         with self.lock:
             return self._run(self.steps[:len(self.steps) - drop] + [dict(s) for s in steps], sps)
 
@@ -822,7 +841,7 @@ class Chain(Searching):
 
     def _found(self, i):
         if not self.found or not 0 <= i < len(self.found):
-            raise ValueError("nothing of that number was found")
+            raise ValueError(_s.nothing_of_that_number_was_found())
         return self.found[i]
 
     def open_found(self, i):
@@ -830,7 +849,7 @@ class Chain(Searching):
         turns its symbols, then the profile's chain (`start_from`). -> what was done, in words"""
         item = self._found(i)
         if not item["profile"]:
-            raise ValueError("no profile was found to read it")
+            raise ValueError(_s.no_profile_was_found_to_read())
         before = list(self.steps)
         if self.layers[-1]["rep"] == Kind.SAMPLES:
             if item["offset"]:
@@ -843,7 +862,7 @@ class Chain(Searching):
         """The steps of the i-th thing found"""
         item = self._found(i)
         if not item["steps"]:
-            raise ValueError(item["why"] or "no step comes of it")
+            raise ValueError(item['why'] or _s.no_step_comes_of_it())
         if item["drop"]:
             with self.lock:
                 before = self.steps, self.layers, self.found
@@ -869,47 +888,58 @@ class Chain(Searching):
         chain run so far kept. -> what came of it, in words"""
         with self.lock:
             steps, layers, sps = list(self.steps), list(self.layers), self.input.sps
+        self.analog = []
         if layers[-1]["error"] or not (len(layers[-1]["data"]) or layers[-1]["messages"]):
-            raise ValueError("the last layer is empty: there is nothing to search")
+            raise ValueError(_s.the_last_layer_is_empty_there())
         self.searching = self.building = True
         far = [(steps, layers, sps)] # (the furthest chain run yet: what a stop keeps)
         try:
             with self._reporting(progress):
                 found = self._extend(steps, layers, sps, mod, far, settings.chain.DEPTH)
         except BaseException:
-            self._take(steps, sps, *far[0])
+            self._take(steps, sps, *self._used(layers, far[0], sps))
             raise
         finally:
             self.searching = self.building = False
-        added = self._take(steps, sps, *found)
+        added = self._take(steps, sps, *self._used(layers, found, sps))
         end = self.layers[-1]
         gave = (f"{len(end['messages'])} bursts" if end["bursts"] else
                 f"{len(end['messages'])} messages, {_good([end])} with a good check" if end["messages"]
                 else f"{len(end['data']):,} {end['rep']}")
         return f"added {added} step{'s'*(added != 1)}: {gave}" if added else "nothing more was found"
 
+    @staticmethod
+    def _used(was, chain, was_sps=None):
+        """`chain` ((steps, layers, sps) `build` got to) without the steps at its end that give nothing, those it began with
+        kept"""
+        new, made, at = chain
+        keep = len(made)
+        while keep > len(was) and not (len(made[keep - 1]["data"]) or made[keep - 1]["messages"]):
+            keep -= 1
+        return chain if keep == len(made) else (new[:keep - 1], made[:keep], at) if keep > len(was) else (new[:len(was) - 1], was, was_sps if was_sps is not None else at)
+
     def _take(self, was, was_sps, new, made, sps):
         """Put a chain `build` made in place of the one it started from -> the steps more"""
         with self.lock:
             if self.steps != was or self.input.sps != was_sps:
-                raise ValueError("the chain was changed while it was searched")
+                raise ValueError(_s.the_chain_was_changed_while_it())
             if sps != was_sps: # (a rate found: every layer is of it; those made are, so none is run again)
                 self.input.sps = sps
             if new != was or sps != was_sps:
                 self.steps, self.layers, self.found = new, made, None
         return len(new) - len(was)
 
-    def save(self, ref, dest, comment="a chain of rpps.analysis.chain"):
+    def save(self, ref, dest, comment="a chain of rpps.analysis.chain", overwrite=False):
         """Write the steps as the profile `ref` ("family/mode") in the config folder `dest`, with the definitions they
-        guessed. -> the files"""
+        guessed. An existing profile is kept unless `overwrite` (FileExistsError). -> the files"""
         if dest is None:
-            raise ValueError("nowhere to save: no config folder given")
+            raise ValueError(_s.nowhere_to_save_no_config_folder())
         if not self.steps:
-            raise ValueError("no steps to save")
+            raise ValueError(_s.no_steps_to_save())
         if bad := next((k for k, y in enumerate(self.layers) if y["error"]), None):
-            raise ValueError(f"step {bad} fails: {self.layers[bad]['error']}")
+            raise ValueError(_s.step_fails(bad=bad, layers_bad_error=self.layers[bad]['error']))
         if str(ref).count("/") != 1:
-            raise ValueError("name it family/mode")
+            raise ValueError(_s.name_it_family_mode())
         with self.lock:
             named = {s["name"] for s in self.steps if "guess/" in str(s.get("name", ""))}
             guessed = [f for f in self.scratch.rglob("*.json") if f.relative_to(self.scratch).parts[0] != "profile"
@@ -921,7 +951,7 @@ class Chain(Searching):
                     del obj["controls"]
             elif self.input.kind == "samples":
                 obj["params"] = {"sps": {"default": self.input.sps, "comment": "samples a symbol of the capture"}}
-            profile = _config.save("profile", "profile", ref, {**obj, "steps": self.steps}, dest)
+            profile = _config.save("profile", "profile", ref, {**obj, "steps": self.steps}, dest, overwrite)
             files = []
             for f in guessed:
                 to = dest/f.relative_to(self.scratch)

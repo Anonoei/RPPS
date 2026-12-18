@@ -1,4 +1,4 @@
-"""Branches that read the ranges a header signalled (`take` naming a step), frame lengths to a branch's own steps, and
+"""Branches that read the ranges a header signaled (`take` naming a step), frame lengths to a branch's own steps, and
 controls that drive only on a change (rpps.profile.branch, rpps.profile.control)"""
 import numpy as np
 import pytest
@@ -12,7 +12,7 @@ FRAME = 96
 
 @pytest.fixture(autouse=True)
 def definitions(tmp_path, monkeypatch):
-    """"sig": a frame's signalling, start and count (units of 8 bits) and a CRC-16; "raw": frames of a controlled length,
+    """"sig": a frame's signaling, start and count (units of 8 bits) and a CRC-16; "raw": frames of a controlled length,
     no fields; a table giving a count by a kind"""
     def put(path, text):
         f = tmp_path / path
@@ -38,7 +38,7 @@ def profile(take=TAKE, body=None, controls=None, trunk=(), frame=FRAME, select=N
     return Profile("test/take", {"steps": list(trunk) + [spec], "controls": controls or {}})
 
 def frames(signals, rng, bad=()):
-    """Frames of random bits with a signalling word [(start, kind)] each, those in `bad` with a broken CRC: (bits, the
+    """Frames of random bits with a signaling word [(start, kind)] each, those in `bad` with a broken CRC: (bits, the
     frames)"""
     head = rp.link.load("header/test_take/sig")
     out = []
@@ -159,7 +159,7 @@ def test_frame_lengths_drive_the_branchs_own_steps(rng):
         assert [bytes(m.payload) for m in raw] == [np.packbits(want([f], [s])).tobytes() for f, s in zip(sent, SIGNALS)]
         assert np.array_equal(got, want(sent, SIGNALS))
     with pytest.raises(ConfigError, match="inside its branches"):
-        trunk = ({"sync": "delimit", "id": "t", "word": 126, "bits": 8},)
+        trunk = ({"sync": "find_word", "id": "t", "word": 126, "bits": 8, "insert": False},)
         profile(trunk=trunk, controls={"split": {"drive": {"t": {"length": "items"}}}}).rx()
 
 def test_on_change_drives_only_when_a_value_differs(rng):
@@ -188,7 +188,7 @@ def test_a_message_cut_by_a_controlled_size(rng):
     assert b"".join(bytes(m.payload) for m in units) == np.packbits(got).tobytes()
 
 def test_select_latch_and_a_count_of_frames_read(rng):
-    """Every frame from the first whose signalling holds, the first of each three of them without its first 8 items"""
+    """Every frame from the first whose signaling holds, the first of each three of them without its first 8 items"""
     signals = [(0, 1), (0, 2), (0, 9), (0, 1), (0, 1), (0, 2), (0, 1)]
     bits, sent = frames(signals, rng, bad=(4,))
     take = {"step": "sig", "values": {"skip": 8}, "ranges": [[{"calc": "32 + (skip if read % 3 == 0 else 0)"}, None]]}
@@ -279,7 +279,7 @@ def test_controls_from_the_frames_start(rng):
     got = sizes({"at": "frame"})
     assert [b for b, _ in got] == [8*n for n in counts for _ in range(4//n)] # each body frame cut as its own header says
     assert [b for b, _ in sizes({})] != [b for b, _ in got]
-    trunk = {"sync": "delimit", "id": "t", "word": 126, "bits": 8}
+    trunk = {"sync": "find_word", "id": "t", "word": 126, "bits": 8, "insert": False}
     controls = {"t": {"at": "frame", "drive": {"raw": {"length": 32}}}}
     with pytest.raises(ConfigError, match="a header's in a branch"):
         Profile("test/take", {"steps": [trunk, spec], "controls": controls}).rx()

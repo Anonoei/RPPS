@@ -4,6 +4,7 @@ import pytest
 
 from rpps.math import gf2
 
+
 def loop(u, delays):
     y = np.zeros(len(u), np.uint8)
     for n in range(len(u)):

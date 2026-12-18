@@ -12,7 +12,7 @@ the config directory it is in (the folder holding its resource's folder) is sear
 is where it stops), the messages, and how much of what was sent came out. It is a smoke test on a clean signal. A
 profile says what a transmission of its own takes in "loopback" (random bytes, 4096 of them, otherwise):
 
-    "loopback": {"params": {"centre": 0},    the params a transmission is received with (its own output, not the audio)
+    "loopback": {"params": {"center": 0},    the params a transmission is received with (its own output, not the audio)
                  "bytes": 20,                 how much data a send (or "bits": n)
                  "frames": 8,                 how many sends
                  "data": "ts",                random (default), "ts" (188-byte packets behind 0x47), "space" (CCSDS space
@@ -22,11 +22,17 @@ profile says what a transmission of its own takes in "loopback" (random bytes, 4
                  "plan": {"ccch": 184},       or of its plan (or counters): `frames` of it in one send, each item
                                               it names (or a branch draws on) n bits
                  "rate": 4800,                with it: the data's rate
+                 "continuous": 0.05,          a transmitter that never stops (its "idle"): the sends go into one stream, this many
+                                              seconds of idle before, between and after them
                  "unframed": true}            bits with no frame, so no way to tell where a byte starts (a sync that loses a
                                               number of bits not a multiple of 8 reverses octets across the cut): the
                                               data coming back misaligned is not an error
 
-What `check` is given (params, `data_bytes`) goes over what the profile says.
+What `check` is given (params, `data_bytes`) goes over what the profile says. `fields` goes over its "fields" and each
+one is compared with what the messages received say: a dict is every send's header fields (as `tx(fields=...)` takes
+them), a list one dict a send, as many sends.
+
+    r = rp.profile.check("ais/classa", loopback=True, fields=[{"mmsi": 123456789}, {"mmsi": 987654321}])
 
 `air` sends the same transmission through a pysdrlib air (pysdrlib.air, on its samples clock: exact and repeatable) as
 a receiver would hear it: after each lead of quiet in `settings.check.AIR_LEADS` and once ending with the signal, read in
@@ -45,16 +51,18 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base.data import Data
 from ..base.types import Rep
-from ..signal.sample.fractional import fractional_resample
 from ..errors import ConfigError, ConfigWarning
 from ..math.fft import fft, ifft
+from ..signal.sample.fractional import fractional_resample
+from . import settings
 from .catalogue import info, unreachable, variants
 from .profile import load
 from .runner import Runner
-from . import settings
+
+_s = _strings.of(__name__)
 
 class Check:
     """What `check` found. errors / warnings: strings (each with the params that give it, where not the defaults);
@@ -98,28 +106,29 @@ class Check:
     def __repr__(self):
         return f"<Check {self.ref}: {'ok' if self.ok else 'failed'}, {len(self.errors)} errors, {len(self.warnings)} warnings>"
 
-def check(ref, loopback=False, data_bytes=None, air=None, **params):
+def check(ref, loopback=False, data_bytes=None, air=None, fields=None, **params):
     """Check a definition (see module). ref: a profile's name, "<resource>/<name>", or the path of a .json file;
     params: values of its "params" (a profile's other choices are still tried); loopback: transmit data (`data_bytes` bytes a
     send, else what the profile's "loopback" says)
     through a profile and receive them; air: also through a pysdrlib air, a dict ({} for the defaults: "leads", "block",
-    "snr", "offset", "drift", "delay", "clock", "channel"; see the module). Returns a Check"""
+    "snr", "offset", "drift", "delay", "clock", "channel"; see the module); fields: a loopback with these header fields,
+    compared with those received (see the module). Returns a Check"""
     import rpps  # noqa: F401 (every domain registered)
-    ref, loopback = str(ref), loopback or air is not None
+    ref, loopback = str(ref), loopback or air is not None or fields is not None
     if ref.endswith(".json"):
         path = Path(ref).resolve()
         if not path.is_file():
-            raise FileNotFoundError(f"{ref}: no such file")
+            raise FileNotFoundError(_s.no_such_file(ref=ref))
         root, parts = _root_of(path)
         with _layer(root):
-            return _check("/".join(parts), parts[0], "/".join(parts[1:]), path, loopback, data_bytes, params, air)
+            return _check("/".join(parts), parts[0], "/".join(parts[1:]), path, loopback, data_bytes, params, air, fields)
     domain, _, name = ref.strip("/").partition("/")
     if domain not in _config.domains() or not name or (domain != "profile" and _config.find(domain, name) is None):
         domain, name = "profile", ref.strip("/")
     file = _config.find(domain, name)
     if file is None:
-        raise FileNotFoundError(f"{ref}: no definition{_config.hint(domain, name, _config.ls(domain))}")
-    return _check(f"{domain}/{name}", domain, name, file, loopback, data_bytes, params, air)
+        raise FileNotFoundError(_s.no_definition(ref=ref, config_hint_domain=_config.hint(domain, name, _config.ls(domain))))
+    return _check(f"{domain}/{name}", domain, name, file, loopback, data_bytes, params, air, fields)
 
 def _root_of(path):
     """(the config directory a definition file is in, its parts below it without ".json"): the folder holding the
@@ -130,8 +139,7 @@ def _root_of(path):
     found = [(d.parent, path.relative_to(d.parent).with_suffix("").parts) for d in path.parents if d.name in _config.domains()]
     found.sort(key=lambda f: f[1][0] != "profile") # (stable: else the nearest)
     if not found:
-        raise ConfigError(f"{path}: not in a config directory (<dir>/<resource>/.../{path.name}, resource one of "
-                          f"{_config.domains()}), so the folder can't say what it is")
+        raise ConfigError(_s.not_in_a_config_directory_dir(path=path, path_name=path.name, config_domains=_config.domains()))
     return found[0]
 
 @contextlib.contextmanager
@@ -162,7 +170,7 @@ def _noting(found, tag=""):
         if issubclass(w.category, ConfigWarning):
             add(found.warnings, str(w.message))
 
-def _check(full, domain, name, file, loopback, n_bytes, params, air=None):
+def _check(full, domain, name, file, loopback, n_bytes, params, air=None, fields=None):
     found = Check(full, str(file))
     if domain != "profile":
         with _noting(found):
@@ -195,6 +203,12 @@ def _check(full, domain, name, file, loopback, n_bytes, params, air=None):
                 found.transmits = True
             except Exception as e:
                 found.transmits = str(e)
+    if found.ok and found.transmits is True:
+        for st in found.steps:
+            if (st["category"], st["kind"]) == ("signal", "conjugate"):
+                found.warnings.append(f"{full}: step {st['id']!r} (signal conjugate) is receive-only, and the profile transmits: what it "
+                                      "sends is mirrored from what it receives. A loopback need not show it. Put the inversion where both "
+                                      "directions have it (a constellation's mapping, a carrier's \"opposite\"), or take the transmitter out")
     if found.ok:
         req = _config.read(file).get("requires") or {}
         if left := [k for k in ("Fs", "bw") if req.get(k) is None]:
@@ -220,7 +234,14 @@ def _check(full, domain, name, file, loopback, n_bytes, params, air=None):
         else:
             if n_bytes is not None:
                 spec = {**{k: v for k, v in spec.items() if k != "bits"}, "bytes": n_bytes}
-            found.loopback = _loopback(name, {**base, **spec.get("params", {}), **params}, spec, air)
+            if fields is not None:
+                spec = {**spec, "fields": fields, **({"frames": len(fields)} if isinstance(fields, list) else {})}
+            found.loopback = _loopback(name, {**base, **spec.get("params", {}), **params}, spec, air,
+                                       fields is not None)
+            for name_, sent_, got_, same_ in found.loopback.get("fields") or ():
+                if not same_:
+                    found.errors.append(f"{full}: field {name_}: sent {_values(sent_)}, "
+                                        + (f"received {_values(got_)}" if got_ else "and no message received has it"))
             if found.loopback.get("error"):
                 found.errors.append(f"{full}: the loopback failed: {found.loopback['error']}")
             best = found.loopback.get("recovered")
@@ -250,7 +271,7 @@ def _steps_of(p):
 
 AIR = {"leads", "block", "snr", "offset", "drift", "delay", "clock", "channel"}
 
-LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "unframed", "comment"}
+LOOPBACK = {"params", "bytes", "bits", "frames", "data", "fields", "branches", "plan", "rate", "unframed", "continuous", "comment"}
 
 _TEXT = np.frombuffer(b"ABCDEFGHIJKLMNOPQRSTUVWXYZ ", np.uint8)
 
@@ -268,7 +289,7 @@ def _data(kind, n, rng):
     if kind == "random":
         return rng.integers(0, 2, n).astype(bool)
     if kind not in _DATA:
-        raise ConfigError(f"loopback data is random, {', '.join(_DATA)}, not {kind!r}")
+        raise ConfigError(_s.loopback_data_is_random_not(join_data=', '.join(_DATA), kind=kind))
     return np.unpackbits(_DATA[kind]((n + 7)//8, rng))[:n].astype(bool)
 
 def _space_packets(size, rng):
@@ -289,11 +310,21 @@ def send(name, params, spec, baud, sent):
     """The transmitted blocks, one at a time as they are made (a long transmission is never all in memory unless the
     caller keeps them). `sent` is filled with the bits sent, in the runs a receiver gives back"""
     rng = np.random.default_rng(1)
+    if spec.get("continuous") is not None:
+        yield from _stream(name, params, spec, baud, sent, rng)
+        return
     tx = load(name, **params).tx()
     kind, frames = spec.get("data", "random"), int(spec.get("frames", 1))
-    fields = {"fields": spec["fields"]} if "fields" in spec else {}
+    given = spec.get("fields")
+    fields = {"fields": given} if "fields" in spec else {}
     branches = spec.get("branches")
     bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
+    payload = spec.get("payload")
+    if payload is not None:
+        if branches or spec.get("plan") is not None:
+            raise ConfigError(_s.profile_it_transmits_data_by_branch(name=name))
+        bits = 8*len(payload)
+    data = None
     if (named := spec.get("plan")) is not None: # (one send of `frames` frames of the transmitter's plan)
         planned = () if tx.plan is None else tx.plan.data # (without a plan: the branch step's counters)
         uses = [n for k in range(frames) for n in tx.plan.entry(k).branches.values() if n is not None] if planned else []
@@ -303,18 +334,37 @@ def send(name, params, spec, baud, sent):
         sent += [x for n, v in data.items() for x in v[:len(v) - len(tx.chains[n].queue if n in tx.chains else ())]]
         frames = 0
     for k in range(frames):
+        if isinstance(given, list):
+            fields = {"fields": given[k]}
         if branches:
             data = {b: _data(kind, int(n), rng) for b, n in branches.items()}
             sent += data.values()
             yield from _kept([tx(data, rate=spec.get("rate", baud or 1.0), **fields)])
         else:
-            x = _data(kind, bits, rng)
+            x = _data(kind, bits, rng) if payload is None else np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
             sent.append(x)
             data = Data(np.packbits(x).tobytes() if bits % 8 == 0 else x, Fs=spec.get("rate", baud or 1e6), sps=1,
                         flush=k == frames - 1, **({"stream": data.stream} if k else {}))
             yield from _kept(tx.blocks(data, **fields) if isinstance(tx, Runner) else [tx(data, **fields)])
     if hasattr(tx, "flush"): # (a burst or branch transmitter keeps what comes before the next start)
         yield from _kept([tx.flush()])
+
+def _stream(name, params, spec, baud, sent, rng):
+    """The sends as one stream that never stops (rpps.profile.Encoder with continuous=True): `continuous` seconds of the
+    profile's idle before, between and after them"""
+    from .encoder import Encoder
+    enc = Encoder(name, spec.get("rate", baud or 1e6), continuous=True, **params)
+    kind, gap = spec.get("data", "random"), float(spec["continuous"])
+    bits = int(spec["bits"]) if "bits" in spec else 8*int(spec.get("bytes", settings.check.BYTES))
+    fields = spec.get("fields")
+    yield from _kept([enc.fill(seconds=gap)])
+    for k in range(int(spec.get("frames", 1))):
+        payload = spec.get("payload")
+        x = _data(kind, bits, rng) if payload is None else np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
+        bits = len(x)
+        sent.append(x)
+        yield from _kept([enc.bits(np.packbits(x).tobytes() if bits % 8 == 0 else x, fields[k] if isinstance(fields, list) else fields), enc.fill(seconds=gap)])
+    yield from _kept([enc.flush()])
 
 def _kept(parts):
     """What of a transmitter's output is samples"""
@@ -335,7 +385,63 @@ def _arrays(holder, rest, quiet):
         del a # (given up before the next is made)
     yield quiet
 
-def _loopback(name, params, spec, air=None):
+def _leaves(fields):
+    """A dict of header fields as (name, value), those given by step ({step: {field: value}}) by their own names"""
+    for k, v in fields.items():
+        if isinstance(v, dict):
+            yield from _leaves(v)
+        else:
+            yield k, v
+
+def _plain(v):
+    """A field's value as JSON holds it, so what was sent and what was read compare"""
+    if isinstance(v, (bytes, bytearray)):
+        return bytes(v).hex()
+    if isinstance(v, np.ndarray):
+        return v.tolist()
+    if isinstance(v, (list, tuple)):
+        return [_plain(x) for x in v]
+    return v.item() if isinstance(v, np.generic) else v
+
+def _values(vs):
+    text = ", ".join(str(v) for v in vs[:8])
+    return text + (f" and {len(vs) - 8} more" if len(vs) > 8 else "")
+
+def _same(sent, got):
+    """Whether a value read is the one sent: a record may say more than was given (defaults), a text lose its padding"""
+    if isinstance(sent, dict) and isinstance(got, dict):
+        return all(k in got and _same(v, got[k]) for k, v in sent.items())
+    if isinstance(sent, list) and isinstance(got, list):
+        return len(sent) == len(got) and all(map(_same, sent, got))
+    if isinstance(sent, str) and isinstance(got, str):
+        return sent.rstrip() == got.rstrip()
+    return bool(sent == got)
+
+def _compared(given, messages):
+    """[(field, the values sent, the values received, whether they are the same)] of each field a loopback was given.
+    Received: by the first kind of message that says them as they were sent, else the first that has the field at all"""
+    sends = given if isinstance(given, list) else [given]
+    sent, got = {}, {}
+    for f in sends:
+        for k, v in _leaves(f):
+            sent.setdefault(k, []).append(_plain(v))
+    for m in messages:
+        if m.crc_ok is not False:
+            for k, v in _leaves(dict(m.fields or {})):
+                if k in sent:
+                    got.setdefault(k, {}).setdefault(m.kind, []).append(_plain(v))
+    out = []
+    for k, vs in sent.items():
+        def same(have):
+            if isinstance(given, list):
+                return len(have) == len(vs) and all(map(_same, vs, have))
+            return bool(have) and all(_same(vs[0], v) for v in have)
+        kinds = list(got.get(k, {}).values())
+        have = next((h for h in kinds if same(h)), kinds[0] if kinds else [])
+        out.append((k, vs, have, same(have)))
+    return out
+
+def _loopback(name, params, spec, air=None, compare=False):
     out = {"samples": 0, "bits": 0, "recovered": None, "steps": [], "messages": {}, "params": spec.get("params", {}),
            "error": None, "air": None}
     stage = "transmit"
@@ -375,6 +481,8 @@ def _loopback(name, params, spec, air=None):
         out["messages"][m.kind] = (n + 1, ok + (m.crc_ok is not False))
     out["bits"] = len(hard_bits(got_out))
     out["recovered"] = _found(sent, got_out, messages)
+    if compare:
+        out["fields"] = _compared(spec["fields"], messages)
     return out
 
 def _blocks(chunks, step):
@@ -472,7 +580,7 @@ def _over_air(name, params, like, x, sent, air):
     leads, block = air.get("leads") or c.AIR_LEADS, int(air.get("block") or c.AIR_BLOCK)
     snr, offset = air.get("snr"), float(air.get("offset") or 0.0)
     if unknown := sorted(set(air) - AIR):
-        raise ConfigError(f"air takes {sorted(AIR)}, not {unknown}")
+        raise ConfigError(_s.air_takes_not(sorted_air=sorted(AIR), unknown=unknown))
     channel = air.get("channel")
     drift, delay, clock = (float(air.get(k) or 0.0) for k in ("drift", "delay", "clock"))
     real = x.dtype.kind != "c" # (audio: the air carries it as I, the receiver takes I back)
@@ -571,6 +679,9 @@ def _loop_text(b):
         out.append(f"  nothing reached step {idle[0]!r}")
     if b["messages"]:
         out.append("  messages: " + ", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in b["messages"].items()))
+    for name, sent, got, same in b.get("fields") or ():
+        out.append(f"  field {name}: sent {_values(sent)}" + (": received" if same else
+                   f": received {_values(got)}  <- differs" if got else ": no message received has it"))
     if b["recovered"]:
         got, of = b["recovered"]
         out.append(f"  sent data found in the output: {got} of {of} pieces")

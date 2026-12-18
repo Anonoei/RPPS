@@ -5,12 +5,13 @@ that need a capture, a radio or a display (e2e, e2e_mat, e2e_profile, live_profi
 import runpy
 
 import pytest
+
 from support.paths import ROOT
 
 EXAMPLES = ROOT/"examples"
 
 FAST = ["quickstart", "list_definitions", "operators", "soft_decisions", "channel_and_sync", "profile_loopback",
-        "own_definitions", "profile_variants", "streaming_io", "integrating", "channel_shm", "zc_modes", "mftdma",
+        "own_definitions", "profile_variants", "streaming_io", "integrating", "channel_shm", "zc_modes", "mftdma", "tetra_session",
         "finding_signals", "wireshark_packets", "dvb_si", "cpm", "ofdm_links", "packet_compression", "testing_receivers", "by_hand"]
 KERNELS = ["own_profile", "parallel_rx", "workbench_files", "bursts"] # seconds with the C++ kernels, minutes without
 SLOW = ["unknown_signal"] # tens of seconds even with them

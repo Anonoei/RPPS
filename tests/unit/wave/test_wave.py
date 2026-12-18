@@ -230,3 +230,14 @@ def test_matched_leaves_out_the_ends_that_hold_next_to_nothing(rng):
 def test_shape_and_matched_are_wave():
     assert rp.wave.Shape.CATEGORY == rp.Category.WAVE and rp.wave.Matched.CATEGORY == rp.Category.WAVE
     assert rp.sync.time.Known.CATEGORY == rp.Category.SYNC
+
+@pytest.mark.parametrize("sps,held", [(31.25, 16), (4, 2), (40.3, 20)])
+def test_stagger_rounds_a_delay_close_to_a_whole_sample(sps, held):
+    from rpps import base
+    meta = base.Meta(Fs=sps*1e3, sps=sps)
+    assert len(rp.wave.Stagger().new_state(meta).held) == held
+
+def test_stagger_refuses_a_delay_between_samples():
+    from rpps import base
+    with pytest.raises(ValueError, match="whole number of samples"):
+        rp.wave.Stagger().new_state(base.Meta(Fs=5e3, sps=5))

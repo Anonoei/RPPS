@@ -7,8 +7,8 @@ from rpps import _config
 from rpps.analysis import identify as F
 from rpps.analysis.code.block import rs as blind_rs
 from rpps.analysis.framing import frames
-from rpps.analysis.sequence.scrambler import additive_search
 from rpps.analysis.result import Guess, Hypothesis
+from rpps.analysis.sequence.scrambler import additive_search
 from rpps.cli import main
 from rpps.errors import ConfigError
 from support.blind import rs_bits, scramble
@@ -46,7 +46,7 @@ def test_layers_that_run_as_found_make_a_profile(tmp_path, config_layer):
     assert why is None and files[-1] == tmp_path / "profile" / "guess" / "mine.json"
     config_layer(tmp_path)
     p = rp.profile.load("guess/mine")
-    assert [(s.category, s.kind) for s in p.steps] == [("code", "scramble"), ("code", "block")]
+    assert [(s.category, s.kind) for s in p.steps] == [("code", "scramble"), ("code", "fec")]
 
 
 def test_a_layer_no_step_runs_gives_no_profile(tmp_path):

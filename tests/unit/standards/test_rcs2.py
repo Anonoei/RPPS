@@ -1,11 +1,20 @@
 """A burst time plan over the air (DVB-RCS2): GSE in BBFRAMEs (config/encapsulation/gse), the RCS2 tables (header/link/rcs2_table)
 and the NCR (header/link/rcs2_ncr), plan/builder/dvbrcs2/forward's builder; a whole synthetic network: the forward link tells the plan, the return link's
 bursts are found and named by it"""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import rpps as rp
+
+
+@pytest.fixture(autouse=True)
+def _mftdma(config_layer):
+    """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""
+    config_layer(str(Path(__file__).resolve().parents[2]/"support"/"config"))
 from rpps.base.types import Rep
+
 
 def pack(pdus, size):
     """GSE data fields of [(protocol, payload bytes)]"""

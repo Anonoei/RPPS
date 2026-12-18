@@ -6,9 +6,9 @@ import runpy
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
+from support.paths import ROOT
 
 LINKS = runpy.run_path(str(ROOT/"examples"/"ofdm_links.py"), run_name="ofdm_links")
 SID = 0xC221
@@ -66,7 +66,7 @@ def test_a_sub_channel_by_its_id(sub):
     (1, 6, dict(level="1-B", n=4, size=27)), (1, 6, dict(level="4-B", n=8, size=30)), (1, 6, dict(level="1-A", n=2, size=24))])
 def test_modes_and_protection(mode, frames, sub):
     """Every transmission mode, unequal protection profiles (short form, one with padding bits), sets A and B (long form):
-    all signalled, none a parameter"""
+    all signaled, none a parameter"""
     rng = np.random.default_rng(3)
     y, fibs, logical = signal(rng, frames, mode=mode, **sub)
     got = LINKS["receive"](f"dab/mode{mode}", y, 2.048e6, subch=5)

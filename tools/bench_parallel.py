@@ -19,9 +19,8 @@ from collections import defaultdict
 
 import numpy as np
 
-import rpps as rp
-
 import _bench
+import rpps as rp
 
 N = W = BLOCK = 0
 BATCH = 16

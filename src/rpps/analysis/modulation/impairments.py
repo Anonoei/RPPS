@@ -1,4 +1,4 @@
-"""What else than noise is in locked symbols: amplifier compression (AM/AM, AM/PM), IQ imbalance, phase noise, neighbours
+"""What else than noise is in locked symbols: amplifier compression (AM/AM, AM/PM), IQ imbalance, phase noise, neighbors
 
     a = rp.analysis.modulation.impairments.amplifier(y, points)   # per ring: gain (dB) and phase (deg) against the inner ring
     q = rp.analysis.modulation.impairments.iq(y)                  # image rejection (dB), the imbalance, and y corrected
@@ -13,16 +13,18 @@ these say why:
               constellation symmetric under 90 degree turns (QPSK, QAM, APSK, 8PSK) E[s^2] = 0, so E[y^2] / E[|y|^2] =
               2 mu nu / (|mu|^2 + |nu|^2): blind, no decisions needed; the image rejection is |mu/nu|^2
   phase noise the phase of each symbol against its decision: white noise turns each symbol on its own (its part is half
-              the variance of neighbours' differences), slow phase noise turns neighbours alike; the excess and its
+              the variance of neighbors' differences), slow phase noise turns neighbors alike; the excess and its
               spectrum say whether it is slow (a loop too narrow, an oscillator's close-in noise) or fast
-  neighbours  every band over the floor (rpps.analysis.spectrum.cyclic.occupied's runs) besides the strongest, and whether the
+  neighbors  every band over the floor (rpps.analysis.spectrum.cyclic.occupied's runs) besides the strongest, and whether the
               spectrum drops to the floor between them: one that does not overlaps the signal
 """
+from typing import Any
+
 import numpy as np
 
+from ...math.spectral import bins_for, periodogram
+from ...sync.quality import decide, fit_scale
 from ..spectrum.cyclic import spectrum_floor
-from ...sync.quality import fit_scale, decide
-from ...math.spectral import periodogram, bins_for
 
 
 class Amplifier:
@@ -30,6 +32,7 @@ class Amplifier:
     its points, relative to the innermost ring), compression_db (the outermost ring's gain), am_pm (the outermost ring's
     turn, degrees)"""
     __slots__ = ("rings", "gain_db", "phase_deg", "compression_db", "am_pm")
+    rings: Any; gain_db: Any; phase_deg: Any; compression_db: Any; am_pm: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -63,6 +66,7 @@ class IQ:
     """Result of `iq`: ratio (nu/mu: the conjugate's part), irr_db (image rejection, |mu/nu|^2 in dB), gain_db (I arm over Q),
     phase_deg (their angle off 90 degrees), dc (mean / rms), corrected (y with nu s* taken off and the DC)"""
     __slots__ = ("ratio", "irr_db", "gain_db", "phase_deg", "dc", "corrected")
+    ratio: Any; irr_db: Any; gain_db: Any; phase_deg: Any; dc: Any; corrected: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -96,6 +100,7 @@ class PhaseNoise:
     (the rest, rms), slow (the share of the phase error's power below a tenth of the symbol rate: much over 0.1 is phase
     noise slower than the symbols), spectrum (the phase error's, against frequency in symbol rates)"""
     __slots__ = ("rms_deg", "white_deg", "excess_deg", "slow", "spectrum", "freq")
+    rms_deg: Any; white_deg: Any; excess_deg: Any; slow: Any; spectrum: Any; freq: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -111,8 +116,8 @@ def phase_noise(y, points, nfft=1024):
     y, pts = fit_scale(np.asarray(y, dtype=np.complex128), points)
     d = decide(y, pts)
     th = np.angle(y*np.conj(d))
-    # White noise turns each symbol independently; slow phase noise turns neighbours alike, so a difference of
-    # neighbours has twice the white variance and little of the rest
+    # White noise turns each symbol independently; slow phase noise turns neighbors alike, so a difference of
+    # neighbors has twice the white variance and little of the rest
     white = np.sqrt(np.var(np.diff(th))/2)
     rms = float(np.sqrt(np.mean(th**2)))
     nfft = bins_for(len(th), nfft)
@@ -128,6 +133,7 @@ class Neighbour:
     """A band over the floor besides the signal's: lo, hi (Hz), power (relative to the signal's), touching (the spectrum
     does not reach the floor between it and the signal)"""
     __slots__ = ("lo", "hi", "power", "touching")
+    lo: Any; hi: Any; power: Any; touching: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

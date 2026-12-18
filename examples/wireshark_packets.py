@@ -18,6 +18,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def receive(p, x, Fs, sps):
     rx = p.rx()
     rx(rp.Data(x, Fs=Fs, sps=sps, flush=True))
@@ -32,7 +33,7 @@ def main(target=None):
     ble_msgs = receive(ble, np.asarray(o.data), o.Fs, 4)
 
     # AX.25 (APRS): two UI frames over 1200 baud AFSK
-    ax = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    ax = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + text for text in (b">hello", b">from rpps")]
     tx, s, waves = ax.tx(), None, []

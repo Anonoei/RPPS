@@ -18,7 +18,9 @@ graphics driver: Vulkan, else Metal or Direct3D 12, so nothing here names a vend
 import os
 import threading
 
-from . import _env
+from . import _env, _strings
+
+_s = _strings.of(__name__)
 
 def _load():
     """rpps._native, or None: silently when it was never built, with a warning saying why when it is there and fails to
@@ -30,7 +32,7 @@ def _load():
         from importlib.util import find_spec
         if find_spec(f"{__package__}._native") is not None:
             import warnings
-            warnings.warn(f"rpps._native did not load ({e}); rpps uses its Python loops", RuntimeWarning)
+            warnings.warn(_s.rpps_native_did_not_load_rpps(e=e), RuntimeWarning)
         return None
 
 native = None if _env.get("RPPS_NO_NATIVE") else _load()
@@ -57,7 +59,7 @@ def _check_checkout():
     import pysdrlib
     why = stale(native, Path(__file__).resolve().parents[2] / "csrc" / "rpps_native", pysdrlib.get_include())
     if why:
-        warnings.warn(f"rpps._native is stale ({why}): rebuild it with `python -m rpps build`", RuntimeWarning)
+        warnings.warn(_s.rpps_native_is_stale_rebuild_it(why=why), RuntimeWarning)
 
 _check_checkout()
 
@@ -78,7 +80,7 @@ def gpu():
     if want == "none":
         return None
     if want not in ("", "wgpu"):
-        raise RuntimeError(f"RPPS_GPU={want!r}: none or wgpu")
+        raise RuntimeError(_s.rpps_gpu_none_or_wgpu(want=want))
     key = (os.getpid(), want)
     with _GPU_LOCK:
         if key not in _GPU:
@@ -91,7 +93,7 @@ _APIS = ("Vulkan", "Metal", "D3D12") # preferred first: D3D12 where there is no 
 def _adapter(wgpu):
     """The adapter to use: a discrete GPU before an integrated one, and of each Vulkan before Metal and Direct3D 12
     (WGPU_BACKEND_TYPE names a backend, WGPUPY_WGPU_ADAPTER_NAME an adapter: wgpu's own variables)"""
-    if not os.environ.get("WGPU_BACKEND_TYPE") and not os.environ.get("WGPUPY_WGPU_ADAPTER_NAME"):
+    if not _env.outside("WGPU_BACKEND_TYPE") and not _env.outside("WGPUPY_WGPU_ADAPTER_NAME"):
         found = [a for a in wgpu.gpu.enumerate_adapters_sync() if a.info["backend_type"] in _APIS]
         if found:
             return min(found, key=lambda a: (_KINDS.index(a.info["adapter_type"]) if a.info["adapter_type"] in _KINDS
@@ -101,15 +103,16 @@ def _adapter(wgpu):
 def _open(want):
     try:
         import wgpu
+
         from ._gpu.webgpu import Backend
         adapter = _adapter(wgpu)
         if adapter is None or (adapter.info["adapter_type"] == "CPU" and not want):
-            raise RuntimeError("no GPU adapter")
+            raise RuntimeError(_s.no_gpu_adapter())
         backend = Backend(wgpu, adapter)
         if want: # (asked for: it will be used, so its kernels are compiled ahead)
             backend.prewarm()
         return backend
     except Exception as e: # not installed, or no driver or device: the host, unless a backend was asked for
         if want:
-            raise RuntimeError(f"RPPS_GPU={want}: no usable GPU ({type(e).__name__}: {e})") from None
+            raise RuntimeError(_s.rpps_gpu_no_usable_gpu(want=want, type_e_name=type(e).__name__, e=e)) from None
         return None

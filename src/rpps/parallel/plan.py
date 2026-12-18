@@ -10,9 +10,12 @@ the host. A deferred kernel's time shows in the kernel that submits it.
 """
 import time
 
+from .. import _strings
 from ..errors import ConfigError
 from ..profile import control as _ctl
 from .kernel import kernel_of
+
+_s = _strings.of(__name__)
 
 class BatchPlan:
     def __init__(self, kernels, key=None):
@@ -56,7 +59,7 @@ def compile(steps, params, direction="rx", key=None):
             st = new
         for k in p:
             if k not in st.controls:
-                raise ConfigError(f"step {st.id!r} cannot be controlled on {k!r} (it takes {sorted(st.controls)})")
+                raise ConfigError(_s.step_cannot_be_controlled_on_it(st_id=st.id, k=k, sorted_st_controls=sorted(st.controls)))
         kernels.append(kernel_of(st, live, direction))
         kernels[-1].step = st.id
     return BatchPlan(kernels, key)

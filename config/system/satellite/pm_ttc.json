@@ -2,6 +2,14 @@
   "comment": "subcarrier ranges are wide on purpose: a PM subcarrier at all is the evidence",
   "ref": "CCSDS 401.0-B 2.2 (residual-carrier PM with subcarriers), as commercial TT&C uses it",
   "title": "PM TT&C (commercial satellites, C and Ku)",
+  "link": {
+    "access": "scpc",
+    "role": ["forward", "return"],
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["pm"],
     "subcarrier": {"range": [1000.0, 1000000.0]},

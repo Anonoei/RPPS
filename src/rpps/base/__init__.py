@@ -82,7 +82,7 @@ deinterleaving, Reed-Solomon, energy dispersal (code).
 - **link**: decode aligned data bits into packets (split at lengths or flags, check CRCs, strip headers and stuffing;
   status in `ctx`); encode builds them.
 
-## Grey areas
+## Gray areas
 
 Each settled by the rule.
 
@@ -131,7 +131,7 @@ link's. `rp.code.Uncoded()` is the code step of a link with no FEC. `rp.Data(x)`
 
 ## Data and operators
 
-**Data** (`base/data.py`) wraps an array with its `Meta`: `Fs`, `sps`, centre frequency, group delay, stream state, and
+**Data** (`base/data.py`) wraps an array with its `Meta`: `Fs`, `sps`, center frequency, group delay, stream state, and
 `meta.pos`, the absolute position of its first item (`meta.time_of(k)` gives source time). Samples a source lost (a
 radio's overrun, a dropped block) are counted in it, and a stage carries a gap in its input into its output positions,
 so positions stay true to time. Nothing needs setting up or resetting.
@@ -188,12 +188,9 @@ Tested by cutting the same input differently (`tests/unit/base/`, per-stage test
 6. **Soft information flows down**; sync on channel bits passes LLRs through.
 """
 from .. import _config
-
-
-from .data import Data, Digital, Mod, Analog
-from .types import Category, Rep, dtype
-from .meta import Meta, Stream, Rate
-
-from .frequency import Frequency
 from . import control
+from .data import Analog, Data, Digital, Mod
+from .frequency import Frequency
+from .meta import Meta, Rate, Stream
 from .rpps import *
+from .types import Category, Rep, dtype

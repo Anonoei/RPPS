@@ -21,11 +21,12 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | fading channel from known probes (a `rp.symbol.Layout`) | `equalize.ProbeDFE` (soft symbols), `equalize.ProbeDemap` (LLRs: maximum-likelihood sequence estimation, or the DFE): the channel solved on each probe and interpolated between them (`rpps.sync.equalize`) | `equalize: dfe`, `mlse` |
 | OFDM timing and frequency | `CPSync`: from the cyclic prefix (`cp_modes`: which size and prefix) | `ofdm` |
 | OFDM offset in whole subcarriers, pilot pattern phase; frames | `PilotAlign`: a resource map's pilot cells; `OFDMFrameSync`: a symbol known whole, frame by frame (`find_symbol`: in a capture, which identities, where: a cell search); `OFDMWordSync`: words sent differentially on some carriers | `ofdm: pilots`, `frame`, `word` |
-| Frames behind a preamble of shifted repetitions | `RepeatedPreambleSync`: found by the repetitions, its signalling read | `ofdm: preamble` |
+| Frames behind a preamble of shifted repetitions | `RepeatedPreambleSync`: found by the repetitions, its signaling read | `ofdm: preamble` |
 | OFDM channel, with each cell's reliability | `PilotEqualizer`: a map's preamble (training) and pilots, or scattered pilots interpolated in time and frequency; gives `Data.weights` | `pilots` |
 | multi-antenna channels, port by port | `PortEstimator` (a resource map per port, orthogonal in time, frequency or by a cover over training symbols), `PortTraining` (a layout per port): `Data.csi`; `SpatialEqualizer` (MRC, ZF, MMSE) takes it off, giving the layers with weights | `ports`, `port_training`, `spatial` |
 | CPM symbol timing and coarse frequency | `CPMSync`: the squared signal's lines (h a multiple of 1/2), else the cyclic mean of delayed products (timing only); its carrier phase is estimated in `wave.CPMDemod`, block by block over its decisions | `sync: cpm` |
 | carrier of half-sine offset QPSK, before its rails are realigned | `phase.StaggeredCarrier`: the squares' chip-rate lines, the preamble tells the rails apart | `carrier: staggered` |
+| carrier of offset QPSK with no preamble, before its rails are realigned | `phase.StaggeredWordCarrier`: the squares' symbol-rate lines, a unique word tells the rails apart | `carrier: staggered`, `word` |
 | carrier phase per frame | `PilotPhase` (a layout's known symbols), `phase.FFCarrier` (Viterbi & Viterbi) | `carrier: pilots`, `carrier: ff` |
 | spectral inversion | `Inversion`, `inversion.sense` (known symbols turning backwards) | `inversion` |
 | frame starts | `FrameSync` (a preamble and the best word of a header code; or named alternatives, Zadoff-Chu sets, a word mid-burst, real levels, what the match says: word, scale, cfo, esn0, modulation; `period`: a grid of frames running on from each match, for a word that comes only every so many frames; a profile's `cpm`: the word modulated, found among oversampled samples), `Delimiter` (a word among bits) | `frame`, `delimit` |
@@ -37,7 +38,7 @@ and its rate across windows and gates outliers; the correction is evaluated per 
 | where a spreading code's symbols start, among chips | `SpreadSync`: the offset despreading is strongest at, block by block | `spread` |
 | a continuous spreading code | `PatternTrack`: found by the search, then delay and frequency tracked, so that despreading follows; transmitting, `FollowTx` spreads, a `Pilot` adding a code with no data (in quadrature, or in alternate chips; `PilotTx` beside a frame step's channel: cdma2000's PN) | `follow` (`pilot`), `frame` (`pilot`) |
 | bursts | `Burst` splits a stream into bursts, `BurstTx` places them; `Bursts` on many carriers, placed in a burst time plan (rpps.plan) whose origin it acquires and tracks, `PlanTx` places them by one; `Preamble` finds each one's preamble (`attach_tx()`: its `PreambleTx`) | `burst`, `preamble` |
-| whether an FM signal is there | `NoiseSquelch`: the discriminator's power above the signal's band, over a span centred on each sample; zeros while it is noise (a timing estimator then sees the signal's windows, not the noise around it). `Squelch`: the input's power over a threshold | `squelch: noise`, `squelch: power` |
+| whether an FM signal is there | `NoiseSquelch`: the discriminator's power above the signal's band, over a span centered on each sample; zeros while it is noise (a timing estimator then sees the signal's windows, not the noise around it). `Squelch`: the input's power over a threshold | `squelch: noise`, `squelch: power` |
 | a pilot tone | `ToneLock` (FM stereo's 19 kHz, a vestigial sideband's carrier; `search`: found within a span first) | `tone` |
 | tones on a signal (a jammer, carrier leakage, spurs) | `CancelTones`: each window's strongest lines estimated and subtracted (rpps.sync.cancel) | `cancel_tones` |
 | a decoded signal's place, to take it out | `cancel`: delay, frequency and complex amplitude of a reference by least squares, subtracted; `successive`: decode and subtract until nothing is left | |
@@ -78,7 +79,7 @@ by name (`timing: mm`, `gardner`, `timing: {"method": "tll", "ted": "el"}`, `car
 - `detect`, `Detection`, `rate.find_baud`: the feed-forward estimates `Acquire` runs (rate, timing, modulation, offset,
   phase); blind analysis uses them too.
 - `quality`: Es/N0, Eb/N0 and EVM of locked symbols, once (`measure`), over a window (`Track`) or on the stream
-  (`Monitor`, `{"sync": "quality"}`); each symbol's error (`errors`) and an analyser's error summary (`summary`: EVM, MER,
+  (`Monitor`, `{"sync": "quality"}`); each symbol's error (`errors`) and an analyzer's error summary (`summary`: EVM, MER,
   magnitude and phase error, IQ offset, gain imbalance, quadrature error).
 
 **`AcquireFEC`** does for the code what `Acquire` does for the modulation: on timed, carrier-corrected symbols it finds
@@ -88,47 +89,37 @@ turns and symbol slips right; `est["fec"].rx()` decodes. With `blind=True` the b
 definition fits; what they find is a `Guess`, a definition that decodes once saved.
 """
 from .. import _config
-
-
-from .acquire import Acquire, Detection, Lock, detect, track_timing
-from .time.mat import best_tau, matrix_mf, centres_in
-from . import rate, quality, cumulants
-from .rate import find_baud, find_rate
-from .acquire_fec import AcquireFEC
-from .align import Align
-from .skip import Skip
-from .spread import SpreadSync
-from .puncture import Puncture
-
-from . import phase
-from . import time
-
-from . import agc
-from .agc import AGC, PeakAGC
-from . import equalize
-from .squelch import NoiseSquelch, Squelch
-from . import loops
-from .pilots import PilotEqualizer, PilotPhase
-from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
-from .frame import FrameSync, Delimiter, word_errors
-from . import inversion
-from .inversion import Inversion
-from .ofdm import CPSync, PilotAlign, OFDMFrameSync, cp_modes, OFDMWordSync, find_symbol, SymbolHit
-from .repeated import RepeatedPreambleSync
-from .burst import Burst, BurstTx
-from .tone import ToneLock
-from .cancel import CancelTones
-from .preamble import Preamble, PreambleTx
-from .plan import Bursts, PlanTx
-from .cpm import CPMSync
-from .subtract import cancel, successive, Cancelled
-from .pattern_search import PatternSearch, PatternHit, SearchTx, search
-from .follow import PatternTrack, FollowTx, Pilot, PilotTx
-from .beacon import Beacon, beacons, load_beacon
-from . import checks
-from .startstop import StartStop, StartStopTx
-from .runs import RunTiming, RunTimingTx
-
 from ..base.rpps import tag_stages as _tag_stages
 from ..base.types import Category as _Category
+from . import agc, checks, cumulants, equalize, inversion, loops, phase, quality, rate, time
+from .acquire import Acquire, Detection, Lock, detect, track_timing
+from .acquire_fec import AcquireFEC
+from .agc import AGC, PeakAGC
+from .align import Align, AlignTx
+from .beacon import Beacon, beacons, load_beacon
+from .burst import Burst, BurstTx
+from .cancel import CancelTones
+from .cpm import CPMSync
+from .follow import FollowTx, PatternTrack, Pilot, PilotTx
+from .frame import Delimiter, FrameSync, word_errors
+from .inversion import Inversion
+from .ofdm import CPSync, OFDMFrameSync, OFDMWordSync, PilotAlign, SymbolHit, cp_modes, find_symbol
+from .pattern_search import PatternHit, PatternSearch, SearchTx, search
+from .pilots import PilotEqualizer, PilotPhase
+from .plan import Bursts, PlanTx
+from .preamble import Preamble, PreambleTx
+from .puncture import Puncture
+from .rate import find_baud, find_rate
+from .repeated import RepeatedPreambleSync
+from .runs import RunTiming, RunTimingTx
+from .skip import Skip
+from .solve import WordRule, WordSolution, solve_word
+from .spatial import PortEstimator, PortSubset, PortTraining, SpatialEqualizer
+from .spread import SpreadSync
+from .squelch import NoiseSquelch, Squelch
+from .startstop import StartStop, StartStopTx
+from .subtract import Cancelled, cancel, successive
+from .time.mat import best_tau, centers_in, centres_in, matrix_mf
+from .tone import ToneLock
+
 _tag_stages("rpps.sync", _Category.SYNC)

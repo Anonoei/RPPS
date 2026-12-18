@@ -94,7 +94,7 @@ def nid(sn, i):
     return int(w[:12], 2), int(w[12:16], 2), int(errors[0])
 
 
-# --- trunking signalling blocks (TSDU): 196 bits = 98 dibits, interleaved, 1/2-rate trellis coded -> 12 bytes (10 data + CRC-16), TIA-102.BAAA-A section 7: status dibits dropped
+# --- trunking signaling blocks (TSDU): 196 bits = 98 dibits, interleaved, 1/2-rate trellis coded -> 12 bytes (10 data + CRC-16), TIA-102.BAAA-A section 7: status dibits dropped
 # (2 bits after every 70), blocks start 112 bits after the sync; the interleave (Table 7-4) takes dibit pairs from four columns that start at dibits 0, 26, 50 and 74.
 _DEINTERLEAVE = rp.code.load("interleave/p25_tsbk").encoder # 98 dibits from four columns (interleave/block/p25_tsbk)
 _TRELLIS = rp.code.load("block/trellis/p25_1_2").decoder # rate 1/2 trellis code, Viterbi decoded

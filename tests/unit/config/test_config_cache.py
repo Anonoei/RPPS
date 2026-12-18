@@ -6,6 +6,8 @@ import pytest
 import rpps as rp
 from rpps import _config
 
+pytestmark = pytest.mark.filterwarnings("ignore:config_cache:DeprecationWarning") # (the memory-only mode is deprecated, and is what most of this tests)
+
 
 @pytest.fixture(autouse=True)
 def off():
@@ -246,3 +248,14 @@ def test_a_built_snapshot_is_used_without_being_asked_for(root, cache, monkeypat
     _config._drop()
     assert poly("mine") == 9
     assert _config._snap() is not None and not _config.snapshot_status()["changed"]
+
+
+def test_the_memory_only_mode_is_deprecated_and_the_disk_mode_is_not(tmp_path, monkeypatch):
+    monkeypatch.setenv("RPPS_CACHE_DIR", str(tmp_path))
+    with pytest.warns(DeprecationWarning, match="memory only|in memory only"):
+        rp.config_cache(True)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rp.config_cache(True, disk=True)
+        rp.config_cache(False)

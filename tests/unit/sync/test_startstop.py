@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def line(chars, sps, data=7, parity="even", stop=1.5, clock=1.0, idle=4.0, seed=0, mark=-1):
     rng = np.random.default_rng(seed)
     levels = [(1, 5.0)]

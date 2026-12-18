@@ -11,10 +11,9 @@ import time
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps import _accel
-
-import _bench
 
 STAGES = {
     "AGC": (lambda: rp.sync.AGC(1.0), dict(Fs=1e6)),

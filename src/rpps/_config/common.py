@@ -1,8 +1,9 @@
 """Constants and the small helpers every other part uses (rpps._config)"""
-from pathlib import Path
 import difflib
 import re
 import sys
+from pathlib import Path
+from typing import Any
 
 BYTE_ORDER = ">" if sys.byteorder == "big" else "<"
 # Definitions (mod/coding/scram/encap/chain) ship with the package. A directory in $RPPS_CONFIG, or
@@ -46,7 +47,7 @@ def hint(domain, ref, have):
     more = f"; have {have}" if len(have) <= LISTED else f" (python -m rpps ls {domain} lists them)"
     return suggest(ref, have) + more
 
-def _copy(v):
+def _copy(v) -> Any:
     """A definition's own copy: its dicts and lists new, the numbers and strings in them shared (what JSON holds, many
     times faster than copy.deepcopy)"""
     if v.__class__ is dict:

@@ -1,6 +1,6 @@
 """Streaming ATSC (8VSB) receiver: a 20 MS/s capture stream in, MPEG transport stream packets out, in real time
 
-    rx = Receiver(cf, lower)            # tune centre [Hz], the channel's lower edge [Hz]
+    rx = Receiver(cf, lower)            # tune center [Hz], the channel's lower edge [Hz]
     rx.on_ts = lambda ts, err: ...      # ts (n, 188) uint8 packets, err (n,) Reed-Solomon errors (-1: uncorrectable), called every ~0.1 s of air
     rx.feed(block)                      # complex64 samples, any length; call it with the radio's blocks
     rx.stats                            # state, snr, rs_ok, fields, lost, clock ... (a dict, updated as it runs)
@@ -37,7 +37,7 @@ FRONT_CUTOFF = 3.7e6 # [Hz] flat over the 6 MHz channel (+-3 MHz), 60 dB down by
 SEG, FIELD = ap.SEG, ap.FIELD
 FIELD_SYM = SEG*FIELD # 260 416 symbols
 SR = ap.SYMBOL_RATE
-PILOT_REL = 3e6 - ap.PILOT_OFFSET # the pilot sits this far below the channel centre [Hz]
+PILOT_REL = 3e6 - ap.PILOT_OFFSET # the pilot sits this far below the channel center [Hz]
 L, C = 64, 24 # equalizer taps (complex, one per symbol) and how many of them look back
 K = 4 # fields per region (~97 ms)
 ACQ_SECONDS = 0.9
@@ -100,13 +100,13 @@ def parabola(prof, k):
 
 
 class Front:
-    """The channel centred and resampled to the symbol rate, one complex sample per symbol: `rp.signal.sample.FractionalPolyphase` with the channel's offset fused in
+    """The channel centered and resampled to the symbol rate, one complex sample per symbol: `rp.signal.sample.FractionalPolyphase` with the channel's offset fused in
 
         f = Front(cf, center_hz, step)           # step: input samples per symbol (20e6 / 10.7622e6 = 1.8582, trimmed to the clock error)
         z = f.process(block)                     # complex64, continuous across blocks (oscillator phase, filter history and the fractional read position are carried)
         f.step = ...                             # the clock trim: takes effect from the next block
 
-    A 6 MHz channel centred on 0 is a complex signal 6 MHz wide, so one complex sample per symbol (10.76 MS/s) holds all of it with no aliasing, and the real T/2 signal
+    A 6 MHz channel centered on 0 is a complex signal 6 MHz wide, so one complex sample per symbol (10.76 MS/s) holds all of it with no aliasing, and the real T/2 signal
     the offline receiver (atsc_probe) builds at 21.5 MS/s is not needed: a complex equalizer at one sample per symbol has the same two real degrees of freedom per symbol (see
     the module docstring). Z[0] is input sample 0 (no startup skip).
     """
@@ -344,7 +344,7 @@ class Receiver:
     def start(self, backlog_seconds=6.0):
         """Run as three threads (front end, regions, decode): push() the radio's blocks, they never wait for the DSP. Everything heavy is in C or BLAS, which release the GIL."""
         self.threaded = True; self.stop_flag = threading.Event(); self.overruns = 0; self.busy = dict(front=0.0, region=0.0, decode=0.0); self.air = dict(front=0.0, region=0.0, decode=0.0)
-        self.in_q = queue.Queue(maxsize=max(4, int(backlog_seconds*self.fs/(1 << 20)))); self._pend = []; self._pend_n = 0; self.z_q = queue.Queue(maxsize=4); # bounded: the front end may run only ~0.2 s ahead of the regions, so a clock correction reaches samples that have not been processed yet
+        self.in_q = queue.Queue(maxsize=max(4, int(backlog_seconds*self.fs/(1 << 20)))); self._pend = []; self._pend_n = 0; self.z_q = queue.Queue(maxsize=4) # bounded: the front end may run only ~0.2 s ahead of the regions, so a clock correction reaches samples that have not been processed yet
         self.dec_q = queue.Queue() # unbounded: a skipped region would break the de-interleaver's history; `lag` shows a backlog
         self.threads = [threading.Thread(target=f, daemon=True, name=f.__name__) for f in (self._front_loop, self._region_loop, self._decode_loop)]
         for t in self.threads:
@@ -509,7 +509,7 @@ def decode_array(x, cf, lower, fs=FS):
 
 def main(argv=None):
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
+    ap_.add_argument("path"); ap_.add_argument("--cf", type=mhz, required=True, help="capture center [Hz, as 409M]"); ap_.add_argument("--lower", type=mhz, required=True, help="channel lower edge [Hz, as 409M]")
     ap_.add_argument("--seconds", type=seconds, default=0); ap_.add_argument("--out", help="write the transport stream here")
     a = ap_.parse_args(argv)
     x = capture_file.load(a.path, a.seconds or None, FS)

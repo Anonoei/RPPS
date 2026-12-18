@@ -19,6 +19,7 @@ from pysdrlib import options, targets, units
 
 import rpps as rp
 
+
 def source(args):
     """The rp.source.Device the arguments name: the radio pysdrlib's options choose (a server picks one that can tune and
     sample as asked); a stream's samples in --format"""

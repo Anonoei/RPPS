@@ -4,8 +4,10 @@ blocks, an OFDM signal whose pilots stand out of it"""
 import copy
 
 import numpy as np
+
 from ...math.fft import fft, ifft
 from .. import settings
+
 
 def together(a, b):
     """Whether two on-times [(t0, t1)] are one signal's: the shorter inside the longer (settings.read.JOIN_TIME of it),
@@ -177,14 +179,14 @@ def _without_sidelobes(sigs):
 
 def _band(X, Fs, mid, width):
     """The capture's spectrum X (one FFT of it, shared by every box) cut to `width` about `mid` [Hz] and brought to about
-    1.3 x width: (samples centred on mid, their rate). Its bins nearest mid are kept and transformed back, the part of a
+    1.3 x width: (samples centered on mid, their rate). Its bins nearest mid are kept and transformed back, the part of a
     bin left over taken out after: the same as shifting the samples by -mid, filtering and decimating, at the cost of
     the box's bins, not the capture's"""
     n = len(X)
     D = max(1, int(Fs/(1.3*width)))
     m = -(-n//D)
     k0 = int(round(mid*n/Fs))
-    off = np.fft.fftfreq(m)*m # (the bins about the centre, in IFFT order)
+    off = np.fft.fftfreq(m)*m # (the bins about the center, in IFFT order)
     f = off*Fs/n + (k0*Fs/n - mid)
     sel = X[(k0 + off).astype(np.int64) % n]*(np.abs(f) <= width/2)
     F = m*Fs/n
@@ -197,7 +199,7 @@ def join_boxes(source, sigs, sv, samples=2**20, gap=0.25, same=0.01, spread=2.0,
     gaps under `gap` of the narrower) round each signal of `sigs` whose cyclic spectra (rpps.analysis.spectrum.cyclic)
     show one rate, the same within `same`, at under 1/`spread` of each box's width. A linear carrier's box is about 1.2
     to 1.35 x its rate; a direct-sequence signal's spectrum has dips (an 802.11b Barker code sums to -1: a dip at its
-    centre) the survey splits it at, and every piece shows the spreading code's period (1 MHz, its 11 Mchip/s 4.4 x
+    center) the survey splits it at, and every piece shows the spreading code's period (1 MHz, its 11 Mchip/s 4.4 x
     narrower than a piece). Carriers side by side at one rate each fill their own box, and stay apart. Returns `sigs`, a
     signal in such a run as a copy over the union (`merged`: the boxes' (mid, width) and the rate), once. Or OFDM on
     one subcarrier grid and symbol clock (`_one_ofdm`; gaps up to `ofdm_gap` of the wider: subcarriers left empty;
@@ -285,7 +287,7 @@ def _spread(X, Fs, r, same, spread, union):
 def _ofdm_holders(X, Fs, holders, sv, union):
     """join_boxes's test on boxes others stand on: into `union`, with all that stands on it, one that is OFDM itself (a
     cyclic prefix over its whole band, rpps.analysis.spectrum.waveform.ofdm). An OFDM signal's pilots (LTE's
-    reference signals, every 45 kHz) or a centre boosted over the rest (its sync and broadcast channels) stand out of
+    reference signals, every 45 kHz) or a center boosted over the rest (its sync and broadcast channels) stand out of
     it as narrower boxes; a raised floor (a transponder's noise and intermodulation) has no prefix. The outermost that
     shows one is the signal"""
     from ..spectrum.waveform import ofdm
@@ -316,14 +318,14 @@ def _one_ofdm(X, Fs, run, grid=0.05, clock=0.05, bin_s=0.5e-6):
     """The runs of `run` (adjacent boxes, in order; X: the capture's spectrum) that are one OFDM signal: [[boxes]] of two or more, None when no two
     are. Each box's cyclic prefix (rpps.analysis.spectrum.waveform.ofdm) gives its Tu (a system's, when one fits), and
     its correlation at Tu (an exact lag: a phase ramp in frequency) the subcarriers' offset, modulo their spacing, from
-    the capture's centre (the box's shift added back), and when its symbols start: that correlation's magnitude pulses
+    the capture's center (the box's shift added back), and when its symbols start: that correlation's magnitude pulses
     in each prefix. Boxes of one signal share the Tu, the offset (to `grid` of a spacing) and the pulses (their
     envelopes, in `bin_s` bins, correlate over `clock`). Carriers side by side keep their own grid (a channel raster of
     100 kHz on 15 kHz subcarriers, of 10 MHz LTE carriers 9.9 MHz apart, keeps one grid: the clock tells them) and,
     from different transmitters, their own symbol clock. Not told apart: carriers of one site, time aligned, a gap
     narrower than the gap join_boxes allows between them. A box between two that agree, too narrow to show a prefix, goes
     with them"""
-    from ..spectrum.waveform import ofdm, numerologies
+    from ..spectrum.waveform import numerologies, ofdm
     rows = {name: (tu*1e-6, cp*1e-6) for name, tu, cp in numerologies()}
     reads = []
     for b in run:

@@ -2,8 +2,10 @@
 import copy
 
 import numpy as np
+
 from ...math.fft import fft
 from ...math.spectral import periodogram
+
 
 def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0.08, widths=(0.8, 1.3)):
     """The survey's boxes fitted to their signals in a fine spectrum of the capture: `samples` read once (source.peek),
@@ -12,7 +14,7 @@ def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0
     walking out from its strongest point; a box under 6 dB over that floor keeps the survey's. The survey's own spectrum is
     short and coarse: it places some boxes off their signal (wider, narrower, beside it). A fit that runs out of the
     span looked at (1.5 box widths each side: the signal is part of something wider) or changes the width more than 3x
-    keeps the survey's box; so does one that moves the centre under `move` of the width with the width within `widths`
+    keeps the survey's box; so does one that moves the center under `move` of the width with the width within `widths`
     times (the two measure a carrier differently: occupied power, edges). Returns the boxes, refitted ones as copies
     (`refit` set). Checked by hand on recorded signals: boxes off their one signal mostly move onto it, well placed ones
     seldom move far, and a box's width comes to the carrier's -10 dB width, whatever share of its power the survey's box
@@ -67,7 +69,7 @@ def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0
         rest[a:b + 1] = False
         # More in the box than this signal (carriers side by side: the notch split's to cut, not this to drop)
         others = np.count_nonzero(p[rest] > thr) > 0.1*np.count_nonzero(box)
-        wide = width > 2*s.width and abs(mid - s.mid) > 0.2*s.width # (widened far and moved: into a neighbour)
+        wide = width > 2*s.width and abs(mid - s.mid) > 0.2*s.width # (widened far and moved: into a neighbor)
         if others or wide or a == 0 or b == len(p) - 1 or not (s.width/3 <= width <= 3*s.width) or \
            (abs(mid - s.mid) < move*s.width and widths[0] <= width/s.width <= widths[1]):
             out.append(s)
@@ -80,9 +82,9 @@ def refit_boxes(source, sigs, samples=2**21, nfft=2**18, drop=10.0, q=95, move=0
     return out
 
 def centre_band(x, Fs, mid, bw, bins=256, over=6.0, spectra=None):
-    """(where the band holding `mid` is centred, from mid [Hz], within +-bw/2; its width [Hz]): the run of a spectrum's
+    """(where the band holding `mid` is centered, from mid [Hz], within +-bw/2; its width [Hz]): the run of a spectrum's
     bins (`bins` across 2 bw about mid) over the floor by `over` dB that holds mid, or the strongest bin near it; (0.0,
-    None) with none. A box the survey made of a line inside a wide signal (an LTE carrier's) is off its centre by up to
+    None) with none. A box the survey made of a line inside a wide signal (an LTE carrier's) is off its center by up to
     half the signal. spectra: a dict x's spectra are kept in, for the signals of one capture to share"""
     n = 1 << int(np.ceil(np.log2(max(64, bins*Fs/(2*bw)))))
     m = len(x)//n

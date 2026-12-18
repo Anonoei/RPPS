@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.signals import hard, as_data_bits
+from support.signals import as_data_bits, hard
+
 
 @pytest.mark.parametrize("name", ["hdlc", "hdlc_nrzi"])
 def test_hdlc_streams_frames_across_any_block_cut(name, rng):
@@ -27,7 +28,7 @@ def test_hdlc_streams_frames_across_any_block_cut(name, rng):
             outs.append(hard(o))
         assert np.array_equal(np.concatenate(outs), ref), cuts[:3]
 
-HDLC = [n for n in rp.link.ls()["frame"] if isinstance(rp.link.load(f"frame/{n}").encoder, rp.link.hdlc)] # (not byte stuffing)
+HDLC = [n for n in rp.link.ls()["frame"] if type(rp.link.load(f"frame/{n}").encoder) is rp.link.hdlc] # (not byte stuffing, not frames counted in a burst)
 
 @pytest.mark.parametrize("name", HDLC)
 def test_hdlc_round_trip(name, rng):
@@ -80,3 +81,57 @@ def test_a_training_sequence_goes_before_the_one_opening_flag(name):
     assert len(bits) == 24 + len(code.frame(payload))
     frames, aborts = code.deframe(bits)
     assert [(bytes(p), bool(ok)) for p, ok in frames] == [(payload, True)] and not aborts
+
+def odd_frame(h):
+    """A payload whose stuffed frame is not a whole number of bytes of bits (ones need stuffing)"""
+    return next(p for n in range(max(20, h.min_bytes), 60) for p in [b"\xfe"*n] if len(h.bare([p])) % 8)
+
+@pytest.mark.parametrize("name", HDLC)
+def test_a_continuous_transmitter_sends_flags_bare_frames_and_flags(name, rng):
+    """start, frames flag to flag, fill and end are what `encode` sends, cut into the pieces a continuous transmitter sends"""
+    h = rp.link.load(f"frame/{name}").encoder
+    frames = [bytes(rng.integers(0, 256, 30).astype(np.uint8)), odd_frame(h)] # (ones: bit stuffing)
+    whole = h.encode(frames, lead=5)
+    made = np.concatenate((h.start(5), h.bare(frames), h.end())).astype(np.uint8)
+    if h.nrzi: # (the line coding is the definition's: not in the pieces)
+        made = np.cumsum(1 - made) % 2
+    assert np.array_equal(made, whole)
+    assert len(h.flags(3)) == 24 and np.array_equal(h.flags(2), np.tile(h.flag_bits, 2).astype(bool))
+    # a frame's stuffed length is not whole bytes, and the flags after it start on the next bit
+    ones = h.bare([odd_frame(h)])
+    assert len(ones) % 8 != 0
+    pieces = np.concatenate((h.start(1), ones, h.flags(3), h.bare(frames), h.flags(1))).astype(np.uint8)
+    got, aborts = h.deframe((np.cumsum(1 - pieces) % 2).astype(bool) if h.nrzi else pieces.astype(bool))
+    assert aborts == 0 and [p for p, ok in got] == [odd_frame(h)] + frames and all(ok for _, ok in got)
+
+def test_a_stuffed_frame_is_not_whole_bytes_and_the_next_flag_follows_at_once():
+    h = rp.link.load("frame/hdlc").encoder
+    body = odd_frame(h)
+    n = len(h.bare([body]))
+    assert n % 8 != 0 # (the stuffed zeros)
+    both = h.bare([body, body])
+    assert len(both) == 2*n and np.array_equal(both[n:], h.bare([body]))
+
+def test_nrzi_in_the_definition_goes_on_from_call_to_call(rng):
+    """A stream of calls is the line coding of the stream, not of each call restarted from level 0"""
+    fr = rp.link.load("frame/hdlc_nrzi")
+    pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 33, 17)]
+    out, ctx = [], None
+    for p in pk:
+        o = (rp.Data(p) if ctx is None else rp.Data(p, ctx=ctx)) * fr
+        ctx = o.ctx
+        out.append(np.asarray(o.data).astype(np.uint8))
+    h = fr.encoder
+    raw = np.concatenate([np.concatenate([h.training, np.tile(h.flag_bits, h.idle + (fr.lead if i == 0 else 0))]
+                                         + [h.frame(p)] + [np.tile(h.flag_bits, h.idle)]) for i, p in enumerate(pk)]).astype(np.uint8)
+    assert np.array_equal(np.concatenate(out), (np.cumsum(1 - raw) % 2).astype(np.uint8))
+
+def test_byte_stuffing_flags_and_bare_frames(rng):
+    h = rp.link.load("frame/kiss").encoder
+    frames = [bytes(rng.integers(0, 256, 25).astype(np.uint8)), bytes([h.flag])*3 + b"abc"]
+    assert np.array_equal(np.concatenate((h.start(4), h.bare(frames))), h.encode(frames, lead=4))
+    assert len(h.flags(3)) == 24 and len(h.end()) == 0
+    got, aborts = h.deframe(np.concatenate((h.flags(2), h.bare(frames[:1]), h.flags(5), h.bare(frames[1:]), h.flags(1)))) \
+        if hasattr(h, "deframe") else (None, 0)
+    if got is not None:
+        assert [p for p, ok in got] == frames

@@ -23,6 +23,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
                   current input), "extend": overall parity bit, "shorten": leading
                   message bits dropped, "t": errors to correct (default from d_min); decoded by "syndrome" table
       repeat      "count": 3
+      check       "crc": a config/crc name, "k": message bits a block; the check follows them. Detects only: a block that
+                  fails comes out marked failed (rpps.code.types.check)
       segmented   one payload over several codewords of "code", each shortened, punctured and repeated to fit: "words",
                   "length" (payload bits), "coded" (bits sent), and the orders "shorten", "puncture", "repeat"
                   (rpps.code.types.segmented)
@@ -54,7 +56,8 @@ Folders are kind (`base`), then the structure of the code; the standard goes in 
       uep         one terminated convolutional codeword punctured part by part (unequal error protection): "constraint",
                   "generator", "patterns": {name: puncture rows}, "parts": [{"coded": bits, "puncture": name}], "tail":
                   rows the tail may be punctured with (rpps.code.types.uep)
-      product     block product code: "rows", "cols" (block definitions), "reserved", "lead", "iters" (DMR BPTC);
+      product     block product code: "rows", "cols" (block definitions) or "axes" (two or more), "reserved", "lead",
+                  "shorten", "iters" (DMR BPTC);
                   "chase": p decodes it soft as a turbo product code (Chase-Pyndiah)
       rs          "n", "k", "m": 8, "poly": field polynomial, "fcr": 0, "prim": 1, "puncture": codeword positions not
                   sent (negative from the end; decoded as erasures), "basis": "dual" + "beta" (CCSDS: 117),
@@ -95,12 +98,13 @@ Decoding only runs from a definition loaded here; `analysis.result.Guess.save` t
 """
 from pathlib import Path
 
-
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
 from . import coding
-from .words import Words
 from . import types as types
+from .words import Words
+
+_s = _strings.of(__name__)
 
 KINDS = ("block", "conv", "interleave", "words")
 _LOADERS = {"block": coding.Block, "conv": coding.Convolutional, "interleave": coding.Interleaver, "words": Words}
@@ -120,6 +124,7 @@ _fec("linear", {"n": "int codeword bits", "k": "int message bits", "g": "list ge
     "p": "list parity part", "parity": "list each parity bit's message bits", "t": "int errors", "poly": "str|int",
     "osd": "dict ordered statistics (with \"decoder\": \"osd\")"})
 _fec("repeat", {"count": "int! copies"})
+_fec("check", {"crc": "str|dict! the check (a config/crc name)", "k": "int! message bits a block"})
 _fec("rm", {"m": "int! variables", "r": "int! order"})
 _fec("codebook", {"words": "list! the code word of each message value (strings of bits)"})
 _fec("rs", {**_N, "m": "int bits a symbol", "poly": "str|int the field", "fcr": "int first root", "prim": "int root spacing",
@@ -142,7 +147,7 @@ _fec("polar_rm", {"E": "int! bits sent", "K": "int! message and CRC bits", "crc"
     "pc": "int parity-check bits", "pcwm": "int of them at minimum row weight", "tables": "dict! the sequence, interleaver and subblock tables"})
 _fec("polar", {**_N, "order": "str the bit order's sequence", "crc": "str a CRC", "list": "int list size",
     "design_db": "float design SNR", "frozen": "list frozen bits"})
-_fec("product", {"rows": "str! the rows' code", "cols": "str! the columns' code", "iters": "int", "chase": "int", "lead": "int",
+_fec("product", {"rows": "str the rows' code", "cols": "str the columns' code", "axes": "list instead of them: a code an axis, contiguous first", "shorten": "int bits at the start of the array, not sent", "iters": "int", "chase": "int", "lead": "int",
     "reserved": "int", "offset": "str hex, the word's coset"})
 _fec("concat", {"parts": "list! codes in turn ({\"code\": ..., \"times\": n} or {\"uncoded\": bits})"})
 _fec("chain", {"parts": "list! codes, each taking the last's codeword", "filler": "int known zeros before the message"})
@@ -175,7 +180,8 @@ _config.declare_definition("fec", {"k": "int! message bits", "offsets": "list of
 FEC = _config.register_domain("fec", {"block": coding.Block.load, "conv": coding.Convolutional.load, "words": Words.load})
 
 _config.declare_definition("interleave", {"perm": "list|dict the permutation", "rows": "int", "cols": "int", "row_perm": "list|dict", "col_perm": "list|dict",
-    "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int bits an item", "fill": "str",
+    "map": "str{from,to} which way perm reads", "length": "int", "symbol": "int items a unit (bits)", "fill": "str",
+    "of_symbols": "bool the units are of constellation symbols, and the step takes symbols too", "used": "int units given of a block, the rest sent empty",
     "pad": "int|list", "period": "int", "shift": "dict from block to block"}, "block")
 _config.declare_definition("interleave", {"I": "int branches", "M": "int a branch's delay step", "delays": "list each branch's delay",
     "symbol": "int bits an item", "trim": "bool|int take off the delay",
@@ -212,7 +218,7 @@ def init(name: str, obj: dict, decoder=None) -> coding.Coding:
     """Initialize coding. decoder: a decoder type to use instead of the definition's (see `coding.Block.load`)"""
     base = str(obj["base"]).lower()
     if base not in _LOADERS:
-        raise ConfigError(f"Unknown coding base {obj.get('base')!r} in {name}: have {sorted(_LOADERS)}")
+        raise ConfigError(_s.unknown_coding_base_in_have(obj_get_base=obj.get('base'), name=name, sorted_loaders=sorted(_LOADERS)))
     return _LOADERS[base].load(name, obj, decoder)
 
 def _find(kind, rest, path):
@@ -233,11 +239,10 @@ def locate(ref: str, path=None):
     else:
         hits = [(f, k, n) for k in KINDS for f, n in [_find(k, ref, path)] if f is not None]
     if len(hits) > 1:
-        raise ConfigError(f"{ref} is ambiguous: {[f'{k}/{n}' for _, k, n in hits]}")
+        raise ConfigError(_s.is_ambiguous(ref=ref, f_k_n=[f'{k}/{n}' for _, k, n in hits]))
     if not hits:
         have = [f"{k}/{n}" for k, names in ls(path).items() for n in names]
-        raise FileNotFoundError(f"{ref}: no code definition (give <kind>/<name>, kind one of {KINDS}){_config.suggest(ref, have)}"
-                                ", see rp.code.ls()")
+        raise FileNotFoundError(_s.no_code_definition_give_kind_name(ref=ref, kinds=KINDS, config_suggest_ref=_config.suggest(ref, have)))
     return hits[0]
 
 def mother(generator, constraint=None):

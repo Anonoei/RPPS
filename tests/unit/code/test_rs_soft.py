@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def mfsk(rng, symbols, M, esn0_db):
     """Noncoherent M-ary orthogonal FSK over white noise: natural log likelihoods (symbols, M)"""
     a = np.sqrt(10**(esn0_db/10))

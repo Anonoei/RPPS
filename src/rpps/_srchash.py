@@ -6,6 +6,7 @@ setup.py loads this file by path (it imports nothing from rpps) and compiles the
 import hashlib
 from pathlib import Path
 
+
 def source_hash(src_dir, *headers):
     """First 16 hex digits of the SHA-256 over the paths and contents of the .cpp, .hpp and .inl files under src_dir, and
     under each of `headers` (the directories of libraries' headers built into the kernels: pysdrlib's FFT)"""

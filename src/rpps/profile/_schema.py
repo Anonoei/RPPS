@@ -9,7 +9,7 @@ _ANY = ("id", "comment", "when", "per_channel", "message", "$use", "$with", "met
 
 # A setting's name in plain words, where its key alone doesn't say it (else the key, "_" as spaces)
 TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's parameters", "atten_db": "Stopband attenuation [dB]",
-          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Centre frequency", "cfo": "Remove frequency offset",
+          "bits": "Length in bits", "bw": "Loop bandwidth", "cf": "Center frequency", "cfo": "Remove frequency offset",
           "conv": "Convolutional code", "cp": "Cyclic prefix", "cpm": "CPM modulation", "cps": "Cyclic prefixes",
           "fc": "Block's frequency [Hz]", "fmax": "Largest offset", "gap_s": "Gap between bursts [s]", "h": "Modulation index",
           "hysteresis_db": "Hysteresis [dB]", "ident": "Cell wanted", "iters": "Passes", "ki": "Integral gain",
@@ -18,7 +18,7 @@ TITLES = {"Fs": "Sample rate", "alpha": "Smoothing", "args": "Definition's param
           "pfa": "False alarm rate", "r": "Pole radius", "ramp_s": "Power ramp [s]", "rep": "Representation",
           "scs": "Subcarrier spacing [Hz]", "snr": "Assumed SNR [dB]", "sps": "Samples a symbol", "tau": "Time constant [s]",
           "ted": "Timing detector", "threshold_db": "Threshold [dB]", "tol": "Timing tolerance [s]", "tx": "Transmit hypothesis",
-          "win": "Smoothing samples", "zc": "Zadoff-Chu set"}
+          "window_samples": "Window samples", "zc": "Zadoff-Chu set"}
 
 def title(key):
     """A step setting's name in plain words (the schema's "title")"""
@@ -29,12 +29,16 @@ def _kind(category, kind):
     keys = _core.step_keys(category, kind)
     then = {}
     if keys is not None:
-        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v)} for k, v in keys.items()}}
+        props = {category: {}, **{k: {} for k in _ANY}, **{k: {"title": title(k), **value_schema(v), **({"x-tune": True} if v.tune else {})} for k, v in keys.items()}}
+        if tuning := {k: {"title": title(k), **value_schema(v)} for k, v in keys.items() if v.tune}:
+            props["tune"] = {"type": "object", "description": "settings of how the step works, not of what the signal is",
+                             "properties": tuning, "additionalProperties": False}
         if category == "sync" and (methods := _core.METHODS.get(kind)):
             props["method"] = _method(methods)
         then = {"properties": props, "additionalProperties": False}
     rule = {"if": {"required": [category], "properties": {category: {"const": kind}}}, "then": then}
-    required = [k for k, v in (keys or {}).items() if v.required]
+    required = [k for k, v in (keys or {}).items() if v.required
+                and not (k == "map" and (category, kind) in _core.MAPPED)] # (that one may be the profile's "defaults".map)
     if required and not (category == "sync" and kind in _core.MERGED): # (those may come from the profile's "defaults")
         rule = {"allOf": [rule, {"if": {"required": [category], "properties": {category: {"const": kind}},
                                         "not": {"required": ["$use"]}},
@@ -62,16 +66,18 @@ KEYS = {
     "define": (_OBJ, "values written once, put in by {\"$use\": name, \"$with\": {...}} (guide Definitions)"),
     "extends": ({"type": "string"}, "the profile this one changes (guide Definitions, Parents and children)"),
     "abstract": ({"type": "boolean"}, "only to be extended"),
-    "defaults": (_OBJ, "sync methods and loop settings by step kind (rpps.profile)"),
+    "defaults": (_OBJ, "sync methods and loop settings by step kind, and `map`: the resource map of the steps that name none (rpps.profile)"),
     "controls": ({"anyOf": [_OBJ, {"type": "null"}]}, "headers and frames that drive other steps (rpps.profile.control)"),
     "detect": ({}, "params found on the first samples, again when lost (rpps.profile.detect)"),
-    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, from_cf, band, channels (rpps.profile.catalogue)"),
+    "requires": (_OBJ, "baud, Fs, bw, min_samples, input, fm, from_cf, band, channels (rpps.profile.catalogue)"),
+    "link": (_OBJ, "what the link is by design: access, role, topology, adaptation, duplex, hopping (config/link.json; `rpps ls --links`) and pairs, the profiles of the other direction"),
     "capture": (_OBJ, "each message kind as a packet of a link type (rpps.link.capture)"),
     "parallel": ({}, "the step the parallel region starts at (rpps.profile.parallel)"),
     "identify": ({"type": "boolean"}, "false: identify does not try it"),
     "loopback": ({"anyOf": [_OBJ, {"type": "null"}]}, "what `rpps check --loopback` sends (rpps.profile.check)"),
     "idle": ({"anyOf": [_OBJ, {"type": "null"}]},
-             "a continuous transmitter's filler: unit, warm-up, tail, frame, the step it goes in at (rpps.profile.idle)"),
+             "what a transmitter that never stops feeds its chain with no data: unit, payload, zeros or random (warm, tail, frame, fields, at), or the framing's flags (`fill`: \"flag\", `at` the frame step), or `branches`: one feed per branch (rpps.profile.idle)"),
+    "batch": ({"type": "integer", "minimum": 1}, "frames a receiver that only gives messages may read at once (rx(batch=): the same messages, less work)"),
     "receive_only": ({"anyOf": [{"type": "string"}, {"type": "null"},
                                 {"type": "object", "anyOf": [{"required": [k]} for k in _FILLED]}]},
                      "why it has no transmit side: `tx()` refuses, saying so (a child that transmits sets it null)"),

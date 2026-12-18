@@ -6,13 +6,12 @@ import numpy as np
 from ... import _accel
 from ...base import Stage
 from ...base.data import Data
-from ...base.device import DeviceForm, DeviceIn, SAMPLES, SYMBOLS
+from ...base.device import SAMPLES, SYMBOLS, DeviceForm, DeviceIn, gpu_only
 from ...math import interp
-from ...math.interp import peak, parabolic_offset
+from ...math.interp import parabolic_offset, peak
 from ...signal.filters.convolve import convolve
 from ...signal.sample.fractional import read_python
 from .. import settings, track
-from ...base.device import gpu_only
 
 R = interp.REACH
 

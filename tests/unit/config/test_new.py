@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.cli import main
 
+
 def read(root, ref):
     return json.loads((root / f"{ref}.json").read_text())
 

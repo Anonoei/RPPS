@@ -9,6 +9,8 @@
              chirps; the pulses of a keyed packet joined) that an inventory has, a system at a time, and the false bursts
              in noise alone a minute of 20 MS/s would have
   groups     the scenes whose groups are the four systems, only the hopper hopping (share of the seeds)
+  carriers   rp.sync.Bursts on 16 and 48 known carriers at 20 MS/s, lightly and heavily loaded: seconds taken for each
+             second of air (16 are channelized one by one, 48 read from the filter bank), and the bursts found of those sent
   trials     each system tried: the hopper at its rate (FSK, 100 kBd), QPSK at its rate, the OOK rate, the chirps' SF and
              bandwidth; real LoRa frames (explicit header, both sync words) named by their CRCs; Z-Wave R3 and 802.15.4g
              frames named; seconds each took
@@ -20,14 +22,14 @@ from pathlib import Path
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps.analysis import burst, settings
-
-import _bench
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tests")) # (support.bursts, support.lora)
 from support.bursts import noise_like, place_bursts, profile_bursts, scene
 from support.lora import explicit_frame
+
 
 def hits(inv, truth, kind):
     T = [t for t in truth if t.kind == kind]
@@ -70,6 +72,41 @@ def scenes(rec, seeds):
         print(f"recall {k:6s} {a}/{b} = {a/b:.2f}")
     rec.add("scenes grouped", good/seeds, "share", tol=0.1)
     print(f"groups: the four systems, only the hopper hopping, in {good} of {seeds} scenes; find {t_find/seeds*1e3:.0f} ms a 1 s, 4 MS/s scene")
+
+def loaded(rng, n, Fs, count, load):
+    """(samples, carriers, bursts sent): 2 ms QPSK bursts on `count` carriers, each on the air `load` of the time"""
+    spacing = 0.8*Fs/count
+    width = 0.7*spacing
+    freqs = (np.arange(count) - (count - 1)/2)*spacing
+    x = 0.1*(rng.standard_normal(n) + 1j*rng.standard_normal(n)).astype(np.complex64)
+    L, sps = int(2e-3*Fs), max(2, int(round(Fs/(0.7*width))))
+    sent = 0
+    for f in freqs:
+        t = int(rng.uniform(2e-3, 6e-3)*Fs)
+        while t + L < n:
+            s = np.exp(0.5j*np.pi*rng.integers(0, 4, L//sps + 1))
+            s = np.interp(np.arange(L), np.arange(len(s))*sps, s)
+            x[t:t + L] += (0.5*s*np.exp(2j*np.pi*f/Fs*np.arange(t, t + L))).astype(np.complex64)
+            sent += 1
+            t += int(L/load)
+    return x, [{"freq": f, "width": width} for f in freqs], sent
+
+def carriers(rec, Fs=20e6, seconds=0.25):
+    n = int(Fs*seconds)
+    for count in (16, 48):
+        for load in (0.1, 0.5):
+            x, plan, sent = loaded(np.random.default_rng(0), n, Fs, count, load)
+            best, found = None, 0
+            for _ in range(3): # (the first also warms up)
+                op = rp.sync.Bursts(carriers=plan, factor=6, win=32, min_s=0.5e-3)
+                t = time.perf_counter()
+                found = sum(len(blk + op) for blk in rp.source.Memory(x, Fs=Fs)(1 << 18))
+                dt = (time.perf_counter() - t)/seconds
+                best = dt if best is None else min(best, dt)
+            name = f"{count} carriers {load:.0%}"
+            rec.add(f"{name} s per s of air", best, "s", "lower")
+            rec.add(f"{name} found", found/sent, "share", tol=0.05)
+            print(f"Bursts, {count} carriers {load:4.0%} loaded: {best:5.2f} s a second of air, {found} bursts of {sent}")
 
 def trials(rec, only=None):
     out = []
@@ -123,6 +160,7 @@ def main(argv=None):
     print(f"native={rp._accel.available()}\n")
     speed(rec, a.seconds)
     scenes(rec, a.seeds)
+    carriers(rec)
     if not a.skip_trials:
         trials(rec)
     return _bench.finish(a, rec)

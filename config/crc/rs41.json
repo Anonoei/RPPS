@@ -1,0 +1,7 @@
+{
+  "type": "composite",
+  "comment": "Vaisala RS41 sub-block check: CRC-16/CCITT-FALSE over the block's data, sent low octet first",
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "parts": [{"crc": "crc16_ccitt_false", "output": ["reflect"], "input": ["reverse_bits"]}]
+}

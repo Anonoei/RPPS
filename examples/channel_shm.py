@@ -9,7 +9,7 @@ retune starts a receiver over, the publisher stopping ends its blocks, and a liv
 sees the same channels.
 
 Here: two tones in a 400 kS/s capture, channelized into 4 channels of 100 kS/s; each receiver finds its tone and says
-where it is in absolute frequency, from the channel's own centre. `stream.realtime()` says how much of real time a
+where it is in absolute frequency, from the channel's own center. `stream.realtime()` says how much of real time a
 receiver used: under 1.0 it keeps up.
 """
 import os
@@ -20,6 +20,7 @@ import time
 import numpy as np
 
 import rpps as rp
+
 
 def main():
     os.environ.setdefault("PYSDRLIB_SHM_DIR", tempfile.mkdtemp(prefix="rpps-shm-")) # (a directory of its own, for the example)

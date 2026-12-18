@@ -4,7 +4,9 @@ import pytest
 
 import rpps as rp
 from rpps.base.types import Rep
-from support.dvbs2 import KNOWN, MIXED_FRAMES as FRAMES, seeded_bits as bits
+from support.dvbs2 import KNOWN
+from support.dvbs2 import MIXED_FRAMES as FRAMES
+from support.dvbs2 import seeded_bits as bits
 
 # ---- DVB-S2: the MODCOD frame by frame, announced ahead
 

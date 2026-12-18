@@ -1,11 +1,11 @@
 """Step 4: when a span is on, and its bursts"""
 import numpy as np
 
-from ...math.mask import runs, held_runs
+from ...math.mask import held_runs, runs
 from ...math.prob import gamma_isf
-from ...math.spectral import periodogram_dof
+from ...math.spectral import periodogram_dof, spectrogram
 from .. import settings
-from ...math.spectral import spectrogram
+
 
 def _on(c, a, b, local, fine=True):
     """Step 4: the frames a span is on (None: continuous, or too weak a frame to tell), its bursts [(t0, t1)] and duty.

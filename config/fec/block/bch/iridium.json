@@ -1,0 +1,15 @@
+{
+  "type": "cyclic",
+  "comment": [
+    "Iridium's ring alert and broadcast codeword: the (31,21) BCH code, g(x) = x^10+x^7+x^5+x^4+x^2+x+1, and an even",
+    "parity bit over the 31 (32 bits, the 21 information bits first)"
+  ],
+  "ref": "iridium-toolkit (bitsparser.py) for the layout; checked on a recording",
+  "tags": ["iridium"],
+  "n": 31,
+  "k": 21,
+  "poly": "0x4B7",
+  "extend": true,
+  "t": 2,
+  "decoder": "syndrome"
+}

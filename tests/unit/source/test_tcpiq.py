@@ -7,7 +7,6 @@ import pytest
 
 import rpps as rp
 from rpps import cli
-
 from support.signals import shaped
 
 pytest.importorskip("pysdrlib")

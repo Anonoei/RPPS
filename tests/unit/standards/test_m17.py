@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from support.radio_tx import field, octets, conv, puncture, crc, remainder, rrc, fsk, receive
+from support.radio_tx import conv, crc, field, fsk, octets, puncture, receive, remainder, rrc
 
 RANDOMIZER = octets(bytes.fromhex(
     "D6B5E23082FF8462BA4E9690D898DD5D0CC85243911DF86E682F35DA14EACD76198DD580D133871357182D2978C3"))

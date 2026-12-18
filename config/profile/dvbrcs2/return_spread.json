@@ -12,6 +12,15 @@
   ],
   "ref": "ETSI EN 301 545-2 V1.5.1 7.3.6.1, 7.3.7.1.5, table A-2",
   "tags": ["dvb-rcs2"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": ["none", "per-packet"],
+    "pairs": ["dvbrcs2/forward"]
+  },
   "params": {
     "waveform": {
       "default": 1,
@@ -99,21 +108,25 @@
       "id": "burst",
       "plan": {"param": "plan"},
       "sps": {"param": "sps"},
-      "factor": 1.4,
-      "win": 512,
       "min_s": 0.002,
       "lock": 6,
       "Fs": {"param": "Fs"},
       "carriers": {"param": "carriers"},
       "pad": 0.0006,
       "gap_s": 0.001,
-      "gate": {"param": "gate"}
+      "tune": {"factor": 1.4, "window_samples": 512},
+      "by": {"param": "gate"}
     },
     {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 96, "gate": 0, "clock": false},
+    {
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 96, "gate": 0}
+    },
     {"signal": "shift", "id": "derotate", "cycles": -0.25, "phase": -0.125},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "layout": "dvbrcs2/burst",
       "args": {"$use": "burst_args"},
@@ -126,7 +139,7 @@
       "scale": true,
       "length": {"expr": "pre + payload*sf + pilots + post"}
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "dvbrcs2_ss"},
+    {"code": "scramble", "id": "descramble", "sequence": "dvbrcs2_ss"},
     {
       "sync": "carrier",
       "id": "phase",
@@ -139,7 +152,7 @@
     {"symbol": "spread", "id": "despread", "sequence": "repetition", "args": {"n": {"param": "sf"}}},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "concat/dvbrcs2_burst",
       "args": {

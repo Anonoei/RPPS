@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.base.types import Rep
 
+
 def test_channelizer_separates_tones_and_is_block_independent(rng):
     M, Fs = 8, 8000.0
     n = np.arange(64000)

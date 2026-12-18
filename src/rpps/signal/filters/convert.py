@@ -11,14 +11,16 @@ become one. Read a file, get the definition as a dict, or have it written into a
 Formats: text/CSV, NumPy .npy/.npz, headerless raw binary (GNU Radio file sinks, `tofile`), numbers in a C/Python/Verilog array
 literal, Xilinx .coe. Arrays already in memory (scipy, firdes...) go through `fir_def`, `sos_def`, `ba_def` and `zpk_def`.
 """
-from pathlib import Path
 import re
+from pathlib import Path
 
 import numpy as np
 
-from ... import _config
-from . import iir as _iir
+from ... import _config, _strings
 from .. import settings
+from . import iir as _iir
+
+_s = _strings.of(__name__)
 
 # Raw dtypes by pysdrlib's names (rp.source.formats): a complex format is named by the bits of its I alone, as in SigMF, so
 # cf32 is two float32 (numpy complex64) and cf64 two float64
@@ -39,10 +41,10 @@ def _numbers(tokens, where):
         try:
             out.append(complex(re.sub(r"(?<=\d)[iI]$", "j", t)))
         except ValueError:
-            raise ValueError(f"{where}: {t!r} is not a number") from None
+            raise ValueError(_s.is_not_a_number(where=where, t=t)) from None
     arr = np.array(out, dtype=complex)
     if not np.all(np.isfinite(arr)):
-        raise ValueError(f"{where}: inf or nan in the coefficients")
+        raise ValueError(_s.inf_or_nan_in_the_coefficients(where=where))
     return arr.real if not np.any(arr.imag) else arr
 
 def _read_text(text, name):
@@ -61,7 +63,7 @@ def _block(text):
     start = text.find("=") + 1
     m = re.search(r"[{\[]", text[start:])
     if not m:
-        raise ValueError("no array literal ({...} or [...]) found")
+        raise ValueError(_s.no_array_literal_or_found())
     i = start + m.start()
     depth, rows, cur = 0, [], ""
     for ch in text[i:]:
@@ -78,7 +80,7 @@ def _block(text):
         else:
             cur += ch
     if depth != 0:
-        raise ValueError("unbalanced brackets in the array literal")
+        raise ValueError(_s.unbalanced_brackets_in_the_array_literal())
     return rows
 
 def _read_source(text, name):
@@ -97,11 +99,11 @@ def _read_coe(text, name):
             fields[k.strip().lower()] = v.strip()
     radix = fields.get("radix", fields.get("memory_initialization_radix", "10"))
     if radix != "10":
-        raise ValueError(f"{name}: radix {radix} .coe files are not supported (only decimal)")
+        raise ValueError(_s.radix_coe_files_are_not_supported(name=name, radix=radix))
     for key in ("coefdata", "coefficient_vector", "memory_initialization_vector"):
         if key in fields:
             return [_numbers([t for t in re.split(r"[\s,]+", fields[key]) if t], f"{name}: {key}")]
-    raise ValueError(f"{name}: no coefdata / coefficient_vector in the .coe file")
+    raise ValueError(_s.no_coefdata_coefficient_vector_in_the(name=name))
 
 def read_table(path, fmt=None, dtype=None, key=None):
     """The numbers of a file as a list of 1-D arrays (one per row of text, one for a vector).
@@ -110,25 +112,25 @@ def read_table(path, fmt=None, dtype=None, key=None):
     or a numpy dtype string. key: the array to take from an .npz"""
     path = Path(path)
     if path.stat().st_size > settings.convert.MAX_BYTES:
-        raise ValueError(f"{path.name} is {path.stat().st_size} bytes: that is not a coefficient file")
+        raise ValueError(_s.is_bytes_that_is_not_a(path_name=path.name, path_stat_st_size=path.stat().st_size))
     ext = path.suffix.lower()
     fmt = fmt or EXTENSIONS.get(ext)
     if fmt is None:
-        raise ValueError(f"{path.name}: unknown file type, say fmt= one of text, npy, npz, raw, source, coe")
+        raise ValueError(_s.unknown_file_type_say_fmt_one(path_name=path.name))
     if fmt not in _READERS:
-        raise ValueError(f"unknown format {fmt!r}")
+        raise ValueError(_s.unknown_format(fmt=fmt))
     return _READERS[fmt](path, dtype, key)
 
 def _read_raw(path, dtype, key):
     dtype = dtype or IMPLIED_DTYPE.get(path.suffix.lower())
     if dtype is None:
-        raise ValueError(f"{path.name}: a raw file has no header, say dtype= (f32, f64, cf32, i16t... or a numpy dtype)")
+        raise ValueError(_s.a_raw_file_has_no_header(path_name=path.name))
     if isinstance(dtype, str) and dtype not in DTYPES and dtype[:1] not in "<>=|":
         # A bare numpy code reads wrong silently ("i8" is int64 to numpy, int8 to an SDR tool): names or explicit dtypes only
-        raise ValueError(f"dtype {dtype!r}: one of {sorted(DTYPES)}, or a numpy dtype with its byte order (\"<i2\")")
+        raise ValueError(_s.dtype_one_of_or_a_numpy(dtype=dtype, sorted_dtypes=sorted(DTYPES)))
     dt = np.dtype(DTYPES.get(dtype, dtype))
     if path.stat().st_size % dt.itemsize:
-        raise ValueError(f"{path.name}: {path.stat().st_size} bytes is not a whole number of {dtype} values")
+        raise ValueError(_s.bytes_is_not_a_whole_number(path_name=path.name, path_stat_st_size=path.stat().st_size, dtype=dtype))
     return [np.fromfile(path, dtype=dt)]
 
 def _rows(a):
@@ -142,9 +144,9 @@ def _read_npz(path, dtype, key):
     loaded = np.load(path, allow_pickle=False)
     names = list(loaded.files)
     if key is None and len(names) != 1:
-        raise ValueError(f"{path.name} holds {names}: say key=")
+        raise ValueError(_s.holds_say_key(path_name=path.name, names=names))
     if key is not None and key not in names:
-        raise ValueError(f"{path.name} has no array {key!r}, only {names}")
+        raise ValueError(_s.has_no_array_only(path_name=path.name, v_key=key, names=names))
     return _rows(loaded[key or names[0]])
 
 # A file format: its arrays from (path, dtype, key)
@@ -175,9 +177,9 @@ def fir_def(taps, **fields):
     """Definition of an FIR with these taps (real, or complex: the imaginary parts go in `taps_imag`). fields: comment, gain, fs..."""
     t = np.asarray(taps)
     if t.ndim != 1 or t.size == 0:
-        raise ValueError(f"taps must be a non-empty 1-D list, got shape {t.shape}")
+        raise ValueError(_s.taps_must_be_a_non_empty(t_shape=t.shape))
     if not np.all(np.isfinite(t)):
-        raise ValueError("taps contain inf or nan")
+        raise ValueError(_s.taps_contain_inf_or_nan())
     obj = {"base": "fir", "type": "taps", **_fields(f"{t.size}-tap FIR", dict(fields))}
     if t.dtype.kind == "c" and np.any(t.imag):
         obj["taps"], obj["taps_imag"] = _nums(t.real), _nums(t.imag)
@@ -202,7 +204,7 @@ def ba_def(b, a, convention="scipy", **fields):
         gnuradio (gnuradio-old)       y[n] = sum b[k] x[n-k] + sum a[k] y[n-k] (k >= 1); a[0] is ignored (iir_filter_ffd oldstyle=True)
     The definition holds the scipy form."""
     if convention not in CONVENTIONS:
-        raise ValueError(f"convention must be one of {sorted(CONVENTIONS)}, not {convention!r}")
+        raise ValueError(_s.one_of(what="convention", choices=sorted(CONVENTIONS), got=convention))
     b, a = _real(b), _real(a)
     if CONVENTIONS[convention]:
         a = np.concatenate(([1.0], -a[1:]))
@@ -227,7 +229,7 @@ def import_fir(path, fmt=None, dtype=None, key=None, scale=1.0, name=None, dest=
     if (fmt or EXTENSIONS.get(Path(path).suffix.lower())) == "text": # Taps wrapped over several lines, or one per line
         rows = [np.concatenate(rows)] if rows else rows
     if len(rows) != 1:
-        raise ValueError(f"{Path(path).name} has {len(rows)} rows: taps are one list (an sos or ba table is for import_iir)")
+        raise ValueError(_s.has_rows_taps_are_one_list(path_path_name=Path(path).name, len_rows=len(rows)))
     obj = fir_def(np.asarray(rows[0]) * scale, **{"comment": f"FIR from {Path(path).name}", **fields})
     return obj if name is None else _config.save("filter", "fir", f"taps/{name}", obj, dest, overwrite)
 
@@ -236,12 +238,12 @@ def _sos_rows(rows, path, convention, fields):
 
 def _ba_rows(rows, path, convention, fields):
     if len(rows) != 2:
-        raise ValueError(f"form='ba' needs two rows (b then a), {path.name} has {len(rows)}")
+        raise ValueError(_s.form_ba_needs_two_rows_b(path_name=path.name, len_rows=len(rows)))
     return ba_def(rows[0], rows[1], convention, **fields)
 
 def _zpk_rows(rows, path, convention, fields):
     if len(rows) != 3 or len(rows[2]) != 1:
-        raise ValueError(f"form='zpk' needs three rows (zeros, poles, then one gain), {path.name} has {[len(r) for r in rows]}")
+        raise ValueError(_s.form_zpk_needs_three_rows_zeros(path_name=path.name, len_r_for=[len(r) for r in rows]))
     return zpk_def(rows[0], rows[1], rows[2][0].real, **fields)
 
 # A form of IIR: (the arrays an .npz names it by, its definition from the rows)
@@ -254,14 +256,14 @@ def import_iir(path, form="sos", fmt=None, dtype=None, key=None, convention="sci
         zpk   three rows, zeros, poles, then the gain; from an .npz, the arrays z, p, k
     A .npz may hold the arrays by name (sos | b, a | z, p, k). name/dest/overwrite as for `import_fir` (written under filter/iir/<form>/)."""
     if form not in _FORMS:
-        raise ValueError(f"form must be sos, ba or zpk, not {form!r}")
+        raise ValueError(_s.one_of(what="form", choices=('sos', 'ba', 'zpk'), got=form))
     names, build = _FORMS[form]
     fields = {"comment": f"IIR from {Path(path).name}", **fields}
     fmt = fmt or EXTENSIONS.get(Path(path).suffix.lower())
     if fmt == "npz":
         arrays = dict(np.load(path, allow_pickle=False))
         if not all(n in arrays for n in names):
-            raise ValueError(f"{Path(path).name} holds {sorted(arrays)}: form={form!r} needs {names}")
+            raise ValueError(_s.holds_form_needs(path_path_name=Path(path).name, sorted_arrays=sorted(arrays), form=form, names=names))
         rows = [np.atleast_1d(arrays[n]) for n in names] if form != "sos" else [r for r in np.atleast_2d(arrays["sos"])]
     else:
         rows = read_table(path, fmt, dtype, key)

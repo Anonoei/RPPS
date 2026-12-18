@@ -1,0 +1,82 @@
+{
+  "comment": [
+    "DMR (ETSI TS 102 361-1) full link control bursts: the voice LC header that opens a call (`kind` 1) or the",
+    "terminator with LC that closes it (`kind` 2). As dmr/burst in the air;",
+    "the bursts whose slot type says `kind` have their 196 information bits deinterleaved, BPTC (196,96) decoded, the",
+    "checksum's mask taken off (0x969696 or 0x999999), RS (12,9) decoded and read as the call:",
+    "FLCO, feature set ID, service options, destination and source. Out come the slot types and the link controls.",
+    "Transmit: a burst a call, with `fs.word`, `slot_type` (cc, and dt the `kind`) and the fields of `lc`.",
+    "The check is one RS word, which corrects an octet. The capture is the channel at `sps` samples a symbol, its",
+    "carrier taken off"
+  ],
+  "ref": "ETSI TS 102 361-1 V2.6.1 9.1.6, B.3.6, B.3.12; g4klx MMDVMHost 84afb18238 DMRFullLC.cpp",
+  "tags": ["dmr"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"},
+    "kind": {"default": 1, "type": "int", "choices": [1, 2], "comment": "1: voice LC header, 2: terminator with LC"}
+  },
+  "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 128, "window_s": 0, "clock": false, "gate": 0}},
+  "loopback": {
+    "branches": {"slot": 0, "lc": 0},
+    "frames": 6,
+    "rate": 4800,
+    "fields": {"fs": {"word": "bs_data"}, "slot_type": {"cc": 5, "dt": 1}}
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
+    {"wave": "shape", "pulse": "rc/0p20_frequency"},
+    {"sync": "timing"},
+    {
+      "sync": "find_word",
+      "id": "fs",
+      "words": {
+        "bs_data": "dmr_bs_data",
+        "ms_data": "dmr_ms_data",
+        "ts1_data": "dmr_ts1_data",
+        "ts2_data": "dmr_ts2_data"
+      },
+      "before": 54,
+      "length": 132,
+      "scale": true,
+      "dc": true,
+      "polarity": false,
+      "threshold": 0.8
+    },
+    {"symbol": "constellation", "id": "map", "name": "ask/4level"},
+    {
+      "branch": "burst",
+      "frame": 264,
+      "take": {"slot": [[98, 108], [156, 166]], "lc": [[0, 98], [166, 264]]},
+      "select": {"lc": {"step": "slot_type", "when": {"expr": "'dt == %d' % kind"}, "fresh": true}},
+      "known": [{"range": [108, 156], "sequence": {"step": "fs"}}],
+      "branches": {
+        "slot": [
+          {"code": "fec", "id": "golay", "name": "golay/20_8"},
+          {"link": "header", "id": "slot_type", "name": "dmr_slot_type"}
+        ],
+        "lc": [
+          {"code": "interleave", "id": "deinterleave", "name": "block/dmr_bptc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_bptc"},
+          {
+            "code": "scramble",
+            "id": "mask",
+            "name": "additive/dmr_full_lc",
+            "args": {"mask": {"expr": "[0x969696, 0x999999][kind - 1]"}}
+          },
+          {"code": "fec", "id": "rs", "name": "rs/dmr_12_9"},
+          {"link": "header", "id": "lc", "name": "dmr_full_lc"}
+        ]
+      }
+    }
+  ]
+}

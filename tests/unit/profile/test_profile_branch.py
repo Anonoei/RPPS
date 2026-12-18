@@ -6,9 +6,10 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from rpps.profile.branch import Taken, Counters, take_index, in_items
+from rpps.profile.branch import Counters, Taken, in_items, take_index
 from rpps.profile.profile import Profile
 from support.signals import hard as bits_of
+
 
 def channel_bits(bits, flush=True, stream=None):
     d = rp.Data(np.asarray(bits, bool), flush=flush, stream=stream)
@@ -29,7 +30,7 @@ def profile(order=("head", "body"), drive="fec", frame=None):
     return Profile("test/branch", {
         "steps": [{"branch": "split", "order": list(order), "frame": frame, "branches": {
             "head": [{"code": "uncoded", "id": "unc"}, {"link": "header", "id": "hdr", "name": "ble_adv"}],
-            "body": [{"code": "block", "id": "fec", "name": "hamming/7_4"}]}}],
+            "body": [{"code": "fec", "id": "fec", "name": "hamming/7_4"}]}}],
         "controls": {"hdr": {"table": "test_branch/codes", "drive": {drive: {"name": "code"}}}}})
 
 @pytest.fixture

@@ -1,0 +1,14 @@
+{
+  "type": "feedthrough",
+  "comment": [
+    "V.35 scrambler as the Recommendation's Appendix I has it: odd parity over the data bit and the bits sent 3 and 20",
+    "before, even after a run of 31 + 32r sent bits equal to the bits 8 before them (the adverse state).",
+    "feedthrough/v35 is the polynomial alone"
+  ],
+  "ref": "ITU-T V.35 (10/84), Appendix I",
+  "register": "galois_left",
+  "poly": [20, 3],
+  "seed": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  "invert": true,
+  "adverse": {"lag": 8, "run": 31, "every": 32}
+}

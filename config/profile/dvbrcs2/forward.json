@@ -1,8 +1,8 @@
 {
   "extends": "dvbs2/normal",
   "comment": [
-    "DVB-RCS2 forward link signalling: a DVB-S2 generic continuous stream whose BBFRAME data fields carry GSE packets;",
-    "the lower layer signalling tables (protocol type 0x0082:",
+    "DVB-RCS2 forward link signaling: a DVB-S2 generic continuous stream whose BBFRAME data fields carry GSE packets;",
+    "the lower layer signaling tables (protocol type 0x0082:",
     "SCT, FCT2, BCT, TBTP2, header/link/rcs2_table) come out as `table` messages, every GSE PDU (the NCR, 0x0081,",
     "among them) as a `gse` message, every PL header as a `pls` one.",
     "plan/dvbrcs2/forward (rp.plan.builder) makes the return link's burst time plan of them, and its NCR clock",
@@ -10,6 +10,13 @@
   ],
   "ref": "ETSI EN 301 545-2 V1.2.1 6.2, 6.4",
   "tags": ["dvb-rcs2"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "duplex": "fdd",
+    "pairs": ["dvbrcs2/return", "dvbrcs2/return_spread"]
+  },
   "receive_only": "GSE packets never cross a BBFRAME, so a PDU's fragments follow each frame's size, which the PL header after it sets frame by frame: transmit by the step's pack(pdus, size) and dvbs2/normal",
   "steps": {
     "+end": [

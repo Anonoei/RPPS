@@ -11,6 +11,7 @@ import numpy as np
 from .. import _accel
 from ..base import Stage
 
+
 class AMDemod(Stage):
     """Envelope detector: |x| with the carrier (DC) removed by a slow running mean (alpha: how fast the mean follows, the
     fraction of the gap closed per sample), updated sample by sample; `AMDemod(alpha=None)` keeps the envelope"""

@@ -1,14 +1,18 @@
 """Shipped profiles a detection matches, and the constellation it targets (rpps.analysis.identify)"""
 import copy
-import functools
-import math
 import json
+import math
+from collections import Counter
+from types import MappingProxyType
 
 import numpy as np
 
+from ... import _cache
+from ...profile.steps import code_kind
 from .. import settings
 from .._shipped import _profiles
 from ._streams import diff_alphabets
+
 
 def _transform(points, src, dst, rotate=True):
     """(angle, conj) that moves symbols decoded right by labels `src` to where labels `dst` decode them right, or None
@@ -25,12 +29,17 @@ def _transform(points, src, dst, rotate=True):
     return None
 
 
+def _spelled_out(steps):
+    """The steps with each find_word that takes its word off followed by the insert it builds"""
+    from ...profile.steps import split_word
+    return [x for s in steps for x in (split_word(s, None) or (s,))]
+
 def _fec_steps(steps):
     """The code steps that are codes: fec (type, name), and a line code or a sync marker, which a find never has (ax25/afsk1200
     is HDLC behind NRZI, not the HDLC a find names), with their args (an interleaver's depth: a variant of the profile).
     Scramblers and alignment are not compared: a find leaves those to the profile"""
     return [(s["code"], s.get("name"), json.dumps(s.get("args") or {}, sort_keys=True, default=str))
-            for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker", "words", "diversity")]
+            for s in _spelled_out(steps) if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert", "words", "diversity")]
 
 
 def _codes_in_branches(steps):
@@ -49,16 +58,16 @@ def _symbol_steps(steps):
 
 
 def _profile_codes():
-    """The names of the convolutional codes the profiles the blind tools try decode with"""
+    """{name: how many of the profiles the blind tools try decode with it} of the convolutional codes they use"""
     from ... import _config
     return _codes_of(_config.state())
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _codes_of(state):
-    out = set()
+    out = Counter()
     for name, obj, _ in _profiles():
-        out |= {st["name"] for st in obj.get("steps", []) if st.get("code") == "conv" and isinstance(st.get("name"), str)}
-    return frozenset(out)
+        out.update({st["name"] for st in obj.get("steps", []) if code_kind(st) == "conv" and isinstance(st.get("name"), str)})
+    return MappingProxyType(out)
 
 
 PROBE = 900001 # A value no param has: an arg that comes out as it (or PROBE + k) is that param's
@@ -75,9 +84,9 @@ def _bind(name, params, steps):
         if not free:
             return None
         probe = {k: PROBE + i for i, k in enumerate(free)}
-        mine = [s for s in _config.resolve(raw, {**params, **probe}, f"profile/{name}")["steps"]
-                if s.get("code") in ("block", "conv", "interleave", "line", "marker")]
-        theirs = [s for s in steps if s.get("code") in ("block", "conv", "interleave", "line", "marker")]
+        mine = [s for s in _spelled_out(_config.resolve(raw, {**params, **probe}, f"profile/{name}")["steps"])
+                if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert")]
+        theirs = [s for s in _spelled_out(steps) if code_kind(s) in ("block", "conv", "fec", "interleave", "line", "insert")]
         if len(mine) != len(theirs):
             return None
         set_ = {}
@@ -147,7 +156,7 @@ def matches(steps, baud=None, measured=None):
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception: # A profile whose steps a header names (no fixed code) can't match
             continue
-        if any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+        if any(s.get("sync") == "startstop" or s.get("method") == "runs" for s in obj["steps"]):
             continue # Framed by its own characters or run lengths: no stream a find reads is its
         if not got[0] and _codes_in_branches(obj["steps"]):
             continue # Its codes are its branches': a stream read without any is not shown to be its
@@ -176,7 +185,7 @@ def near(steps, baud=None, measured=None):
             got = (_fec_steps(obj["steps"]), _symbol_steps(obj["steps"])[:2])
         except Exception:
             continue
-        if got == want or got[1] != want[1] or any(s.get("sync") in ("startstop", "runs") for s in obj["steps"]):
+        if got == want or got[1] != want[1] or any(s.get("sync") == "startstop" or s.get("method") == "runs" for s in obj["steps"]):
             continue
         rest = iter(g[:2] for g in got[0])
         if all(w[:2] in rest for w in want[0]): # (in order: `in` uses the iterator up)
@@ -209,7 +218,7 @@ def _finish(out, c, profiles, baud=None, measured=None):
 
 
 def _inverted(out, c):
-    """Whether the symbols are spectrally inverted, by a standard's labelling: a shipped profile's map, which the code
+    """Whether the symbols are spectrally inverted, by a standard's labeling: a shipped profile's map, which the code
     decodes on only conjugated (True) or only as received (False). None when the streams that decode (the one found and
     its equivalents: a code that can't tell inverted bits apart) need both senses"""
     flips = set()

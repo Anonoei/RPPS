@@ -7,6 +7,7 @@ import rpps as rp
 from rpps.analysis import identify
 from rpps.analysis.framing import marked as MK
 
+
 def channel_bits(name, bits, depth):
     """Bits through a profile's code steps: the channel bits its receiver decodes"""
     d = rp.Data(bits, Fs=1e6, sps=1, flush=True)

@@ -28,12 +28,14 @@ after, and emitted as messages (kind: the step's id). Streams keep their state i
 State lives in the operator's stream; one operator both ways keeps the two directions apart."""
 import numpy as np
 
+from .. import _config, _strings
 from ..base import Digital, dtype
+from ..base.control import anchor, emit, publish
 from ..base.rpps import Pipe, failed_of
 from ..base.types import Category, Rep
-from ..base.control import publish, anchor, emit
-from .. import _config
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 class Compression(Pipe):
     """The shared part of the packet compression operators (see module): packets, controls, state and reporting.
@@ -45,11 +47,11 @@ class Compression(Pipe):
     def _init(self, name, spec, keys):
         bad = set(spec) - set(keys) - {"type", "comment", "ref", "tags", "given", "params", "base"}
         if bad:
-            raise ConfigError(f"compression {name}: unknown keys {sorted(bad)}; it takes {sorted(keys)}")
+            raise ConfigError(_s.unknown_keys(where=f"compression {name}", bad=sorted(bad), known=sorted(keys)))
         self.name = name
         given = spec.get("given") or {}
         if {"frame", "length", "lost", "reset"} & set(given):
-            raise ConfigError(f"compression {name}: given may not name frame, length, lost or reset")
+            raise ConfigError(_s.compression_given_may_not_name_frame(name=name))
         self.values = {k: int(v) for k, v in given.items()}
         self.CONTROLS = {"frame": "live", "length": "live", "lost": "live", **{k: "live" for k in self.values}}
         self.frame_len = None
@@ -68,7 +70,7 @@ class Compression(Pipe):
     def control(self, frame=None, length=None, lost=None, **given):
         unknown = set(given) - set(self.values)
         if unknown:
-            raise ConfigError(f"compression {self.name}: no parameter {sorted(unknown)} (given: {sorted(self.values)})")
+            raise ConfigError(_s.compression_no_parameter_given(name=self.name, sorted_unknown=sorted(unknown), sorted_values=sorted(self.values)))
         self.values = {**self.values, **{k: int(v) for k, v in given.items() if v is not None}}
         if length is not None:
             self.frame_len = int(length)
@@ -198,4 +200,4 @@ class Compression(Pipe):
         if t in ("deflate", "lzs"):
             from .payload import PayloadCompression
             return PayloadCompression(name, obj)
-        raise ConfigError(f"compression {name}: type is context, deflate or lzs, not {t!r}")
+        raise ConfigError(_s.one_of(what=f"compression {name}: type", choices=('context', 'deflate', 'lzs'), got=t))

@@ -4,11 +4,11 @@ import numpy as np
 
 from ... import _accel
 from ...base import Stage
-from ...base.device import DeviceIn, streamed, SYMBOLS
-from .. import track
-from ...math.interp import peak
+from ...base.device import SYMBOLS, DeviceIn, gpu_only, streamed
 from ...math.fft import fft
-from ...base.device import gpu_only
+from ...math.interp import peak
+from .. import track
+
 
 class MPower(Stage):
     """Carrier frequency and phase of M-fold symmetric symbols by the M-th power, block estimation tracked across windows
@@ -17,7 +17,7 @@ class MPower(Stage):
 
     First class (rpps.sync). Windows sit at absolute stream positions, `window` seconds (at least
     `min_symbols`). The first window that shows the carrier acquires it: the FFT of y^M (zero padded) gives the
-    frequency, |f| < 1/(2M) cycles per symbol, and the phase at its centre. After that each window measures the
+    frequency, |f| < 1/(2M) cycles per symbol, and the phase at its center. After that each window measures the
     residual phase of y turned back by the tracked line, (angle(sum u^M) - offset) / M with u = y e^{-j phase} / |y|, and a block-rate
     loop (rpps.sync.track) carries phase and frequency on, so the correction is a line per symbol, with no staircase and no
     slips while the drift stays inside the loop. A window whose M-th power line is weaker than `gate` (its SNR: noise
@@ -29,7 +29,7 @@ class MPower(Stage):
     once every that many windows (fixed positions): DVB-S2 at 8 dB under M = 8 wants about 8000. Tracking does the
     same: a window under the gate holds the line, and the last `acquire` symbols are measured together at those
     positions, so a carrier a window can't show is still tracked (each long measurement is one update; only a long one
-    missing counts towards `relock`) rather than acquired again and again.
+    missing counts toward `relock`) rather than acquired again and again.
 
     Block based: once the loop has settled (4 windows), windows go in groups of `group` at fixed stream positions, each
     measured against the line held at its group's start, so a group is one batch of work and any block cut gives the same
@@ -104,7 +104,7 @@ class MPower(Stage):
             k, d = peak(mag[i], circular=True, log=False)
             f = (((k + d)/N + 0.5) % 1.0 - 0.5)/M
             rate = 2*np.pi*M*f
-            out.append((f, np.sum(z[i]*track.line_phasor(-rate*n/2, rate, n)), float(total[i]))) # (about the centre)
+            out.append((f, np.sum(z[i]*track.line_phasor(-rate*n/2, rate, n)), float(total[i]))) # (about the center)
         return out
 
     def _look(self, st, ahead, wins, i, group):
@@ -221,7 +221,7 @@ class MPower(Stage):
                     self._update(st, s, snap, c, self.bw if tr.windows >= self.ACQUIRE else max(self.bw, 0.6))
                 elif group > 1:
                     # Under the gate a window at a time: the line held, and measured on the last `group` windows
-                    # together at fixed positions (as it acquired); only those missing count towards acquiring again
+                    # together at fixed positions (as it acquired); only those missing count toward acquiring again
                     lo = self._long(st, e, group)
                     if lo is not None:
                         line = SimpleNamespace(**vars(tr))
@@ -249,7 +249,7 @@ class MPower(Stage):
         return out
 
     def _update(self, st, s, line, c, bw):
-        """The loop's update from a measurement s taken against `line`, centred at c"""
+        """The loop's update from a measurement s taken against `line`, centered at c"""
         M = self.order
         e = track.wrap((np.angle(s) - self.offset)/M, 2*np.pi/M)
         track.update(st.tr, track.at(line, c) + e, c, 2*np.pi/M, bw)

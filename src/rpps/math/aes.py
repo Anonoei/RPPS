@@ -9,6 +9,9 @@ side-channel safe cipher. Nothing here recovers a key.
     aes.cmac(key, message)                        16 bytes
     aes.ccm_encrypt(key, nonce, data, aad, tag_len)  -> ciphertext + tag;   aes.ccm_decrypt(...) -> data, or None if the tag fails
 """
+from .. import _strings
+
+_s = _strings.of(__name__)
 
 def _xtime(a):
     a <<= 1
@@ -41,7 +44,7 @@ _KEYS = {}
 def _expand(key):
     key = bytes(key)
     if len(key) not in _ROUNDS:
-        raise ValueError(f"AES key of 16, 24 or 32 bytes, not {len(key)}")
+        raise ValueError(_s.aes_key_of_16_24_or(len_key=len(key)))
     got = _KEYS.get(key)
     if got is not None:
         return got
@@ -67,7 +70,7 @@ _SHIFT = [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11] # state byte i o
 def encrypt_block(key, block):
     """One 16-byte block encrypted"""
     if len(block) != 16:
-        raise ValueError("AES block of 16 bytes")
+        raise ValueError(_s.aes_block_of_16_bytes())
     rk = _expand(key)
     s = [b ^ k for b, k in zip(block, rk[0])]
     for r in range(1, len(rk)):
@@ -88,7 +91,7 @@ def _xor(a, b):
 def ctr(key, counter, data):
     """`data` XORed with the keystream of the 16-byte `counter` block, which counts up (big endian, all 128 bits) per block"""
     if len(counter) != 16:
-        raise ValueError("a counter block of 16 bytes")
+        raise ValueError(_s.a_counter_block_of_16_bytes())
     n, out = int.from_bytes(counter, "big"), bytearray()
     for i in range(0, len(data), 16):
         out += _xor(data[i:i + 16], encrypt_block(key, (n & (1 << 128) - 1).to_bytes(16, "big")))
@@ -114,7 +117,7 @@ def cmac(key, message):
 def _ccm_parts(nonce, tag_len):
     L = 15 - len(nonce)
     if not 2 <= L <= 8 or tag_len not in (4, 6, 8, 10, 12, 14, 16):
-        raise ValueError("CCM: a nonce of 7 to 13 bytes and a tag of 4 to 16 bytes (even)")
+        raise ValueError(_s.ccm_a_nonce_of_7_to())
     return L
 
 def _ccm_mac(key, nonce, data, aad, tag_len, L):

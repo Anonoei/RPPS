@@ -22,19 +22,21 @@ differs from the hard decisions, or -1 when a CRC-aided decoder found no path th
 """
 import numpy as np
 
-from ... import _accel, _effort
-from .code_type import CodeType, register, as_llr, word_errors
+from ... import _accel, _effort, _strings
+from .code_type import CodeType, as_llr, register, word_errors
+
+_s = _strings.of(__name__)
 
 def _check_n(N):
     """N is a power of 2 (what `transform` checks, without building G)"""
     if N < 1 or N & (N - 1):
-        raise ValueError(f"polar: N {N} is not a power of 2")
+        raise ValueError(_s.polar_n_is_not_a_power(n=N))
 
 def transform(N):
     """G = F^(x n) for N = 2^n, uint8"""
     n = int(np.log2(N)) if N > 0 else -1
     if n < 0 or 2**n != N:
-        raise ValueError(f"polar: N {N} is not a power of 2")
+        raise ValueError(_s.polar_n_is_not_a_power(n=N))
     G = np.array([[1]], np.uint8)
     F = np.array([[1, 0], [1, 1]], np.uint8)
     for _ in range(n):
@@ -181,14 +183,14 @@ class polar(CodeType):
         transform(self.N)
         frozen = np.sort(np.asarray(frozen, dtype=np.int64))
         if len(frozen) != self.N - self.K or len(np.unique(frozen)) != len(frozen) or (len(frozen) and not 0 <= frozen[0] <= frozen[-1] < self.N):
-            raise ValueError(f"polar ({self.N}, {self.K}): needs {self.N - self.K} distinct frozen positions below {self.N}")
+            raise ValueError(_s.polar_needs_distinct_frozen_positions_below(n=self.N, k=self.K, n_k=self.N - self.K))
         self.frozen = np.zeros(self.N, bool)
         self.frozen[frozen] = True
         self.info = np.flatnonzero(~self.frozen)
         self.size, self.crc = int(size), crc
         self.width = 0 if crc is None else crc.width
         if self.width >= self.K:
-            raise ValueError(f"polar ({self.N}, {self.K}): a {self.width}-bit CRC leaves no message")
+            raise ValueError(_s.polar_a_bit_crc_leaves_no(n=self.N, k=self.K, width=self.width))
         super().__init__(log, f"polar_{self.N}_{self.K}", self.K - self.width, self.N)
 
     @classmethod
@@ -199,7 +201,7 @@ class polar(CodeType):
         else:
             order = obj.get("order", "pw")
             if order not in ORDERS:
-                raise ValueError(f"polar: order {order!r}, one of {sorted(ORDERS)} (or give \"frozen\")")
+                raise ValueError(_s.polar_order_one_of_or_give(order=order, sorted_orders=sorted(ORDERS)))
             frozen = ORDERS[order](n, float(obj.get("design_db", 0.0)))[:n - k]
         crc = None
         if obj.get("crc"):

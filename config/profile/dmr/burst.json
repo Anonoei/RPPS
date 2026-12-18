@@ -7,8 +7,8 @@
     "patterns (base station, mobile, direct mode slot 1 or 2; voice or data), matched in phase (a voice pattern is its",
     "data pattern inverted, so the sense must be known) and published as `word`;",
     "the burst is the 54 symbols before it, the sync, and the 54 after, scaled by the sync's +-3.",
-    "Every burst's slot type (Golay (20,8), its halves on either side of the sync) gives the colour code and data",
-    "type; a data burst's 196 information bits (both sides) are deinterleaved and BPTC (196,96) decoded to 12 octets.",
+    "Every burst's slot type (Golay (20,8), its halves on either side of the sync) gives the color code and data type;",
+    "a data burst's 196 information bits (both sides) are deinterleaved and BPTC (196,96) decoded to 12 octets.",
     "A CSBK (the slot type says so) is read again with its fields, its CRC checking it.",
     "Out come the slot types, the data bursts' octets and the CSBKs as messages;",
     "the CACH between bursts and voice payloads are not read. The capture is the channel at `sps` samples a symbol,",
@@ -16,6 +16,14 @@
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 9.1, 9.3.6, B.1.1, B.3.1",
   "tags": ["dmr"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.2"},
   "defaults": {
@@ -26,7 +34,7 @@
         "no gate, the phase alone, tracked)"
       ],
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }
@@ -39,13 +47,13 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
-    {"wave": "fm", "h": 0.27, "step": 0.894427191},
+    {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
     {"wave": "shape", "pulse": "rc/0p20_frequency"},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "bs_voice": "dmr_bs_voice",
         "bs_data": "dmr_bs_data",
         "ms_voice": "dmr_ms_voice",
@@ -58,6 +66,7 @@
       "before": 54,
       "length": 132,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.8
     },
@@ -76,17 +85,17 @@
       "known": [{"range": [108, 156], "sequence": {"step": "fs"}}],
       "branches": {
         "slot": [
-          {"code": "block", "id": "golay", "name": "golay/20_8"},
+          {"code": "fec", "id": "golay", "name": "golay/20_8"},
           {"link": "header", "id": "slot_type", "name": "dmr_slot_type"}
         ],
         "data": [
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "info", "name": "dmr_bptc"}
         ],
         "csbk": [
           {"code": "interleave", "id": "csbk_deinterleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "csbk_bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "csbk_bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "csbk", "name": "dmr_csbk"}
         ]
       },

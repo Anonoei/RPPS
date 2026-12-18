@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.fixture
 def rng():
     return np.random.default_rng(7)

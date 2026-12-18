@@ -16,39 +16,169 @@ Each module imports only those listed above it:
     keys        The keys a definition or a step takes, declared and checked
     listing     What there is: `ls`, tags per file, and what selected paths use
     loading     Definitions loaded into objects
+    links       What a profile's or a system's link is by design ("link"), and what has which
     write       Definitions written
 """
 from ..errors import ConfigError, ConfigWarning
-from . import common, current, paths, registry, disk, reading, selection, files, definitions, params, keys, listing, loading, write
-from .common import (BYTE_ORDER, _HERE, PATH_CONFIG, BUILTIN, _NAME, KEEP, close, 
-    suggest, LISTED, hint, _copy)
-from .current import (_env_paths, _check_name, search_memo, _ENV_CACHE, _PROCESS_KEPT)
-from .paths import (SHIPPED_ONLY, add_config_path, remove_config_path, path_name, config_paths, select_paths, 
-    _check_paths, use_shipped, roots)
-from .registry import (Domain, register_domain, _LAZY_DOMAINS, _ensure, domains, EXAMPLE)
-from .disk import (SNAPSHOT_FORMAT, _Snap, cache_dir, _snapshot_file, _read_tree, 
-    snapshot, snapshot_status, clear_snapshots, roots_all, _load_snapshot, _save_snapshot, 
-    _snap, _auto, _isdir, _isfile, _subdirs, _pmap, _scan_dir, 
-    _walk, _entry_mtime, _fingerprint, recording, is_recording)
-from .reading import (read_raw, _prefetch, _snap_file, _json, _variant, _exists, variants, 
-    _head)
-from .selection import (selected_paths, selecting, _effective, _tag_tuple, select_tags, 
-    selected_tags, _check_tags, restore, state, tags, tag_children, expand_tags)
-from .files import (layers, find_file, find_config, _roots, _files, _resolved, _real, 
-    _index, _lookup, _parts, config_cache, frozen, _drop, shared, locate, find)
-from .definitions import (read, table_rows, _CHOSEN_KEYS, chosen_branches, _branched, _written_out, 
-    _NOT_INHERITED, place, base_of, file_base, _parent, merge, STEP_KINDS, step_id, patch_steps, 
-    _deep, join_comments, _stamp, expand, _current, stamp, watching, seen, unchanged, _expand, spliced, _splice, 
-    _use, _filled)
-from .params import (declared, examples, resolve, _from_table, _choice, _TYPES, typed, 
-    chosen, _uses_params, _subst, _FUNCS, evaluate, _Refused, _refuse, _BINS, _UNARY, 
-    _CMPS, _GLOBALS, _compile)
-from .keys import (Keys, unused, warn_unused, DEFINITION_KEYS, load_obj, _BadValue, 
-    _bad_definition, TYPES, Key, _is, declare_definition, definition_keys, 
-    validate_keys)
-from .listing import (ls, _ls, _NOT_REFS, _in_selected_paths, _selected_used, _named, 
-    in_path, file_tags, map_tags)
-from .loading import (tagged, _RESOLVED_KEPT, resolve_file, load, load_ref, load_given)
-from .write import (new, _FIRST, WIDTH, format_json, _has_bundles, comment_lines, _format_comment, 
-    save, _plain, _destination, file_obj, LOG_CODING, LOG_CODING_TYPES, LOG_SCRAM, LOG_MOD, 
-    LOG_MOD_CONST)
+from . import common, current, definitions, disk, files, keys, listing, loading, params, paths, reading, registry, selection, write
+from . import links as _links_module
+from .common import _HERE, _NAME, BUILTIN, BYTE_ORDER, KEEP, LISTED, PATH_CONFIG, _copy, close, hint, suggest
+from .current import _ENV_CACHE, _PROCESS_KEPT, _check_name, _env_paths, search_memo
+from .definitions import (
+    _CHOSEN_KEYS,
+    _NOT_INHERITED,
+    STEP_KINDS,
+    _branched,
+    _current,
+    _deep,
+    _expand,
+    _filled,
+    _parent,
+    _splice,
+    _stamp,
+    _use,
+    _written_out,
+    base_of,
+    chosen_branches,
+    expand,
+    file_base,
+    join_comments,
+    merge,
+    patch_steps,
+    place,
+    read,
+    seen,
+    spliced,
+    stamp,
+    step_id,
+    table_rows,
+    unchanged,
+    watching,
+)
+from .disk import (
+    SNAPSHOT_FORMAT,
+    _auto,
+    _entry_mtime,
+    _fingerprint,
+    _isdir,
+    _isfile,
+    _load_snapshot,
+    _pmap,
+    _read_tree,
+    _save_snapshot,
+    _scan_dir,
+    _Snap,
+    _snap,
+    _snapshot_file,
+    _subdirs,
+    _walk,
+    cache_dir,
+    clear_snapshots,
+    is_recording,
+    recording,
+    roots_all,
+    snapshot,
+    snapshot_status,
+)
+from .files import (
+    _drop,
+    _files,
+    _index,
+    _lookup,
+    _parts,
+    _real,
+    _resolved,
+    _roots,
+    config_cache,
+    find,
+    find_config,
+    find_file,
+    frozen,
+    layers,
+    locate,
+    shared,
+)
+from .keys import (
+    DEFINITION_KEYS,
+    TYPES,
+    Key,
+    Keys,
+    _bad_definition,
+    _BadValue,
+    _is,
+    declare_definition,
+    definition_keys,
+    load_obj,
+    unused,
+    validate_keys,
+    warn_unused,
+)
+from .links import check_link, link_of, linked, links
+from .listing import _NOT_REFS, _in_selected_paths, _ls, _named, _selected_used, file_tags, in_path, ls, map_tags
+from .loading import _RESOLVED_KEPT, load, load_given, load_ref, resolve_file, tagged
+from .params import (
+    _BINS,
+    _CMPS,
+    _FUNCS,
+    _GLOBALS,
+    _TYPES,
+    _UNARY,
+    _choice,
+    _compile,
+    _from_table,
+    _refuse,
+    _Refused,
+    _subst,
+    _uses_params,
+    chosen,
+    declared,
+    evaluate,
+    examples,
+    resolve,
+    typed,
+)
+from .paths import (
+    SHIPPED_ONLY,
+    _check_paths,
+    add_config_path,
+    config_paths,
+    path_name,
+    remove_config_path,
+    roots,
+    select_paths,
+    use_shipped,
+)
+from .reading import _exists, _head, _json, _prefetch, _snap_file, _variant, read_raw, variants
+from .registry import _LAZY_DOMAINS, EXAMPLE, Domain, _ensure, domains, register_domain
+from .selection import (
+    _check_tags,
+    _effective,
+    _tag_tuple,
+    expand_tags,
+    restore,
+    select_tags,
+    selected_paths,
+    selected_tags,
+    selecting,
+    state,
+    tag_children,
+    tags,
+)
+from .write import (
+    _FIRST,
+    LOG_CODING,
+    LOG_CODING_TYPES,
+    LOG_MOD,
+    LOG_MOD_CONST,
+    LOG_SCRAM,
+    WIDTH,
+    _destination,
+    _format_comment,
+    _has_bundles,
+    _plain,
+    comment_lines,
+    file_obj,
+    format_json,
+    new,
+    save,
+)

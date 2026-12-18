@@ -10,7 +10,7 @@ Each profile's "requires" (config/profile, rpps.profile) says, as expressions ov
     sps           samples a symbol of its input, where the profile has no `sps` param (its choices differ)
     min_samples   enough samples for one message
     input         "baseband" (complex samples of the channel, default) or "audio" (an FM channel's audio: AX.25)
-    from_cf       params that follow from the signal's centre frequency `cf` (BLE's advertising channel, NR's fc)
+    from_cf       params that follow from the signal's center frequency `cf` (BLE's advertising channel, NR's fc)
     band          the radio bands it is used in, [[low, high], ...] [Hz] (optional: where what the signal is fixes them, as
                   DME's or GPS's; not where anyone may use a waveform anywhere)
 
@@ -39,7 +39,7 @@ They narrow a search, too: what a signal was measured to be rules out the profil
               whose frames vary (DVB-S2's short frames) can decode from less, so a search that may see those leaves it out
     input     "baseband" or "audio"
     cf        the signal's carrier [Hz]: in one of the profile's bands (`rp.profile.settings.catalogue.BANDS` False: not
-              held against them, for a recording whose centre is a converter's output). 0 is a recording that doesn't say
+              held against them, for a recording whose center is a converter's output). 0 is a recording that doesn't say
 A measure not given rules nothing out; neither does one a profile can't say (a width before its open rate is known).
 
 What was measured also picks choices: a param that says "from" has the one choice `matched` gives for it:
@@ -57,7 +57,7 @@ waiting for a survey to box and identify a signal there.
 
 A param that says `"reach": true` is a range of carrier offsets the profile searches (its sync signals are found by it):
 a search that found no sync in the channel runs the profile again with it as wide as the channel leaves room about the
-box (`settings.framed.REACH` at most), where the box's centre is a fragment's.
+box (`settings.framed.REACH` at most), where the box's center is a fragment's.
 
 A search also tries no branch twice. The params a profile's "detect" searches or learns are left to it (`variants`: one
 candidate, not one a value), and a profile marked "identify": false, whose signals another finds itself (dvbt/native beside
@@ -66,30 +66,34 @@ dvbt/auto), isn't one of `candidates`' unless named; it loads by name as any doe
 import itertools
 import math
 import re
+
 from pysdrlib import units
 
-from .. import _config
-from ..errors import ConfigError
-from .profile import ls
-from . import settings
+from .. import _cache, _config, _strings
 from .._sentinel import SENTINEL
+from ..errors import ConfigError
+from . import settings
+from .profile import ls
+
+_s = _strings.of(__name__)
 
 KEYS = ("baud", "Fs", "bw", "min_samples") # Every profile's requires has these, in this order (each may use those before)
-OTHER = ("min_bw", "input", "from_cf", "sps", "band", "channels", "comment")
+OTHER = ("min_bw", "input", "fm", "from_cf", "sps", "band", "channels", "comment")
 INPUTS = ("baseband", "audio")
 FIELDS = {"mod": ("mod", "constellation"), "rolloff": ("rolloff", "pulse"), # What a param can be picked by ("from"),
           "baud": ("baud",), "bw": ("bw",), "cf": ("cf",)}                  # and the fields a choice says it in
 
 class ProfileInfo:
-    """A profile, described: name, comment, ref, tags, params ({name: {"default", "comment", and "choices" when it has them}}), requires (evaluated:
+    """A profile, described: name, comment, ref, tags, link ({field: [values]}: rp.linked), params ({name: {"default", "comment", and "choices" when it has them}}), requires (evaluated:
     baud, Fs, bw, min_samples, None where they wait for a baud not given; input; from_cf as written; comment), kinds (the
     message kinds it gives, sorted: what `Profile.rx(kinds=...)` and the Decoder take; the profile is built, with the params
     given, when first asked)"""
-    __slots__ = ("name", "comment", "ref", "tags", "params", "requires", "_given", "_kinds")
-    FIELDS = ("name", "comment", "ref", "tags", "params", "requires", "kinds")
+    __slots__ = ("name", "comment", "ref", "tags", "link", "params", "requires", "_given", "_kinds")
+    FIELDS = ("name", "comment", "ref", "tags", "link", "params", "requires", "kinds")
 
-    def __init__(self, name, comment, ref, tags, params, requires, given=None):
-        self.name, self.comment, self.ref, self.tags, self.params, self.requires = name, comment, ref, tags, params, requires
+    def __init__(self, name, comment, ref, tags, link, params, requires, given=None):
+        self.name, self.comment, self.ref, self.tags, self.link = name, comment, ref, tags, link
+        self.params, self.requires = params, requires
         self._given, self._kinds = dict(given or {}), None
 
     @property
@@ -112,24 +116,24 @@ def requirements(req, values, baud=None, name="profile"):
     your own without one says nothing: every value None"""
     unknown = set(req) - set(KEYS) - set(OTHER)
     if unknown:
-        raise ConfigError(f"{name}: requires has no {sorted(unknown)} (takes {list(KEYS + OTHER)})")
+        raise ConfigError(_s.requires_has_no_takes(name=name, sorted_unknown=sorted(unknown), list_keys_other=list(KEYS + OTHER)))
     if req.get("input", "baseband") not in INPUTS:
-        raise ConfigError(f"{name}: requires input {req['input']!r}, not one of {list(INPUTS)}")
+        raise ConfigError(_s.requires_input_not_one_of(name=name, req_input=req['input'], list_inputs=list(INPUTS)))
     band = req.get("band")
     if band is not None and not (isinstance(band, list) and all(isinstance(b, list) and len(b) == 2 and b[0] < b[1] for b in band)):
-        raise ConfigError(f"{name}: requires band is [[low, high], ...] in Hz, not {band!r}")
+        raise ConfigError(_s.requires_band_is_low_high_in(name=name, band=band))
     out = {"input": req.get("input", "baseband"), "from_cf": dict(req.get("from_cf") or {}), "comment": req.get("comment"),
            "band": None if band is None else [[float(a), float(b)] for a, b in band]}
     at = req.get("channels")
     if at is not None and not (isinstance(at, list) and all(isinstance(f, (int, float)) and f > 0 for f in at)):
-        raise ConfigError(f"{name}: requires channels is [carrier, ...] in Hz, not {at!r}")
+        raise ConfigError(_s.requires_channels_is_carrier_in_hz(name=name, at=at))
     out["channels"] = None if at is None else [float(f) for f in at]
     v = dict(values)
     for k in KEYS:
         e = req.get(k)
         if k == "baud" and baud is not None:
             if e is not None and not math.isclose(float(_config.evaluate(e, v, f"{name} requires")), float(baud), rel_tol=1e-3):
-                raise ValueError(f"{name}: its rate is set ({e}), not {baud:g}")
+                raise ValueError(_s.its_rate_is_set_not(name=name, e=e, baud=baud))
             val = float(baud)
         elif e is None:
             val = None
@@ -152,6 +156,8 @@ def requirements(req, values, baud=None, name="profile"):
         out["min_bw"] = None if e is None else float(e)
     except TypeError: # Waits for a baud not given
         out["min_bw"] = None
+    e = req.get("fm") # (a profile that takes an FM channel's audio: the deviation an Encoder sends that audio with, 0 for none)
+    out["fm"] = float((_config.evaluate(e, v, f"{name} requires") if isinstance(e, str) else e) or 0)
     return out
 
 def _definition(name):
@@ -164,19 +170,40 @@ def _definition(name):
         return memo[key]
     file = _config.find("profile", name)
     if file is None:
-        raise FileNotFoundError(f"profile/{name}: not found{_config.hint('profile', name, _config.ls('profile'))}")
+        raise FileNotFoundError(_s.profile_not_found(name=name, config_hint_profile=_config.hint('profile', name, _config.ls('profile'))))
     obj = _config.read(file)
     if memo is not None:
         memo[key] = obj
     return obj
 
 def info(name, baud=None, **params):
-    """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`"""
+    """A profile described (ProfileInfo), its requires evaluated with these params (the defaults otherwise) and `baud`.
+    Within a search (rp.code.sharing) it is worked out once for a profile, baud and params, and shared: not to be changed"""
+    from ..code.coding import search_memo
+    memo = search_memo()
+    key = ("profile info", name, baud, repr(sorted(params.items())), _config.state())
+    if memo is None: # (outside a search: kept for the next one, until the definitions change)
+        return _info_kept(key, name, baud, tuple(params.items()))
+    if key not in memo:
+        memo[key] = _info_kept(key, name, baud, tuple(params.items()))
+    return memo[key]
+
+def _info_kept(key, name, baud, params):
+    try:
+        return _kept(key, name, baud, params)
+    except TypeError: # (a param that cannot be hashed: not kept)
+        return _info(name, baud, **dict(params))
+
+@_cache.cached("SMALL")
+def _kept(key, name, baud, params):
+    return _info(name, baud, **dict(params))
+
+def _info(name, baud=None, **params):
     obj = _definition(name)
     decl = obj.get("params") or {}
     unknown = set(params) - set(decl)
     if unknown:
-        raise ConfigError(f"profile/{name}: no params {sorted(unknown)} (has {sorted(decl)})")
+        raise ConfigError(_s.profile_no_params_has(name=name, sorted_unknown=sorted(unknown), sorted_decl=sorted(decl)))
     check_from(obj, f"profile/{name}")
     values = {**_config.declared(obj), **params}
     _config.typed(obj, values, f"profile/{name}")
@@ -184,18 +211,23 @@ def info(name, baud=None, **params):
     req = obj.get("requires") or {}
     stray = set(req.get("from_cf") or {}) - set(decl)
     if stray:
-        raise ConfigError(f"profile/{name}: requires from_cf sets {sorted(stray)}, not params (has {sorted(decl)})")
+        raise ConfigError(_s.profile_requires_from_cf_sets_not(name=name, sorted_stray=sorted(stray), sorted_decl=sorted(decl)))
     ps = {k: {"default": v.get("default") if isinstance(v, dict) else v,
               "comment": v.get("comment") if isinstance(v, dict) else None,
               **({"choices": list(v["choices"])} if isinstance(v, dict) and "choices" in v else {})} for k, v in decl.items()}
-    return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []), ps,
+    return ProfileInfo(name, obj.get("comment", ""), obj.get("ref"), list(obj.get("tags") or []),
+                       _config.check_link(obj.get("link"), f"profile/{name}"), ps,
                        requirements(req, values, baud, f"profile/{name}"), params)
+
+def _requires(name, baud=None, **params):
+    """`info(...).requires`: it holds every profile against every signal. Not to be changed"""
+    return info(name, baud, **params).requires
 
 def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTINEL, cf=None, **params):
     """Why a signal measured so can't be profile `name` (with these params): a str, or None when it may be (see module)"""
     if tol is SENTINEL:
         tol = settings.catalogue.TOL
-    r = info(name, **params).requires
+    r = _requires(name, **params)
     if input is not None and input != r["input"]:
         return f"it takes {r['input']}, not {input}"
     if cf and r["band"] is not None and settings.catalogue.BANDS and not any(a <= float(cf) <= b for a, b in r["band"]):
@@ -205,7 +237,7 @@ def fits(name, baud=None, bw=None, Fs=None, seconds=None, input=None, tol=SENTIN
             if not math.isclose(r["baud"], float(baud), rel_tol=tol):
                 return f"its rate is {r['baud']:g}, not {float(baud):g}"
         else: # An open rate: what it needs at this one
-            r = info(name, baud=baud, **params).requires
+            r = _requires(name, baud=baud, **params)
     if bw is not None and r["bw"] is not None and float(bw) > r["bw"]*(1 + tol):
         return f"its channel is {r['bw']:g} Hz wide, not {float(bw):g}"
     if bw is not None and r["min_bw"] is not None and float(bw) < r["min_bw"]:
@@ -225,6 +257,26 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
     measured = {"baud": baud, "bw": bw, **(measured or {})}
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
             if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
+
+def explain(baud=None, bw=None, cf=None, names=None, limit=SENTINEL):
+    """Which profiles a signal measured so may be, and why it is not the nearest of the others: {"fits": [names], "near":
+    [(name, why)]}. `fits` and the reasons are `fits`'s, with each profile's default params; the `limit` nearest of the
+    rest are given: those used at `cf` first, then by how far their rate (or bandwidth) is from the measured one"""
+    if limit is SENTINEL:
+        limit = settings.catalogue.NEAR
+    ok, near = [], []
+    for name in (_names() if names is None else names):
+        try:
+            why, r = fits(name, baud=baud, bw=bw, cf=cf), info(name).requires
+        except Exception: # (one that does not read is not tried)
+            continue
+        if why is None:
+            ok.append(name)
+            continue
+        here = bool(cf) and r["band"] is not None and any(a <= float(cf) <= b for a, b in r["band"])
+        far = min((abs(math.log(float(m)/r[k])) for k, m in (("baud", baud), ("bw", bw)) if m and r[k]), default=math.inf)
+        near.append(((not here, far, name), name, why))
+    return {"fits": ok, "near": [(name, why) for _, name, why in sorted(near)[:limit]]}
 
 def channels(cf, Fs, names=None):
     """[(name, offset, bandwidth)], in Hz: the fixed carriers ("requires" channels) of profiles `names` (default: those a
@@ -252,7 +304,7 @@ def unreachable(name):
             for b in (s.get("branches") or {}).values():
                 yield from flat(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
     steps = list(flat(obj.get("steps") or []))
-    if any(s.get("code") in ("conv", "block") or (s.get("sync") == "frame" and s.get("header")) for s in steps):
+    if any(s.get("code") == "fec" or (s.get("sync") == "find_word" and s.get("header")) for s in steps):
         return None
     r = info(name).requires
     if all(r[k] is not None for k in ("baud", "Fs", "bw")):
@@ -389,12 +441,11 @@ def check_from(obj, where):
             continue
         what = spec["from"]
         if what not in FIELDS:
-            raise ConfigError(f"{where}: param {k}: \"from\" is one of {list(FIELDS)}, not {what!r}")
+            raise ConfigError(_s.one_of(what=f'{where}: param {k}: "from"', choices=list(FIELDS), got=what))
         if not spec.get("choices"):
-            raise ConfigError(f"{where}: param {k}: \"from\" picks one of its \"choices\", and it has none")
+            raise ConfigError(_s.param_from_picks_one_of_its(where=where, k=k))
         if what != "mod" and (bad := [c for c, v in _compared(spec) if _number(v) is None]):
-            raise ConfigError(f"{where}: param {k}: \"from\": the choices {bad} give no number to compare a measured "
-                              f"{what} with (a \"{what}\" field)")
+            raise ConfigError(_s.param_from_the_choices_give_no(where=where, k=k, bad=bad, what=what))
 
 def combinations(decl, params, limit=64):
     """Every combination of the "choices" of `params` (of a definition's declared params, `decl`), each param's default

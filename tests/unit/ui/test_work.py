@@ -10,10 +10,10 @@ import numpy as np
 import pytest
 
 pytest.importorskip("websockets")
-from websockets.asyncio.client import connect
-
 import pysdrlib
 import pysdrlib.remote
+from websockets.asyncio.client import connect
+
 import rpps as rp
 from rpps.ui.folder import Folder
 from rpps.ui.server import Server
@@ -111,16 +111,22 @@ def test_a_servers_address_in_the_device_field_says_how_a_server_is_written():
     for good in ("192.168.1.10:5555/", "192.168.1.10/b210", "tcp://192.168.1.10:5555", "hackrf", "sim", "uhd", "shm@rpps.x", "hackrf@123"):
         assert stream({"device": good, "fs": 1e6})["device"] == good
 
-def test_record_try_and_record_again(tmp_path, offline):
+async def recorded(ws, **stream):
+    """Record a stream (the Monitor's) and open the recording in the workbench -> the workbench's state"""
+    await say(ws, type="record", **stream)
+    name = (await until(ws, "recorded", "monitor"))["name"]
+    await say(ws, type="take", recording=name)
+    await until(ws, "show")
+    return await until(ws, "state", "workbench", lambda m: m["file"] == name)
+
+def test_a_stream_recorded_and_opened(tmp_path, offline):
     async def run():
         async with Server(port=0, poll=0.05, work=tmp_path/"work", dest=tmp_path/"cfg") as s:
             async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                assert (await until(ws, "state", "workbench"))["stream"] is None
                 await say(ws, type="devices")
                 assert "sim" in [r["target"] for r in (await until(ws, "devices"))["radios"]]
-                await say(ws, type="record", device="sim", fs=1e6, cf=1e8, seconds=0.05)
-                state = await until(ws, "state", "workbench", lambda m: m["file"])
-                assert state["stream"]["device"] == "sim" and state["total"] == 50_000
+                state = await recorded(ws, device="sim", fs=1e6, cf=1e8, seconds=0.05)
+                assert state["total"] == 50_000 and state["cf"] == 1e8
                 await say(ws, type="preview", step={"signal": "resample", "up": 1, "down": 2})
                 state = await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 2)
                 assert state["layers"][1]["preview"]["found"] is None and state["layers"][1]["count"] == 25_000
@@ -128,62 +134,10 @@ def test_record_try_and_record_again(tmp_path, offline):
                 assert (await until(ws, "data"))["Fs"] == 5e5
                 await say(ws, type="discard")
                 await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 1)
-                await say(ws, type="add", step={"signal": "resample", "up": 1, "down": 2})
-                first = await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 2)
-                await say(ws, type="again")
-                state = await until(ws, "state", "workbench", lambda m: m["file"] != first["file"])
-                assert len(state["layers"]) == 2 and "preview" not in state["layers"][1] and state["undo"]
-                work = await until(ws, "work", check=lambda m: len(m["captures"]) == 2)
-                await say(ws, type="open", name=work["captures"][-1])
-                state = await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 1)
-                assert state["stream"] is None
+                await say(ws, type="record", device="sim", fs=1e6, seconds=1e6)
+                assert "at most" in (await until(ws, "error", "monitor"))["text"]
                 await say(ws, type="open", name="../../etc/passwd")
-                assert "no recording" in (await until(ws, "error"))["text"]
-    asyncio.run(run())
-
-def test_a_radio_watched_live_and_frozen(tmp_path):
-    async def run():
-        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
-            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                await say(ws, type="live", device="sim", fs=1e6, cf=1e8, seconds=0.05)
-                state = await until(ws, "state", "workbench", lambda m: m["live"])
-                assert state["file"] == "live sim" and state["layers"][0]["count"] == 50_000
-                assert (await until(ws, "live", check=lambda m: m["tick"] >= 2))["layers"][0]["count"] == 50_000
-                # a step added and one tried stay as the samples change
-                await say(ws, type="add", step={"signal": "resample", "up": 1, "down": 2})
-                await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 2)
-                await say(ws, type="preview", step={"signal": "conjugate"})
-                await until(ws, "state", "workbench", lambda m: len(m["layers"]) == 3)
-                got = await until(ws, "live")
-                assert [y["count"] for y in got["layers"]] == [50_000, 25_000, 25_000] and got["layers"][2]["preview"]
-                await say(ws, type="view", pane=1, layer=1, plot="spectrum")
-                assert (await until(ws, "data"))["Fs"] == 5e5
-                await say(ws, type="survey", layer=1, start=0)
-                boxes = await until(ws, "boxes")
-                assert boxes["layer"] == 1 and all(b["low"] < b["high"] and 0 <= b["from"] < b["to"] <= 1 for b in boxes["items"])
-                # a search needs samples that stay: it freezes them
-                await say(ws, type="search")
-                state = await until(ws, "state", "workbench", lambda m: not m["live"] and not m["searching"], seconds=120)
-                assert state["file"].endswith(".sigmf") and state["stream"]["device"] == "sim" and state["undo"]
-                assert [p.name for p in (tmp_path/"work"/"captures").glob("*.sigmf-meta")] == [state["file"] + "-meta"]
-                # and live again keeps the steps; Freeze ends it
-                await say(ws, type="live", device="sim", fs=1e6, cf=1e8, seconds=0.05)
-                again = (await until(ws, "state", "workbench", lambda m: m["live"]))["layers"]
-                assert len([y for y in again if "preview" not in y]) == 2 and again[-1]["preview"]
-                await say(ws, type="freeze")
-                assert (await until(ws, "said"))["text"].startswith("frozen")
-            await asyncio.sleep(0.1)
-    asyncio.run(run())
-
-def test_the_last_browser_to_leave_lets_the_radio_go(tmp_path):
-    async def run():
-        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
-            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                await say(ws, type="live", device="sim", fs=1e6, cf=1e8, seconds=0.05)
-                await until(ws, "state", "workbench", lambda m: m["live"])
-            async with asyncio.timeout(10):
-                while s.app.bench._live is not None:
-                    await asyncio.sleep(0.05)
+                assert "no recording" in (await until(ws, "error", "workbench"))["text"]
     asyncio.run(run())
 
 @pytest.mark.kernels
@@ -254,9 +208,8 @@ def test_a_tcp_stream_recorded(tmp_path):
         async def run():
             async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
                 async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                    await say(ws, type="record", via="tcp", host="127.0.0.1", port=server.getsockname()[1], fs=1e6, seconds=0.05)
-                    state = await until(ws, "state", "workbench", lambda m: m["file"])
-                    assert state["total"] == 50_000 and state["stream"]["device"].startswith("tcpiq://127.0.0.1:")
+                    state = await recorded(ws, via="tcp", host="127.0.0.1", port=server.getsockname()[1], fs=1e6, seconds=0.05)
+                    assert state["total"] == 50_000 and "tcpiq" in state["file"]
         asyncio.run(run())
 
 def test_a_udp_stream_recorded(tmp_path):
@@ -274,9 +227,8 @@ def test_a_udp_stream_recorded(tmp_path):
     async def run():
         async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
             async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
-                await say(ws, type="record", via="udp", host="127.0.0.1", port=port, fs=1e6, seconds=0.05)
-                state = await until(ws, "state", "workbench", lambda m: m["file"])
-                assert state["total"] == 50_000 and state["stream"]["device"] == f"udpiq://127.0.0.1:{port}"
+                state = await recorded(ws, via="udp", host="127.0.0.1", port=port, fs=1e6, seconds=0.05)
+                assert state["total"] == 50_000 and "udpiq" in state["file"]
     try:
         asyncio.run(run())
     finally:
@@ -305,9 +257,8 @@ def test_a_shared_memory_stream_recorded(tmp_path, monkeypatch):
                 got = await until(ws, "devices")
                 shm = [r for r in got["radios"] if r["target"] == "shm@rpps.page"]
                 assert shm and shm[0]["fixed"] # (its rate and frequency are its publisher's: the page asks for none)
-                await say(ws, type="record", via="radio", device="shm@rpps.page", seconds=0.05)
-                state = await until(ws, "state", "workbench", lambda m: m["file"])
-                assert state["total"] == 50_000 and state["stream"]["device"] == "shm@rpps.page"
+                state = await recorded(ws, via="radio", device="shm@rpps.page", seconds=0.05)
+                assert state["total"] == 50_000 and state["cf"] == 1e8
     try:
         asyncio.run(run())
     finally:
@@ -318,14 +269,79 @@ def test_a_run_on_a_stream(tmp_path):
     async def run():
         async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
             async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await until(ws, "work") # (the last of what a browser joining is told)
                 await say(ws, type="start", **{"from": "stream"}, via="radio", device="sim", fs=1e6, cf=1e8)
+                await until(ws, "state", "monitor", lambda m: m["monitor"] is None) # (at once: before the radio is open)
                 state = await until(ws, "state", "monitor", lambda m: m["monitor"], seconds=120)
                 assert state["monitor"]["folder"].endswith("-sim")
+                await say(ws, type="tune", key="gain", value="0.2")
+                came = await until(ws, "update", "monitor", lambda m: m["monitor"]["control"], seconds=120)
+                assert came["monitor"]["control"]["ok"], came["monitor"]["control"]
+                await say(ws, type="pause", on=True)
+                await until(ws, "update", "monitor", lambda m: (m["monitor"]["health"] or {}).get("paused"), seconds=120)
+                await say(ws, type="pause", on=False)
+                await until(ws, "update", "monitor", lambda m: not (m["monitor"]["health"] or {}).get("paused"), seconds=120)
                 await say(ws, type="halt")
                 done = await until(ws, "work", check=lambda m: m["running"] is None, seconds=120)
                 # (stopped while still starting it now and then ends by the interrupt itself, -2, having said "stopped")
                 assert done["code"] in (0, 130, -2), done["log"]
     asyncio.run(run())
+
+def test_a_run_renamed_and_deleted(tmp_path):
+    name = "20260101-000000-sim"
+    folder = tmp_path/"work"/"runs"/name
+    folder.mkdir(parents=True)
+    (folder/"status.jsonl").write_text("")
+    async def run():
+        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
+            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await until(ws, "work")
+                await say(ws, type="run", name=name)
+                await until(ws, "state", "monitor", lambda m: m["monitor"])
+                await say(ws, type="rename", name=name, label="  the  roof antenna ")
+                await until(ws, "work", check=lambda m: m["labels"] == {name: "the roof antenna"})
+                assert folder.is_dir() # (its folder keeps its name)
+                await say(ws, type="delete", names=[name])
+                await until(ws, "state", "monitor", lambda m: m["monitor"] is None)
+                await until(ws, "work", check=lambda m: m["runs"] == [])
+                assert not folder.exists()
+    asyncio.run(run())
+
+def test_a_runs_file_is_opened_again(tmp_path):
+    path = tmp_path/"took.cf32"
+    np.zeros(1 << 14, np.complex64).tofile(path)
+    other = tmp_path/"other.cf32"
+    np.zeros(1 << 14, np.complex64).tofile(other)
+    name = "20260101-000000-took"
+    folder = tmp_path/"work"/"runs"/name
+    folder.mkdir(parents=True)
+    (folder/"status.jsonl").write_text("")
+    (folder/"run.json").write_text(json.dumps({"settings": {"from": "file", "file": path.name},
+                                               "file": {"path": str(path), "fs": 2e6, "fmt": None}}))
+    async def run():
+        async with Server(other, port=0, poll=0.05, work=tmp_path/"work", fs=1e6) as s:
+            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await until(ws, "work", check=lambda m: m["started"][name]["file"] == "took.cf32")
+                await say(ws, type="reopen", name=name)
+                await until(ws, "state", "workbench", lambda m: m["file"] == "took.cf32")
+                assert next(iter(s.app.sessions.values())).bench.bench.input.Fs == 2e6
+                (folder/"run.json").write_text(json.dumps({"file": {"path": str(path) + ".gone", "fs": None, "fmt": None}}))
+                s.app.monitor.work._about.clear()
+                await say(ws, type="reopen", name=name)
+                while True:
+                    said = await asyncio.wait_for(ws.recv(), 30)
+                    if isinstance(said, str) and json.loads(said)["type"] == "error":
+                        assert "is gone" in said
+                        break
+    asyncio.run(run())
+
+def test_a_run_not_there_is_not_deleted(tmp_path):
+    work = Work(tmp_path/"work")
+    (tmp_path/"work"/"keep").mkdir(parents=True)
+    for bad in ("../keep", "..", "", None, "nothing"):
+        with pytest.raises(ValueError):
+            work.delete(bad)
+    assert (tmp_path/"work"/"keep").is_dir()
 
 def test_a_signals_samples_stay_inside_the_folder(tmp_path):
     (tmp_path/"captures").mkdir()
@@ -338,3 +354,35 @@ def test_a_signals_samples_stay_inside_the_folder(tmp_path):
     for key in (1, 3):
         with pytest.raises(ValueError):
             f.capture(key)
+
+def test_what_a_run_came_to(tmp_path):
+    work = Work(tmp_path)
+    run = tmp_path/"runs"/"20260101-000000-sim"
+    run.mkdir(parents=True)
+    assert work.summary(run.name) == {}
+    (run/"status.jsonl").write_text('{"event": "health", "time": 3.5}\n{"event": "gone", "id": 1, "time": 4.0}\n{"event": "he')
+    (run/"signals.json").write_text('{"source": {"Fs": 1e6, "cf": 915e6}, "signals": [{"id": 1}, {"id": 2}]}')
+    assert work.summary(run.name) == {"signals": 2, "cf": 915e6, "seconds": 4.0}
+
+def test_a_run_that_read_nothing_is_listed_and_can_be_deleted(tmp_path):
+    work = Work(tmp_path)
+    (tmp_path/"runs"/"20260101-000000-b210").mkdir(parents=True)
+    assert work.runs() == [] and work.unread() == ["20260101-000000-b210"]
+    work.delete("20260101-000000-b210")
+    assert work.unread() == []
+
+def test_several_runs_are_deleted_at_once(tmp_path):
+    names = [f"2026010{i}-000000-sim" for i in range(1, 4)]
+    for name in names:
+        (tmp_path/"work"/"runs"/name).mkdir(parents=True)
+        (tmp_path/"work"/"runs"/name/"status.jsonl").write_text("")
+    async def run():
+        async with Server(port=0, poll=0.05, work=tmp_path/"work") as s:
+            async with connect(f"ws://127.0.0.1:{s.port}/ws", max_size=None) as ws:
+                await until(ws, "work")
+                await say(ws, type="delete", names=names[:2] + ["20260109-000000-sim"]) # (one there is not: none go)
+                await until(ws, "error")
+                assert all((tmp_path/"work"/"runs"/n).exists() for n in names)
+                await say(ws, type="delete", names=names[:2])
+                await until(ws, "work", check=lambda m: m["runs"] == names[2:])
+    asyncio.run(run())

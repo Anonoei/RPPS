@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def bits(p):
     return np.unpackbits(np.frombuffer(bytes(p), np.uint8)).astype(bool)
 

@@ -80,7 +80,7 @@ def subchannel_entry(subch, start, protection):
     return (subch << 10 | start).to_bytes(2, "big") + (1 << 15 | option << 12 | level << 10 | size).to_bytes(2, "big")
 
 def service_entry(sid, components):
-    """One programme service of FIG 0/2 (6.3.1): components [(sub-channel, primary, audio service component type)]"""
+    """One program service of FIG 0/2 (6.3.1): components [(sub-channel, primary, audio service component type)]"""
     return sid.to_bytes(2, "big") + bytes([len(components)]) + b"".join(
         (ty << 8 | sub << 2 | primary << 1).to_bytes(2, "big") for sub, primary, ty in components)
 

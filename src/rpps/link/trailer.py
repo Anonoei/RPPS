@@ -20,13 +20,15 @@ is the sender's: what an ISSY field counts (the modulator's clock) is the expres
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import Digital, dtype
 from ..base.control import anchor
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..errors import ConfigError
 from .fields import Schema
+
+_s = _strings.of(__name__)
 
 KEYS = {"link", "id", "comment", "bits", "fields", "values", "delete", "limit", "trailer"}
 
@@ -37,15 +39,15 @@ class Trailer(Pipe):
     def __init__(self, spec, name="trailer"):
         bad = set(spec) - KEYS
         if bad:
-            raise ConfigError(f"link trailer {name}: unknown keys {sorted(bad)}; it takes {sorted(KEYS)}")
+            raise ConfigError(_s.unknown_keys(where=f"link trailer {name}", bad=sorted(bad), known=sorted(KEYS)))
         self.name = name
         if "bits" not in spec or "trailer" not in spec:
-            raise ConfigError(f"link trailer {name}: needs \"bits\" and \"trailer\"")
+            raise ConfigError(_s.link_trailer_needs_bits_and_trailer(name=name))
         self.bits = int(spec["bits"])
         self.fields = Schema(spec.get("fields", []), "msb", f"trailer {name} fields")
         self.header_bits = self.fields.fixed_bits
         if self.header_bits is None or self.header_bits > self.bits:
-            raise ConfigError(f"link trailer {name}: the header is fields of fixed size within the packet's {self.bits} bits")
+            raise ConfigError(_s.link_trailer_the_header_is_fields(name=name, bits=self.bits))
         self.schema = Schema(spec["trailer"], "msb", f"trailer {name} trailer")
         self.values = dict(spec.get("values", {}))
         self.delete, self.limit = spec.get("delete"), int(spec.get("limit", 255))

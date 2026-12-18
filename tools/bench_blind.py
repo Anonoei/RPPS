@@ -26,12 +26,11 @@ recorded as nothing), and per case the seconds identify took at the largest budg
 (conv_k8, ft_3tap) are there so the work that adds one shows up here.
 """
 import argparse
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-
-import os
 
 for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"): # (one BLAS thread a worker)
     os.environ.setdefault(_v, "1")

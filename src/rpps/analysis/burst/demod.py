@@ -1,11 +1,16 @@
 """Each burst acquired on its preamble and demodulated (`acquire`, `retime`, `demodulate`), and the TDMA frame and slots
 the bursts' starts show. See rpps.analysis.burst"""
+from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
+from ... import _strings
 from ..framing import frames
-from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
 from .plan import learn_plan
+from .preamble import burst_kinds, periodic_word, preamble_symbols, shared_segments
+
+_s = _strings.of(__name__)
 
 class BurstResult:
     """One burst: start (sample of its preamble's first symbol, fractional), symbols, bits, llr (per bit, log(P0/P1), the
@@ -14,6 +19,8 @@ class BurstResult:
     (which of the preambles it was acquired on), known ((first, length): the known symbols in `symbols`), ok"""
     __slots__ = ("start", "symbols", "bits", "llr", "cfo", "clock", "phase", "gain", "score", "evm", "frame", "slot",
                  "kind", "known", "ok")
+    start: Any; symbols: Any; bits: Any; llr: Any; cfo: Any; clock: Any; phase: Any; gain: Any; score: Any; evm: Any
+    frame: Any; slot: Any; kind: Any; known: Any; ok: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -44,6 +51,8 @@ class Bursts:
     `frame` where terminals get slots in alternate frames of it; None when not found or not fitting the starts)"""
     __slots__ = ("bursts", "mod", "baud", "beta", "preamble", "preambles", "offsets", "frame", "slots", "blind", "period",
                  "plan_frame")
+    bursts: Any; mod: Any; baud: Any; beta: Any; preamble: Any; preambles: Any; offsets: Any; frame: Any; slots: Any
+    blind: Any; period: Any; plan_frame: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -131,7 +140,7 @@ def acquire(x, Fs, pre, baud, beta=0.35, search=None, steps=16):
     return t0, score, w, phase, gain
 
 def retime(x, c, sps, beta, anchor=0, window=256, skip=None, offset=False):
-    """Symbol centres c (samples of x, one a symbol) with the symbol clock's offset taken out, and that offset
+    """Symbol centers c (samples of x, one a symbol) with the symbol clock's offset taken out, and that offset
 
     The offset is the symbol rate's, a fraction: positive when the symbols come faster than sps. It is the matched
     filter's energy peak (best_tau) in each window of `window` symbols but those over the known symbols `skip` ((first, stop): a repeating
@@ -225,12 +234,12 @@ def demodulate(x, Fs, mod=None, baud=None, beta=None, preamble=None, offset=0, f
     acq = [b for b in B if b.det is not None]
     if mod is None:
         if not acq:
-            raise ValueError("no burst long enough to tell the modulation: give mod")
+            raise ValueError(_s.no_burst_long_enough_to_tell())
         mods = [b.det.mod for b in acq]
         mod = max(set(mods), key=mods.count)
     if baud is None:
         if not acq:
-            raise ValueError("no burst long enough to measure the rate: give baud")
+            raise ValueError(_s.no_burst_long_enough_to_measure())
         baud = float(np.median([b.det.baud for b in acq]))
     if beta is None:
         beta = float(np.median([b.det.beta for b in acq])) if acq else 0.35
@@ -293,8 +302,8 @@ def demodulate(x, Fs, mod=None, baud=None, beta=None, preamble=None, offset=0, f
         # The burst's first symbol: `o` before the known run, or (a postamble) wherever the gate opened
         oe = o if o is not None and o >= 0 else max(0, int(round((t0 - (b.start - a2))/sps)))
         oe = min(oe, int((t0 - 8*sps - 5)//sps)) # (the matched filter's span before it)
-        from ...sync.time.mat import centres_in, fits
-        c = centres_in(len(seg), t0 - oe*sps, sps, 8)
+        from ...sync.time.mat import centers_in, fits
+        c = centers_in(len(seg), t0 - oe*sps, sps, 8)
         c = c[c <= b.stop - a2 + sps] # to the end of the gate
         n = len(pre)
         c, clock = retime(seg, c, sps, beta, anchor=oe + n/2, skip=(oe, oe + n), offset=o is None)

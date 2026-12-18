@@ -1,5 +1,11 @@
 """What identify found: CodeDetection (rpps.analysis.identify)"""
+from typing import Any
+
 import numpy as np
+
+from ... import _strings
+
+_s = _strings.of(__name__)
 
 class CodeDetection:
     """Result of `symbols`: the code a symbol stream carries, and how to decode it. Stored in stream.est["fec"]
@@ -13,9 +19,9 @@ class CodeDetection:
     steps: profile steps from the timed symbols on; profile_name: the shipped profile that has the same ones, and
         profile_params the values of its params that make them (a variant: rp.profile.variants)
     target: the map the decoder uses; correction: (angle, conj) that turns the symbols to it (rp.sync.AcquireFEC applies it)
-    inverted: the spectrum's sense by the code, when a shipped profile names the map (a standard's labelling): True when
+    inverted: the spectrum's sense by the code, when a shipped profile names the map (a standard's labeling): True when
         its map decodes the symbols only conjugated, False only as received, None when that can't tell (no profile: the
-        labelling is the blind tools' own, so a conjugate is just another map; or streams that decode either way)
+        labeling is the blind tools' own, so a conjugate is just another map; or streams that decode either way)
     mismatch, baseline: re-encoding mismatch of a convolutional code, and what a wrong hypothesis gets
     slips: carrier turns and symbol slips rp.sync.AcquireFEC caught and put right; latency: seconds it held the symbols for
     report: the ranked hypotheses of the tier that decided (none did: of every tier)
@@ -31,6 +37,10 @@ class CodeDetection:
     __slots__ = ("found", "complete", "mod", "kind", "name", "stream", "equivalent", "offset", "period", "inner",
                  "steps", "profile_name", "profile_params", "target", "correction", "z", "mismatch", "baseline", "report", "guesses", "n",
                  "slips", "latency", "payload", "repeat", "inverted", "profile_ties", "short_frames", "blind_short")
+    found: Any; complete: Any; mod: Any; kind: Any; name: Any; stream: Any; equivalent: Any; offset: Any; period: Any
+    inner: Any; steps: Any; profile_name: Any; profile_params: Any; target: Any; correction: Any; z: Any; mismatch: Any
+    baseline: Any; report: Any; guesses: Any; n: Any; slips: Any; latency: Any; payload: Any; repeat: Any; inverted: Any
+    profile_ties: Any; short_frames: Any; blind_short: Any
 
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -43,6 +53,19 @@ class CodeDetection:
         self.guesses = self.guesses or []
         self.profile_ties = self.profile_ties or []
         self.short_frames = bool(self.short_frames)
+
+    def summary(self, pulse=None):
+        """Its layers in one line (rp.profile.summary), a blind find no definition places marked "?"; None with nothing
+        found. pulse: the pulse definition's name, where it was measured"""
+        from ...profile import describe as said
+        if not self.found:
+            return None
+        if self.profile_name:
+            return said.of_profile(self.profile_name, self.inverted, self.profile_params)
+        else:
+            line = said.of_steps(self.steps, bool(self.inverted), pulse=pulse, mod=self.mod)
+        loose = [f"{h.name}?" for h in self.inner if h.guess is not None]
+        return ":".join([line, *loose] if line else loose) or None
 
     @property
     def differential(self):
@@ -60,7 +83,7 @@ class CodeDetection:
         """The profile that decodes it: the shipped one with the same steps, else one built from `steps`"""
         from ... import profile
         if not self.found:
-            raise ValueError(f"no code found: {self}")
+            raise ValueError(_s.no_code_found(value=self))
         if self.profile_name:
             return profile.load(self.profile_name, **(self.profile_params or {}))
         return profile.Profile("detected", self.definition())
@@ -79,7 +102,7 @@ class CodeDetection:
         `rp.add_config_path`, never the shipped one. Refuses to replace a file unless `overwrite`"""
         from ... import _config
         if not self.found:
-            raise ValueError(f"no code found: {self}")
+            raise ValueError(_s.no_code_found(value=self))
         return _config.save("profile", "profile", f"guess/{name.lower()}", self.definition(), dest, overwrite)
 
     def __str__(self):

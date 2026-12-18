@@ -9,10 +9,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import _accel
+from . import _accel, _env
 from ._gpu import settings as gpu_settings
-from . import _env
 from .math.fft import fft
+
 
 def _best(fn, repeat=None):
     repeat = gpu_settings.bench.REPEAT if repeat is None else repeat
@@ -32,6 +32,7 @@ def _noise(rng, n):
 def operations():
     """{name: (sizes, size -> (host call, device call(gpu)))} of the operations a GPU takes besides LDPC"""
     import rpps as rp
+
     from .base.data import Mod
     from .base.kernel import Batch, Form
     from .parallel.kernel import kernel_of
@@ -54,7 +55,7 @@ def operations():
 
     def preamble_case(n):
         y = _noise(rng, n)
-        def host(): # (as FrameSync: by FFT, then normalised by the energy of each window)
+        def host(): # (as FrameSync: by FFT, then normalized by the energy of each window)
             c = correlate(y, pre)
             cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
             return np.abs(c)/np.sqrt(np.maximum(cs[len(pre):] - cs[:len(c)], 1e-30)*energy)
@@ -69,6 +70,7 @@ def operations():
 def ldpc_times(gpu, frames=16):
     """(host seconds, device seconds) of a batch of long LDPC codewords a little above threshold"""
     import rpps as rp
+
     from .base.data import Mod
     from .base.kernel import Batch, Form
     from .code import settings
@@ -95,6 +97,7 @@ def _gpus():
     """The GPUs there are, each once, the preferred API of each"""
     try:
         import wgpu
+
         from ._gpu.webgpu import Backend
     except ImportError:
         return []

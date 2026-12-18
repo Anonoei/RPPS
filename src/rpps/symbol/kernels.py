@@ -9,7 +9,7 @@ import numpy as np
 from ..base.data import Mod
 from ..base.kernel import Form, Kernel
 from ..base.types import Category, Rep, dtype
-from ..math.demap import llr_rows, mask_matrix, em_stride
+from ..math.demap import em_stride, llr_rows, mask_matrix
 from . import settings
 
 

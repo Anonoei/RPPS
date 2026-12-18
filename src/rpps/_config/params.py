@@ -3,11 +3,18 @@ import ast
 import functools
 import math as _math
 import warnings
+from typing import Any
+
 import numpy as _np
+
+from .. import _strings
 from ..errors import ConfigError, ConfigWarning
-from .common import suggest, _copy
-from .files import find
+from .common import _copy, suggest
 from .definitions import chosen_branches, peek, read, spliced
+from .files import find
+from .registry import _ensure
+
+_s = _strings.of(__name__)
 
 def declared(obj):
     """{name: default (None: required)} of a definition's "params": {"pci": {"default": 0, "example": 7, "comment": ...}} or {"pci": 0}"""
@@ -20,7 +27,7 @@ def examples(obj):
     """Example values for a definition's parameters: each one's "example", else its default (tests and docs load with these)"""
     return {k: (v.get("example", v.get("default")) if isinstance(v, dict) else v) for k, v in (obj.get("params") or {}).items()}
 
-def resolve(obj, params=None, name="definition", strict=True):
+def resolve(obj, params=None, name="definition", strict=True) -> Any:
     """The definition with its parameters filled in
 
     A definition declares what it takes under "params" and uses them anywhere in its values:
@@ -57,20 +64,20 @@ def resolve(obj, params=None, name="definition", strict=True):
     unknown = [k for k in params if k not in decl]
     if unknown and strict:
         near = "".join(suggest(k, decl) for k in unknown)
-        raise ConfigError(f"{name}: unknown parameter(s) {unknown}; it takes {sorted(decl) or 'none'}{near}")
+        raise ConfigError(_s.unknown_parameter_s_it_takes(name=name, unknown=unknown, sorted_decl_or=sorted(decl) or 'none', near=near))
     values = {k: params.get(k, v) for k, v in decl.items()}
     _from_table(obj, values, name)
     missing = [k for k, v in values.items() if v is None]
     if missing and _uses_params(obj):
-        raise ConfigError(f"{name}: parameter(s) {missing} needed, e.g. load(..., {missing[0]}=...)")
+        raise ConfigError(_s.parameter_s_needed_e_g_load(name=name, missing=missing, missing_2=missing[0]))
     derive = obj.get("derive") or {}
     if not (decl or derive or _uses_params(obj)):
-        return obj
+        return _composed(obj, name)
     typed(obj, values, name)
     values = chosen(obj, values, name)
     for k, e in derive.items():
         if k in decl:
-            raise ConfigError(f"{name}: derive {k!r} is a parameter's name")
+            raise ConfigError(_s.derive_is_a_parameter_s_name(name=name, k=k))
         values[k] = evaluate(e, values, f"{name}: derive {k}")
     out = _subst(obj, values, name)
     if isinstance(out.get("controls"), dict):
@@ -78,7 +85,21 @@ def resolve(obj, params=None, name="definition", strict=True):
     if decl: # The filled-in definition says what it was given: `declared` of it gives the values used, not the defaults
         out = dict(out)
         out["params"] = {k: ({**v, "default": values[k]} if isinstance(v, dict) else values[k]) for k, v in obj["params"].items()}
-    return out
+    return _composed(out, name)
+
+def _composed(obj, name):
+    """A profile's steps that stand for other steps, written out (rpps.profile._compose): `obj` itself with none"""
+    steps = obj.get("steps")
+    if not isinstance(steps, list) or not any(s.__class__ is dict and ("profile" in s or "framed" in s) for s in steps):
+        return obj
+    _ensure("profile") # (which registers it)
+    return _COMPOSER[0](obj, name)
+
+_COMPOSER = [] # what writes out such steps: rpps.profile's, which this package does not import
+
+def register_composer(fn):
+    """fn(definition, name) -> the definition with its "profile" and "framed" steps written out"""
+    _COMPOSER[:] = [fn]
 
 def _from_table(obj, values, name):
     """A param with "table": its value picks a row of that table (config/table, one key column), whose columns fill the
@@ -88,12 +109,12 @@ def _from_table(obj, values, name):
             continue
         file = find("table", spec["table"])
         if file is None:
-            raise ConfigError(f"{name}: param {k}: no table {spec['table']!r}")
+            raise ConfigError(_s.param_no_table(name=name, k=k, spec_table=spec['table']))
         t = peek(file)
         key, columns = t.get("key"), t.get("columns", [])
         key = key[0] if isinstance(key, list) and len(key) == 1 else key
         if key not in columns:
-            raise ConfigError(f"{name}: param {k}: table {spec['table']!r} needs one key column")
+            raise ConfigError(_s.param_table_needs_one_key_column(name=name, k=k, spec_table=spec['table']))
         at = columns.index(key)
         for row in t.get("rows", []):
             if row[at] == values[k]:
@@ -103,7 +124,7 @@ def _from_table(obj, values, name):
 def _column(table, column):
     """The values of `column` of a table (config/table), in row order"""
     if (file := find("table", table)) is None:
-        raise ConfigError(f"column(): no table {table!r}")
+        raise ConfigError(_s.column_no_table(table=table))
     t = read(file)
     at = t["columns"].index(column)
     return [row[at] for row in t["rows"]]
@@ -111,13 +132,13 @@ def _column(table, column):
 def _row(table, key):
     """The values of the row of a table (config/table) whose key column is `key`, the key itself left out"""
     if (file := find("table", table)) is None:
-        raise ConfigError(f"row(): no table {table!r}")
+        raise ConfigError(_s.row_no_table(table=table))
     t = read(file)
     at = t["columns"].index(t["key"])
     for r in t["rows"]:
         if r[at] == key:
             return r[:at] + r[at + 1:]
-    raise ConfigError(f"row(): table {table!r} has no row {key!r}")
+    raise ConfigError(_s.row_table_has_no_row(table=table, v_key=key))
 
 def _choice(choices, value):
     """The key of `choices` (a list, or a dict of bundles) that is `value`: equal, or its text (JSON keys are strings)"""
@@ -136,20 +157,19 @@ def typed(obj, values, name="definition"):
         if not isinstance(spec, dict):
             continue
         if unknown := [s for s in spec if s not in PARAM_KEYS]:
-            warnings.warn(f"{name}: param {k}: {', '.join(map(repr, unknown))} not a setting of a param "
-                          f"({', '.join(PARAM_KEYS)}){''.join(suggest(s, PARAM_KEYS) for s in unknown)}", ConfigWarning, stacklevel=3)
+            warnings.warn(_s.param_not_a_setting_of_a(name=name, k=k, join_map_repr=', '.join(map(repr, unknown)), join_param_keys=', '.join(PARAM_KEYS), join_suggest_s=''.join((suggest(s, PARAM_KEYS) for s in unknown))), ConfigWarning, stacklevel=3)
         if v is None:
             continue
         t = spec.get("type")
         if t is not None:
             if t not in _TYPES:
-                raise ConfigError(f"{name}: param {k}: type is one of {sorted(_TYPES)}, not {t!r}")
+                raise ConfigError(_s.one_of(what=f"{name}: param {k}: type", choices=sorted(_TYPES), got=t))
             if not isinstance(v, _TYPES[t]) or (t != "bool" and isinstance(v, bool)):
-                raise ConfigError(f"{name}: {k}={v!r} is not {'an' if t == 'int' else 'a'} {t}")
+                raise ConfigError(_s.is_not(name=name, k=k, v=v, an_if_t='an' if t == 'int' else 'a', t=t))
         if "min" in spec and v < spec["min"]:
-            raise ConfigError(f"{name}: {k}={v!r} is below its minimum {spec['min']}")
+            raise ConfigError(_s.is_below_its_minimum(name=name, k=k, v=v, spec_min=spec['min']))
         if "max" in spec and v > spec["max"]:
-            raise ConfigError(f"{name}: {k}={v!r} is above its maximum {spec['max']}")
+            raise ConfigError(_s.is_above_its_maximum(name=name, k=k, v=v, spec_max=spec['max']))
 
 def chosen(obj, values, name="definition"):
     """The parameter values with each choice checked and its bundle's fields added as "<param>.<field>" """
@@ -161,7 +181,7 @@ def chosen(obj, values, name="definition"):
         try:
             c = _choice(choices, values[k])
         except KeyError:
-            raise ConfigError(f"{name}: {k}={values[k]!r} is not one of its choices {list(choices)}") from None
+            raise ConfigError(_s.is_not_one_of_its_choices(name=name, k=k, values_k=values[k], list_choices=list(choices))) from None
         if isinstance(choices, dict):
             for f, v in (choices[c] or {}).items():
                 if f != "comment":
@@ -184,7 +204,7 @@ def _subst(v, values, name):
     if isinstance(v, dict):
         if set(v) == {"param"}:
             if v["param"] not in values:
-                raise ConfigError(f"{name}: {v['param']!r} is not a parameter or a choice's field ({sorted(values)})")
+                raise ConfigError(_s.is_not_a_parameter_or_a(name=name, v_param=v['param'], sorted_values=sorted(values)))
             return values[v["param"]]
         if set(v) <= {"expr", "comment"} and "expr" in v:
             return evaluate(v["expr"], values, name)
@@ -238,20 +258,20 @@ def evaluate(expr, values, name="expression"):
     try:
         fn, used = _compile(str(expr))
     except SyntaxError as e:
-        raise ConfigError(f"{name}: can't parse {expr!r}: {e.msg}") from None
+        raise ConfigError(_s.can_t_parse(name=name, expr=expr, e_msg=e.msg)) from None
     try:
         r = fn(values)
         if getattr(r, "ndim", None) == 0 and r.dtype.kind == "b": # (a numpy scalar's comparison)
             return bool(r)
         return r
     except _Refused as e:
-        raise ConfigError(f"{name}: {expr!r}: {e} is not allowed in a definition expression") from None
+        raise ConfigError(_s.is_not_allowed_in_a_definition(name=name, expr=expr, e=e)) from None
     except KeyError as e:
         # A name the values don't have, told only when it is reached (`flags and flags & 16` with no flags field)
         k = e.args[0] if e.args else None
         if k in used and k not in values:
             what = "a choice's field" if used[k] else "a parameter"
-            raise ConfigError(f"{name}: {expr!r} uses {k!r}, which is not {what} ({sorted(values)})") from None
+            raise ConfigError(_s.uses_which_is_not(name=name, expr=expr, k=k, what=what, sorted_values=sorted(values))) from None
         raise
 
 class _Refused(Exception):

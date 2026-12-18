@@ -1,6 +1,7 @@
-from ..base import Mod, Digital, dtype
+from ..base import Digital, Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
+
 
 class Uncoded(Pipe):
     """No channel code: the channel bits are the data bits. The code step of a link that has no FEC (ADS-B, many

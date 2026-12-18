@@ -9,10 +9,5 @@
     "against real telegrams or the standard's text"
   ],
   "params": {"sep": {"default": 90000.0}},
-  "steps": {
-    "sync_wave": {"sequence": "wmbus_c_a_start"},
-    "sync": {"sequence": "wmbus_c_a_start"},
-    "start": {"sequence": "wmbus_c_a_start"},
-    "block": null
-  }
+  "steps": {"sync_wave": {"word": "wmbus_c_a_start"}, "sync": {"word": "wmbus_c_a_start"}, "fec": null}
 }

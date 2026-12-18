@@ -1,15 +1,17 @@
 """Multilevel coding with multistage decoding: a constellation's bit levels coded by different codes"""
 import numpy as np
 
-from .modulation import Modulation
-from .constellation import Constellation, _MIN_VAR
-from ..base import Mod, Digital, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align, align_weighted, FRAME
+from .. import _effort, _strings
+from ..base import Digital, Mod, dtype
 from ..base.control import cut_short
+from ..base.rpps import FRAME, align, align_weighted
+from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..math import demap
-from .. import _effort
+from .constellation import _MIN_VAR, Constellation
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 class _Level:
     """One level: the label bits it fills, its block code (`words` codewords a frame) and bit interleaver (or none)"""
@@ -22,27 +24,26 @@ class _Level:
             return serial.load(ref if what is None or ref.startswith(what) else f"{what}{ref}", **(args or {}))
         unknown = sorted(set(spec) - {"bits", "code", "args", "interleave", "interleave_args", "comment"})
         if unknown:
-            raise ConfigError(f"multilevel level {n}: unknown keys {unknown}")
+            raise ConfigError(_s.multilevel_level_unknown_keys(n=n, unknown=unknown))
         self.bits = [int(b) for b in spec.get("bits", ())]
         if not self.bits or any(not 0 <= b < bps for b in self.bits):
-            raise ConfigError(f"multilevel level {n}: \"bits\", the label bits it fills (0..{bps - 1}, 0 sent first)")
+            raise ConfigError(_s.multilevel_level_bits_the_label_bits(n=n, bps=bps - 1))
         if spec.get("code") is None:
-            raise ConfigError(f"multilevel level {n}: needs a \"code\" (a block code)")
+            raise ConfigError(_s.multilevel_level_needs_a_code_a(n=n))
         self.code = load(None, spec["code"], spec.get("args"))
         self.interleave = load("interleave/", spec.get("interleave"), spec.get("interleave_args"))
         if getattr(self.code, "folder", None) != "block":
-            raise ConfigError(f"multilevel level {n}: a block code, not {self.code} (a terminated convolutional code is "
-                              "one: type \"uep\")")
+            raise ConfigError(_s.multilevel_level_a_block_code_not(n=n, code=self.code))
         enc, dec = self.code.encoder, self.code.decoder
         self.k, self.n = dec.num*getattr(dec, "unit", 1), dec.den*getattr(enc, "unit", 1)
         self.coded = cells*len(self.bits) # Bits a frame
         if self.coded % self.n:
-            raise ConfigError(f"multilevel level {n}: a frame holds {self.coded} bits, not whole codewords of {self.n}")
+            raise ConfigError(_s.multilevel_level_a_frame_holds_bits(n=n, coded=self.coded, n_2=self.n))
         self.words = self.coded//self.n
         if self.interleave is not None:
             block = getattr(self.interleave.encoder, "block_bits", None)
             if block is None or self.coded % block:
-                raise ConfigError(f"multilevel level {n}: its interleaver is a block one whose block divides {self.coded}")
+                raise ConfigError(_s.multilevel_level_its_interleaver_is_a(n=n, coded=self.coded))
         parts = getattr(dec, "parts_bits", None) or [self.k]
         self.parts = list(parts)
 
@@ -103,18 +104,18 @@ class Multilevel(Modulation):
             from .serial import load
             constellation = load(constellation)
         if not isinstance(constellation, Constellation):
-            raise ConfigError(f"multilevel: a constellation, not {constellation}")
+            raise ConfigError(_s.multilevel_a_constellation_not(constellation=constellation))
         self.constellation, self.cells = constellation, int(cells)
         if self.cells < 1:
-            raise ConfigError(f"multilevel: a frame of {cells} symbols")
+            raise ConfigError(_s.multilevel_a_frame_of_symbols(cells=cells))
         bps = constellation.bits_per_symbol
         self.levels = [_Level(i, dict(s), self.cells, bps) for i, s in enumerate(levels)]
         filled = sorted(b for lv in self.levels for b in lv.bits)
         if filled != list(range(bps)):
-            raise ConfigError(f"multilevel: the levels fill each of the {bps} label bits once, not {filled}")
+            raise ConfigError(_s.multilevel_the_levels_fill_each_of(bps=bps, filled=filled))
         self.order = list(range(len(self.levels))) if order is None else [int(i) for i in order]
         if sorted(self.order) != list(range(len(self.levels))):
-            raise ConfigError("multilevel: order lists each level once")
+            raise ConfigError(_s.multilevel_order_lists_each_level_once())
         self.iterations = int(iterations)
         if maxlog is not None:
             self.maxlog = bool(maxlog)
@@ -254,10 +255,10 @@ class Multilevel(Modulation):
         from .serial import load
         unknown = sorted(set(obj) - set(_config_keys()) - {"constellation", "cells", "levels", "iterations", "order"})
         if unknown:
-            raise ConfigError(f"multilevel {name}: unknown keys {unknown}")
+            raise ConfigError(_s.multilevel_unknown_keys(name=name, unknown=unknown))
         for k in ("constellation", "cells", "levels"):
             if k not in obj:
-                raise ConfigError(f"multilevel {name}: needs {k!r}")
+                raise ConfigError(_s.multilevel_needs(name=name, k=k))
         c = obj["constellation"]
         c = load(c) if isinstance(c, str) else load(c["name"], **c.get("params", {}))
         m = Multilevel(c, obj["cells"], obj["levels"], obj.get("iterations", 0), obj.get("order"))

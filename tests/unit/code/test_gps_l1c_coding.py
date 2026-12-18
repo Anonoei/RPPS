@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.gps_l1c import A_ROWS, A_COLS, T_COUNTS
+from support.gps_l1c import A_COLS, A_ROWS, T_COUNTS
 
 K = {2: 600, 3: 274}
 

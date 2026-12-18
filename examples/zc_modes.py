@@ -30,11 +30,11 @@ DEFINITIONS = {
         "comment": "Demo: frames of 420 symbols, each after a 63-symbol Zadoff-Chu preamble whose root says its "
                    "modulation and code (table demo/zc_modes). The input is symbols, one a sample",
         "steps": [
-            {"sync": "frame", "id": "fs", "zc": {"roots": [25, 29, 34], "length": N}, "length": N + SYMBOLS,
+            {"sync": "find_word", "id": "fs", "zc": {"roots": [25, 29, 34], "length": N}, "length": N + SYMBOLS,
              "segments": 2, "cfo": True, "threshold": 0.5},
-            {"symbol": "marker", "id": "pre", "zc": {"length": N, "root": 25}},
+            {"code": "insert", "id": "pre", "zc": {"length": N, "root": 25}},
             {"symbol": "constellation", "id": "map", "name": "psk/qpsk"},
-            {"code": "block", "id": "fec", "name": "hamming/7_4"}],
+            {"code": "fec", "id": "fec", "name": "hamming/7_4"}],
         "controls": {
             "fs": {"table": "demo/zc_modes", "key": "root",
                    "drive": {"pre": {"frame": "frame"}, "map": {"name": "constellation", "params": "params"}, "fec": {"name": "code"}}},

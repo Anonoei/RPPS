@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from rpps.analysis.spectrum import hopping
 from rpps.analysis.modulation import fsk
+from rpps.analysis.spectrum import hopping
 from support.signals import cpfsk
 
 FS = 2e6

@@ -1,30 +1,31 @@
 """PFBank: the whole band cut into equal channels by a polyphase filter bank, any run of them put together again
 
     bank = rp.signal.PFBank(Fs, 2048)                  # 2048 channels Fs/2048 apart, each sampled at twice that
-    span = bank.span(mid, width)                       # the channels a signal lies in (Hz from the centre, Hz wide)
+    span = bank.span(mid, width)                       # the channels a signal lies in (Hz from the center, Hz wide)
     join = bank.synthesis(span)                        # ... and what makes its samples of them
     for blk in src(65536):
         n, Y = bank.step(blk.data)                     # frame n on: (frames, 2048), once for every signal
-        j, y = join.step(n, Y[:, span.columns])        # sample j on, at join.Fs, centred at span.centre
+        j, y = join.step(n, Y[:, span.columns])        # sample j on, at join.Fs, centered at span.center
     n, Y = bank.flush()                                # the end of the stream
 
 The bank's work is the same whatever is taken from it, and a signal's synthesis (in another process if wanted) costs by its
 own width. Output sample j is the stream's at input sample j x join.D: no delay, and the same however the input is cut.
 Channels twice oversampled, with a prototype whose squared responses add to one, so a signal crossing channel edges comes
-out flat and unaliased. Everything from `span.centre` out to the signal's edges is passed, and its neighbours within
-those channels with it: the receiver's own filter takes them off (`mid - span.centre` is where the signal is in `y`).
+out flat and unaliased. Everything from `span.center` out to the signal's edges is passed, and its neighbors within
+those channels with it: the receiver's own filter takes them off (`mid - span.center` is where the signal is in `y`).
 
 FFTBank cuts channels of any width from one long transform: sharper, and one channel's work after another in one place.
 This bank's transforms are short (they stay in the cache and spread over threads).
 """
-from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _cache, _strings
 from ..math.fft import fft, ifft
 from . import settings
+
+_s = _strings.of(__name__)
 
 class Span(NamedTuple):
     """The channels a signal is made of: `count` from `first` (signed), put together by a `size`-point transform"""
@@ -34,7 +35,7 @@ class Span(NamedTuple):
 
     @property
     def middle(self):
-        """The channel the output is centred on"""
+        """The channel the output is centered on"""
         return self.first + self.count//2
 
 def channels_for(Fs, spacing):
@@ -42,9 +43,9 @@ def channels_for(Fs, spacing):
     a little less"""
     return max(16, 1 << int(np.ceil(np.log2(max(Fs/spacing, 1.0)))))
 
-@lru_cache(maxsize=8)
+@_cache.cached("TABLE")
 def _cutoff(taps, beta):
-    """The prototype's cutoff [channel spacings] at which neighbouring channels' squared responses add closest to one"""
+    """The prototype's cutoff [channel spacings] at which neighboring channels' squared responses add closest to one"""
     per, pad = 64, 64 # Points a channel period in time, and the zero padding that sets the frequency grid
     def ripple(fc):
         p = _shape(np.arange(taps*per)/per, taps, beta, fc)
@@ -101,7 +102,7 @@ class PFBank:
     def __init__(self, Fs, channels, taps=None, beta=None):
         M = int(channels)
         if M < 4 or M & (M - 1):
-            raise ValueError(f"PFBank: channels a power of two, 4 or more, not {channels}")
+            raise ValueError(_s.pfbank_channels_a_power_of_two(channels=channels))
         self.Fs, self.M, self.hop = float(Fs), M, M//2
         self.taps = int(settings.pfbank.TAPS if taps is None else taps)
         self.beta = float(settings.pfbank.BETA if beta is None else beta)
@@ -117,7 +118,7 @@ class PFBank:
         self.seen = 0
 
     def span(self, mid, width, guard=None, oversample=None):
-        """The channels (Span) of a signal `width` Hz wide at `mid` Hz from the centre, or None where they are too many to
+        """The channels (Span) of a signal `width` Hz wide at `mid` Hz from the center, or None where they are too many to
         put together at less than the stream's rate. guard: pass this many times the width; oversample: samples out at
         least this many times the width"""
         s = settings.pfbank
@@ -188,19 +189,23 @@ class PFBank:
 
 class PFSynthesis:
     """A span's channels put together: `step(n, Y)` (frames from n, the span's columns) -> (j, y): samples from j on, at
-    `Fs` (the stream's over `D`), centred `centre` Hz from the stream's centre. Frames that do not follow the last start it
+    `Fs` (the stream's over `D`), centered `center` Hz from the stream's center. Frames that do not follow the last start it
     over: its first samples then are 2 taps - 1 half blocks later"""
     def __init__(self, Fs, channels, span, taps, beta):
         self.span, self.taps = span, int(taps)
         N = span.size
         if N < 4 or N & (N - 1) or channels % N or span.count > N:
-            raise ValueError(f"PFSynthesis: {span} of {channels} channels")
+            raise ValueError(_s.pfsynthesis_of_channels(span=span, channels=channels))
         self.D = channels//N
         self.Fs = Fs/self.D
-        self.centre = span.middle*Fs/channels
+        self.center = span.middle*Fs/channels
         self.h = (0.5*prototype(N, self.taps, beta)).astype(np.float32)
         self._bins = (np.arange(span.count) - span.count//2) % N
         self._v, self._n = np.zeros((0, N), np.complex64), None
+
+    def restart(self):
+        """The next frames given start it over, whether they follow the last or not"""
+        self._n = None
 
     def step(self, n, Y):
         N, H, Q = self.span.size, self.span.size//2, 2*self.taps

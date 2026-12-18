@@ -5,7 +5,7 @@ import pytest
 import rpps as rp
 from rpps.base.types import Rep
 from rpps.errors import ConfigError
-from support.signals import hard, as_data_bits, as_llr
+from support.signals import as_data_bits, as_llr, hard
 
 # ---- words and markers
 
@@ -82,7 +82,7 @@ def test_a_long_word_is_delimited_with_errors_across_any_block_cut(rng):
     assert 250 < allowed < 320
     D = rp.sync.Delimiter(w, length=3000, keep=True, polarity=True, errors=allowed)
     hard_bits = stream
-    starts = [s for s, _ in D._starts(hard_bits, 0)]
+    starts = [s for s, _ in D._starts(hard_bits, 0)[0]]
     win = np.lib.stride_tricks.sliding_window_view(hard_bits, 800)
     bad = np.count_nonzero(win != w[None, :], axis=1)
     assert starts == sorted(set(np.nonzero(bad <= allowed)[0]) | set(np.nonzero(800 - bad <= allowed)[0]))
@@ -111,9 +111,9 @@ def test_frame_sync_finds_a_bit_word_under_any_rotation(turn, rng):
     left 90, 180 or 270 degrees off is put right by the word, and the marker after the mapping strips it"""
     uw = "0x" + rng.integers(0, 256, 100, dtype=np.uint8).tobytes().hex()
     p = rp._config.load_obj("profile", "test/uw", {"base": "profile", "steps": [
-        {"sync": "frame", "id": "uw", "name": "uw", "word": uw, "bits": 800, "threshold": 0.3},
+        {"sync": "find_word", "id": "uw", "word": uw, "bits": 800, "threshold": 0.3},
         {"symbol": "constellation", "name": "qpsk"},
-        {"code": "marker", "word": uw, "bits": 800, "length": 4000}]})
+        {"code": "insert", "word": uw, "bits": 800, "length": 4000}]})
     pay = rng.integers(0, 2, 4*4000).astype(bool)
     sy = np.asarray(p.tx()(rp.Data(pay, flush=True)).data)
     lead = (rng.normal(size=777) + 1j*rng.normal(size=777))/np.sqrt(2)
@@ -124,7 +124,7 @@ def test_frame_sync_finds_a_bit_word_under_any_rotation(turn, rng):
     assert len(got) == len(pay) and np.mean(got != pay) < 1e-3
 
 def test_frame_step_takes_a_header_or_a_word():
-    for steps in ([{"sync": "frame"}], [{"sync": "frame", "header": "dvbs2_pl", "word": "0x1", "bits": 1}]):
+    for steps in ([{"sync": "find_word", "threshold": 0.5}], [{"sync": "find_word", "header": "dvbs2_pl", "word": "0x1", "bits": 1}]):
         with pytest.raises(ConfigError, match="one of the two"):
             rp._config.load_obj("profile", "test/bad", {"base": "profile", "steps": steps}).rx()
 

@@ -6,8 +6,7 @@ import inspect
 import pytest
 
 from rpps import cli
-from rpps.analysis import survey
-from rpps.analysis import identify
+from rpps.analysis import identify, survey
 
 # function (as `rpps <command>[:kind]`) -> (it, {argument: the option's dest}, {argument: why the command has none})
 COMMANDS = {

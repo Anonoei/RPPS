@@ -2,12 +2,16 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
-from ..base import BitStage
-from ..base.device import bits_of, BITS
-from ..base.control import publish, anchor
+from .. import _strings, events
+from ..base import BitStage, Digital, dtype
+from ..base.control import anchor, publish
+from ..base.device import BITS, bits_of, gpu_only
+from ..base.rpps import Pipe
+from ..base.rpps import align as _whole
+from ..base.types import Category, Rep
 from .checks import build as build_check
-from ..base.device import gpu_only
+
+_s = _strings.of(__name__)
 
 class Align(BitStage):
     """Align a bit stream on a marker that repeats every `period` units, and resolve its polarity
@@ -60,10 +64,10 @@ class Align(BitStage):
     def __init__(self, period, markers=None, pattern=None, unit=8, acquire=None, threshold=0.9, misses=3, polarity=True,
                  name="align", start="any", publish=False, check=None, ok=0.5, stride=1):
         if start not in ("any", "pattern"):
-            raise ValueError(f"start is 'any' or 'pattern', not {start!r}")
+            raise ValueError(_s.one_of(what="start", choices=('any', 'pattern'), got=start))
         self.start, self.publish = start, bool(publish)
         if sum(v is not None for v in (markers, pattern, check)) != 1:
-            raise ValueError("give one of markers (any of a set), pattern (one per period) or check")
+            raise ValueError(_s.give_one_of_markers_any_of())
         self.period, self.unit = int(period), int(unit)
         self.check, self.ok = None if check is None else build_check(check), float(ok)
         if self.check is None:
@@ -92,7 +96,7 @@ class Align(BitStage):
 
     def _shape_ok(self, period, stride):
         if period < 1 or stride < 1 or (period*self.unit) % stride:
-            raise ValueError(f"align: a stride of {stride} bits does not divide a period of {period} units of {self.unit}")
+            raise ValueError(_s.align_a_stride_of_bits_does(stride=stride, period=period, unit=self.unit))
 
     def control(self, period=None, stride=None):
         period = self.period if period is None else int(period)
@@ -286,3 +290,40 @@ class Align(BitStage):
             return None
         return bits_of(gpu.align_rows(rows, self._allowed, self.period, self.unit, self.acquire, self.threshold, self.misses,
                                       self.polarity, self.start == "pattern", incap=i.cap), i)
+
+class AlignTx(Pipe):
+    """The transmit side of an `Align`: known bits written into every period, over what the steps before left there
+
+        framed = bits * rp.sync.AlignTx(512, [(range(8), [0, 0, 0, 1, 1, 0, 1, 1])])   # an alignment word at each period's start
+
+    period: bits per period. writes: [(positions within the period, the bits there)]. The stream is whole periods: its
+    last is filled out with zeros. Receiving, the bits pass as they are (the `Align` finds them)"""
+    CATEGORY = Category.SYNC
+
+    def __init__(self, period, writes):
+        self.period = int(period)
+        at = [np.asarray(list(p), np.int64).reshape(-1) for p, _ in writes]
+        bits = [np.asarray(b, bool).reshape(-1) for _, b in writes]
+        if not at or any(len(p) != len(b) for p, b in zip(at, bits)):
+            raise ValueError(_s.aligntx_each_write_is_as_many())
+        self.at, self.bits = np.concatenate(at), np.concatenate(bits)
+        if len(self.at) and not 0 <= self.at.min() <= self.at.max() < self.period:
+            raise ValueError(_s.aligntx_the_bits_written_are_within(period=self.period))
+
+    def __str__(self):
+        return f"AlignTx({len(self.at)}/{self.period})"
+
+    def takes(self, encode):
+        return {Rep.DATA, Rep.CHANNEL}
+
+    def pos_rate(self, decode):
+        return 1.0
+
+    def encode(self, data):
+        ctx = dict(data.ctx)
+        y = _whole(ctx, (self, "tx"), np.asarray(data.bits()).astype(bool).reshape(-1), self.period, pad=True).copy()
+        y.reshape(-1, self.period)[:, self.at] = self.bits
+        return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
+
+    def decode(self, data):
+        return data

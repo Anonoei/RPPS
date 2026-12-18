@@ -18,20 +18,22 @@ while (idle fill, padding, a fixed header) y is the LFSR sequence itself, or its
 linear complexity L (its register length) where random bits have half their length (`additive_search`, by
 Berlekamp-Massey over sliding windows). A bare PRBS (a test pattern: ITU-T O.150/O.151) is the same everywhere.
 """
-import functools
 import itertools
 
 import numpy as np
 
+from ... import _cache, _config, _strings
+from ...code.scram.scrambler import Feedthrough
 from ...events import checkpoint
 from ...math import bits as bitops
 from ...math.fft import autocorrelation
+from ...math.gf2 import berlekamp_massey, fir, lfsr_taps, pdivmod, recur
 from ...math.prob import z_critical
-from ...math.gf2 import pdivmod, berlekamp_massey, lfsr_taps
-from ..result import Hypothesis, Guess
-from ...code.scram.scrambler import Feedthrough
 from ...sequence import Recurrence
-from ... import _config
+from .. import settings
+from ..result import Guess, Hypothesis
+
+_s = _strings.of(__name__)
 
 def _uneven(counts, ones, N):
     """(bias, bytes) z-scores of each row of `rpps.math.bits.fir_byte_counts` of N bits (`structure`)"""
@@ -123,7 +125,7 @@ def known_lfsr():
     """{taps: name} of the recurrences known by name (config/table/analysis/lfsr)"""
     return _known_lfsr(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _known_lfsr(state):
     return {tuple(t): name for t, name in _config.table_rows("analysis/lfsr")}
 
@@ -317,8 +319,107 @@ def descramblers():
     """Self-synchronising descramblers {name: taps}: out[t] = in[t] ^ in[t-k] for each tap"""
     return {"g3ruh": (12, 17), "v34": (18, 23), "none": ()}
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def cached_scrambler(ref):
     """A scrambler definition's JSON (its "poly": the taps), read once"""
     from ... import _config
     return _config.read(_config.find("scramble", ref))
+
+def known_search(bits, period, at, value=1, max_degree=20):
+    """An additive LFSR scrambler, from bits whose value before scrambling is known in every frame (idle signaling bits):
+    {"taps", "restart", "first", "keystream"}, or None
+
+        found = known_search(b, 512, at=range(128, 136))       # byte 16 of each 512-bit frame idles at 0xFF
+        clear = b ^ np.resize(found["keystream"], ...)          # from frame found["first"], every found["restart"] frames
+
+    bits: hard bits from the start of a frame; period: bits a frame, a power of two; at: positions in a frame that are
+    `value` before scrambling, the sequence running on through the frame. An m-sequence taken every 2^k bits is the same
+    m-sequence, so one known bit a frame is that many terms of a sequence with the scrambler's own recurrence:
+    Berlekamp-Massey gives the taps with no search over polynomials, and the known bits then give the seed.
+
+    taps: the delays of the recurrence; restart: frames after which the sequence starts again (None: it runs through all
+    the bits); first: the first frame a restart is at; keystream: the sequence from there, `restart` frames of it (all
+    that is left, without a restart). Needs error-free bits, and runs of 2 max_degree + 16 frames between restarts."""
+    b = np.asarray(bits, dtype=np.uint8)
+    at = np.asarray(list(at), dtype=np.int64)
+    if period & (period - 1) or not len(at):
+        raise ValueError(_s.known_search_a_frame_of_a(period=period, len_at=len(at)))
+    F = len(b)//period
+    frames = b[:F*period].reshape(F, period)[:, at] ^ np.uint8(value)
+    s = frames[:, 0]
+    window = 2*max_degree + 16
+    if F < window:
+        return None
+    votes = {}
+    for start in range(F - window + 1):
+        C, L = berlekamp_massey(s[start:start + window])
+        taps = lfsr_taps(C, L)
+        if 0 < L <= max_degree and taps:
+            votes[taps] = votes.get(taps, 0) + 1
+    if not votes:
+        return None
+    taps = max(votes, key=votes.get)
+    holds = recurrence_holds(s, taps)
+    d = max(taps)
+    span = window - d
+    good = np.convolve(holds.astype(np.int64), np.ones(span, np.int64), "valid") == span
+    if good.all():
+        places = [(None, 0)]
+    else: # where it starts again: what the good windows say best, then the seed decides (a window over a restart by a frame or two can hold by chance)
+        fits = []
+        k = np.arange(len(good))
+        for R in range(window, F//2 + 1):
+            for ph in range(R):
+                miss = int((good != ((k - ph) % R <= R - window)).sum())
+                if miss <= 4*(F//R + 1):
+                    fits.append((miss, R, ph))
+        places = [(R, ph) for _, R, ph in sorted(fits)[:settings.scrambler.RESTARTS]]
+    for restart, first in places:
+        ks = _known_keystream(frames, taps, period, at, restart, first, 4*window)
+        if ks is not None:
+            break
+    else:
+        return None
+    return {"taps": tuple(int(t) for t in taps), "restart": restart, "first": int(first), "keystream": ks}
+
+def _known_keystream(frames, taps, period, at, restart, first, most):
+    """known_search's keystream from frame `first`, restarting every `restart` frames, when every known bit is it; else None"""
+    F, d = len(frames), max(taps)
+    span = restart or F - first
+    length = span*period
+    masks = [1 << i for i in range(d)] # each keystream bit, as the XOR of the first d it is
+    for t in range(d, (min(span, most) - 1)*period + int(at.max()) + 1):
+        m = 0
+        for j in taps:
+            m ^= masks[t - j]
+        masks.append(m)
+    basis = {}
+    for f in range(min(span, most)):
+        for i, p in enumerate(at):
+            m, v = masks[f*period + int(p)], int(frames[first + f, i])
+            while m:
+                top = m.bit_length() - 1
+                if top not in basis:
+                    basis[top] = (m, v)
+                    break
+                m, v = m ^ basis[top][0], v ^ basis[top][1]
+            else:
+                if v:
+                    return None
+    if len(basis) < d:
+        return None
+    x = 0
+    for top in sorted(basis):
+        m, v = basis[top]
+        if v ^ (bin(m & x & ~(1 << top)).count("1") & 1):
+            x |= 1 << top
+    ks = recur(np.concatenate((_start([(x >> i) & 1 for i in range(d)], taps), np.zeros(length, np.uint8)))[:length], taps)
+    rest = frames[first:]
+    said = ks.reshape(-1, period)[np.arange(len(rest)) % span][:, at]
+    return ks if np.array_equal(said, rest) else None
+
+
+def _start(seed, taps):
+    """What `recur` takes to give a sequence beginning with `seed` (as long as the recurrence's degree)"""
+    y = np.asarray(seed, dtype=np.uint8)
+    return fir(y, taps)

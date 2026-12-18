@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support.dect_air import RFP_S, SPS, a_field, gfsk
 
-from support.dect_air import gfsk, a_field, RFP_S, SPS
 
 def capture(n=24):
     rng = np.random.default_rng(1)

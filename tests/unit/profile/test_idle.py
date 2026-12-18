@@ -61,7 +61,7 @@ def test_any_block_cut(profiles):
 def test_idle_units_and_a_part_unit(profiles):
     tx = rp.profile.load("test/idle").tx()
     tx(rp.Data(np.zeros(16, bool), Fs=1e3, sps=1))
-    assert len(tx.idle(4).data) > 0
+    assert len(tx.fill(4).data) > 0
     with pytest.raises(ValueError, match="part way through a unit"):
         tx(rp.Data(np.zeros(5, bool), Fs=1e3, sps=1, flush=True))
 

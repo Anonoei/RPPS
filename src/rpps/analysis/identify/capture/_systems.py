@@ -2,8 +2,9 @@
 from ... import catalogue, settings
 from ._result import UNSOLVED
 
+
 def measured(p, cf=0.0):
-    """The catalogue's features of what SignalID p's own steps measured: a doubtful reading gives none"""
+    """The catalog's features of what SignalID p's own steps measured: a doubtful reading gives none"""
     f = {}
     by = {s.kind: s for s in p.steps}
     acq, demod, wave = by.get("acquire"), by.get("demodulate"), by.get("waveform")

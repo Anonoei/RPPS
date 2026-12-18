@@ -69,7 +69,7 @@ leak reads 24.9–26.4 dB, a −35 dB one (under the noise) 34.5–36.5 dB.
 ## power.py
 
     python projects/reference/power.py floor --nf 8 --freq 751M --fs 10M        # no equipment: the input terminated
-    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M      # a signal generator's tone at the centre
+    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M      # a signal generator's tone at the center
     python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10M
 
 Prints dBm at the port = dBFS + offset, and `sdr.set_level_calibration(offset, accuracy=)`. pysdrlib keeps it only for

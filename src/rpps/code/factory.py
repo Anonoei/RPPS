@@ -5,7 +5,10 @@ Each returns the same object `rp.code.load` makes from a definition, so they wor
 """
 import numpy as np
 
+from .. import _strings
 from . import serial
+
+_s = _strings.of(__name__)
 
 def _make(name, obj, decoder=None):
     obj = {"base": "block", **obj}
@@ -15,7 +18,7 @@ def Hamming(n=7, k=4, decoder=None):
     """Hamming code: n = 2**r - 1, k = n - r. A shorter k (n a bit smaller than 2**r - 1) gives a shortened code"""
     r = n - k
     if r < 2 or n > 2**r - 1 or n < k + r:
-        raise ValueError(f"Hamming({n}, {k}) isn't a Hamming code or a shortened one: need n <= 2**(n-k) - 1")
+        raise ValueError(_s.hamming_isn_t_a_hamming_code(n=n, k=k))
     cols = [v for v in range(1, 2**r) if bin(v).count("1") >= 2][:k] # Parity checks of the data bits: not a unit vector
     p = [[(v >> (r - 1 - b)) & 1 for b in range(r)] for v in cols]
     return _make(f"hamming{n}_{k}", {"type": "linear", "n": n, "k": k, "p": p}, decoder)
@@ -50,7 +53,7 @@ def Cyclic(n, k, poly, extend=False, shorten=0, t=None, decoder=None):
 def Golay(n=23, decoder=None):
     """Golay (23,12) or extended Golay (24,12), g(x) = 0xC75"""
     if n not in (23, 24):
-        raise ValueError(f"Golay({n}): 23 or 24")
+        raise ValueError(_s.golay_23_or(n=n))
     return _make(f"golay{n}_12", {"type": "cyclic", "n": 23, "k": 12, "poly": 0xC75, "extend": n == 24}, decoder)
 
 def Conv(generators, constraint=None, puncture=None, decoder="viterbi", termination="truncated"):
@@ -64,7 +67,7 @@ def Conv(generators, constraint=None, puncture=None, decoder="viterbi", terminat
     """
     if all(isinstance(g, (int, np.integer)) for g in generators):
         if constraint is None:
-            raise ValueError("constraint is needed when generators are numbers")
+            raise ValueError(_s.constraint_is_needed_when_generators_are())
         generators = [[(g >> (constraint - 1 - i)) & 1 for i in range(constraint)] for g in generators]
     generators = [list(map(int, g)) for g in generators]
     constraint = len(generators[0])

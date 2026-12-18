@@ -3,6 +3,7 @@ import numpy as np
 
 from support import radio_tx as tx
 
+
 def test_psk_points_and_linear_modulation_hold_their_levels():
     pts = tx.psk([0, 1, 2, 3], 4)
     assert np.allclose(pts, [1, 1j, -1, -1j]) and np.allclose(np.abs(tx.psk([0, 5], 8, np.pi/4)), 1)

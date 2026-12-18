@@ -13,10 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
+import _bench
 import rpps as rp
 from rpps import _accel
-
-import _bench
 
 FS = 20e6
 RATIO = 4.5e6*684/286/FS

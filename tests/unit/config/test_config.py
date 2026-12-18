@@ -1,6 +1,8 @@
 import json
 import os
+
 import pytest
+
 import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
@@ -24,7 +26,6 @@ def test_the_folder_says_the_base():
         assert _config.file_base(f) in _config.current._DOMAINS[domain].loaders, f
     assert _config.file_base(_config.find("fec", "rs/204_188", "block")) == "block"
     assert _config.file_base(_config.find("plan", "dvbrcs2/forward", "builder")) == "builder"
-    assert _config.file_base(_config.find("plan", "demo/mftdma")) == "plan"
     assert _config.file_base(_config.find("profile", "dvbs2/normal")) == "profile"
     assert _config.base_of("filter", ("iir", "sos", "x")) == "iir"
     with pytest.raises(ConfigError, match="one of the folders"):
@@ -149,7 +150,7 @@ def test_param_types_and_ranges():
                      ({"sps": 1}, "below its minimum"), ({"sps": 65}, "above its maximum"), ({"name": 3}, "not a str")):
         with pytest.raises(ConfigError, match=msg):
             _config.resolve(obj, bad)
-    with pytest.raises(ConfigError, match="type is one of"):
+    with pytest.raises(ConfigError, match='type must be "bool"'):
         _config.resolve({"params": {"a": {"default": 1, "type": "integer"}}})
 
 def test_expression_functions():

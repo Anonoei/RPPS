@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.ccsds import impair, receive, aos_frames, transmit_frames, space_packet
+from support.ccsds import aos_frames, impair, receive, space_packet, transmit_frames
+
 
 def link(name, frames=12, seed=0, **params):
     """(waveform, frames, packets) of a profile's own frame size"""

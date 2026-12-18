@@ -2,11 +2,62 @@
 // The shell every view stands in: the socket, the tabs, and the file the user opens
 
 const $ = id => document.getElementById(id);
+// an element with its text (never as HTML) and class, and a button that runs `go` and stops the click there
+// a frequency or rate in words, as 37.2 kHz (the Monitor and the Workbench say them alike)
+const freq = (v, unit = "Hz") => {
+    const [scale, prefix] = Math.abs(v) >= 1e9 ? [1e9, "G"] : Math.abs(v) >= 1e6 ? [1e6, "M"] : Math.abs(v) >= 1e3 ? [1e3, "k"] : [1, ""];
+    return `${Number((v / scale).toPrecision(5))} ${prefix}${unit}`;
+};
+const el = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+};
+const button = (text, go) => {
+    const b = el("button", text);
+    b.type = "button";
+    b.addEventListener("click", e => { e.stopPropagation(); go(); });
+    return b;
+};
+
+// a menu at the pointer (a right-click): items are [text, what to do, whether it is off]; gone at the next click, key or scroll
+const context = (event, items) => {
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelectorAll(".context").forEach(m => m.remove());
+    const menu = el("div", undefined, "context");
+    menu.setAttribute("role", "menu");
+    const close = () => { menu.remove(); for (const k of ["pointerdown", "keydown", "wheel"]) removeEventListener(k, away, true); };
+    const away = e => {
+        if (e.type === "keydown") { // (Escape closes it; the arrows move along it, Enter takes the item)
+            const items = [...menu.querySelectorAll("button:not(:disabled)")], at = items.indexOf(document.activeElement);
+            if (e.key === "Escape") close();
+            else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
+            return;
+        }
+        if (!menu.contains(e.target) || e.type !== "pointerdown") close();
+    };
+    for (const [text, act, off] of items) {
+        const b = el("button", text);
+        b.type = "button";
+        b.disabled = !!off;
+        b.setAttribute("role", "menuitem");
+        b.addEventListener("click", () => { close(); act(); });
+        menu.append(b);
+    }
+    document.body.append(menu);
+    const r = menu.getBoundingClientRect();
+    menu.style.left = `${Math.max(0, Math.min(event.clientX, innerWidth - r.width - 4))}px`;
+    menu.style.top = `${Math.max(0, Math.min(event.clientY, innerHeight - r.height - 4))}px`;
+    for (const k of ["pointerdown", "keydown", "wheel"]) addEventListener(k, away, true);
+    menu.firstElementChild?.focus();
+};
 
 const shell = (() => {
     const views = new Map(); // name -> {handle(msg), binary(buffer), reopen(), lost(), shown(), link()}
     const here = new Set();  // the views the server has
-    let ws = null, active = null;
+    let ws = null, active = null, work = {}; // work: the recordings and runs there are, as last said
 
     const online = () => !!ws && ws.readyState === WebSocket.OPEN;
 
@@ -19,7 +70,7 @@ const shell = (() => {
 
     const params = text => Object.fromEntries(new URLSearchParams(text));
     const opened = {query: params(location.search), hash: params(location.hash.slice(1))};
-    let wanted = ["monitor", "workbench", "generator"].includes(opened.query.view) ? opened.query.view : null;
+    let wanted = ["monitor", "workbench", "generator", "profiles"].includes(opened.query.view) ? opened.query.view : null;
 
     function save(push = false) {
         if (!active || wanted) return; // (the view asked for has not come yet)
@@ -34,10 +85,11 @@ const shell = (() => {
     window.addEventListener("popstate", () => {
         const view = params(location.search).view;
         if (here.has(view) && view !== active) show(view);
+        if (here.has(view)) views.get(view).popped?.(params(location.search));
     });
 
     // the element each view is; a part (the bursts of the workbench's file) has no page of its own
-    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", generator: "view-generator"};
+    const BODIES = {monitor: "view-monitor", workbench: "view-workbench", generator: "view-generator", profiles: "view-profiles"};
     const PARTS = {bursts: "workbench"}; // a part -> the view it is in
 
     function show(name) {
@@ -47,6 +99,8 @@ const shell = (() => {
         $("tabs").hidden = here.size < 2;
         for (const tab of $("tabs").children) tab.classList.toggle("chosen", tab.dataset.tab === name);
         mount(name);
+        for (const id of ["folder", "source", "clock", "counts", "note"]) $(id).textContent = ""; // (what the last view said there is not this one's)
+        $("counts").title = "";
         views.get(name).shown();
         for (const [part, of] of Object.entries(PARTS)) if (of === name) views.get(part)?.shown();
     }
@@ -62,11 +116,41 @@ const shell = (() => {
         $("link").textContent = is ? "connected" : "not connected";
     }
 
+    // this tab's id: the server keeps a workbench for it, so a second tab has its own and a reconnection finds its own again.
+    // (crypto.randomUUID is for secure contexts alone: a page on http://192.168.x.x has getRandomValues)
+    const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    let tab_id = (() => {
+        try {
+            let id = sessionStorage.getItem("tab");
+            if (!id) sessionStorage.setItem("tab", id = fresh());
+            return id;
+        } catch { return fresh(); }
+    })();
+    // A duplicated tab is given a copy of sessionStorage: another tab that already has the id says so, and this one takes a new
+    // one. (Tabs are told by BroadcastChannel; without one, the id is kept.)
+    let claimed = false;
+    const claim = () => new Promise(done => {
+        let channel = null;
+        try { channel = new BroadcastChannel("rpps-tab"); } catch { claimed = true; done(); return; }
+        channel.onmessage = e => {
+            if (e.data?.ask === tab_id && claimed) channel.postMessage({taken: tab_id});
+            else if (e.data?.taken === tab_id && !claimed) {
+                tab_id = fresh();
+                try { sessionStorage.setItem("tab", tab_id); } catch { /* the id is for this load alone */ }
+            }
+        };
+        channel.postMessage({ask: tab_id});
+        setTimeout(() => { claimed = true; done(); }, 200);
+    });
+
     let retry = null, wait = 0; // the next try, and the milliseconds before it: soon first, then less often
 
     function connect() {
         clearTimeout(retry);
-        ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+        // (relative to the page, so that it works under a path a proxy gives it: website/long/url/rpps/)
+        const at = new URL(`ws?session=${tab_id}`, location.href);
+        at.protocol = at.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(at);
         ws.binaryType = "arraybuffer";
         ws.onopen = () => {
             linked(true);
@@ -82,6 +166,7 @@ const shell = (() => {
             const msg = JSON.parse(e.data);
             if (msg.type === "show") { show(msg.view); save(true); return; }
             if (msg.type === "devices") { devices(msg); return; }
+            if (msg.type === "work") work = msg;
             if (msg.version) $("version").textContent = `RPPS ${msg.version}`;
             if (msg.type === "state" && !PARTS[msg.view]) {
                 here.add(msg.view);
@@ -103,7 +188,7 @@ const shell = (() => {
     async function download(kind, params = {}) {
         $("note").textContent = "";
         try {
-            const r = await fetch(`download/${kind}?${new URLSearchParams(params)}`);
+            const r = await fetch(`download/${kind}?${new URLSearchParams({...params, session: tab_id})}`);
             if (!r.ok) throw new Error((await r.text()).trim());
             const a = document.createElement("a");
             a.href = URL.createObjectURL(await r.blob());
@@ -142,14 +227,66 @@ const shell = (() => {
             $("note").textContent = `${file.name} is too large to send: give it to rpps serve instead`;
             return;
         }
-        $("note").textContent = "";
+        $("note").textContent = file.size > limit ? `only the first ${Math.round(limit / 2 ** 20)} MiB of ${file.name} were sent: ` +
+            "open it from a folder of the server's (rpps serve --files) for the whole" : "";
         const data = await file.slice(0, limit).arrayBuffer();
         const [kind, format, fmt] = ($("format").value || "::").split(":");
         send({type: "upload", name: file.name, kind, format, fmt, meta: meta ? await meta.text() : null});
         ws.send(data);
-        if (active !== "workbench") show("workbench");
+        if (active === "generator") show("workbench"); // (the Monitor has the file too: its Start takes it)
     }
 
+    // ---- a file of a folder of the server's
+    let at = null; // the folder listed: {root, path}
+    let roots = [];
+    const browse = (root, path) => send({type: "browse", root, path});
+    function entry(text, about, act) {
+        const li = document.createElement("li"), b = document.createElement("button");
+        b.type = "button";
+        for (const [t, cls] of [[text, "what"], [about, "muted"]]) {
+            const part = document.createElement("span");
+            part.textContent = t;
+            part.className = cls;
+            b.append(part);
+        }
+        b.addEventListener("click", act);
+        li.append(b);
+        return li;
+    }
+    const bytes = n => n < 1024 ? `${n} B` : n < 2 ** 20 ? `${(n / 1024).toFixed(0)} KiB` : n < 2 ** 30 ? `${(n / 2 ** 20).toFixed(1)} MiB` : `${(n / 2 ** 30).toFixed(1)} GiB`;
+    function listed(msg) {
+        if (msg.root === null) { // the folders themselves
+            at = null;
+            $("files-at").textContent = "folders of the server's";
+            $("files-list").replaceChildren(...roots.map((name, i) => entry(name, "folder", () => browse(i, ""))));
+        } else {
+            at = {root: msg.root, path: msg.path};
+            const under = name => at.path ? `${at.path}/${name}` : name;
+            $("files-at").textContent = `${roots[at.root]}${at.path ? `/${at.path}` : ""}` + (msg.more ? ` (${msg.more} more not shown)` : "");
+            const up = at.path ? [entry("..", "up", () => browse(at.root, at.path.split("/").slice(0, -1).join("/")))]
+                : roots.length > 1 ? [entry("..", "up", () => listed({root: null}))] : [];
+            $("files-list").replaceChildren(...up,
+                ...msg.dirs.map(name => entry(name, "folder", () => browse(at.root, under(name)))),
+                ...msg.files.map(f => entry(f.name, bytes(f.size), () => {
+                    const [kind, format, fmt] = ($("format").value || "::").split(":");
+                    $("note").textContent = "";
+                    $("files").hidden = true;
+                    send({type: "pick", root: at.root, path: under(f.name), kind, format, fmt});
+                })));
+        }
+        $("files").hidden = false;
+    }
+    function folders(names) {
+        roots = names;
+        $("browse").hidden = !names.length;
+        if (!names.length) $("files").hidden = true;
+    }
+    $("browse").addEventListener("click", () => {
+        if (!$("files").hidden) { $("files").hidden = true; return; }
+        if (at) browse(at.root, at.path);
+        else if (roots.length === 1) browse(0, "");
+        else listed({root: null});
+    });
     $("open").addEventListener("click", () => $("file").click());
     $("file").addEventListener("change", e => { open(e.target.files); e.target.value = ""; });
     // a file dropped on the page (a layer being dragged carries no file)
@@ -166,7 +303,7 @@ const shell = (() => {
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && ws && ws.readyState === WebSocket.CLOSED) connect();
     });
-    window.addEventListener("DOMContentLoaded", connect); // (after the views' scripts)
+    window.addEventListener("DOMContentLoaded", () => claim().then(connect)); // (after the views' scripts)
 
     // ---- a stream's settings: a radio or published stream (found here and on servers), or raw I/Q from the network
 
@@ -184,7 +321,7 @@ const shell = (() => {
         ["host", "Address", ["tcp", "udp"], {}],
         ["port", "Port", ["tcp", "udp"], {type: "number", min: 1, max: 65535, required: ""}],
         ["fmt", "Samples", ["tcp", "udp"], {options: Object.fromEntries(FORMATS.map(f => [f, f]))}],
-        ["cf", "Frequency", null, {title: "the centre: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
+        ["cf", "Frequency", null, {title: "the center: 433.92M, 1.09G, 162.025 MHz", autocomplete: "off"}],
         ["rate", "Sample rate", null, {title: "any rate: 2.4M, 192k, 1.234567 MS/s (pysdrlib's DDC makes those the radio has not)",
             autocomplete: "off"}],
         ["gain", "Gain", ["radio"], {title: "auto suits most bands; the track ones follow a band that changes",
@@ -194,7 +331,7 @@ const shell = (() => {
         ["level", "Level", ["radio"], {type: "range", min: 0, max: 1, step: 0.01}],
         ["db", "Decibels", ["radio"], {type: "number", step: "any", required: ""}],
         ["lo", "DC leakage", ["radio"], {title: "tune the radio off and shift back, so its own spike is outside what you see; " +
-            "it must have room to run faster", options: {"": "at the centre", auto: "moved out (LO offset)"}}],
+            "it must have room to run faster", options: {"": "at the center", auto: "moved out (LO offset)"}}],
     ];
     const HOSTS = {tcp: "empty: listen", udp: "empty: all"};
     const RATES = {radio: "the radio's", tcp: "the sender's", udp: "the sender's"};
@@ -329,12 +466,28 @@ const shell = (() => {
         };
         // whether the sample rate must be said (a monitor run needs it; a workbench stream has the radio's)
         settings.needRate = need => { rate = need; shape(); };
-        // another centre frequency [Hz], as if typed
+        // those of `values` (as `settings()` gives them) put into the fields
+        settings.set = values => {
+            const put = (name, value) => { if (value !== undefined) inputs[name].value = value ?? ""; };
+            for (const name of ["via", "device", "servers", "host", "port", "fmt", "cf", "lo"]) put(name, values[name]);
+            put("rate", values.fs);
+            if (values.gain !== undefined) {
+                const text = values.gain ?? "", db = /^(.*)db$/i.exec(text);
+                const level = !db && text !== "" && !Number.isNaN(Number(text));
+                put("gain", db ? "db" : level ? "set" : text);
+                if (db) put("db", db[1]);
+                if (level) put("level", text);
+            }
+            shape();
+            mark();
+            kept();
+        };
+        // another center frequency [Hz], as if typed
         settings.tune = hz => { inputs.cf.value = `${Number((hz / 1e6).toFixed(6))}M`; kept(); };
         return settings;
     }
 
-    // a waterfall's colours, weakest (0) to strongest (255)
+    // a waterfall's colors, weakest (0) to strongest (255)
     const SCALE = [[8, 8, 20], [38, 50, 110], [40, 120, 140], [140, 180, 90], [250, 230, 120]];
     const shade = v => {
         const at = v / 255 * (SCALE.length - 1), i = Math.min(SCALE.length - 2, Math.floor(at)), f = at - i;
@@ -368,9 +521,11 @@ const shell = (() => {
         const asked = opened.query.source;
         return [asked, kept].find(k => KINDS.includes(k)) ?? "file";
     })();
+    let mounted = null; // the view the card is in: only the Monitor has streams
     function paint() {
-        for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === kind);
-        for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== kind;
+        const at = mounted === "workbench" && kind === "stream" ? "file" : kind;
+        for (const b of $("kinds").children) b.classList.toggle("chosen", b.dataset.kind === at);
+        for (const part of sourcebox.querySelectorAll("[data-source]")) part.hidden = part.dataset.source !== at;
     }
     function choose(k) {
         if (!KINDS.includes(k)) return;
@@ -381,14 +536,18 @@ const shell = (() => {
     }
     $("kinds").addEventListener("click", e => { if (e.target.dataset.kind) choose(e.target.dataset.kind); });
     sourcebox.addEventListener("click", e => e.stopPropagation()); // (not a click on the card the workbench keeps it in)
-    const tuned = stream($("tune-stream"), {view: ["monitor", "workbench"]});
+    const tuned = stream($("tune-stream"), {view: "monitor"});
     function mount(view) {
+        mounted = view;
         for (const part of sourcebox.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== view;
         if (view === "monitor") { $("run-source").append(sourcebox); sourcebox.hidden = false; } // (the workbench puts it in its own card)
         tuned.needRate(view === "monitor");
         paint();
     }
 
-    return {download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
+    // turn to a view, as a click on its tab does
+    const go = name => { show(name); save(true); };
+
+    return {go, work: () => work, listed, folders, download, downloader, send, stream, tuned, kind: () => kind, choose, paint, shade, online, opened, save, hold: fn => { hold = fn; }, view: (name, view) => views.set(name, view), part: name => views.get(name), is: name => active === name,
         limit: bytes => { limit = bytes; }};
 })();

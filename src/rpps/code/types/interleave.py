@@ -1,10 +1,13 @@
 import numpy as np
 
+from ... import _strings
+from ...base.device import BITS, bits_of
+from ...errors import ConfigError
+from .. import settings
 from .code_type import CodeType, register
 from .permutation import permutation
-from ...errors import ConfigError
-from ...base.device import bits_of, BITS
-from .. import settings
+
+_s = _strings.of(__name__)
 
 PACKED = 62 # Bits a symbol is packed into one integer up to; a wider one (an interleaving unit) moves as a row of bits
 
@@ -33,16 +36,16 @@ class forney(CodeType):
     def from_config(cls, log, obj):
         if "delays" in obj:
             if "I" in obj or "M" in obj:
-                raise ValueError("forney: \"delays\" (one per branch), or \"I\" and \"M\", not both")
+                raise ValueError(_s.forney_delays_one_per_branch_or())
             return cls(log, symbol=obj.get("symbol", 8), delays=obj["delays"], trim=obj.get("trim", False), fill=obj.get("fill"))
         if not ("I" in obj and "M" in obj):
-            raise ConfigError("forney: needs 'delays' (one per branch), or 'I' and 'M'")
+            raise ConfigError(_s.forney_needs_delays_one_per_branch())
         return cls(log, obj["I"], obj["M"], obj.get("symbol", 8), trim=obj.get("trim", False), fill=obj.get("fill"))
 
     def __init__(self, log, I=12, M=17, symbol=8, delays=None, trim=False, fill=None):
         super().__init__(log, None, 1, 1)
         if fill not in (None, "random"):
-            raise ValueError(f"forney: fill is \"random\" or left out (zeros), not {fill!r}")
+            raise ValueError(_s.forney_fill_is_random_or_left(fill=fill))
         self.fill = fill
         if delays is None:
             self.M = M
@@ -50,7 +53,7 @@ class forney(CodeType):
         else: # (any delays: no one increment, so no M)
             delays = [int(d) for d in delays]
             if not delays or min(delays) < 0:
-                raise ValueError(f"forney: delays of 0 or more, one per branch, not {delays}")
+                raise ValueError(_s.forney_delays_of_0_or_more(delays=delays))
             I = len(delays)
         self.I, self.symbol = I, symbol
         self.width = I*symbol                # Bits (items of a row) taken together: whole rows of I symbols
@@ -60,7 +63,7 @@ class forney(CodeType):
         self.delay = top*I # Symbols of start-up delay of interleaver + deinterleaver together
         self.trim = self.delay if trim is True else int(trim) # Symbols the deinterleaver drops at its start
         if self.trim < 0:
-            raise ValueError(f"forney: trim is true or a number of symbols, 0 or more, not {trim!r}")
+            raise ValueError(_s.forney_trim_is_true_or_a(trim=trim))
 
     def _to_symbols(self, bits):
         bits = np.asarray(bits).astype(np.uint8)
@@ -169,31 +172,39 @@ class block_interleaver(CodeType):
         "n": 84}: a word filled up to a size the frame wants), so a block is longer sent than interleaved (`block_padded`;
         not with shift)
     encode() interleaves, decode() undoes it, on bits, symbols or soft values (any dtype), whole blocks at a time.
+    of_symbols: true, the units are of constellation symbols (`symbol` of them), and the step takes symbols too
+    used: units a block is given to interleave, the rest of it empty (zeros, in the last places before the
+        permutation): a transmitter whose block is partly unused. The decoder gives the used ones back (`block_filled`)
     """
     soft = True # LLRs go through as LLRs, for the decoder after it
     remember = False # (nothing to keep a search from doing again)
     @classmethod
     def from_config(cls, log, obj):
         sym = obj.get("symbol", 1)
+        of_symbols = obj.get("of_symbols", False)
         if "perm" not in obj and not ("length" in obj and "cols" in obj):
-            raise ConfigError("block interleaver: needs 'perm', or 'length' and 'cols'")
+            raise ConfigError(_s.block_interleaver_needs_perm_or_length())
         if "perm" in obj:
             perm, mapping = obj["perm"], obj.get("map", "from")
         else:
             perm, mapping = rowcol(obj["length"], obj["cols"], obj.get("col_perm"), obj.get("fill", "front"), obj.get("row_perm")), "from"
         if "shift" in obj:
             if "pad" in obj:
-                raise ValueError("block interleaver: \"pad\" or \"shift\", not both")
+                raise ValueError(_s.block_interleaver_pad_or_shift_not())
             return block_shifted(log, perm, obj["shift"], mapping, sym, obj.get("period"))
         if "pad" in obj:
             return block_padded(log, perm, obj["pad"], mapping, sym)
-        return cls(log, perm, mapping, sym)
+        code = block_filled(log, perm, obj["used"], mapping, sym) if "used" in obj else cls(log, perm, mapping, sym)
+        code.of_symbols = bool(of_symbols)
+        return code
+
+    of_symbols = False
 
     def __init__(self, log, perm, mapping="from", symbol=1):
         perm = permutation(perm)
         n = len(perm)
         if mapping not in ("from", "to"):
-            raise ValueError(f"map {mapping!r}: 'from' or 'to'")
+            raise ValueError(_s.map_from_or_to(mapping=mapping))
         src = perm if mapping == "from" else np.argsort(perm)
         super().__init__(log, None, n*symbol, n*symbol)
         self.n, self.symbol = n, symbol
@@ -213,6 +224,10 @@ class block_interleaver(CodeType):
     def _decode(self, bits):
         return self._apply(bits, self.dst), None
 
+    def deinterleave(self, items):
+        """The items of whole blocks as sent, put back as they were given"""
+        return self._decode(items)[0]
+
 class block_padded(block_interleaver):
     """A block interleaver with fixed bits after each block as sent: `block_bits` go in, `coded_bits` come out, and the
     decoder drops the extra ones (rpps.code.Interleaver)"""
@@ -220,7 +235,7 @@ class block_padded(block_interleaver):
         super().__init__(log, perm, mapping, symbol)
         pad = np.asarray(pad)
         if pad.ndim != 1 or not len(pad) or not np.isin(pad, (0, 1)).all():
-            raise ValueError("block interleaver: \"pad\" is a list of bits, 0s and 1s")
+            raise ValueError(_s.block_interleaver_pad_is_a_list())
         self.tail = pad.astype(bool)
         self.coded_bits = self.block_bits + len(self.tail)
         self.den = self.coded_bits
@@ -235,6 +250,32 @@ class block_padded(block_interleaver):
         x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.coded_bits)[:, :self.block_bits]
         return super()._decode(x.reshape(-1))
 
+class block_filled(block_interleaver):
+    """A block interleaver of which only the first `used` units are given, the others sent empty: `block_bits` go in,
+    `coded_bits` come out, and the decoder drops what the empty units held"""
+    def __init__(self, log, perm, used, mapping="from", symbol=1):
+        super().__init__(log, perm, mapping, symbol)
+        if not 0 < int(used) <= self.n:
+            raise ValueError(_s.block_interleaver_used_is_1_to(n=self.n, used=used))
+        self.coded_bits = self.n*symbol
+        self.block_bits = int(used)*symbol
+        self.num, self.den = self.block_bits, self.coded_bits
+
+    def _apply(self, x, index):
+        x = np.asarray(x)
+        x = x[:len(x)//self.coded_bits*self.coded_bits].reshape(-1, self.n, self.symbol)
+        return x[:, index, :].reshape(-1)
+
+    def encode(self, bits):
+        x = np.asarray(bits)
+        x = x[:len(x)//self.block_bits*self.block_bits].reshape(-1, self.block_bits)
+        empty = np.zeros((len(x), self.coded_bits - self.block_bits), x.dtype)
+        return self._apply(np.concatenate((x, empty), axis=1).reshape(-1), self.src)
+
+    def _decode(self, bits):
+        y = self._apply(bits, self.dst).reshape(-1, self.coded_bits)[:, :self.block_bits]
+        return y.reshape(-1), None
+
 class block_shifted(CodeType):
     """A block interleaver whose permutation moves from block to block: block r uses (perm[i] + shift[r % period]) % n,
     in the direction "map" says (a cell interleaver). The block count is the stream's: `state` (a dict) carries it
@@ -248,10 +289,10 @@ class block_shifted(CodeType):
         perm, shift = permutation(perm), np.asarray(permutation(shift) if isinstance(shift, dict) else shift, dtype=np.int64)
         n = len(perm)
         if mapping not in ("from", "to"):
-            raise ValueError(f"map {mapping!r}: 'from' or 'to'")
+            raise ValueError(_s.map_from_or_to(mapping=mapping))
         period = len(shift) if period is None else int(period)
         if not 0 < period <= len(shift):
-            raise ValueError(f"block interleaver: period {period} with {len(shift)} shifts")
+            raise ValueError(_s.block_interleaver_period_with_shifts(period=period, len_shift=len(shift)))
         super().__init__(log, None, n*symbol, n*symbol)
         self.n, self.symbol, self.period = n, symbol, period
         self.width = n*symbol

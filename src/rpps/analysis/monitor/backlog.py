@@ -3,6 +3,7 @@ from collections import deque
 
 import numpy as np
 
+
 class Backlog:
     """The last `keep` samples fed, at least (whole blocks). fill: the longest gap held as zeros"""
     def __init__(self, keep, fill=0):

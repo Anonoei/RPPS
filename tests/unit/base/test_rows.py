@@ -9,6 +9,7 @@ import rpps as rp
 from rpps import _accel
 from rpps.base.rows import Chain, Rows
 
+
 def _streams(rows, n, seed=0):
     rng = np.random.default_rng(seed)
     s = np.exp(1j*(np.pi/2*rng.integers(0, 4, (rows, n)) + np.pi/4))*np.exp(1j*0.002*np.arange(n))

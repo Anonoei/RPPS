@@ -7,6 +7,7 @@ import pytest
 from rpps.cli import main
 from rpps.ui.workbench import Workbench
 
+
 def _crc16(data):
     r = 0xFFFF
     for byte in data:

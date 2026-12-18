@@ -16,13 +16,13 @@ $$T_k(d, f) = \frac{|\sum_n x[d + a_k + n]\, w_k^*[n]\, e^{-j 2\pi f n}|^2}{N_k(
 M = \frac{\sum_k v_k T_k}{\sum_k v_k}$$
 
 Segments add without their phases. $N_k(f)$ is the median over the window's delays (over ln 2: its mean in noise),
-the lower quartile of it taken over neighbouring frequencies (so it follows coloured noise), at most 4 times that of all
+the lower quartile of it taken over neighboring frequencies (so it follows colored noise), at most 4 times that of all
 frequencies (so a strong signal's own energy cannot hide it). In noise alone T_k is exponential and M is Gamma distributed, so the threshold follows from `pfa`, the chance a
 window of noise gives a detection at all: Q(shape, shape M) = pfa / cells, cells every delay, frequency, drift and
 pattern tried, shape (sum v)^2 / sum v^2 (the segments, when their weights are equal). Peaks that pass are ranked,
 and sidelobes told, by the same sum over one noise level for all frequencies: the correlation's power.
 
-Two guards against what is not noise: in a pattern of 3 or more segments, each counts towards a detection at most so
+Two guards against what is not noise: in a pattern of 3 or more segments, each counts toward a detection at most so
 much that a quarter of them (2 at least) must carry it (a burst of power, or a strong signal matching a few segments
 elsewhere, is not the pattern), and each frequency is judged against its own level over the window's
 delays (a steady tone raises M at every delay, and its spread with it: what is left above the level, over
@@ -51,7 +51,7 @@ before the stream's first sample and patterns cut by its end are not searched.
 ## Output
 
 One block per detection (rp.sync.Burst's form: `Data` of a new stream, flushed, placed at its absolute position), so
-what follows runs on each: a profile's {"sync": "search"} step builds its later steps anew for every one
+what follows runs on each: a profile's {"sync": "find_pattern"} step builds its later steps anew for every one
 (rpps.profile.burst). The block is the pattern's data spans (the whole frame without any, or `length` samples), moved
 to 0 Hz (drift taken off too), shifted to the fraction of a sample, the first segment's phase taken off (`derotate`) and
 scaled to the signal's amplitude 1 (`normalize`). `ctx["detection"]`: name, time [s from the stream's first sample],
@@ -69,15 +69,18 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
+from ..base.meta import Stream
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
-from ..base.meta import Stream
-from ..math.prob import igamc
-from ..sequence.pattern import Pattern
-from .burst import BurstTx
-from . import settings
 from ..math.fft import fft, ifft
 from ..math.interp import parabolic_offset
+from ..math.prob import igamc
+from ..sequence.pattern import Pattern
+from . import settings
+from .burst import BurstTx
+
+_s = _strings.of(__name__)
 
 
 class PatternHit(SimpleNamespace):
@@ -138,7 +141,7 @@ class _Searcher:
         self.pfa, self.limit = float(pfa), int(limit)
         periods = {p.period for p, _ in patterns.values()}
         if len(periods) > 1:
-            raise ValueError("PatternSearch: patterns searched together repeat with one period, or none")
+            raise ValueError(_s.patternsearch_patterns_searched_together_repeat_with())
         self.period = periods.pop()
         self.span = max(p.span for p, _ in patterns.values())
         longest = max(len(w) for p, _ in patterns.values() for w in p.waves)
@@ -224,6 +227,7 @@ class _Searcher:
         S = (np.conj(r.S[u][k])*(M/N)).astype(np.complex64)
         # The samples' spectrum from every start, as views of it written twice (X[(k + m) % N] for each row m)
         moved = np.lib.stride_tricks.sliding_window_view(np.concatenate((X, X)), width)
+        D = L = count = middle = turn = None
         if medians:
             # The noise is read at every D-th valid delay, D a power of two: those alone come of the spectrum folded
             # down to M/D points and transformed, a fraction of the work of every delay
@@ -305,7 +309,7 @@ class _Searcher:
                     level_at.append(level)
                 if whole:
                     raw = None # (T holds the correlations now)
-                value = metric = passed = best = None
+                value = metric = passed = best = capped = ok = power = total = None
                 for d, rho in enumerate(self.drifts):
                     total = np.zeros((len(bins), J), np.float32)
                     power = np.zeros_like(total) # Over one noise level at every frequency: what peaks are ranked by
@@ -354,7 +358,7 @@ class _Searcher:
 
     def _peaks(self, r, m, j, v, metric, best, j0, overall):
         """The strongest of the cells that passed (frequency m, delay j, power v; in the grid's order), each taking its
-        neighbours with it"""
+        neighbors with it"""
         out = []
         S = self.stride
         fs = self.bins/self.N
@@ -383,6 +387,7 @@ class _Searcher:
         longest = max(len(w) for w in r.pattern.waves)
         fine = min(self.mstep/self.N/2, 0.25/longest) if len(self.bins) > 1 else 0.5/longest
         reach = max(self.stride, 1)
+        value = None
         for _ in range(8):
             ds = np.unique(d + np.rint(np.linspace(-reach, reach, 9)).astype(int))
             fs = f + fine*np.arange(-3, 4)
@@ -498,13 +503,13 @@ def _patterns(spec):
             from .. import sequence
             p = sequence.load(p.removeprefix("sequence/"))
         if not isinstance(p, Pattern):
-            raise TypeError(f"PatternSearch: a rpps.sequence.Pattern or its definition's name, not {type(p).__name__}")
+            raise TypeError(_s.patternsearch_a_rpps_sequence_pattern_or(type_p_name=type(p).__name__))
         return p
     if not isinstance(spec, dict):
         p = one(spec)
         return {p.name: (p, {})}
     if not spec:
-        raise ValueError("PatternSearch: no pattern")
+        raise ValueError(_s.patternsearch_no_pattern())
     out = {}
     for name, v in spec.items():
         p, fields = v if isinstance(v, tuple) else (v, {})
@@ -540,9 +545,9 @@ class PatternSearch(Pipe):
         self.patterns = _patterns(patterns)
         lo, hi = freq if isinstance(freq, (tuple, list)) else (-abs(freq), abs(freq))
         if lo > hi or not 0 < pfa < 1 or limit < 1 or drift < 0:
-            raise ValueError("PatternSearch: freq is a range, pfa a probability, limit 1 or more, drift 0 or more")
+            raise ValueError(_s.patternsearch_freq_is_a_range_pfa())
         if rep not in ("samples", "symbols"):
-            raise ValueError(f"PatternSearch: rep is samples or symbols, not {rep!r}")
+            raise ValueError(_s.one_of(what="PatternSearch: rep", choices=('samples', 'symbols'), got=rep))
         self.freq, self.step, self.drift, self.drift_step = (float(lo), float(hi)), step, float(drift), drift_step
         self.pfa, self.window, self.limit = float(pfa), window, int(limit)
         self.data, self.length, self.guard = bool(data), length, dict(guard or {})
@@ -560,7 +565,7 @@ class PatternSearch(Pipe):
         if Fs not in self._made:
             for p, _ in self.patterns.values():
                 if p.rate is not None and Fs != 1.0 and abs(p.rate - Fs) > 1e-6*Fs:
-                    raise ValueError(f"{self}: the pattern is at {p.rate:g} samples/s, the stream at {Fs:g} (resample first)")
+                    raise ValueError(_s.the_pattern_is_at_samples_s(value=self, p_rate=p.rate, fs=Fs))
             guard = dict(self.guard)
             if "freq" in guard:
                 guard["freq"] = guard["freq"]/Fs

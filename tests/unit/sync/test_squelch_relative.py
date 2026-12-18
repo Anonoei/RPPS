@@ -1,7 +1,8 @@
-"""rp.sync.Squelch(relative=True): the thresholds under the level the signal has had, centred on each sample"""
+"""rp.sync.Squelch(relative=True): the thresholds under the level the signal has had, centered on each sample"""
 import numpy as np
 
 import rpps as rp
+
 
 def keyed(rng, level, noise, bursts=4, on=400, off=600, ramp=40):
     env = np.concatenate([np.concatenate((np.zeros(off), np.hanning(2*ramp)[:ramp], np.ones(on - 2*ramp),

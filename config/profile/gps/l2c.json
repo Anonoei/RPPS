@@ -34,7 +34,8 @@
   "steps": {
     "+start": [
       {
-        "sync": "follow",
+        "sync": "track_code",
+        "id": "follow",
         "sequence": "pattern/gps_l2c",
         "args": {"prn": {"param": "prn"}, "sps": {"param": "sps"}, "periods": {"param": "periods"}},
         "freq": {"param": "doppler"},

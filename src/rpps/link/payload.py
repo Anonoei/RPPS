@@ -51,10 +51,13 @@ import zlib
 
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from . import lzs
 from .compression import Compression
 from .fields import Schema, Short
+
+_s = _strings.of(__name__)
 
 KEYS = ("wrap", "window", "level", "flush", "end", "tail", "history", "max", "fields", "compressed", "raw", "check",
         "count", "modulo", "first", "reset", "tx")
@@ -64,12 +67,12 @@ class _Deflate:
     def __init__(self, name, spec, history):
         wrap, window = spec.get("wrap", "raw"), int(spec.get("window", 15))
         if wrap not in ("raw", "zlib", "gzip") or not 9 <= window <= 15:
-            raise ConfigError(f"compression {name}: wrap is raw, zlib or gzip, window 9 to 15")
+            raise ConfigError(_s.compression_wrap_is_raw_zlib_or(name=name))
         self.wbits = {"raw": -window, "zlib": window, "gzip": 16 + window}[wrap]
         self.level, self.end, self.history = int(spec.get("level", 6)), bool(spec.get("end", False)), history
         flush = spec.get("flush", "sync")
         if flush not in ("sync", "finish") or (history and flush == "finish"):
-            raise ConfigError(f"compression {name}: flush is sync or finish (a history needs sync)")
+            raise ConfigError(_s.compression_flush_is_sync_or_finish(name=name))
         self.flush = zlib.Z_SYNC_FLUSH if flush == "sync" else zlib.Z_FINISH
         self.raw = wrap == "raw"
         self.checks = self.end and not self.raw # (the wrapping's own check, read at the stream's end)
@@ -90,7 +93,7 @@ class _Deflate:
     def add(self, data, state):
         """The state after bytes that went uncompressed: a stored block of them (RFC 1979), between two packets"""
         if not self.raw:
-            raise ConfigError("compression: a history takes uncompressed packets only with \"wrap\": \"raw\"")
+            raise ConfigError(_s.compression_a_history_takes_uncompressed_packets())
         d = zlib.decompressobj(self.wbits) if state is None else state.copy()
         for i in range(0, len(data), 65535):
             piece = data[i:i + 65535]
@@ -136,7 +139,7 @@ class PayloadCompression(Compression):
         self.fields = Schema(spec.get("fields", []), "msb", f"compression {name} fields")
         self.compressed, self.raw = spec.get("compressed", 1), spec.get("raw")
         if self.raw is not None and (set(self.raw) - {"if", "start", "history_from", "history"} or "if" not in self.raw):
-            raise ConfigError(f"compression {name}: raw takes if, start, history_from and history")
+            raise ConfigError(_s.compression_raw_takes_if_start_history(name=name))
         check = spec.get("check")
         self.check, self.check_at = None, None
         if check:
@@ -144,7 +147,7 @@ class PayloadCompression(Compression):
             self.check = load(f"crc/{check['crc']}").encoder
             self.check_at, self.check_name = check.get("at", "end"), check["crc"]
             if self.check_at not in ("start", "end"):
-                raise ConfigError(f"compression {name}: a check is at the start or the end")
+                raise ConfigError(_s.compression_a_check_is_at_the(name=name))
         self.count = spec.get("count")
         self.modulo = int(spec.get("modulo", 0)) or 1 << 32
         self.first, self.reset = spec.get("first"), spec.get("reset")

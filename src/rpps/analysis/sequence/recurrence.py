@@ -20,15 +20,21 @@ those without a constant term (shifts).
 Below the stream's own structure (no bias in the data: compressed, encrypted, or coded) nothing holds: then the checks
 of a code under a feedthrough scrambler are f(D) h(D), and `gcd` of several gives f (Han, Zhang et al., IEEE 2018).
 """
+from typing import Any
+
 import numpy as np
 
-from ...math.gf2 import pmod, berlekamp_massey, fwht
+from ... import _strings
 from ...code.scram.scrambler import Feedthrough
+from ...math.gf2 import berlekamp_massey, fwht, pmod
+
+_s = _strings.of(__name__)
 
 class Recurrence:
     """A check found: taps (delays, descending, without 0), poly (int: bit j = the coefficient of D^j), degree, weight
     (taps + 1), holds (fraction of windows it holds on), z (its bias over chance), bias (2 holds - 1, signed)"""
     __slots__ = ("poly", "taps", "degree", "weight", "holds", "z", "bias")
+    poly: Any; taps: Any; degree: Any; weight: Any; holds: Any; z: Any; bias: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -81,7 +87,7 @@ def search(bits, max_degree=20, pfa=1e-6, top=8, llr=None, shortlist=256):
         llr = np.asarray(llr, dtype=np.float64)
         bits = (llr < 0).astype(np.uint8)
     if max_degree > 24:
-        raise ValueError("max_degree up to 24 (2^25 counts); a sparse search (rpps.analysis.sequence.scrambler) goes further")
+        raise ValueError(_s.max_degree_up_to_24())
     L = int(max_degree)
     counts, n = bit_windows(bits, L)
     w = fwht(counts)
@@ -132,6 +138,7 @@ class Keystream:
     """Result of `keystream`: bits (the LFSR sequence, regenerated over the whole stream), agree (the share of the
     decoded bits it matches), data (the stream with it taken off), checks (share of the checks holding after decoding)"""
     __slots__ = ("bits", "agree", "data", "checks")
+    bits: Any; agree: Any; data: Any; checks: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

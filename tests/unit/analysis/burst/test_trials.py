@@ -7,6 +7,7 @@ from rpps.analysis import burst
 from support.bursts import noise_like, place_bursts, profile_bursts, scene
 from support.lora import explicit_frame
 
+
 def groups_of(x, Fs, cf=0.0):
     return burst.find(x, Fs, cf).groups()
 

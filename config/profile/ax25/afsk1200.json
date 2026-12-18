@@ -2,19 +2,35 @@
   "comment": [
     "AX.25 packet radio at 1200 baud AFSK (Bell 202: mark 1200 Hz is a 1, space 2200 Hz a 0), NRZI (a 0 is a tone",
     "change), HDLC frames with the FCS-16: APRS. The input is the audio of the FM channel, real samples at `sps` x",
-    "1200 Hz (48 kHz: 40), the tones centred on `centre` Hz (1700 for audio;",
+    "1200 Hz (48 kHz: 40), the tones centered on `center` Hz (1700 for audio;",
     "0 for a complex baseband that has them about 0, such as this profile's own transmit output).",
     "The discriminator reads the tone, its matched filter (rectangular) makes each bit a triangle, the bits are timed",
     "by block estimation (Oerder & Meyr, rpps.sync), the frames' payloads come out.",
-    "Transmitting, flags for the TXDELAY first"
+    "Transmitting, flags for the TXDELAY first. An Encoder (`rpps tx`) sends the FM channel a receiver's Decoder",
+    "reads: the tones at `center` as audio, FM modulated at `deviation`; `center` 0 sends the bare tones.",
+    "`tx()` gives the bare tones"
   ],
   "ref": "AX.25 v2.2 3.1-3.9; Bell 202 / TAPR TNC-2",
   "tags": ["ax.25", "hdlc"],
+  "link": {
+    "access": "csma",
+    "role": "peer",
+    "topology": ["broadcast", "mesh", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 40, "comment": "samples per bit (48 kHz: 40)"},
-    "centre": {
+    "center": {
       "default": 1700,
-      "comment": "where the tones are centred in the input [Hz]: 1700 for audio, 0 for complex baseband"
+      "comment": "where the tones are centered in the input [Hz]: 1700 for audio, 0 for complex baseband"
+    },
+    "deviation": {
+      "default": 3000,
+      "type": "float",
+      "min": 0,
+      "comment": "transmitting, the FM channel's peak deviation [Hz]"
     },
     "txdelay": {
       "default": 0.3,
@@ -25,6 +41,7 @@
   },
   "requires": {
     "input": "audio",
+    "fm": "deviation*(center != 0)",
     "baud": "1200",
     "Fs": "baud*sps",
     "bw": "12.5e3",
@@ -39,21 +56,29 @@
         "no gate, the phase alone, tracked)"
       ],
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }
   },
-  "loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3},
+  "loopback": {"params": {"center": 0}, "bytes": 20, "frames": 3, "continuous": 0.05},
+  "idle": {
+    "fill": "flag",
+    "at": "frame",
+    "comment": [
+      "continuous transmit: with no frame to send the transmitter sends flags (flags between frames, TXDELAY flags",
+      "ahead of the first)"
+    ]
+  },
   "steps": [
-    {"signal": "shift", "freq": {"expr": "-centre"}},
+    {"signal": "shift", "freq": {"expr": "-center"}},
     {"signal": "lowpass", "cutoff": 1500, "transition": 1000, "atten_db": 40},
     {"wave": "fm", "h": 0.8333},
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
-    {"link": "frame", "name": "ax25", "lead": {"expr": "txdelay*150"}}
+    {"link": "framing", "id": "frame", "name": "ax25", "lead": {"expr": "txdelay*150"}}
   ],
   "capture": {"frame": {"linktype": "ax25", "include": ["payload"], "fields": true}}
 }

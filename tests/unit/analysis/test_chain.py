@@ -6,6 +6,7 @@ from rpps import events
 from rpps.analysis import Region
 from rpps.analysis.chain import Chain, turn_step, turned
 
+
 def test_search_all_from_samples(rng, tmp_path, config_layer):
     """FSK frames in samples: demodulated, cut at their sync word, saved as a profile"""
     Fs, sps = 1e6, 20
@@ -32,7 +33,7 @@ def test_search_all_after_bursts_are_cut_with_no_symbol_rate(rng):
     x = np.concatenate(x)
     x = x + 0.03*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     with Chain(x.astype(np.complex64), "samples", Fs=Fs) as c:
-        c.add({"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.06, "max_s": 0.24, "carriers": [{"freq": 0.0, "width": 30e3}]})
+        c.add({"sync": "burst", "factor": 6.0, "window_samples": 8, "min_s": 0.06, "max_s": 0.24, "carriers": [{"freq": 0.0, "width": 30e3}]})
         assert not c.layers[-1]["sps"]
         c.build()
         assert c.layers[-1]["rep"] == "bits", c.steps
@@ -62,7 +63,7 @@ def test_a_region_cut_from_an_array(rng):
         assert len(c.input.data) == 100_000
 
 def test_a_search_keeps_to_the_band_cut_out(rng):
-    """A neighbour left in the samples by the cut, a louder one, is not what a search reads"""
+    """A neighbor left in the samples by the cut, a louder one, is not what a search reads"""
     Fs, sps, n = 1e6, 20, 8000
     def fsk(offset):
         bits = rng.integers(0, 2, n)
@@ -131,3 +132,11 @@ def test_a_step_that_gives_nothing_says_so(rng):
     with Chain(np.repeat(s, 4).astype(np.complex64), "samples", Fs=1e6, sps=4) as c:
         c.add({"sync": "timing"})
         assert not len(c.layers[1]["data"]) and "no symbol timing" in c.layers[1]["note"]
+
+@pytest.mark.parametrize("pulse, idle", [("gaussian/bt0p4", True), ("rrc/0p35", False)])
+def test_a_pulse_with_no_receive_filter_says_so(rng, pulse, idle):
+    x = rng.standard_normal(4000).astype(np.float32)
+    with Chain(x, "samples", Fs=48e3, sps=5) as c:
+        c.add({"wave": "shape", "pulse": pulse, "sps": 5})
+        assert not c.layers[1]["error"]
+        assert ("transmit only" in (c.layers[1]["note"] or "")) == idle

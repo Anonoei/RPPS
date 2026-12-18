@@ -8,7 +8,7 @@
   "ref": "gr-lora_sdr lib/modulate_impl.cc, include/gnuradio/lora_sdr/utilities.h (J. Tapparel, EPFL)",
   "tags": ["lora"],
   "params": {
-    "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
+    "sf": {"default": 7, "type": "int", "min": 5, "max": 12, "comment": "spreading factor"},
     "sync1": {
       "default": 8,
       "type": "int",

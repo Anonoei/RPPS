@@ -26,6 +26,7 @@ Both directions:
 
 from . import settings
 
+
 class Log(list):
     """A list that forgets its oldest entries; `dropped` counts them, so entry i is the stream's dropped + i"""
     dropped = 0

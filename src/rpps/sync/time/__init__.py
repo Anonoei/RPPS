@@ -4,9 +4,9 @@ tracked across windows; on a GPU too), `WordTiming` (a word that returns every s
 (matrix matched filter, per block), `PreambleTiming` (a grid placed anew at every preamble, for frames sent whenever there
 is one), `Known` when the timing is given
 """
-from .mat import Mat
-from .om import OerderMeyr
-from .matrack import MatTrack
 from .known import Known
-from .word import WordTiming
+from .mat import Mat
+from .matrack import MatTrack
+from .om import OerderMeyr
 from .preamble import PreambleTiming
+from .word import WordTiming

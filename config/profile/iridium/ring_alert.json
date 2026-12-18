@@ -1,0 +1,116 @@
+{
+  "comment": [
+    "Iridium ring alerts, the simplex downlink at 1626.27 MHz: bursts of DQPSK at 25 ksym/s, root raised cosine of",
+    "roll-off 0.4, 64 symbols of carrier, a 12-symbol unique word, then up to 432 symbols of BCH(31,21) codewords",
+    "interleaved by symbol (link header `iridium_ring`: the satellite, the beam's position and the mobiles paged).",
+    "The capture is the channel, centered, at `sps` samples a symbol (100 kS/s: 4)"
+  ],
+  "ref": "iridium-toolkit (bitsparser.py) for the layout; checked on a recording",
+  "tags": ["iridium"],
+  "link": {
+    "access": "tdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {"sps": {"default": 4, "type": "int", "min": 4, "comment": "samples per symbol"}},
+  "requires": {"baud": "25000", "Fs": "baud*sps", "bw": "35e3", "min_samples": "Fs*25e-3"},
+  "loopback": {
+    "bytes": 0,
+    "frames": 3,
+    "fields": {
+      "sat": 74,
+      "beam": 15,
+      "x": -281,
+      "y": -1269,
+      "z": 921,
+      "interval": 48,
+      "slot": 1,
+      "eip": 0,
+      "sub_band": 7,
+      "pages": [
+        {"tmsi": 212499275, "zero1": 0, "msc": 1, "zero2": 0},
+        {"tmsi": 38038369, "zero1": 0, "msc": 1, "zero2": 0},
+        {"tmsi": 218277146, "zero1": 0, "msc": 1, "zero2": 0},
+        {"tmsi": 4294967295, "zero1": 3, "msc": 31, "zero2": 7},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+        {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0}
+      ]
+    }
+  },
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 128, "window_s": 0, "clock": false, "gate": 0}},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 22000.0, "transition": 8000.0, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.004,
+      "max_s": 0.08,
+      "gap_s": 0.001,
+      "lead": 256,
+      "tail": 256,
+      "tune": {"factor": 4.0, "window_samples": 256}
+    },
+    {"wave": "shape", "pulse": "rrc/0p40"},
+    {"sync": "timing"},
+    {"symbol": "differential"},
+    {"symbol": "constellation", "name": "psk/qpsk_axes", "mapping": "R000 Grey Normal"},
+    {"code": "insert", "id": "carrier", "lead": {"word": "0x00000000", "repeat": 4}},
+    {"sync": "find_word", "id": "sync", "word": "iridium_downlink", "errors": 2, "polarity": false, "length": 864},
+    {"code": "interleave", "id": "deinterleave", "name": "block/iridium_ring"},
+    {"code": "fec", "id": "bch", "name": "bch/iridium"},
+    {"link": "header", "id": "alert", "name": "iridium_ring"}
+  ],
+  "controls": {
+    "sync": {"drive": {"deinterleave": {"frame": "frame"}, "bch": {"frame": "frame"}, "alert": {"frame": "frame"}}},
+    "alert": {
+      "on": "tx",
+      "default": {
+        "sat": 74,
+        "beam": 15,
+        "x": -281,
+        "y": -1269,
+        "z": 921,
+        "interval": 48,
+        "slot": 1,
+        "eip": 0,
+        "sub_band": 7,
+        "pages": [
+          {"tmsi": 212499275, "zero1": 0, "msc": 1, "zero2": 0},
+          {"tmsi": 38038369, "zero1": 0, "msc": 1, "zero2": 0},
+          {"tmsi": 218277146, "zero1": 0, "msc": 1, "zero2": 0},
+          {"tmsi": 4294967295, "zero1": 3, "msc": 31, "zero2": 7},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0},
+          {"tmsi": 2725493410, "zero1": 0, "msc": 23, "zero2": 0}
+        ]
+      },
+      "drive": {
+        "alert": {
+          "sat": "sat",
+          "beam": "beam",
+          "x": "x",
+          "y": "y",
+          "z": "z",
+          "interval": "interval",
+          "slot": "slot",
+          "eip": "eip",
+          "sub_band": "sub_band",
+          "pages": "pages"
+        }
+      }
+    }
+  }
+}

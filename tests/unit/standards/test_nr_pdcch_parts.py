@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from support.gridref.nr import phy
 from rpps.symbol import resource
+from support.gridref.nr import phy
 
 
 @pytest.mark.parametrize("pci, slot, cce, L, first, nsym, n_rb, bin0",

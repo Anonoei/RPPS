@@ -1,8 +1,11 @@
 """Whether hard decisions from locked symbols can be trusted for blind tests (`gate`); the Es/N0 it uses is
 rpps.sync.quality.measure"""
+from typing import Any
+
 import numpy as np
 
-from ...sync.quality import measure, fit_scale
+from ...sync.quality import fit_scale, measure
+
 
 class Gate:
     """Result of `gate`: whether hard decisions from these symbols can be trusted for blind tests (rank, LFSR, code
@@ -14,6 +17,8 @@ class Gate:
     imbalance or the wrong constellation: a few hundredths is noise). ok: rotation and drift under `max_turn` of the
     half-angle between points, near under twice expected, displaced under a quarter"""
     __slots__ = ("ok", "why", "rotation", "drift", "near", "near_expected", "ser", "quality", "limit", "displaced")
+    ok: Any; why: Any; rotation: Any; drift: Any; near: Any; near_expected: Any; ser: Any; quality: Any; limit: Any
+    displaced: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -59,7 +64,7 @@ def gate(y, points, blocks=16, margin=0.1, max_turn=0.15, seed=0):
     za, zb = _second(dz)
     near_exp = float(np.mean((np.sqrt(zb) - np.sqrt(za))/dmin < margin))
     ser = float(np.mean(pts[np.argmin(dz, axis=1)] != s))
-    # The angle between neighbouring points seen from the origin, for the outermost ring: what a turn may not approach
+    # The angle between neighboring points seen from the origin, for the outermost ring: what a turn may not approach
     r = np.abs(pts)
     outer = pts[r > 0.999*r.max()]
     half = 180.0/len(outer) if len(outer) > 1 else 90.0

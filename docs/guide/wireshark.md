@@ -8,11 +8,11 @@ too: written to an interface (or a capture), they are sent through the profile's
 ```
 rpps rx ble/adv capture.cf32 --fs 4e6 --pcap - | wireshark -k -i -          # live, from a file
 rpps rx ble/adv --device hackrf --cf 2.402e9 --fs 4e6 --pcap - | wireshark -k -i -    # live, from a radio
-rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --pcap pipe:rpps                 # Windows: wireshark -k -i \\.\pipe\rpps
-rpps rx ax25/afsk1200 audio.cf32 --fs 48e3 --tun rpps0:ax25_kiss            # Linux: onto an interface
+rpps rx ax25/afsk1200 packet.cf32 --fs 48e3 --pcap pipe:rpps                # Windows: wireshark -k -i \\.\pipe\rpps
+rpps rx ax25/afsk1200 packet.cf32 --fs 48e3 --tun rpps0:ax25_kiss           # Linux: onto an interface
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcap - | wireshark -k -i -   # every signal it finds, an interface each
 rpps monitor wide.cf32 --fs 4M --cf 852M --out out --pcaps                  # or a packets.pcapng in each signal's folder, as well
-rpps tx ax25/afsk1200 ax25.cf32 --from-tun rpps1:ax25_kiss --rate 48e3   # what the system sends on it
+rpps tx ax25/afsk1200 ax25.cf32 --from-tun rpps1:ax25_kiss --rate 1200   # what the system sends on it
 tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcapng   # one signal out of the stream
 ```
 
@@ -23,7 +23,7 @@ tshark -r all.pcapng -Y 'frame.interface_name contains "5 853.8128"' -w one.pcap
 `rpps extcap --install` puts a small program in Wireshark's personal extcap folder (`~/.local/lib/wireshark/extcap`,
 `%APPDATA%\Wireshark\extcap`; or `--install DIR`), which runs `rpps extcap` with the Python that installed it. After a
 restart or Capture > Refresh Interfaces, **RPPS** is an interface next to your network cards: its gear icon opens a
-dialog (profile, capture file (a file chooser) or radio, sample rate, centre frequency, gain, message kinds, profile parameters),
+dialog (profile, capture file (a file chooser) or radio, sample rate, center frequency, gain, message kinds, profile parameters),
 Start runs `rpps rx --pcap` into the FIFO Wireshark made, and Stop ends it. No pipe to build by hand, and the
 packets are the same ones.
 
@@ -34,10 +34,10 @@ driver (`hackrf`, `hackrf@SERIAL`), a radio on a server (`192.168.1.10/b210`; a 
 
 **RPPS monitor** is the other interface: `rpps monitor` on a capture or a radio, every signal it finds identified and
 received, each an interface of its own in the capture (`--pcap`, as above). Its dialog takes the capture or radio, rate,
-centre frequency and gain.
+center frequency and gain.
 
 The dialog has tabs: **Signal** (the profile, message kinds and parameters; `rpps` only), **Source** (the capture file, or the
-radio: the list, the servers to look on, or its name), **Tuning** (sample rate, centre frequency, gain) and **Display** (the
+radio: the list, the servers to look on, or its name), **Tuning** (sample rate, center frequency, gain) and **Display** (the
 spectrum).
 
 Wireshark **keeps the last values of the dialog** and passes them every time, so choosing a capture file after a radio (or the
@@ -63,7 +63,7 @@ that shows the latest one and redraws as each arrives:
   `[=== dvbs2/normal ===]` is being received, `ax25/afsk1200 (waiting)` is identified but not yet received (the machine
   has no room for more), and `?` is found but not identified yet. A signal too narrow for its name has it after the bracket.
 
-**Tools > RPPS live spectrum (zoom)** asks for a centre and a span in MHz and shows only that, down to single bins: at 16 MHz,
+**Tools > RPPS live spectrum (zoom)** asks for a center and a span in MHz and shows only that, down to single bins: at 16 MHz,
 bins are 3.9 kHz, so a 0.5 MHz span is 120 columns of 4 kHz. Open either before or during a capture. Its packets are in the capture like any others (`frame.interface_name == "rpps:sweep"`;
 `rpps.spectrum.*` fields), and saved with it.
 

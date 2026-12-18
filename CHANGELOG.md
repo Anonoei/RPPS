@@ -4,6 +4,298 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## 0.12.0 (2026-12-17)
+
+### Highlights
+
+- Python 3.10 to 3.15, with wheels for each.
+- New profiles: GLONASS, VDL2, HFDL, Inmarsat Aero, APRS, TETRA downlink and many ISM sensors and meters.
+- More transmitters: LTE and NR cells up to SIB1, NB-IoT, TETRA with random access, and continuous transmit.
+- Receivers read further off frequency: AIS, DMR, P25, NXDN, YSF, M17 and dPMR.
+- `rpps serve`: a Profiles page, a Workbench with dockable views and 21 new plots.
+- `rpps identify` and `rpps monitor` describe a signal in one line, and follow links: both directions, hopping, MF-TDMA.
+- New tools: `rpps compare`, `rpps check --fields`, `rpps syncword`, `tools/bench_snr.py`.
+- Fewer, clearer profile step names (breaking: see below).
+
+### Upgrading
+
+- RPPS needs pysdrlib 0.11.1 or later: `pip install -U rpps` brings it.
+- A profile or other definition of your own may use a step or argument name that changed. Loading it says which and what
+  the new name is; the tables under Breaking have them all, and `rpps check <profile>` checks one.
+- Keys spelled `centre` or `labelled` are now `center` and `labeled`.
+- `demo/hdlc_header` and `demo/mftdma` are gone: use `aprs/afsk1200`, and `dvbrcs2/return` with a plan.
+
+### Breaking
+
+#### Definitions
+- American spelling in keys: `center` (was `centre`) in the params of `ax25/afsk1200` and `aprs/afsk1200`, in plan
+  definitions, the DVB tables' `*_center_frequency*` fields and the `.center`, `.centers` attributes; `labeled`,
+  `unlabeled` in the burst estimate.
+- `rp.sync.Lock.centres` is `Lock.centers`, and `rp.sync.centres_in` is `centers_in`. Both are stable API, so the old
+  names still work in this release, with a `DeprecationWarning`.
+- `demo/hdlc_header` is removed: `aprs/afsk1200` is a header inside an HDLC frame.
+- `demo/mftdma` (profile, plan and definitions) is removed: `dvbrcs2/return` with a plan does it (examples/mftdma.py).
+- `tetra_mac` is split into `header/link/tetra_mac_dl`, `tetra_mac_ul` and `tetra_mac_ul_subslot`.
+
+#### Step names and arguments
+Profile steps were renamed. Old names are not read: a definition that has one is an error naming the new one. The Python
+operators are unchanged.
+
+| Was | Now |
+|---|---|
+| `sync frame`, `sync delimit` | `sync find_word`: among symbols or among bits, by what the step is given |
+| `sync delimit` with `"keep": true`, then `code marker` with the same word | `sync find_word` alone: the word is taken off, and inserted on transmit |
+| `sync delimit` without `keep` | `sync find_word` with `"insert": false` (without it the word is transmitted too) |
+| `sync align` | `sync find_period` |
+| `sync search`, `sync follow` | `sync find_pattern`, `sync track_code` |
+| `sync puncture` | `sync puncture_phase` |
+| `sync pilots` | `sync equalize` with `"method": "pilots"` |
+| `sync runs` | `sync timing` with `"method": "runs"` |
+| `sync skip`, `code drop` with `count` | `code take` with `first` |
+| `code marker`, `symbol marker`, `code surround`, `code place` | `code insert` |
+| `symbol take`, `symbol interleave`, `symbol scramble` | `code take`, `code interleave`, `code scramble`, which take symbols too |
+| `code block`, `code conv`, `code words` | `code fec`: the definition's name says which |
+| `symbol puncture` with `at` | `code take` with `drop` |
+| `symbol turn`, `symbol rotate` with `degrees` | `code scramble` with `phases` |
+| `symbol port_carriers` | `symbol carriers` with `ports` |
+| `signal decimate` with `ratio`, `offset` | `signal resample` with `down`, `"taps": 0`, `first` |
+| `link frame`, `link delimited` | `link framing`, `link split` |
+
+Anything that used an old kind as a step's id needs the new kind, or an `"id"` with the old name.
+
+| Argument was | Now |
+|---|---|
+| `window` in seconds (timing, carrier, equalize ls, agc, ofdm cp, `wave cpm`) | `window_s` |
+| `window` in symbols, samples, periods, bits, words | `window_symbols`, `window_samples`, `window_periods`, `window_bits`, `window_words` |
+| `win` (burst, cancel_tones, tone) | `window_samples` |
+| `relock`, `lose` | `misses` |
+| `acquire` | `acquire_s`, `acquire_symbols`, `acquire_periods`, `acquire_samples` or `acquire_words` |
+| `hold` | `hold_symbols`, `hold_samples` or `hold_windows` |
+| `history` | `history_samples`, `history_symbols` or `history_runs` |
+| `track` (ofdm) | `track_samples` |
+| `bw` of the `costas` and `tll` loops | `loop_bw` |
+| `bw` of `wave ssb` | `bw_hz` |
+| `offset` of a beacon; of a preamble, `timing` fixed; of `cpm` | `offset_hz`; `offset_samples`; `offset_symbols` |
+| `span` of a beacon; of `equalize` pilots, `ports`; of `ofdm` word, `squelch` noise | `span_hz`; `span_samples`; `span_symbols` |
+| `resolution` of a beacon | `resolution_hz` |
+| `gate` of a burst step, `"energy"` or `"plan"` | `by` |
+| `sequence` naming a step's known word or symbols | `word` |
+| `sequences`, a frame sync's alternatives | `words` |
+| `"word": 7376, "bits": 16` | `"word": "0x1cd0"` (a number with `bits` still works, for a computed word) |
+| `words`, the flag of `find_word` on a header | `publish_words` |
+| `"pattern": {"sequence": name}` of `find_period` | `"pattern": {"word": name}` |
+| `name` of a sync step, the name its estimates go under | `id` (so a step with an `id` and no `name` now publishes under its `id`) |
+
+A control that drove `sequence` of a `find_word` or `insert` step drives `word`. A `find_period` with a `check` has `unit` 1
+and `polarity` false unless it says otherwise (they were 8 and true).
+
+### Added
+
+#### Profiles
+- GLONASS L1OF (`glonass/l1of`, `glonass/gnav`)
+- VDL Mode 2 (`vdl2/avlc`), HF Data Link (`hfdl/aircraft`), Inmarsat Aero 10500 P channel (`inmarsat/aero_10500`)
+- APRS (`aprs/afsk1200`): AX.25 addresses with the digipeater path, packet type and text, both directions
+- Iridium ring alerts (`iridium/ring_alert`)
+- TETRA base station carrier (`tetra/downlink`, `tetra/downlink_f`, `tetra/downlink_hd`) and its MAC PDU fields
+- DVB-RCS forward link (`dvbrcs/forward`), with a plan builder for the return link's burst time plan
+- `gsm/rach`: a mobile's random access burst
+- NB-IoT downlink to the MIB (`nbiot/downlink`), received and transmitted
+- IEEE 802.11ah, 1 MHz (`ieee80211ah/sig_1m`, `ieee80211ah/mcs0_1m`)
+- DMR voice LC header and terminator (`dmr/lc`)
+- LoRa implicit header at SF5 and SF6 (`lora/implicit`); Sigfox downlink (`sigfox/downlink`)
+- Wireless M-Bus modes S1 and N (`wmbus/s1`, `wmbus/n_a`, `wmbus/n_b`); FLEX paging at 6400 bit/s (`flex/6400`)
+- Vaisala RS41 radiosondes (`rs41/frame`)
+- Meters: Itron ERT (`ert/scm`, `ert/scm_plus`, `ert/idm`), Neptune R900 (`neptune/r900`), Efergy e2 (`efergy/e2`)
+- Weather and tire pressure sensors (`oregon/v1`, `oregon/v2`, `tpms/schrader`, `tpms/ford`, `tpms/toyota`)
+- Security sensors and remotes (`honeywell/5800`, `interlogix/sensor`, `x10/security`, `somfy/rts`, `secplus/v1`, `secplus/v2`)
+
+#### Transmit
+- `lte/downlink` transmits a cell: reference and synchronization signals, MIB, CFI and SIB1 (`sib1_mcs`), on 1, 2 or 4
+  antenna ports (`tx_ports`)
+- `nr/downlink` transmits a cell: SS/PBCH blocks, MIB and SIB1 (`sib1_mcs`)
+- Continuous transmit: packets go into one stream that never stops (`--continuous`, `--idle`); a profile's `"idle"` says
+  what it sends with no data. `rpps tx` refuses packets on a stream profile that has none
+- TETRA random access end to end, as reply rules (`examples/tetra_session.py`)
+- Reply rules can send on another profile and at a time (`profile`, `at`)
+
+#### Plans
+- GSM's uplink plan from its downlink (`gsm/uplink`)
+- A plan from the slots senders reserve (`"reserve"`): `ais/sotdma`, `vdl4/periodic`
+- Plans that follow another link's messages: `tetra/uplink` reads who may use each uplink slot off the downlink
+- Burst time plans can be written by their axes: a period, a slot and grids of carriers
+- `learn_plan` learns a network that hops: its dwell and the order of its channels
+- A frame type can place its timeslots itself: `[type, repeat, time, frequency]` sections
+- A transmit plan sets a step's definition arguments for each frame (`"args.ns"`)
+
+#### Command line
+- `rpps compare tx.cf32 ref.cf32 --profile NAME`: which frames, OFDM symbols and subcarriers differ from a reference
+- `rpps compare` also compares in frequency (occupied bandwidth, spectral shape, lines in band, I/Q swapped), and takes
+  off what a radio adds first: carrier offset, sample clock offset, LO leakage
+- `rpps check <profile> --fields frames.json`: a loopback with your own header fields, each compared
+- `rpps check --loopback` can send its frames as one continuous stream
+- `rpps syncword`: how many bits of a sync word to require
+- `rx`, `trace`, `identify`, `survey` and `monitor` read `.wav`; `tx` writes it
+- `rpps rx --freq` and `--baud` shift and resample a capture to the profile's rate; `trace` takes both too
+- `rpps rx --against FILE` compares received frames with another decoder's
+- `rpps trace --until STEP --out FILE.npy` saves a step's output, and `trace` says why a step gave nothing
+- Sample rate, frequency and format are read from a capture's file name (`filename` definitions)
+- Commands say when the compiled kernels are not built
+
+#### Identify, monitor and analysis
+- A profile match in one line, `1251.2500MHz:1.3333MBd:RRC_0.35:QPSK:CONV_K7_3/4:RS_204.188`, in `identify`, `monitor`,
+  signals files (`summary`) and `rp.profile.summary(name)`
+- Profiles and systems say what their link is (access, role, duplex, hopping...): `rpps ls --links`, `rp.linked(...)`
+- `rpps monitor` receives both directions of a signal that shares its channel, and follows a transmitter that hops
+- `rpps identify` and `rpps monitor` say when several channels are one hopping signal or one MF-TDMA network
+- `identify` finds turbo product codes, and `--save` writes a profile for one
+- `identify` names the header compression on bursts that carry a CRC
+- Blind searches: IP fragments, header compression, checksums as hex digits, patterned frame bits, scramblers from known
+  idle bits, long systematic codes
+
+#### Profile and step features
+- `profile` step: another profile's steps in place
+- `framed` step: a sync word every N symbols, said once
+- `defaults.map`: a profile's OFDM resource map, said once
+- `"tune"` groups a step's tuning settings; every step kind and sync method describes itself in `rpps steps`
+- `sync find_word`: `"dc"` for levels on a constant, `"stride"` for byte-aligned words, `"unaligned"` for words at any bit
+- `sync find_period` transmits its framing with `send`
+- `sync preamble`: `"unwrap"`, for a carrier offset past its repetition's range
+- `sync timing`: `"out"` samples a symbol; `method: runs` takes `skew`, `hold` and `lead`
+- `sync carrier` method `staggered` takes a `word`, for offset QPSK with no preamble
+- `wave ofdm` `shift`; `OFDMTx` takes several channels
+- `wave stagger` accepts a delay that is not quite a whole number of samples
+- `code take` `"flag"`, `code insert` `"words"`, `"part"` and `"every"`, `code line` `"marks"`
+- Branches: `"balance"`, `"combine": "add"`, `"known"` regions from a resource map, `"ports"`; `Message.start`
+- Headers: `"value"` fields, `"failed": "keep"`, size-setting fields, `"header": true` on blocks
+- HDLC frames: `burst`, for frames behind a coded length header
+- `link split` `"pad_last"`; `link reassemble` `"resync"`, `"tail"` and `"frames"`
+- `detect` `accept` takes a list of estimates, any of which counts
+- Beacons over several OFDM symbols, with subcarriers off the grid
+
+#### Codes, scramblers and compression
+- Product codes of three or more axes, and shortened ones
+- Block code type `check`: message bits and their CRC
+- Constellation `qam/8qam`
+- Scrambler options `"invert"` and `"adverse"`, and `feedthrough/v35_itu`
+- Checksums sent as ASCII hex digits (`"digits": "hex"`)
+- Spreading codes from a recurrence, with no chip table
+- Header compression definitions, including ROHC in both directions (`link/compression/rohc`)
+
+#### `rpps serve` (experimental)
+- A **Profiles** page: profiles in a tree by what their link is, with **Try it**, **Compare** and **New from this**
+- **View frame** on a message: its bits, colored by the field each was read into
+- **What could this be?** on a signal: the profiles that fit it, and why the nearest others do not
+- **Ctrl+K** goes to a profile, definition, recording or run by name
+- Workbench: views that drag into splits, saved **Layouts**, **Before | after** a step
+- 21 new Workbench plots, from eye diagrams to burst time plans; they zoom, measure, link their cursors and save as PNG
+- Monitor: pause, resume and change radio controls during a run; source health; a file source; saved runs
+- Monitor: try a signal again, see its spectrum, persistence, burst time plan and burst statistics
+- Generator: edit or build the transmit chain, make test data, transmit from a TAP interface
+- Each browser tab has its own Workbench, kept for a while after the tab goes (two people on `--host 0.0.0.0` do not overwrite each other); **Save** asks before it replaces a profile
+- Behind a reverse proxy, on a sub-domain or under any path (`example.com/long/url/rpps/`): `--allow-host NAME` names the address it is reached by, `--allow-all` takes any Host (a page's Origin must still be its own Host)
+
+#### Library and tools
+- Error messages, warnings and CLI help are in one place, `rpps/_strings`, with templates and locales (`RPPS_LANG`)
+- `tools/bench_snr.py`: each profile's frames received against Es/N0 and carrier offset, and bit errors against theory,
+  with charts and a baseline to check against
+
+### Changed
+- A search looks at the config's files once, not at each lookup (the fec folder of a code, a profile's requirements, a definition's files, the layers, link.json): identify is about 20% faster and the blind code search about 2 times
+- **Deprecated:** `rp.config_cache(True)` (memory only) and `RPPS_CONFIG_CACHE=1`: a search looks at the config's files once, so they save little. They warn, and go in the release after this one. `config_cache(True, disk=True)`, `RPPS_CONFIG_CACHE=disk` and `python -m rpps cache`, for slow storage, stay
+- Caches hold a number of bytes, not entries (rpps._cache, `rpps.base.settings.cache`): the oldest used go first, a cache asked for what it pushed out grows (up to 4 times), and where it can't it keeps what it has rather than push out and make again. All together they hold at most 512 MB, and are emptied before an allocation is refused. `functools.cache` and `lru_cache(maxsize=None)` are no longer used; benchmarks' `--check` counts a memory change over 16 MB and 25%
+
+#### Receiving
+- `ais/vhf` reads more frames in noise, and carriers 1.2 kHz off frequency, where it lost half its frames
+- DMR, P25, NXDN, YSF, M17 and dPMR read carriers off frequency
+- `rpps tx ax25/afsk1200` sends its audio over FM, which `rpps rx` reads at its defaults; `center=0` sends the bare tones
+
+#### Identify
+- Tries profiles that sync on a unique word
+- Looks for a product code before other blind codes, including in idle frames, and names the scrambler over idle data in one
+- Product code search finds extended double-error BCH axes
+- No longer names a profile on check passes that noise would give
+
+#### Speed
+- A profile's requirements are kept between searches (until the definitions change): the scan of every open-rate profile a signal makes costs a third of what it did.
+- Identifying a capture of many signals is faster, with the same results
+- LTE receivers that only take messages read subframes in batches: about 3x faster
+- Blind CRC search is about 4x faster on long frames
+- Identify skips the blind burst search when a shipped profile verifies, and is 30-40% faster on a narrowband carrier it
+  doesn't recognize
+- `sync.Bursts` reads 40 or more carriers from one filter bank, and with a locked plan stops looking for energy
+- Bursty signals are identified from their bursts alone
+
+#### Monitor and `rpps serve`
+- A radio's monitor identifies one signal at a time unless `--jobs` says more
+- How long `monitor` holds a signal depends on how it is on: always, in bursts or push-to-talk
+- Monitor's signal table sorts, filters, and says what became of each signal
+- Workbench chain laid out by stage, with named steps, suggested next steps and right-click menus
+- The Workbench opens no radio; recording moved to the Monitor
+- `rpps serve --allow-tx` works with any `--host` (the page has no password)
+- `rpps graph` draws a profile's branches as a hierarchy
+
+#### Commands
+- `rpps build` shows its progress, and compiler output only on failure or with `-v`
+
+### Fixed
+
+#### Profiles and definitions
+- DMR and dPMR lost their first frames at some start times: the click as a carrier comes up got past the FM squelch.
+  `dmr/burst` uses the squelch now.
+- `tetra/downlink`, `downlink_f` and `downlink_hd` lost the first 3 slots, and up to 8 with a little noise
+- `dmr/lc` lost messages depending on how much quiet came before the signal
+- A message's `sample` was late by the receive filters' delay when the profile syncs on a preamble
+- A message's position depended on block size while a preamble was still being searched for
+- `wave ofdm` transmitted with the wrong sample rate reported where a frame's symbols have different prefixes
+- `ert/idm` and `ert/scm_plus` searched for SCM's sync word instead of their own
+- `wmbus/c1_b`: first CRC and first block length were wrong
+- `dpmr/fdma`: header CRC-8 was not checked or sent
+- `tetra/uplink`, `tetra/uplink_f`: tail bits were not transmitted
+- `dvbrcs2/return` with a plan received one carrier at 0 Hz instead of the plan's, and did not transmit on it
+- TETRA uplink plan: frame 18's access assignments were read as another frame's
+- Branching profiles applied receive-only controls when transmitting
+- A header inside `code try` could not be given its fields when transmitting
+- `OerderMeyr` timing depended on where the input was cut into blocks
+- Recurrence seeds wider than 64 bits overflowed
+- Header compression fields named like reserved ones were silently misread
+- `hdlc_nrzi` restarted the line level on every call
+- An `Encoder` failed for a profile with a parameter of its own called `rate`
+- A misspelled step key is warned about instead of ignored
+
+#### Commands
+- `rpps trace` crashed on a `find_word` that reinserts its word
+- `rpps tx --from-tun/--from-tap` to a radio: packets go out as they come, and a bad one no longer ends the run
+- Errors for a value outside its choices, an unknown key and a value too small name the choices and are worded alike
+- A signals file with keys this version doesn't know opens, with a warning
+
+#### Identify and analysis
+- Wide FSK (Z-Wave) was not named when its box was off frequency, one of its tones or only its preamble
+- FM broadcast stations were read as PSK or QAM, and a survey gave them a symbol rate (76 kBd, from the pilot); they are named by their stereo pilot and have none
+- The Workbench search read an FM station's audio as on-off keying, and the Monitor table said "identifying…" for ever for a station; both say "FM broadcast" now, and "Search and add" on a station says so. The Monitor does not count a signal an FM station took in as one more
+- A profile is named again when its convolutional code is also shipped with the generators in the other order
+- A frequency picks the signal that holds it, not the nearest
+- Scrambled, differentially encoded idle data was reported as an LDPC code
+- A broken scrambler period was reported as a frame with a unique word
+- Blind block code search named codes from checks that held only on the words they were solved from
+- Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
+
+#### Monitor and `rpps serve`
+- `rpps monitor` of a file too short to look at (fewer samples than one spectrum) says so, where it ended with no signals and no reason.
+- Ctrl K in `rpps serve`: Escape closes the search at once (it cleared the text first).
+- A long `rpps monitor` leaked hundreds of MB an hour on numpy 2.3.0 to 2.3.4
+- `rpps serve` took 5-9 s to print its address
+- Ctrl-C on `rpps serve` waited for running work, and a second one printed a traceback
+- A weak signal in `rpps monitor` appeared and disappeared every few seconds
+- An FM station in `rpps monitor` got more ids for pieces of it, or while its audio was quiet
+- A click in a continuous signal had `rpps monitor` identify it from the few ms around the click
+- Signals that come and go were never identified
+- Bursts and spectrum rows were stamped a block early
+- A strong burst's side lines showed as separate signals
+- Waterfall boxes for bursty signals ran past the signal
+- Settings changed during a Monitor run did nothing
+- A run started from the Monitor showed the previous run, and a failed one said nothing
+- The Workbench's address carried its default view layout
+
 ## 0.11.0 (2026-12-13)
 
 ### Highlights

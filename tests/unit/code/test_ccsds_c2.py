@@ -4,7 +4,8 @@ import pytest
 
 import rpps as rp
 from support.ccsds_c2 import ROWS
-from support.signals import hard, as_data_bits, as_llr
+from support.signals import as_data_bits, as_llr, hard
+
 
 @pytest.fixture(scope="module")
 def code():

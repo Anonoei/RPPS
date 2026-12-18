@@ -1,5 +1,5 @@
 {
-  "comment": "Modulation names other tools give, as the catalogue's family name (rpps.analysis.catalogue.family)",
+  "comment": "Modulation names other tools give, as the catalog's family name (rpps.analysis.catalogue.family)",
   "key": ["name"],
   "columns": ["name", "family"],
   "rows": [

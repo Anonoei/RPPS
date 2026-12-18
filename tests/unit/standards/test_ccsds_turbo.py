@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.ccsds import impair, receive
 
+
 def send(rate="1/2", frames=12, seed=1, **params):
     rng = np.random.default_rng(seed)
     p = rp.profile.load("ccsds/tm_turbo", rate=rate, **params)

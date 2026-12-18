@@ -7,6 +7,14 @@
   ],
   "ref": "IEEE 802.11-2020 16.2.2.3",
   "tags": ["ieee-802.11b"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 2, "comment": "samples per chip (2 reads as well as 4, at less work)"},
     "signal": {
@@ -23,14 +31,14 @@
   },
   "loopback": {"bytes": 100, "frames": 4},
   "steps": [
-    {"sync": "burst", "factor": 2.0, "win": 88, "min_s": 0.0001, "gap_s": 2e-05, "tail": 88},
+    {"sync": "burst", "min_s": 0.0001, "gap_s": 2e-05, "tail": 88, "tune": {"factor": 2.0, "window_samples": 88}},
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "sequence": "barker11"},
     {"sync": "carrier", "order": 4, "max_frequency": 0.0114},
-    {"sync": "spread", "sequence": "barker11", "hold": 2},
+    {"sync": "spread", "sequence": "barker11", "hold_windows": 2},
     {"symbol": "keying", "id": "map", "name": "barker11", "phase": "bpsk", "noise": "estimate"},
     {"code": "scramble", "name": "feedthrough/ieee80211b_short"},
-    {"sync": "delimit", "id": "sfd", "sequence": "ieee80211b_short_sfd"},
+    {"sync": "find_word", "id": "sfd", "word": "ieee80211b_short_sfd", "insert": false},
     {"link": "header", "id": "plcp", "name": "ieee80211b_plcp_short"}
   ],
   "controls": {

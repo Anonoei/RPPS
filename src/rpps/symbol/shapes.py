@@ -4,6 +4,10 @@ A label list is in the form `Mapping` uses: labels[point] = the value (bits, fir
 """
 import numpy as np
 
+from .. import _strings
+
+_s = _strings.of(__name__)
+
 def gray(n):
     """Gray code of integers"""
     n = np.asarray(n)
@@ -30,15 +34,15 @@ def qam(M):
     """Square (4, 16, 64, 256...) or cross (32, 128, 512...) QAM, labels Gray per axis"""
     k = int(np.log2(M))
     if 2**k != M or k < 2:
-        raise ValueError(f"QAM needs M = 2**k with k >= 2, got {M}")
+        raise ValueError(_s.qam_needs_m_2_k_with(m=M))
     if k % 2 == 0:
         L = 2**(k//2)
         i, q = np.meshgrid(np.arange(L), np.arange(L), indexing="ij")
         pts = (2*i - (L-1)) + 1j*(2*q - (L-1))
         lab = (gray(i) << (k//2)) | gray(q)
         return _unit_power(pts.reshape(-1)), lab.reshape(-1)
-    # Cross: a square of 6c*6c points without its four c*c corner blocks. No labelling is Gray everywhere, so start from
-    # the plain order and swap labels while that cuts the bit differences between nearest neighbours (fixed seed)
+    # Cross: a square of 6c*6c points without its four c*c corner blocks. No labeling is Gray everywhere, so start from
+    # the plain order and swap labels while that cuts the bit differences between nearest neighbors (fixed seed)
     c = 2**((k-5)//2) # Corner block side
     L = 6*c # Side of the square
     pts = np.array([(2*a - (L-1)) + 1j*(2*b - (L-1)) for a in range(L) for b in range(L)
@@ -81,12 +85,12 @@ def apsk(rings=(4, 12), ratios=None, phases=None):
 
     rings: points per ring, innermost first, e.g. (4, 12) is 16APSK and (4, 12, 16) is 32APSK
     ratios: radius of each outer ring over the innermost one (default DVB-S2-like)
-    Labels: the ring picks the top bits, Gray round the ring for the rest (not the DVB-S2 labelling, which is a config definition)
+    Labels: the ring picks the top bits, Gray round the ring for the rest (not the DVB-S2 labeling, which is a config definition)
     """
     rings = tuple(rings)
     M = sum(rings)
     if 2**int(np.log2(M)) != M:
-        raise ValueError(f"APSK needs a power of two points, got {M}")
+        raise ValueError(_s.apsk_needs_a_power_of_two(m=M))
     if ratios is None:
         ratios = _APSK_RATIO.get(rings, tuple(2.0*(i+1) for i in range(len(rings)-1)))
     ratios = (1.0, *np.atleast_1d(ratios))

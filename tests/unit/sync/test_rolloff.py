@@ -4,8 +4,8 @@ import pytest
 
 from rpps.sync import acquire as A
 from rpps.sync.rate import find_rolloff, standard_rolloff
-
 from support.signals import shaped
+
 
 def test_the_candidates_are_the_families_own_point_sets():
     names = set(A.candidates())

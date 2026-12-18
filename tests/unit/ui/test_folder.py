@@ -8,6 +8,7 @@ import rpps as rp
 from rpps.ui import settings
 from rpps.ui.folder import Folder, Lines
 
+
 def write(path, *objs, mode="a"):
     with open(path, mode) as f:
         for o in objs:
@@ -38,6 +39,19 @@ def test_a_folder_is_followed_as_it_grows(tmp_path):
     assert not f.state()["monitor"]["ended"]
     write(tmp_path/"status.jsonl", {"event": "end", "id": 1, "time": 4.0, "state": "locked"})
     assert f.poll()["monitor"]["ended"] and f.signals[1]["state"] == "stopped"
+
+def test_an_analog_station_is_named(tmp_path):
+    write(tmp_path/"status.jsonl", APPEARED,
+          {"event": "identified", "id": 1, "time": 1.0, "profile": None, "unsolved": None, "analog": "FM broadcast"})
+    f = Folder(tmp_path)
+    f.poll()
+    assert f.signals[1]["analog"] == "FM broadcast" and f.signals[1]["profile"] is None
+
+def test_a_signal_a_station_took_in_is_marked(tmp_path):
+    write(tmp_path/"status.jsonl", APPEARED, {**APPEARED, "id": 2}, {"event": "gone", "id": 2, "time": 2.0, "folded": True})
+    f = Folder(tmp_path)
+    f.poll()
+    assert (f.signals[1]["folded"], f.signals[2]["folded"]) == (False, True)
 
 def test_the_spectrums_rows_are_followed_through_a_rewrite(tmp_path, monkeypatch):
     monkeypatch.setattr(settings.folder, "ROWS", 4)
@@ -100,3 +114,67 @@ def test_the_clock_moves_on_a_clock_line_and_on_the_spectrums_rows(tmp_path):
     assert f.poll()["monitor"]["time"] == 9.0 and f.poll() is None
     write(tmp_path/"spectrum.jsonl", {"time": 11.5, "lo": -90.0, "hi": -20.0, "mean": "AAA=", "peak": "//8="})
     assert f.poll()["monitor"]["time"] == 11.5
+
+def test_the_sources_state_is_the_last_health_line(tmp_path):
+    lines = [{"event": "health", "time": t, "samples": n, "rate": None, "lost": 0, "peak_dbfs": -6.0, "overload": 0.0,
+              "gain_db": 32, "unlocked": False, "paused": False} for t, n in ((0.0, 65536), (1.0, 1_114_112))]
+    (tmp_path/"status.jsonl").write_text("".join(json.dumps(line) + "\n" for line in lines))
+    f = Folder(tmp_path)
+    f.poll()
+    health = f.state()["monitor"]["health"]
+    assert health["samples"] == 1_114_112 and health["gain_db"] == 32 and set(health) == set(lines[-1]) - {"event", "time"}
+
+def test_a_bursts_span_grows_in_place_and_marks_the_signal_bursty(tmp_path):
+    burst = {"event": "burst", "id": 1, "time": 0.7, "from": 0.4, "to": 0.45, "offset": 1.1e5, "width": 3e4}
+    write(tmp_path/"status.jsonl", APPEARED, burst)
+    f = Folder(tmp_path)
+    update = f.poll()
+    assert update["signals"][0]["bursty"]
+    first = next(s for s in update["spans"] if s.get("burst"))
+    assert (first["from"], first["to"], first["offset"], first["width"]) == (0.4, 0.45, 1.1e5, 3e4)
+    write(tmp_path/"status.jsonl", {**burst, "to": 0.6}, {**burst, "from": 1.0, "to": 1.1})
+    spans = f.poll()["spans"]
+    assert [(s["n"] == first["n"], s["from"], s["to"]) for s in spans] == [(True, 0.4, 0.6), (False, 1.0, 1.1)]
+
+def test_bursts_past_the_spans_kept_are_forgotten(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings.folder, "SPANS", 3)
+    write(tmp_path/"status.jsonl", APPEARED,
+          *({"event": "burst", "id": 1, "time": t, "from": t, "to": t + 0.1, "offset": 1e5, "width": 2e4} for t in range(6)))
+    f = Folder(tmp_path)
+    f.poll()
+    assert len(f.spans) == 3 and set(f._bursts) == {(1, 3), (1, 4), (1, 5)}
+
+def test_a_signal_of_a_file_run_with_no_samples_kept_is_found_in_the_file(tmp_path):
+    """The Monitor can open it from the file the run read: where it is, round it, and when"""
+    (tmp_path/"signals.json").write_text(json.dumps({"rpps_signals": 1, "source": {"file": "a.sigmf-data", "Fs": 2e6, "cf": 1e8},
+                                                      "signals": [{"id": 1, "offset": 1e5, "width": 2e4}]}))
+    write(tmp_path/"status.jsonl", APPEARED, {"event": "gone", "id": 1, "time": 3.0})
+    f = Folder(tmp_path)
+    f.poll()
+    assert f.signals[1]["source"] and not f.signals[1]["capture"]
+    path, low, high, first, last = f.source_cut(1)
+    assert path == tmp_path/"a.sigmf-meta" and low < 1e5 - 1e4 and high > 1e5 + 1e4 and (first, last) == (0.5, 3.0)
+    with pytest.raises(ValueError):
+        f.source_cut(2)
+
+def test_a_radios_run_has_no_file_to_cut_from(tmp_path):
+    signals(tmp_path, {"id": 1, "offset": 1e5, "width": 2e4})
+    write(tmp_path/"status.jsonl", APPEARED)
+    f = Folder(tmp_path)
+    f.poll()
+    assert not f.signals[1]["source"]
+    with pytest.raises(ValueError, match="--keep"):
+        f.source_cut(1)
+
+def test_a_recording_a_killed_run_made_is_the_signals_though_signals_json_never_said(tmp_path):
+    """A run killed before it wrote signals.json again leaves captures/<id>.sigmf on disk with no `capture` key"""
+    signals(tmp_path, {"id": 1, "offset": 1e5, "width": 2e4}, {"id": 2, "offset": 2e5, "width": 2e4})
+    (tmp_path/"captures").mkdir()
+    (tmp_path/"captures"/"2.sigmf-meta").write_text("{}")
+    (tmp_path/"captures"/"2.sigmf-data").write_bytes(b"")
+    f = Folder(tmp_path)
+    f.poll()
+    assert [f.signals[k]["capture"] for k in (1, 2)] == [False, True]
+    assert f.capture(2) == tmp_path/"captures"/"2.sigmf"
+    with pytest.raises(ValueError, match="no samples"):
+        f.capture(1)

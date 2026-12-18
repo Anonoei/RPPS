@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def test_a_headers_crc_with_pad_checks_what_it_builds(rng):
     h = rp.link.load("header/drm_fac_e")
     bits = h.build({"identity": 2, "service_id": 7, "second_service_id": 9})

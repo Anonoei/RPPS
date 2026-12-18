@@ -31,6 +31,8 @@ A schema is a list of fields, read in order from the bits (most significant bit 
                                                                ("pipe_start"), for what can't search a list (none: no
                                                                such names; a definition's param gives the value)
     {"name": "descs", "group": "descriptor", ...}              the definition's "groups": {"descriptor": [...]} as fields
+    {"name": "code", "value": "3*hi + lo"}                     no bits: worked out from the fields before (on build from those
+                                                               built, unless given: a later field's "if" may use it)
     {"name": "stuff", "align": 8}                              stuffing bits to a multiple of 8 from the group's start
     {"name": "count", "bits": 8, "tx": "len(items) - 1"}       on build, when not given: from the group's values (its lists
                                                                and a sized group's bytes are there for len())
@@ -44,14 +46,16 @@ the rest of its bits); build(values) gives the bits (transmit), fields not given
 """
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 class Short(Exception):
     """The bits ended before the schema did"""
 
 KEYS = {"name", "bits", "from", "order", "signed", "scale", "offset", "enum", "type", "bytes", "reverse", "shift",
-        "if", "fields", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
+        "if", "fields", "value", "repeat", "until", "default", "tx", "align", "comment", "group", "encoding", "pick", "endian"}
 
 # ---- A field's value by its type, from the wire and to it: (decode, encode). An integer type's decode(raw, n bits, field)
 # -> (value, the number an "enum" names, or None) and encode(value, field) -> raw; a byte type's decode(data, field) ->
@@ -103,36 +107,39 @@ class Schema:
     def __init__(self, fields, order="msb", name="fields", groups=None):
         self.name, self.order = name, order
         if order not in ("msb", "lsb"):
-            raise ConfigError(f"{name}: order is msb or lsb, not {order!r}")
+            raise ConfigError(_s.one_of(what=f"{name}: order", choices=('msb', 'lsb'), got=order))
         self.fields = _expand([dict(f) for f in fields], dict(groups or {}), name, ())
         for f in self._all(self.fields):
             bad = set(f) - KEYS
             if "name" not in f or bad:
-                raise ConfigError(f"{name}: a field needs a name and takes {sorted(KEYS)}; got {f}")
+                raise ConfigError(_s.a_field_needs_a_name_and(name=name, sorted_keys=sorted(KEYS), f=f))
             if "align" in f:
                 if set(f) - {"name", "align", "if", "comment"} or not isinstance(f["align"], int) or f["align"] < 1:
-                    raise ConfigError(f"{name}: field {f['name']}: an align field takes a whole number of bits (and if)")
+                    raise ConfigError(_s.field_an_align_field_takes_a(name=name, f_name=f['name']))
+                continue
+            if "value" in f:
+                if set(f) - {"name", "value", "if", "comment"}:
+                    raise ConfigError(_s.field_a_value_field_takes_its(name=name, f_name=f['name']))
                 continue
             pick = f.get("pick")
             if pick is not None and ("fields" not in f or "repeat" not in f and "until" not in f or "bytes" in f
                                      or set(pick) != {"match", "prefix"} or not isinstance(pick["match"], dict)):
-                raise ConfigError(f"{name}: field {f['name']}: \"pick\" is a repeated group's, {{\"match\": {{field: value}}, "
-                                  f"\"prefix\": text}}")
+                raise ConfigError(_s.field_pick_is_a_repeated_group(name=name, f_name=f['name']))
             if "fields" in f and "bytes" in f and ("until" in f or f.get("repeat", "*") != "*"):
-                raise ConfigError(f"{name}: field {f['name']}: a sized group (bytes) repeats only as \"*\" (to fill them)")
+                raise ConfigError(_s.field_a_sized_group_bytes_repeats(name=name, f_name=f['name']))
             kind = f.get("type", "uint")
             if kind not in (*INTEGERS, *BYTES):
-                raise ConfigError(f"{name}: field {f['name']}: type is {', '.join(INTEGERS)}, bytes or text, not {kind!r}")
+                raise ConfigError(_s.field_type_is_bytes_or_text(name=name, f_name=f['name'], join_integers=', '.join(INTEGERS), kind=kind))
             if "fields" not in f and kind in INTEGERS and "bits" not in f:
-                raise ConfigError(f"{name}: field {f['name']} needs 'bits'")
+                raise ConfigError(_s.field_needs_bits(name=name, f_name=f['name']))
             if kind in ("time", "mjd") and ("scale" in f or "offset" in f or "enum" in f):
-                raise ConfigError(f"{name}: field {f['name']} ({kind}) takes no scale, offset or enum")
+                raise ConfigError(_s.field_takes_no_scale_offset_or(name=name, f_name=f['name'], kind=kind))
             if f.get("encoding", "ascii") not in ("ascii", "prefixed") or ("encoding" in f and kind != "text"):
-                raise ConfigError(f"{name}: field {f['name']}: encoding (ascii or prefixed) is a text field's")
+                raise ConfigError(_s.field_encoding_ascii_or_prefixed_is(name=name, f_name=f['name']))
             if kind not in INTEGERS and "bytes" not in f and "fields" not in f:
-                raise ConfigError(f"{name}: field {f['name']} ({kind}) needs 'bytes'")
+                raise ConfigError(_s.field_needs_bytes(name=name, f_name=f['name'], kind=kind))
             if f.get("order", order) not in ("msb", "lsb"):
-                raise ConfigError(f"{name}: field {f['name']}: order is msb or lsb")
+                raise ConfigError(_s.field_order_is_msb_or_lsb(name=name, f_name=f['name']))
 
     @staticmethod
     def _all(fields):
@@ -150,6 +157,8 @@ class Schema:
         """(bits, fields) ahead of the first field whose size or presence the bits themselves say"""
         n = 0
         for k, f in enumerate(self.fields):
+            if "value" in f and "if" not in f:
+                continue
             if "fields" in f or "if" in f or "from" in f or "align" in f:
                 return n, k
             bits = f.get("type", "uint") in INTEGERS
@@ -178,12 +187,23 @@ class Schema:
         vals, used = self._group(self.fields, b, 0, dict(scope or {}))
         return vals, used
 
+    def spans(self, bits, scope=None):
+        """[(name, first bit, bits)] of the fields `parse` reads from `bits`, in the order read: a group's as
+        "group.field", a repeated group's as "group[0].field". Those read before the bits end, when they end first"""
+        b = np.asarray(bits).astype(bool).reshape(-1)
+        seen: list = []
+        try:
+            self._group(self.fields, b, 0, dict(scope or {}), seen)
+        except Short:
+            pass
+        return seen
+
     def _eval(self, e, scope, at, n):
         if isinstance(e, (int, float)) and not isinstance(e, bool):
             return e
         return _config.evaluate(e, {**scope, "left": n - at}, self.name)
 
-    def _group(self, fields, b, start, outer):
+    def _group(self, fields, b, start, outer, seen=None, path=""):
         vals, at = {}, start
         for f in fields:
             # (the fields before as a scope only for a field with an expression to evaluate over them)
@@ -191,6 +211,9 @@ class Schema:
                 isinstance(f.get("bits"), int) or isinstance(f.get("bytes"), int) or f.get("bytes") == "*")
             scope = None if plain else {**outer, **_flat(vals)}
             if "if" in f and not self._eval(f["if"], scope, at, len(b)):
+                continue
+            if "value" in f:
+                vals[f["name"]] = self._eval(f["value"], scope, at, len(b))
                 continue
             if "from" in f:
                 at = start + int(self._eval(f["from"], scope, at, len(b)))
@@ -208,18 +231,18 @@ class Schema:
                     if "repeat" in f: # A list filling the bytes
                         items = []
                         while at < end:
-                            item, nxt = self._group(f["fields"], b[:end], at, scope)
+                            item, nxt = self._group(f["fields"], b[:end], at, scope, seen, f"{path}{name}[{len(items)}].")
                             if nxt <= at:
-                                raise ConfigError(f"{self.name}: {name} repeats without reading any bits")
+                                raise ConfigError(_s.repeats_without_reading_any_bits(name=self.name, name_2=name))
                             items.append(item)
                             at = nxt
                         vals[name] = items
                     else:
-                        vals[name], _ = self._group(f["fields"], b[:end], at, scope)
+                        vals[name], _ = self._group(f["fields"], b[:end], at, scope, seen, f"{path}{name}.")
                     at = end
                     continue
                 if "repeat" not in f and "until" not in f:
-                    vals[name], at = self._group(f["fields"], b, at, scope)
+                    vals[name], at = self._group(f["fields"], b, at, scope, seen, f"{path}{name}.")
                     continue
                 rep = f.get("repeat")
                 count = None if rep in (None, "*") else int(self._eval(rep, scope, at, len(b)))
@@ -227,12 +250,12 @@ class Schema:
                 while count is None or len(items) < count:
                     if count is None and "until" not in f and at >= len(b):
                         break # "*": to the end of the bits
-                    item, at = self._group(f["fields"], b, at, scope)
+                    item, at = self._group(f["fields"], b, at, scope, seen, f"{path}{name}[{len(items)}].")
                     items.append(item)
                     if "until" in f and self._eval(f["until"], {**scope, **_flat(item)}, at, len(b)):
                         break
                     if len(items) > len(b) + 1:
-                        raise ConfigError(f"{self.name}: {name} repeats without reading any bits")
+                        raise ConfigError(_s.repeats_without_reading_any_bits(name=self.name, name_2=name))
                 vals[name] = items
                 pick = f.get("pick")
                 if pick:
@@ -247,9 +270,11 @@ class Schema:
             else:
                 n = 8*int(self._eval(f["bytes"], scope, at, len(b)))
             if n < 0:
-                raise ValueError(f"{self.name}: {name} is {n} bits long")
+                raise ValueError(_s.is_bits_long(name=self.name, name_2=name, n=n))
             if at + n > len(b):
                 raise Short(at + n)
+            if seen is not None:
+                seen.append((path + name, at, n))
             seg = b[at:at + n]
             at += n
             if kind in INTEGERS:
@@ -278,8 +303,11 @@ class Schema:
             name = f["name"]
             if "if" in f and not _config.evaluate(f["if"], {**scope, "left": 0}, self.name):
                 continue
+            if "value" in f:
+                scope[name] = values[name] if name in values else _config.evaluate(f["value"], {**scope, "left": 0}, self.name)
+                continue
             if "from" in f:
-                raise ConfigError(f"{self.name}: a schema with 'from' positions is read only")
+                raise ConfigError(_s.a_schema_with_from_positions_is(name=self.name))
             if "align" in f:
                 n = sum(len(x) for x in out[first:])
                 out.append(np.zeros(-n % f["align"], bool))
@@ -289,7 +317,7 @@ class Schema:
                     bits = self._sized(f, values, scope)
                     nb = int(_config.evaluate(f["bytes"], {**scope, "left": 0}, self.name)) if isinstance(f["bytes"], str) else f["bytes"]
                     if len(bits) > 8*nb:
-                        raise ValueError(f"{self.name}: {name} is {len(bits)} bits, more than its {nb} bytes")
+                        raise ValueError(_s.is_bits_more_than_its_bytes(name=self.name, name_2=name, len_bits=len(bits), nb=nb))
                     out.append(np.concatenate((bits, np.zeros(8*nb - len(bits), bool))))
                     continue
                 v = values.get(name, [] if ("repeat" in f or "until" in f) else {})
@@ -305,7 +333,7 @@ class Schema:
                 back = {str(k): int(r) for r, k in f["enum"].items()}
                 key = str(values[f"{name}.name"])
                 if key not in back:
-                    raise ConfigError(f"{self.name}: {name} has no value named {key!r} ({sorted(back)})")
+                    raise ConfigError(_s.has_no_value_named(name=self.name, name_2=name, v_key=key, sorted_back=sorted(back)))
                 v = back[key]
             else:
                 v = f.get("default", 0 if kind in INTEGERS else b"")
@@ -314,7 +342,7 @@ class Schema:
                 if isinstance(v, (list, tuple, np.ndarray)): # (its bits)
                     seq = np.asarray(v).astype(bool).reshape(-1)
                     if len(seq) != n:
-                        raise ValueError(f"{self.name}: {name} is {n} bits, given {len(seq)}")
+                        raise ValueError(_s.is_bits_given(name=self.name, name_2=name, n=n, len_seq=len(seq)))
                     out.append(seq)
                     scope[name] = int("".join("1" if x else "0" for x in seq) or "0", 2)
                     continue
@@ -375,9 +403,9 @@ def _expand(fields, groups, name, seen):
         if "group" in f:
             g = f.pop("group")
             if "fields" in f or g not in groups:
-                raise ConfigError(f"{name}: field {f.get('name')}: group {g!r} is not one of {sorted(groups)} (or fields too)")
+                raise ConfigError(_s.field_group_is_not_one_of(name=name, f_get_name=f.get('name'), g=g, sorted_groups=sorted(groups)))
             if g in seen:
-                raise ConfigError(f"{name}: group {g!r} contains itself")
+                raise ConfigError(_s.group_contains_itself(name=name, g=g))
             f["fields"] = _expand([dict(x) for x in groups[g]], groups, name, seen + (g,))
         elif "fields" in f:
             f["fields"] = _expand([dict(x) for x in f["fields"]], groups, name, seen)

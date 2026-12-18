@@ -14,6 +14,15 @@
   ],
   "ref": "Jeija/renard-spec (Sigfox radio protocol, reverse engineered); ETSI TR 103 435 V1.1.1; IETF draft-zuniga-lpwan-sigfox-system-description",
   "tags": ["sigfox"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "per-packet",
+    "pairs": ["sigfox/downlink"]
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol"},
     "rate": {
@@ -27,16 +36,21 @@
   "loopback": {"bytes": 8, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.75*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 0.1, "max_s": 3.0, "gap_s": 0.05, "lead": 24},
+    {
+      "sync": "burst",
+      "min_s": 0.1,
+      "max_s": 3.0,
+      "gap_s": 0.05,
+      "lead": 24,
+      "tune": {"factor": 6.0, "window_samples": 8}
+    },
     {
       "sync": "preamble",
       "id": "training",
-      "name": "training",
       "repeat": {"expr": "4*sps"},
-      "window": {"expr": "12*sps"},
       "search": {"expr": "40*sps"},
-      "gate": 0.5,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": {"expr": "12*sps"}, "gate": 0.5}
     },
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
@@ -49,8 +63,7 @@
     },
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "nrzi"},
-    {"sync": "delimit", "id": "pre", "sequence": "sigfox_ul_preamble", "errors": 2, "keep": true},
-    {"code": "marker", "id": "start", "sequence": "sigfox_ul_preamble"},
+    {"sync": "find_word", "id": "pre", "word": "sigfox_ul_preamble", "errors": 2},
     {
       "code": "try",
       "id": "uplink",
@@ -62,18 +75,17 @@
         "slice": "[0, 28 + 8*[8, 9, 12, 16, 20][cls]]"
       },
       "steps": [
-        {"code": "conv", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
+        {"code": "fec", "name": {"hcalc": "'sigfox_replica_%d' % replica"}},
         {"link": "header", "name": "sigfox_ul", "args": {"ftype": {"hyp": "ftype"}}}
       ]
     }
   ],
-  "controls": {"pre": {"drive": {"start": {"frame": "frame"}}}},
   "defaults": {
     "timing": {
       "method": "oerder_meyr",
       "comment": "one window over a transmission, no gate: the phase alone",
       "min_symbols": 64,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }

@@ -5,6 +5,7 @@ import pytest
 from rpps.analysis.sequence import spread
 from support.signals import shaped
 
+
 def mseq(poly, L):
     st, out = [1]*L, []
     taps = [j for j in range(1, L + 1) if poly >> j & 1]

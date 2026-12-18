@@ -1,0 +1,21 @@
+{
+  "type": "link",
+  "comment": [
+    "X10 security sensor message: the first byte of the sensor's number and its check (the same with the low nibble",
+    "inverted), the event code and its complement, the number's second byte, a parity bit. Codes of a door contact:",
+    "0x04 open, 0x84 closed, bit 0 a low battery, bit 6 tamper"
+  ],
+  "ref": "rtl_433 (x10_sec.c); checked on recordings",
+  "tags": ["x10"],
+  "order": "msb",
+  "fields": [
+    {"name": "id_high", "bits": 8},
+    {"name": "id_check", "bits": 8},
+    {"name": "code", "bits": 8},
+    {"name": "code_check", "bits": 8},
+    {"name": "id_low", "bits": 8}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc1_parity"},
+  "valid": "id_check == id_high ^ 15 and code_check == code ^ 255"
+}

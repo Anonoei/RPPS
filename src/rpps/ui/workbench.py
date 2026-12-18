@@ -8,20 +8,25 @@
 """
 import functools
 import shlex
+import threading
 from pathlib import Path
 
 import numpy as np
 
-from .. import _config
+from .. import _cache, _config, _strings
 from ..analysis import Region, chain, chain_steps
 from ..analysis.chain import Kind
-from . import plots, settings, source
+from . import figures, plots, settings, source
 
-SYNC = ("align", "delimit", "skip") # the sync kinds that work on bits
+_s = _strings.of(__name__)
+
+TRANSMIT_ONLY = set() # steps that only a transmitter takes (the receiving picker leaves them out)
+FOUND = "found by search" # what the comment of a step a search added begins with
+SYNC = ("find_period", "find_word") # the sync kinds that work on bits
 ON = {"signal": (Kind.SAMPLES, Kind.SYMBOLS), "wave": (Kind.SAMPLES,), "symbol": (Kind.SYMBOLS,), "code": (Kind.BITS,),
       "link": (Kind.BITS,), "sync": (Kind.SAMPLES, Kind.SYMBOLS)} # the layers a category's steps work on (sync: `_on`)
-DEFINITIONS = {("code", "block"): ("fec", "block"), ("code", "conv"): ("fec", "conv"), ("code", "scramble"): ("scramble", None),
-               ("code", "interleave"): ("interleave", None), ("link", "crc"): ("crc", None), ("link", "frame"): ("frame", None),
+DEFINITIONS = {("code", "fec"): ("fec", ("block", "conv", "words")), ("code", "scramble"): ("scramble", None),
+               ("code", "interleave"): ("interleave", None), ("link", "crc"): ("crc", None), ("link", "framing"): ("frame", None),
                ("link", "header"): ("header", None), ("link", "compression"): ("compression", None),
                ("link", "encapsulation"): ("encapsulation", None),
                ("symbol", "constellation"): ("constellation", None)} # step -> (resource, folder) its "name" is looked up in
@@ -50,19 +55,19 @@ def _refuse(step):
     def walk(v):
         if isinstance(v, dict):
             if "class" in v or "tx_class" in v or any(v.get(c) == "class" for c in chain_steps.CATEGORIES):
-                raise ValueError('a "class" step runs code of its own: write it into a profile yourself')
+                raise ValueError(_s.a_class_step_runs_code_of())
             for x in v.values():
                 walk(x)
         elif isinstance(v, list):
             for x in v:
                 walk(x)
     if not isinstance(step, dict) or len([c for c in chain_steps.CATEGORIES if c in step]) != 1:
-        raise ValueError(f"a step names one of {', '.join(chain_steps.CATEGORIES)}")
+        raise ValueError(_s.a_step_names_one_of(join_chain_steps_categories=', '.join(chain_steps.CATEGORIES)))
     walk(step)
 
 def _on(category, kind):
     if category == "sync" and kind in SYNC:
-        return (Kind.SAMPLES, Kind.SYMBOLS, Kind.BITS) if kind == "skip" else (Kind.BITS,)
+        return (Kind.SAMPLES, Kind.SYMBOLS, Kind.BITS) if kind == "drop" else (Kind.BITS,)
     return ON[category]
 
 def _settings():
@@ -90,11 +95,11 @@ def _settings():
                 elif "pattern" not in alt and alt.get("type") != "null" and "anyOf" not in alt: # (not "filled in at load")
                     types.append(alt.get("type", "any"))
             keys[name] = {"title": v["title"], "help": v.get("description", ""), "types": types or ["any"],
-                          "choices": choices, "required": name in required}
+                          "choices": choices, "required": name in required, "tune": v.get("x-tune", False)}
     return out
 
 def forms():
-    """What a step of the workbench takes: {category: {kind: {"verb", "on": the layers it works on, "keys": {key: a form
+    """What a step of the workbench takes: {category: {kind: {"verb", "about" (a sentence), "receive" (False: only a transmitter takes it), "on": the layers it works on, "keys": {key: a form
     field (see `_settings`)}, "pick": the key a definition is picked by (or None), "names": its values}}}"""
     from ..profile import steps, title
     constellations = _names("constellation", None, "constellation")
@@ -126,8 +131,38 @@ def forms():
                 if pick == "name":
                     keys[pick]["title"] = "Definition"
             out.setdefault(category, {})[kind] = {"verb": chain_steps.VERBS.get((category, kind), kind.replace("_", " ").capitalize()),
+                                                  "about": chain_steps.ABOUT.get((category, kind), ""), "receive": (category, kind) not in TRANSMIT_ONLY,
                                                   "on": list(_on(category, kind)), "keys": keys, "pick": pick, "names": names}
     return out
+
+_REACHED = {Kind.SAMPLES: "samples", Kind.SYMBOLS: "symbols", Kind.BITS: "bits"}
+_TRY = {Kind.SAMPLES: "No symbol rate or modulation was found: try another signal of the capture, or a longer one.",
+        Kind.SYMBOLS: "No mapping to bits was found: pick a constellation under Options, or check the symbol rate.",
+        Kind.BITS: "No code, scrambler or framing was found. Try a raster at the frame length, or a longer capture."}
+
+@_cache.cached("SMALL")
+def usually(top=8):
+    """What step usually comes after what, counted over the chains of every profile there is: {"category kind" of a step
+    (or "" for the first of a chain): [["category kind" that follows it, how many chains have it], ...] most first}. A
+    profile that does not load is left out"""
+    from collections import Counter
+
+    from ..profile import steps as step_kinds
+    known = {category: set(kinds) for category, kinds in step_kinds.kinds().items() if category in chain_steps.CATEGORIES}
+    follows = {}
+    for name in profiles():
+        try:
+            steps = _config.load("profile", name).steps
+        except Exception: # (one profile that fails to load is not the picker's to report)
+            continue
+        before = ""
+        for step in steps:
+            key = f"{step.category} {step.kind}"
+            if step.kind == "class" or step.kind not in known.get(step.category, ()):
+                continue
+            follows.setdefault(before, Counter())[key] += 1
+            before = key
+    return {before: [[key, n] for key, n in counts.most_common(top)] for before, counts in follows.items()}
 
 def profiles():
     """The profiles `Workbench.start_from` can be given: "family/mode", the shipped ones and your own"""
@@ -141,25 +176,25 @@ def _names(resource, folder, category):
     out = [f"{c}/{n}" for c, names in found.items() for n in names]
     if folder is None:
         return sorted(out)
-    return sorted(n.removeprefix(folder + "/") for n in out if n.startswith(folder + "/")) # (fec: within block/ or conv/)
+    return sorted(n.removeprefix(f + "/") for n in out for f in folder if n.startswith(f + "/")) # (fec: within block/, conv/, words/)
 
 class Workbench(chain.Chain):
-    """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read). record: the Input
-    itself, of what is no file yet (a live radio; `path` then only names it)"""
-    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None, record=None):
+    """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read)"""
+    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None):
         self.path = Path(path)
-        read = source.read(self.path, kind, format, fmt, fs, sps) if record is None else record
-        self.cf = None if record is not None else source.center(self.path) # [Hz], where the input says one
+        read = source.read(self.path, kind, format, fmt, fs, sps)
+        self.cf = source.center(self.path) # [Hz], where the input says one
         self.dest = None if dest is None else Path(dest)
         self._undo, self._redo, self._within = [], [], False
         self._tried = None # the last `show`: (the input, the steps then, the steps tried, found, the layer they gave)
         super().__init__(read)
+        # the samples a symbol, where nothing said it (the default): until it is set, or a step is found that holds one
+        self._bursts_found, self._finding = None, threading.Lock()
+        self._assumed_sps = self.input.sps if sps is None and self.input.kind == Kind.SAMPLES else None
 
     remove = _undoable(chain.Chain.remove)
     move = _undoable(chain.Chain.move)
-    apply = _undoable(chain.Chain.apply)
     set_steps = _undoable(chain.Chain.set_steps)
-    build = _undoable(chain.Chain.build)
     start_from = _undoable(chain.Chain.start_from)
     open_found = _undoable(chain.Chain.open_found)
 
@@ -187,22 +222,32 @@ class Workbench(chain.Chain):
         """The layers there are to look at: the chain's, and the one being tried"""
         return self.layers if self.tried is None else [*self.layers, self.tried[2]]
 
-    def reread(self, record):
-        """Other samples in place of the input (rpps.analysis.chain.Chain.reread), an Input or a recording's path: the
-        steps run on them, what is being tried is tried on them, and `undo` still takes the steps back (without the
-        parts of the old record they looked at)"""
-        path = None if isinstance(record, chain.Input) else Path(record)
-        tried = self.tried
-        super().reread(record if path is None else source.read(path))
-        if path is not None:
-            self.path, self.cf = path, source.center(path)
-        self._undo = [(*kept[:-1], None) for kept in self._undo]
-        self._redo = [(*kept[:-1], None) for kept in self._redo]
-        if tried is not None and tried[1] is None: # (a step tried; what a search found went with the old samples)
-            try:
-                self.show(tried[0][-1])
-            except Exception: # (it ran on the last samples, not on these)
-                self.unshow()
+    # what the search found is marked as found, in the step's own comment (a user's comment is left): the page shows it, and
+    # a saved profile keeps it
+    def _found_by_search(self, since, what=""):
+        for step in self.steps[since:]:
+            step.setdefault("comment", f"{FOUND}: {what}" if what else FOUND)
+
+    @_undoable
+    def apply(self, i):
+        since, what = len(self.steps), (self._found(i).get("what") or "")
+        super().apply(i)
+        self._found_by_search(since, what)
+        self._assumed_sps = None # (what a search found says the rate itself)
+
+    @_undoable
+    def build(self, mod=None, progress=None):
+        since = len(self.steps)
+        got = super().build(mod, progress)
+        self._found_by_search(since)
+        if len(self.steps) > since:
+            self._assumed_sps = None
+        end = self.layers[-1]
+        if end["messages"] or end["bursts"]:
+            return got
+        if self.analog and end["rep"] == Kind.SAMPLES and len(self.steps) == since:
+            return f"{got}. {'; '.join(self.analog)}"
+        return f"{got}. Got as far as {_REACHED[end['rep']]}. {_TRY[end['rep']]}"
 
     @_undoable
     def add(self, *steps):
@@ -221,17 +266,20 @@ class Workbench(chain.Chain):
         seconds, `seconds` long); every layer is made again"""
         with self.lock, self._whole():
             if self.input.kind == "bits":
-                raise ValueError("bits have no sample rate")
+                raise ValueError(_s.bits_have_no_sample_rate())
             Fs = self.input.Fs if fs is None else float(fs)
+            sps_given = sps is not None and self.input.kind != Kind.SYMBOLS
             sps = self.input.sps if sps is None or self.input.kind == Kind.SYMBOLS else float(sps)
             if not 0 < Fs < np.inf or not 0 < sps < np.inf:
-                raise ValueError("the sample rate and the samples a symbol are above 0")
+                raise ValueError(_s.the_sample_rate_and_the_samples())
             self.input.Fs, self.input.sps = Fs, sps
+            if sps_given:
+                self._assumed_sps = None
             if start is not None or seconds is not None:
                 first = self.input.start if start is None else max(0, int(round(float(start)*Fs)))
                 count = len(self.input.data) if seconds is None else int(round(float(seconds)*Fs))
                 if first >= self.input.total or count < settings.workbench.SHORTEST:
-                    raise ValueError(f"the file holds {self.input.total/Fs:g} s: take {settings.workbench.SHORTEST} samples or more of it")
+                    raise ValueError(_s.the_file_holds_s_take_samples(input_total_fs=self.input.total / Fs, settings_workbench_shortest=settings.workbench.SHORTEST))
                 was = self.input.start
                 self.look_at((first, count))
                 self.steps = self._follow(self.steps, was)
@@ -245,7 +293,7 @@ class Workbench(chain.Chain):
     def _real(self, layer):
         y = self.layers[layer] if 0 <= layer < len(self.layers) else None
         if y is None or y["rep"] != Kind.SAMPLES:
-            raise ValueError("only samples are sliced")
+            raise ValueError(_s.only_samples_are_sliced())
         return y
 
     def _demod(self, y, mode, sps):
@@ -258,7 +306,7 @@ class Workbench(chain.Chain):
             return {"wave": "am"}
         if mode == "frequency":
             return {"wave": "fm", "sps": round(sps, 6), "h": round(slicer.index(slicer.trace(x, "frequency", y["Fs"]), sps, y["Fs"]), 6)}
-        raise ValueError(f"{mode}: amplitude or frequency (phase is read by a carrier recovery and a demap)")
+        raise ValueError(_s.amplitude_or_frequency_phase_is_read(mode=mode))
 
     @_undoable
     def demodulate(self, layer, mode, sps=None):
@@ -266,7 +314,7 @@ class Workbench(chain.Chain):
         hand: "amplitude" (am) or "frequency" (fm, with the index its two tones give). -> what was done, in words"""
         y = self._real(layer)
         if not np.iscomplexobj(y["data"][:settings.plots.POINTS*8]):
-            raise ValueError("these samples are real already")
+            raise ValueError(_s.these_samples_are_real_already())
         step = self._demod(y, mode, sps)
         self.set_steps([*self.steps[:layer], step])
         return chain_steps.words(step)
@@ -280,13 +328,13 @@ class Workbench(chain.Chain):
         y = self._real(layer)
         sps, offset, threshold = float(sps), float(offset), float(threshold)
         if not sps >= 1:
-            raise ValueError("a bit takes a sample at least")
+            raise ValueError(_s.a_bit_takes_a_sample_at())
         ahead, turn = [], None
         if np.iscomplexobj(y["data"]) and mode == "differential":
             turn = slicer.bias(y["data"][:settings.plots.POINTS*8], sps) # (DPSK: each symbol against the one before, no level)
         elif np.iscomplexobj(y["data"]):
             if mode not in ("amplitude", "frequency"):
-                raise ValueError("choose amplitude, frequency or differential to slice complex samples: the phase itself is read by a carrier recovery and a demap")
+                raise ValueError(_s.choose_amplitude_frequency_or_differential_to())
             ahead = [self._demod(y, mode, sps)]
             # (the threshold is of the trace drawn: the demodulator's output has its own scale, found from the two)
             self.set_steps([*self.steps[:layer], *ahead])
@@ -294,7 +342,7 @@ class Workbench(chain.Chain):
             drawn = slicer.trace(y["data"][:n], mode, y["Fs"])
             m = min(len(drawn), len(got))
             if m < 2 or not np.isrealobj(got):
-                raise ValueError("too few samples to slice")
+                raise ValueError(_s.too_few_samples_to_slice())
             (a, b), *_ = np.linalg.lstsq(np.stack((drawn[:m], np.ones(m)), 1), np.asarray(got[:m], np.float64), rcond=None)
             threshold = float(a*threshold + b)
         # (positions are those of the samples drawn: from the part of the layer the page looked at, which is all of it)
@@ -304,16 +352,16 @@ class Workbench(chain.Chain):
 
     def select(self, layer, f_low, f_high, t_low, t_high, whole=False):
         """A box dragged on a waterfall, cut out (`cut`): of layer's samples (whole: of the whole file's), f_low to
-        f_high [Hz from the centre], t_low to t_high as shares of what the waterfall showed. A box as wide, or as tall,
+        f_high [Hz from the center], t_low to t_high as shares of what the waterfall showed. A box as wide, or as tall,
         as the plot leaves the band, or the time, as it is"""
         layer = 0 if whole else int(layer)
         if not 0 <= layer < len(self.layers) or self.layers[layer]["rep"] != "samples":
-            raise ValueError("only samples are cut out of a waterfall")
+            raise ValueError(_s.only_samples_are_cut_out_of())
         Fs, i = self.layers[layer]["Fs"], self.input
         f_low, f_high = sorted((max(-Fs/2, float(f_low)), min(Fs/2, float(f_high))))
         t_low, t_high = sorted((max(0.0, float(t_low)), min(1.0, float(t_high))))
         if not f_high > f_low or not t_high > t_low:
-            raise ValueError("drag a box with a width and a height")
+            raise ValueError(_s.drag_a_box_with_a_width())
         band = (None, None) if f_high - f_low >= settings.workbench.WHOLE*Fs else (f_low, f_high)
         time = (None, None)
         if t_high - t_low < settings.workbench.WHOLE:
@@ -345,10 +393,11 @@ class Workbench(chain.Chain):
         """Make the change `undo` took back again (False: there is none)"""
         return self._back(self._redo, self._undo)
 
-    def save(self, ref, dest=None):
+    def save(self, ref, dest=None, overwrite=False):
         """Write the steps as the profile `ref` ("family/mode") in `dest` (None: the workbench's), with the definitions
-        they guessed. -> the files"""
-        return super().save(ref, self.dest if dest is None else dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})")
+        they guessed; an existing profile only if `overwrite`. -> the files"""
+        return super().save(ref, self.dest if dest is None else dest, f"made in the rpps workbench from {self.path.name} ({self.input.kind})",
+                            overwrite)
 
     def use(self, ref):
         """How to run the saved profile `ref`, as text"""
@@ -374,7 +423,9 @@ class Workbench(chain.Chain):
         return {"file": self.path.name, "kind": self.input.kind, "undo": bool(self._undo), "redo": bool(self._redo),
                 "start": self.input.start, "total": self.input.total, "cf": self.cf,
                 "profile": None if self.base is None else self.base["ref"], "layers": layers, "found": self.found,
-                "searching": self.searching, "mod": self.mod_of(self.steps), "dest": None if self.dest is None else str(self.dest)}
+                "searching": self.searching, "mod": self.mod_of(self.steps),
+                "assumed_sps": self._assumed_sps is not None and self.input.sps == self._assumed_sps,
+                "dest": None if self.dest is None else str(self.dest)}
 
     def labels(self, layer, mod=None):
         """Where a constellation's points lie among a layer's symbols, and the bits each becomes: (its name, [[I, Q,
@@ -388,7 +439,7 @@ class Workbench(chain.Chain):
             return None, []
         ahead = self.steps[layer:]
         between = 0
-        while between < len(ahead) and (ahead[between].get("symbol") == "turn" or ahead[between].get("signal") == "conjugate"):
+        while between < len(ahead) and (chain_steps.turned(ahead[between]) is not None or ahead[between].get("signal") == "conjugate"):
             between += 1
         demap = ahead[between] if between < len(ahead) and ahead[between].get("symbol") == "constellation" else None
         if mod or demap is None:
@@ -413,15 +464,54 @@ class Workbench(chain.Chain):
         """Layer's data from `start` for a plot -> (what it is, the bytes). plot: "raster", "hex" or "table" (a layer of bits,
         packed, first bit the most significant), "spectrum", "waterfall", "iq" or "constellation" (rpps.ui.plots)"""
         Plot = plots.Plot
+        if plot in figures.FIGURES:
+            data = self._figure(layer, Plot(plot), int(start), int(count), opts or {})
+            return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], "count": len(data)}, data
         read = {Plot.FILE: self._view_file, Plot.RASTER: self._view_bits, Plot.HEX: self._view_bits, Plot.TABLE: self._view_bits,
                 Plot.SPECTRUM: self._view_spectrum, Plot.WATERFALL: self._view_waterfall,
                 Plot.IQ: self._view_iq, Plot.CONSTELLATION: self._view_constellation,
                 Plot.SLICER: self._view_slicer}.get(plot)
         if read is None:
-            raise ValueError(f"no plot {plot!r}")
+            raise ValueError(_s.no_plot(plot=plot))
         takes = plot in (Plot.SLICER, Plot.SPECTRUM, Plot.WATERFALL)
         more, data = read(layer, start, count, mod, **({"opts": opts} if takes else {}))
         return {"layer": layer, "plot": plot, "Fs": self.drawn()[layer]["Fs"], **more}, data
+
+    def _figure(self, layer, plot, start, count, opts):
+        """The bytes of a plot that is a figure (rpps.ui.figures), of layer's data from `start` (count: of those that
+        show a span, how much)"""
+        y, s, P = self.drawn()[layer], settings.figures, plots.Plot
+        x = y["data"]
+        most = {Kind.SYMBOLS: s.SYMBOLS, Kind.SAMPLES: s.SAMPLES}.get(y["rep"], settings.workbench.BITS)
+        source = (x,)
+        if plot in (P.BURSTS, P.HOPS, P.TIME_PLAN, P.BURST_STATS):
+            most = s.FILE
+            i = self.input
+            if layer == 0 and self.tried is None and i.kind == "samples" and i.total > len(x):
+                x = i.at(i.start, min(i.total - i.start, most)) # (bursts are looked for further than the chain runs)
+                source = (i, i.start, i.total)
+        start = max(0, min(start, len(x)))
+        x = x[start:start + (min(count, most) if count > 0 else most)] # (a long trace is thinned where it is drawn)
+        if y["rep"] not in (Kind.SAMPLES, Kind.SYMBOLS):
+            x = np.asarray(x, np.uint8)
+        def points(name):
+            from .. import symbol
+            name = name or self.mod_of(self.steps)
+            return np.asarray(symbol.load_or_generate(name).points, np.complex128).ravel()
+        look = figures.Look(x, y["Fs"] or 0.0, y["sps"] or 0.0, opts, y["messages"], points,
+                            tuple(forms().get("symbol", {}).get("constellation", {}).get("names", ())),
+                            start=start, found=lambda find: self._bursts_kept((*source, start, len(x), y["Fs"]), find),
+                            whole=y["data"][:s.SAMPLES] if y["rep"] == Kind.SAMPLES else None,
+                            assumed=self._assumed_sps is not None and self.input.sps == self._assumed_sps)
+        return figures.draw(plot, look)
+
+    def _bursts_kept(self, key, find):
+        """find()'s bursts, kept for as long as they are asked for of the same samples: several views show them"""
+        with self._finding:
+            had = self._bursts_found
+            if had is None or len(had[0]) != len(key) or not all(a is b or (isinstance(a, (int, float)) and a == b) for a, b in zip(had[0], key)):
+                had = self._bursts_found = (key, find())
+            return had[1]
 
     def _soft(self, layer):
         """Layer's samples or symbols; none of a layer of bits"""
@@ -472,7 +562,7 @@ class Workbench(chain.Chain):
 
     def survey(self, layer, start=0):
         """The signals rp.analysis.survey finds in layer's samples from `start` (as a plot is drawn from there):
-        [{"low", "high" [Hz from the centre], "snr" [dB], "baud" (or None), "from", "to" (shares of the time shown it
+        [{"low", "high" [Hz from the center], "snr" [dB], "baud" (or None), "from", "to" (shares of the time shown it
         is on in: 0, 1 of one that does not stop)}], the strongest first"""
         from ..analysis import survey
         y = self.drawn()[layer]

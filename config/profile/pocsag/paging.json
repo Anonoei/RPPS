@@ -17,6 +17,14 @@
   ],
   "ref": "ITU-R M.584-2 Annex 1",
   "tags": ["pocsag"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "bit_rate": {"default": 1200, "choices": [512, 1200, 2400], "comment": "bit/s"},
     "sps": {"default": 32, "type": "int", "min": 8, "comment": "samples per bit (1200 bit/s at 38.4 kS/s: 32)"},
@@ -24,17 +32,16 @@
   },
   "requires": {"baud": "bit_rate", "Fs": "baud*sps", "bw": "2*deviation + 2*baud", "min_samples": "Fs*1088/baud"},
   "loopback": {"bits": 100, "frames": 3, "fields": {"address": 1234567, "function": 3}},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window": 0, "clock": false}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 512, "window_s": 0, "clock": false}},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "deviation + 1500"}, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": {"expr": "2*deviation/bit_rate"}},
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing"},
     {"symbol": "constellation", "name": "bpsk"},
-    {"code": "surround", "lead": {"word": "0xAAAAAAAA", "bits": 32, "repeat": 18}},
-    {"sync": "delimit", "id": "batch", "sequence": "pocsag_sync", "errors": 2, "length": 512, "keep": true},
-    {"code": "marker", "sequence": "pocsag_sync", "length": 512},
-    {"code": "block", "id": "bch", "name": "bch/pocsag"},
+    {"code": "insert", "lead": {"word": "0xAAAAAAAA", "repeat": 18}},
+    {"sync": "find_word", "id": "batch", "word": "pocsag_sync", "errors": 2, "length": 512},
+    {"code": "fec", "id": "bch", "name": "bch/pocsag"},
     {
       "link": "reassemble",
       "id": "page",

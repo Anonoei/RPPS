@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def bits_of(rng, n):
     return rng.integers(0, 2, n).astype(bool)
 
@@ -139,7 +140,7 @@ def test_coherent_beats_noncoherent(rng):
 
 @pytest.mark.parametrize("method", ["matrix", "fft"])
 def test_chirp_spread_spectrum_under_the_noise(method, rng):
-    """128 cyclic shifts of a chirp: 7 bits a symbol at -7.4 dB SNR per sample, as orthogonal signalling should do"""
+    """128 cyclic shifts of a chirp: 7 bits a symbol at -7.4 dB SNR per sample, as orthogonal signaling should do"""
     k = rp.symbol.Keying(rp.sequence.cyclic(rp.sequence.chirp(128), map="gray"), method=method)
     ebn0 = 5.0
     assert 10*np.log10(7*10**(ebn0/10)/128) < -4

@@ -16,6 +16,14 @@
   ],
   "ref": "Rec. ITU-R M.2092-2 Annex 2 (A2-1.2), Tables 1-6, 8",
   "tags": ["vdes"],
+  "link": {
+    "access": ["tdma", "stdma"],
+    "role": "peer",
+    "topology": ["broadcast", "star"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "link": {
@@ -38,42 +46,33 @@
       "transition": {"expr": "0.4*link.rate"},
       "atten_db": 40
     },
-    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.008, "max_s": 0.04, "gap_s": 0.01, "lead": 16, "tail": 8},
     {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": {"param": "link.word"},
-      "gate": 0.5,
-      "correct": true
+      "sync": "burst",
+      "min_s": 0.008,
+      "max_s": 0.04,
+      "gap_s": 0.01,
+      "lead": 16,
+      "tail": 8,
+      "tune": {"factor": 5.0, "window_samples": 8}
     },
+    {"sync": "preamble", "id": "sync_wave", "word": {"param": "link.word"}, "gate": 0.5, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p30"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
-    {"symbol": "turn", "degrees": [45, 0]},
+    {"code": "scramble", "id": "rotate", "phases": [45, 0]},
     {
       "sync": "carrier",
       "id": "carrier",
       "method": "mpower",
       "order": 4,
       "constellation": "psk/pi4_qpsk",
-      "window": 0,
-      "min_symbols": 64,
-      "gate": 0,
-      "max_frequency": 0.005
+      "max_frequency": 0.005,
+      "tune": {"window_s": 0, "min_symbols": 64, "gate": 0}
     },
     {"symbol": "constellation", "name": "psk/pi4_qpsk"},
-    {
-      "sync": "delimit",
-      "id": "sync",
-      "sequence": {"param": "link.word"},
-      "errors": 6,
-      "keep": true,
-      "length": {"param": "link.bits"}
-    },
-    {"code": "marker", "id": "start", "sequence": {"param": "link.word"}, "length": {"param": "link.bits"}},
+    {"sync": "find_word", "id": "sync", "word": {"param": "link.word"}, "errors": 6, "length": {"param": "link.bits"}},
     {"code": "scramble", "id": "scramble", "name": "additive/vdes"},
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "turbo/vdes",
       "args": {
@@ -88,14 +87,7 @@
     {"link": "header", "id": "packet", "name": "vdes_ter", "args": {"bytes": {"param": "link.bytes"}}}
   ],
   "controls": {
-    "sync": {
-      "drive": {
-        "start": {"frame": "frame"},
-        "scramble": {"frame": "frame"},
-        "fec": {"frame": "frame"},
-        "packet": {"frame": "frame"}
-      }
-    }
+    "sync": {"drive": {"scramble": {"frame": "frame"}, "fec": {"frame": "frame"}, "packet": {"frame": "frame"}}}
   },
   "variants": {
     "columns": ["name", "params.link", "comment"],

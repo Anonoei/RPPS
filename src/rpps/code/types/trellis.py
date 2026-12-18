@@ -14,7 +14,7 @@ metric is the distance) and a CPM demodulator differ only in the trellis and the
 symbols, the state metrics at both ends (in and out, to chain windows) and circular (tail-biting) blocks are what an
 iterative receiver needs of it.
 
-Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimises the symbol error rate rather
+Unlike Viterbi it gives soft outputs (usable by an iterative decoder) and it minimizes the symbol error rate rather
 than the sequence error rate. LLRs are log(P(0)/P(1)), positive means 0, as everywhere else. In the log domain
 (`maxlog=False`) the metrics have to be true log-likelihoods: scale them wrong and the output is over or under
 confident. `maxlog=True` is the cheap approximation (Viterbi-like) and does not care about scale.
@@ -23,10 +23,12 @@ from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
-from ...math import gf2
 
-from ... import _accel
+from ... import _accel, _strings
+from ...math import gf2
 from .. import settings
+
+_s = _strings.of(__name__)
 
 LIMIT = 1e30        # Metrics beyond this (infinities included) are clipped to it
 
@@ -46,26 +48,26 @@ class Trellis:
     next: (S, M), or (P, S, M): the state each state's branch of input symbol u reaches; step t uses section t % P
     label: the same shape: the label (0 .. C-1) each branch carries. Default: every branch of a section its own,
         s*M + u (what a channel with memory sends)
-    bits: optionally (C, L): the L bits of each label (`from_words`), for labelled-bit posteriors and LLR metrics
+    bits: optionally (C, L): the L bits of each label (`from_words`), for labeled-bit posteriors and LLR metrics
     """
     def __init__(self, next_state, label=None, bits=None):
         nxt = np.asarray(next_state, dtype=np.int64)
         nxt = nxt[None] if nxt.ndim == 2 else nxt
         if nxt.ndim != 3 or not nxt.size:
-            raise ValueError(f"Trellis: next states are (S, M) or (P, S, M), not {np.shape(next_state)}")
+            raise ValueError(_s.trellis_next_states_are_s_m(shape_next_state=np.shape(next_state)))
         self.P, self.S, self.M = nxt.shape
         if nxt.min() < 0 or nxt.max() >= self.S:
-            raise ValueError("Trellis: a next state is out of range")
+            raise ValueError(_s.trellis_a_next_state_is_out())
         if label is None:
             label = np.broadcast_to(np.arange(self.S*self.M).reshape(self.S, self.M), nxt.shape)
         label = np.asarray(label, dtype=np.int64)
         label = label[None] if label.ndim == 2 else label
         if label.shape != nxt.shape:
-            raise ValueError(f"Trellis: labels {label.shape} for branches {nxt.shape}")
+            raise ValueError(_s.trellis_labels_for_branches(label_shape=label.shape, nxt_shape=nxt.shape))
         self.bits = None if bits is None else np.asarray(bits, dtype=np.uint8)
         self.C = int(label.max()) + 1 if self.bits is None else len(self.bits)
         if label.min() < 0 or label.max() >= self.C:
-            raise ValueError("Trellis: a label is out of range")
+            raise ValueError(_s.trellis_a_label_is_out_of())
         self.next, self.label = np.ascontiguousarray(nxt), np.ascontiguousarray(label)
         self._next32 = np.ascontiguousarray(nxt, dtype=np.int32) # (for rpps._native)
         self._label32 = np.ascontiguousarray(label, dtype=np.int32)
@@ -107,7 +109,7 @@ class Trellis:
         fwd = np.asarray(forward, dtype=np.uint8).reshape(-1, m + 1)
         inj = np.asarray(inject, dtype=np.uint8)
         if inj.ndim != 2 or inj.shape[1] != m:
-            raise ValueError(f"recursive: an input's connections are {m} flags, one in front of each register stage")
+            raise ValueError(_s.recursive_an_input_s_connections_are(m=m))
         I = len(inj)
         S, M = 1 << m, 1 << I
         reg = ((np.arange(S)[:, None] >> np.arange(m - 1, -1, -1)) & 1).astype(np.uint8)  # (S, m), stage 1 first
@@ -129,7 +131,7 @@ class Trellis:
         H = np.asarray(H, dtype=np.uint8)
         m, n = H.shape
         if m > settings.trellis.MAX_STATE_BITS:
-            raise ValueError(f"Syndrome trellis needs 2^{m} states: too many (limit 2^{settings.trellis.MAX_STATE_BITS})")
+            raise ValueError(_s.syndrome_trellis_needs_2_states_too(m=m, settings_trellis_max_state_bits=settings.trellis.MAX_STATE_BITS))
         cols = (H.astype(np.int64) * (1 << np.arange(m - 1, -1, -1))[:, None]).sum(axis=0) # Each column as an integer
         states = np.arange(1 << m)
         nxt = np.stack([np.stack((states, states ^ cols[t]), axis=1) for t in range(n)])
@@ -244,24 +246,24 @@ def siso(trellis, x, table=None, *, metric="dot", scale=1.0, prior=None, start=N
         log-metrics (S,) or (W, S), as another call's `alpha` / `beta`
     circular: the block is tail-biting (it ends in the state it started in): the metrics at each end are first warmed up
         on the other end of the block, over all of it (True) or that many steps. T must be a multiple of the period
-    labels: also give each label's posterior (`bit_llrs` of it with `trellis.bits`: the labelled bits')
+    labels: also give each label's posterior (`bit_llrs` of it with `trellis.bits`: the labeled bits')
     maxlog: max-log-MAP (no log-sum-exp; the metrics' scale does not matter)
     A NaN in x is an erasure (0). Memory: S floats per step for each word being decoded. Returns a `Posterior`"""
     tr = trellis
     x = np.asarray(x)
     if x.ndim != 3:
-        raise ValueError(f"siso: x is (words, steps, values), not {x.shape}")
+        raise ValueError(_s.siso_x_is_words_steps_values(x_shape=x.shape))
     if metric not in ("dot", "distance"):
-        raise ValueError(f"siso: metric {metric!r}: \"dot\" or \"distance\"")
+        raise ValueError(_s.siso_metric_dot_or_distance(metric=metric))
     if table is None:
         if x.shape[2] != tr.C or x.dtype.kind == "c":
-            raise ValueError(f"siso: branch metrics are (words, steps, {tr.C} labels) real values, not {x.shape}")
+            raise ValueError(_s.siso_branch_metrics_are_words_steps(tr_c=tr.C, x_shape=x.shape))
         kind, tab = -1, np.zeros((tr.C, 0))
     else:
         tab = np.asarray(table)
         tab = tab[:, None] if tab.ndim == 1 else tab
         if tab.shape != (tr.C, x.shape[2]):
-            raise ValueError(f"siso: table {tab.shape} for {tr.C} labels of {x.shape[2]} values")
+            raise ValueError(_s.siso_table_for_labels_of_values(tab_shape=tab.shape, tr_c=tr.C, x_shape=x.shape[2]))
         kind = 1 if metric == "dot" else 0
         if x.dtype.kind == "c" or tab.dtype.kind == "c": # As real coordinates: the sums are the same
             x, tab = (np.stack((a.real, a.imag), axis=-1).reshape(a.shape[:-1] + (2*a.shape[-1],)) for a in
@@ -274,16 +276,16 @@ def siso(trellis, x, table=None, *, metric="dot", scale=1.0, prior=None, start=N
     else:
         pri = np.ascontiguousarray(prior, dtype=np.float64)
         if pri.shape != (W, T, tr.M):
-            raise ValueError(f"siso: prior is {(W, T, tr.M)}, not {pri.shape}")
+            raise ValueError(_s.siso_prior_is_not(w_t_tr=(W, T, tr.M), pri_shape=pri.shape))
         pri = _clip_prior(pri)
     a0, bT = _state_metrics(start, W, tr.S, "start"), _state_metrics(end, W, tr.S, "end")
     wrap = 0
     if circular:
         wrap = T if circular is True else int(circular)
         if not 0 < wrap <= T and T:
-            raise ValueError(f"siso: circular over 1 .. {T} steps, not {wrap}")
+            raise ValueError(_s.siso_circular_over_1_steps_not(t=T, wrap=wrap))
         if T % tr.P:
-            raise ValueError(f"siso: a circular block of {T} steps over a trellis of period {tr.P}")
+            raise ValueError(_s.siso_a_circular_block_of_steps(t=T, tr_p=tr.P))
     if _accel.native is not None: # The words on several threads
         ps, pu = tr._pred32
         inputs, lab, alpha, beta = _accel.native.siso(x, tab, kind, float(scale), tr._next32, tr._label32, tr.C, ps, pu, pri,
@@ -303,13 +305,13 @@ def _state_metrics(v, W, S, name):
         return np.zeros((W, S))
     if np.ndim(v) == 0:
         if not 0 <= int(v) < S:
-            raise ValueError(f"siso: {name} state {v} of {S}")
+            raise ValueError(_s.siso_state_of(name=name, v=v, s=S))
         out = np.full((W, S), -np.inf)
         out[:, int(v)] = 0.0
         return out
     out = np.asarray(v, dtype=np.float64)
     if out.shape not in ((S,), (W, S)):
-        raise ValueError(f"siso: {name} metrics are ({S},) or ({W}, {S}), not {out.shape}")
+        raise ValueError(_s.siso_metrics_are_or_not(name=name, s=S, w=W, out_shape=out.shape))
     return _clip_prior(np.ascontiguousarray(np.broadcast_to(out, (W, S))))
 
 def _normalised(a):

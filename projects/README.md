@@ -12,8 +12,8 @@ Worked examples of using RPPS (with [pysdrlib](https://github.com/Anonoei/pysdrl
 | intermediate | [wifi/](wifi/) | 802.11b DSSS and 802.11a/g OFDM receivers, MAC parser, access-point scanner |
 | intermediate | [spectrum/](spectrum/) | wideband sweeps, channel occupancy, allocation lookup, live sweep monitor, gain tuning |
 | intermediate | [reference/](reference/) | what a receiver's measurements are worth: its reference and an LNB's LO from LTE cells, each carrier's feed from a two-feed capture, dBFS to dBm |
-| intermediate | [tdoa/](tdoa/) | locating a transmitter from time differences between synchronised receivers (simulation-tested) |
-| advanced | [atsc/](atsc/) | ATSC 8VSB digital TV: equaliser, trellis, Reed-Solomon, MPEG transport stream, live monitor |
+| intermediate | [tdoa/](tdoa/) | locating a transmitter from time differences between synchronized receivers (simulation-tested) |
+| advanced | [atsc/](atsc/) | ATSC 8VSB digital TV: equalizer, trellis, Reed-Solomon, MPEG transport stream, live monitor |
 | advanced | [lte/](lte/) | LTE downlink: cell search, MIB, SIB1 and SI messages, carrier scanner |
 | advanced | [p25_dmr/](p25_dmr/) | P25 phase 1 / 2 and DMR control and voice decoding, IMBE vocoder, live monitor |
 
@@ -48,9 +48,9 @@ Prints what pysdrlib's `find_gain(signal=, empty=)` picks as a `--gain G` flag: 
 
 ## Conventions
 
-- **Gain:** tune it for the band to remove artifacts (clipping, the intermodulation lines overload makes), not just to maximise SNR. `gain_search.py` weighs both.
+- **Gain:** tune it for the band to remove artifacts (clipping, the intermodulation lines overload makes), not just to maximize SNR. `gain_search.py` weighs both.
 - **Clock error:** a radio's reference is typically tens of ppm off and drifts, so every tool here estimates the carrier offset instead of assuming it.
-- **Captures** are complex64 (`.cf32`) at the stated sample rate, centred so the DC spike misses the signal. Keep them in an untracked `data/`.
+- **Captures** are complex64 (`.cf32`) at the stated sample rate, centered so the DC spike misses the signal. Keep them in an untracked `data/`.
 - **Standards:** each project's README says which parts of which standard were used; when a decode stalls, read the standard.
 - **Imports:** a script starts with a one-line bootstrap that puts every project folder on `sys.path` via `_paths.py`, so any script can import any other module and runs from any directory. Module names are unique across folders.
 - **Tests:** `python -m pytest projects/tests` (every script compiles, imports and answers `--help`; synthetic-signal tests for ADS-B, ATSC and the sweep).

@@ -1,0 +1,12 @@
+{
+  "type": "block",
+  "comment": [
+    "HFDL channel interleaver: 40 rows; a coded bit goes in at row 9n mod 40, and is read out row by row, the column",
+    "stepping back by shift each bit sent"
+  ],
+  "ref": "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording",
+  "tags": ["hfdl"],
+  "params": {"columns": {"default": 54}, "shift": {"default": 17}},
+  "map": "from",
+  "perm": {"n": {"expr": "40*columns"}, "each": "40*((i//40 - shift*i) % columns) + (9*(i % 40)) % 40"}
+}

@@ -21,7 +21,7 @@ From the MPX it takes mono (L+R), stereo (L-R, switched in when the 19 kHz pilot
 - **Gain**: `--gain` (a fraction 0-1 of the radio's range). The default (0.42; pysdrlib splits it across the radio's gain stages) came from a gain sweep on the FM band; strong
   local stations may want less, weak ones more, but watch for ADC clipping.
 - **Scan with RDS**: tunes to each station found and listens up to `--rds-time` seconds (default 12; 4 s if there is no
-  RDS). Reports PI, name, programme type, RadioText and clock when sent. Many stations rotate or scroll the 8-character
+  RDS). Reports PI, name, program type, RadioText and clock when sent. Many stations rotate or scroll the 8-character
   name (song titles, slogans), flagged `PS rotates`; the RadioText is usually the better identifier. Weak RDS is
   reported only when enough groups agree on one PI, so noise doesn't show up as a station.
 - **De-emphasis**: `--tau 75` (Americas) or `--tau 50` (elsewhere).

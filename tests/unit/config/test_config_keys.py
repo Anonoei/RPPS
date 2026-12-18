@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigWarning
 
+
 def test_a_definition_key_nothing_reads_warns():
     obj = {"base": "fir", "type": "windowed", "pass": "lowpass", "cutof": 0.1, "cutoff": 0.1, "taps": 31}
     with pytest.warns(ConfigWarning, match=r"filter/t/typo: 'cutof' not used"):
@@ -24,7 +25,7 @@ def _profile(steps, defaults=None, sync=None):
 SHAPED = [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4}, {"sync": "timing"}]
 
 def test_a_step_key_nothing_reads_warns():
-    with pytest.warns(ConfigWarning, match=r"step 'carrier': 'alpha' not used"): # (a loop's gain: MPower has none)
+    with pytest.warns(ConfigWarning, match=r"step 'carrier' \(sync carrier\): 'alpha' is not a key of this step, so it does nothing"): # (a loop's gain: MPower has none)
         _profile(SHAPED + [{"sync": "carrier", "method": "mpower", "order": 4, "alpha": 0.01}])
 
 def test_a_default_its_method_does_not_take_warns():

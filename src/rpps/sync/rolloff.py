@@ -6,16 +6,16 @@ The decided symbols are shaped again by each roll-off's root raised cosine; the 
 It needs far fewer symbols than the spectrum (rate.find_rolloff) and holds through echoes and a filter at the signal's
 edge. A filter cutting into the edges makes a high roll-off read as a lower one, by either method.
 """
-import functools
 
 import numpy as np
 
+from .. import _cache
 from ..math.interp import fractional
 from ..signal.filters import rrc_pulse
-from .acquire import candidates, correct, symmetry, track_timing
-from .time.mat import centres_in, matrix_mf
-from .quality import decide
 from . import settings
+from .acquire import candidates, correct, symmetry, track_timing
+from .quality import decide
+from .time.mat import centers_in, matrix_mf
 
 PER = 4 # Samples a symbol the signal is fitted at: the filter bank's (`_bank`)
 
@@ -28,7 +28,7 @@ def fit_rolloff(x, Fs, baud, mod, betas, span=12):
     """The one of `betas` whose RRC pulse x is nearest, None with no modulation, rate or settings.rolloff.MIN_SYMBOLS
     symbols, or silence
 
-    x: complex baseband at Fs with the signal centred and filtered; baud: its symbol rate, as measured; mod: its
+    x: complex baseband at Fs with the signal centered and filtered; baud: its symbol rate, as measured; mod: its
     constellation's name (rpps.sync.detect's); span: the pulse's reach either side, symbols"""
     betas = [float(b) for b in betas]
     if not (mod and baud and baud > 0 and betas):
@@ -52,7 +52,7 @@ def _left(x, sps, pts, betas, beta0, span):
     """What each of `betas` leaves of x unexplained, its symbols taken `sps` samples apart"""
     for derotate in (True, False): # A first pass for the carrier's offset: the matched filter then sits on the signal
         tau = track_timing(x, sps, beta0, span, rounds=0)[1]
-        c = centres_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
+        c = centers_in(len(x), tau + np.ceil((span*sps + 5 - tau)/sps)*sps, sps, span)
         y = matrix_mf(x, c, sps, beta0, span)
         y = y/np.sqrt(np.mean(np.abs(y)**2))
         if derotate:
@@ -75,7 +75,7 @@ def _left(x, sps, pts, betas, beta0, span):
         return float(np.sum(np.abs(X - g[:, None]*Z)**2))
     return [residual(b) for b in betas]
 
-@functools.lru_cache(maxsize=256)
+@_cache.cached("TABLE")
 def _bank(beta, span):
     """A roll-off's filters, (2 span - 1 symbols, PER samples): what symbol d from this one gives at j/PER after it"""
     d = np.arange(1 - span, span)

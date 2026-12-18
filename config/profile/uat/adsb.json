@@ -10,6 +10,15 @@
   ],
   "ref": "dump978 (mutability, flightaware): legacy/fec.c, dump978.c, uat.h, fec.cc (RTCA DO-282 UAT)",
   "tags": ["uat"],
+  "link": {
+    "access": "random",
+    "role": "peer",
+    "topology": "broadcast",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none",
+    "pairs": ["uat/uplink"]
+  },
   "params": {"sps": {"default": 4, "type": "int", "min": 2, "comment": "samples per bit (4.166668 MS/s: 4)"}},
   "requires": {"baud": "1041667", "Fs": "baud*sps", "bw": "1.3e6", "min_samples": "Fs*300e-6"},
   "loopback": {
@@ -21,28 +30,26 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": 700000.0, "transition": 400000.0, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "gap_s": 0.001, "min_s": 0.0002, "max_s": 0.0006},
+    {"sync": "burst", "gap_s": 0.001, "min_s": 0.0002, "max_s": 0.0006, "tune": {"factor": 6.0, "window_samples": 8}},
     {"wave": "fm", "h": 0.6},
-    {"sync": "preamble", "id": "word_wave", "name": "word_wave", "sequence": "uat_adsb", "gate": 0.6, "correct": true},
+    {"sync": "preamble", "id": "word_wave", "word": "uat_adsb", "gate": 0.6, "correct": true},
     {"wave": "shape", "pulse": "rect/frequency"},
     {"sync": "timing", "method": "known", "anchor": "word_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "found", "sequence": "uat_adsb", "errors": 4, "keep": true},
-    {"code": "marker", "id": "sync", "sequence": "uat_adsb"},
+    {"sync": "find_word", "id": "found", "word": "uat_adsb", "errors": 4},
     {
       "branch": "message",
       "tx": {},
       "branches": {
         "basic": [
-          {"code": "block", "id": "rs_basic", "name": "rs/uat_short"},
+          {"code": "fec", "id": "rs_basic", "name": "rs/uat_short"},
           {"link": "header", "id": "basic", "name": "uat_basic", "select": {"mdb_type": 0}}
         ],
         "long": [
-          {"code": "block", "id": "rs_long", "name": "rs/uat_long"},
+          {"code": "fec", "id": "rs_long", "name": "rs/uat_long"},
           {"link": "header", "id": "long", "name": "uat_long"}
         ]
       }
     }
-  ],
-  "controls": {"found": {"drive": {"sync": {"frame": "frame"}}}}
+  ]
 }

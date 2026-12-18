@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-SH TDM signalling field: the frame's width, puncturing pattern and time interleaver, and a CRC-16 over these",
+    "DVB-SH TDM signaling field: the frame's width, puncturing pattern and time interleaver, and a CRC-16 over these",
     "96 bits. The low latency and burst description fields after it (and their own CRC-16) are passed on unread"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.5.2.2, table 5.9",

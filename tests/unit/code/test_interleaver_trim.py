@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def test_a_trimmed_deinterleaver_gives_the_first_byte_first(rng):
     tx = rp.code.load("interleave/forney/52_4")
     data = rng.integers(0, 256, 207*80, dtype=np.uint8)

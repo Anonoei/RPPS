@@ -14,6 +14,11 @@ from rpps.cli import main
 
 Fs, A, B = 8e6, -2e6, 2e6
 
+@pytest.fixture(autouse=True)
+def room(monkeypatch):
+    """A receiver waits where the machine's free memory holds no more: these tests are not of that (those that are set a limit)"""
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "0")
+
 def burst(name, seconds, seed):
     """`seconds` of a 1 MBd signal at unit power, 8 samples a symbol"""
     r = np.random.default_rng(seed)
@@ -54,20 +59,26 @@ def follow(y, out, answers=None, **kw):
     mon.close()
     return mon, events
 
-def received(mon, events, offset):
-    """(id, profile) of each time a receiver started on a signal at `offset`, in order"""
+def received(mon, events, offset, times=None):
+    """(id, profile) of each time a receiver started on a signal at `offset`, in order (times: how many, or it says what
+    the monitor reported)"""
     near = lambda k: abs(float(mon.names[k].split()[1])*1e6 - offset) < 5e4
-    return [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
+    got = [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
+    if times is not None:
+        said = [(e, k, i.get("profile"), i.get("known"), i.get("why")) for e, k, i in events]
+        seen = [(x["id"], round(x["offset"]), x.get("demod") and x["demod"].get("profile")) for x in mon.file.signals]
+        assert len(got) == times, f"{len(got)} receivers started, not {times}; signals {seen}; reported {said}; status {mon.status}"
+    return got
 
 def test_signals_that_come_go_and_return(tmp_path):
     a = burst("ccsds/tm_rs", 0.8, 0)
     y = capture(3.0, [(a, A, 0.0), (a, A, 2.2), (burst("ccsds/tm_rs", 2.0, 1), B, 1.0)])
     mon, events = follow(y, tmp_path, hold=0.5)
-    (first, name), (again, _) = received(mon, events, A)
+    (first, name), (again, _) = received(mon, events, A, times=2)
     assert name == "ccsds/tm_rs" and again == first
     assert [k for e, k, _ in events if e == "identified" and k == first] == [first] # (not identified a second time)
     assert ("gone", first) in [(e, k) for e, k, _ in events]
-    (second, _), = received(mon, events, B)
+    (second, _), = received(mon, events, B, times=1)
     folder = next(tmp_path.glob(f"{second}_*"))
     got = lines(folder/"messages.jsonl")
     assert len(got) > 300 and all(m["crc_ok"] is not False for m in got) # (243 a second)
@@ -82,7 +93,7 @@ def test_signals_that_come_go_and_return(tmp_path):
 def test_a_band_keeps_the_signals_centred_in_it(tmp_path):
     y = capture(2.0, [(burst("ccsds/tm_rs", 2.0, 0), A, 0.0), (burst("ccsds/tm_rs", 2.0, 1), B, 0.0)])
     both, _ = follow(y, tmp_path/"both", answers=NOT_FOUND)
-    only, events = follow(y, tmp_path/"only", answers=NOT_FOUND, band=(0.0, 3e6)) # (from the centre: B's, not A's)
+    only, events = follow(y, tmp_path/"only", answers=NOT_FOUND, band=(0.0, 3e6)) # (from the center: B's, not A's)
     assert {round(s["offset"], -5) for s in both.file.signals} >= {A, B}
     assert [round(s["offset"], -5) for s in only.file.signals] == [B] and {k for e, k, _ in events if e == "appeared"} == {only.file.signals[0]["id"]}
     with pytest.raises(ValueError):
@@ -92,7 +103,7 @@ def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
     a = burst("ccsds/tm_rs", 2.5, 0)
     y = capture(2.5, [(a, A, 0.0), (burst("ccsds/tm_rs", 1.5, 1), B, 1.0)])
     mon, events = follow(y, tmp_path, identify={"blind": False})
-    (second, name), = received(mon, events, B)
+    (second, name), = received(mon, events, B, times=1)
     assert name == "ccsds/tm_rs"
     assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
 
@@ -168,7 +179,7 @@ def test_a_skirt_is_not_a_signal_of_its_own():
     from types import SimpleNamespace as Box
     carrier = Box(mid=1e5, width=10e3)
     assert _skirt(Box(mid=1e5 + 600, width=25e3), carrier)
-    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its centre)
+    assert not _skirt(Box(mid=1e5 + 5e3, width=25e3), carrier) # (off its center)
     assert not _skirt(Box(mid=1e5, width=60e3), carrier)       # (much wider: a signal under it)
     assert not _skirt(carrier, carrier)
 
@@ -450,7 +461,7 @@ def test_a_box_named_for_the_signal_beside_it_is_not_that_signal(tmp_path):
     with rp.analysis.Monitor(8e6, tmp_path, cf=2402e6, live=True, report=lambda e, k, i: said.append((e, k))) as mon:
         demod = {"profile": "ble/adv", "offset": 0.0, "solved": True}
         mon.file.add(0.0, 2e6, demod=dict(demod))
-        mon.file.add(-1.7e6, 3.2e6, demod=dict(demod)) # (identify read its neighbour in the cut)
+        mon.file.add(-1.7e6, 3.2e6, demod=dict(demod)) # (identify read its neighbor in the cut)
         entries = {e["id"]: e for e in mon.file.signals}
         for k in (1, 2):
             mon.tracks[k].since, mon.tracks[k].made = 0, True
@@ -563,3 +574,60 @@ def test_channels_cut_ahead_are_those_cut_when_asked(tmp_path):
         ids._cut([item(1)], blocks, {2: picks[2]}, (0, 1))
         ids._cut([item(1)], blocks, {}, (0, 2)) # (other samples: what was held goes)
         assert not ids._ahead
+
+def test_each_burst_is_told_with_when_it_was_on(tmp_path):
+    """"burst": the stretches themselves, where "appeared" and "gone" are when they were noticed and given up. One longer
+    than the finder's window (0.13 s here) is one burst still"""
+    rng = np.random.default_rng(0)
+    on = [(0.4, 0.46), (0.9, 1.2), (1.6, 1.62)]
+    y = (0.005*(rng.standard_normal((int(2.2*Fs), 2)) @ [1, 1j])).astype(np.complex64)
+    for t0, t1 in on:
+        a, n = int(t0*Fs), int((t1 - t0)*Fs)
+        noise = np.fft.fft(rng.standard_normal((n, 2)) @ [1, 1j])
+        noise[np.abs(np.fft.fftfreq(n, 1/Fs)) > 1e5] = 0
+        x = np.fft.ifft(noise)
+        y[a:a + n] += (0.2*x/np.std(x)*np.exp(2j*np.pi*A/Fs*np.arange(n))).astype(np.complex64)
+    mon, events = follow(y, tmp_path, answers={"profile": None})
+    told = {}
+    for e, k, i in events:
+        if e == "burst":
+            told[k, i["from"]] = i
+    got = sorted((i["from"], i["to"], i["offset"], i["width"]) for i in told.values())
+    assert len(got) == len(on), got
+    for (t0, t1), (start, end, offset, width) in zip(on, got):
+        assert abs(start - t0) < 0.05 and abs(end - t1) < 0.05, got # (a look reads 65 ms of each 106 here)
+        assert abs(offset - A) < 1e4 and 1.8e5 < width < 2.3e5, got
+
+def test_a_steady_signal_is_told_of_no_bursts(tmp_path):
+    mon, events = follow(capture(1.0, [(burst("ccsds/tm_rs", 1.0, 0), A, 0.0)]), tmp_path, answers={"profile": None})
+    assert any(e == "appeared" for e, _, _ in events) and not any(e == "burst" for e, _, _ in events)
+
+def test_one_that_comes_and_goes_is_identified_from_a_burst(tmp_path):
+    """A burst of 20 ms every 0.4 s is in too few looks to count as there"""
+    rng = np.random.default_rng(0)
+    y = (0.005*(rng.standard_normal((int(3.0*Fs), 2)) @ [1, 1j])).astype(np.complex64)
+    n = int(0.02*Fs)
+    for t0 in np.arange(0.3, 2.9, 0.4):
+        noise = np.fft.fft(rng.standard_normal((n, 2)) @ [1, 1j])
+        noise[np.abs(np.fft.fftfreq(n, 1/Fs)) > 1e5] = 0
+        x = np.fft.ifft(noise)
+        a = int(t0*Fs)
+        y[a:a + n] += (0.2*x/np.std(x)*np.exp(2j*np.pi*A/Fs*np.arange(n))).astype(np.complex64)
+    mon, events = follow(y, tmp_path, answers={"profile": None, "unsolved": "at fec"})
+    assert [i["unsolved"] for e, _, i in events if e == "identified"] == ["at fec"]
+
+def test_a_signal_that_keeps_coming_back_is_held_longer(tmp_path):
+    from rpps.analysis.monitor.tracks import Track
+    s = rp.analysis.settings.monitor
+    mon = rp.analysis.Monitor(1e6, out=tmp_path, live=False)
+    try:
+        e, track = {"id": 1}, Track()
+        assert mon._holds(e, track) == s.HOLD
+        track.flaps = 2
+        assert mon._holds(e, track) == 4*s.HOLD
+        track.flaps = 16
+        assert mon._holds(e, track) == s.FLAP_HOLD
+        mon._hold_given = True
+        assert mon._holds(e, track) == mon.hold
+    finally:
+        mon.close()

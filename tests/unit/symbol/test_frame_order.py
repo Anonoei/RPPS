@@ -62,10 +62,16 @@ def test_a_map_that_orders_nothing_leaves_the_cells_and_still_counts_them():
     assert published == [{"cells": 48}]*2
 
 
-def test_a_map_without_cells_or_frames_and_encoding_are_refused():
+def test_encoding_puts_the_cells_back():
+    x = (np.arange(2*48) + 1j).astype(np.complex64)
+    ordered = symbols(x) / rp.symbol.FrameOrder(MAP)
+    back = symbols(np.asarray(ordered.data)) * rp.symbol.FrameOrder(MAP)
+    assert np.array_equal(np.asarray(back.data), x)
+
+
+def test_a_map_without_cells_or_frames():
     empty = symbols(np.zeros(0, np.complex64)) / rp.symbol.FrameOrder({**MAP, "cells": [{"role": "reserved"}]}) # (no cells: no allocation)
     assert len(empty) == 0
     with pytest.raises(ConfigError, match="no frames"):
         rp.symbol.FrameOrder({"n_fft": 32, "cp": 4, "carriers": {"from": -8, "to": 7}, "cells": [{"role": "data"}], "period": 2})
-    with pytest.raises(ConfigError, match="only receives"):
-        symbols(np.arange(N) + 1j) * rp.symbol.FrameOrder(MAP)
+

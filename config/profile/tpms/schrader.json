@@ -1,0 +1,57 @@
+{
+  "comment": [
+    "Schrader tyre pressure sensors (the original 433.92 MHz on-off keyed type):",
+    "about 8165 chips a second, Manchester coded, four chips on to start and 52 bits under a CRC-8.",
+    "Chips are timed from the lengths of the runs they make. Transmitting, a message is its fields.",
+    "The capture is the channel at `sps` samples a chip (65.3 kS/s: 8)"
+  ],
+  "ref": "rtl_433 (schraeder.c); checked on recordings",
+  "tags": ["tpms"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 8165.0, "type": "float", "comment": "chips a second"},
+    "bw": {"default": 48000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*30e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"flags": 103, "id": 1, "pressure": 88, "temperature": 70},
+      "drive": {"message": {"flags": "flags", "id": "id", "pressure": "pressure", "temperature": "temperature"}}
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/4"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.008,
+      "max_s": 0.2,
+      "gap_s": 0.0015,
+      "lead": 64,
+      "tune": {"factor": 6.0, "window_samples": 32}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.85/rate"}, {"expr": "1.15/rate"}],
+      "on": [1, 2, 4],
+      "off": [1, 2, 8],
+      "tune": {"window_s": 0.05}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x000000"}, "tail": {"word": "0x000000"}},
+    {"sync": "find_word", "id": "sync", "word": "tpms_schrader_start", "errors": 0, "polarity": false, "length": 120},
+    {"code": "line", "id": "chips", "name": "thomas"},
+    {"link": "header", "id": "message", "name": "tpms_schrader"}
+  ]
+}

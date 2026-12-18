@@ -1,21 +1,22 @@
 """Scramblers: how a sequence is applied to bits (the `scramble` resource; the sequences are rpps.sequence)"""
 from abc import abstractmethod
+
 import numpy as np
 
-from ...logger import Logger
-
-from . import base
-from . import _config
+from ... import _strings
 from ...base import Digital, Mod, dtype
-from ...base.data import Data
-from ...base.device import bits_of, BITS
+from ...base.data import Data, expect
+from ...base.device import BITS, bits_of, gpu_only
+from ...base.rpps import FLUSH, FRAME
 from ...base.types import Category, Rep
-from ...base.data import expect
-from ...base.rpps import FRAME, FLUSH
 from ...errors import ConfigError
-from ...sequence import lfsr
+from ...logger import Logger
 from ...math import gf2
-from ...base.device import gpu_only
+from ...sequence import lfsr
+from .. import settings
+from . import _config, base
+
+_s = _strings.of(__name__)
 
 
 SURE = 50.0 # LLR of a bit that is known (a frame marker): certain, short of overflowing anything
@@ -36,7 +37,7 @@ class Scram(base.rpps.Pipe):
     def _run(self, data, enc):
         """Scramble or descramble. The generator state lives in the stream (data.ctx): new data starts at the seed.
         LLRs stay LLRs through a scrambler that can (SOFT), so a decoder after it still gets the soft values"""
-        self.log.debug("%s %s", "Scrambling" if enc else "Descrambling", data) # (the block's text only when something logs it)
+        self.log.debug("%s %s", _s.scrambling() if enc else _s.descrambling(), data) # (the block's text only when something logs it)
         ctx = dict(data.ctx)
         soft = self.SOFT and not enc and data.DT == dtype.LLR
         y = self._stream(ctx, (self, enc), np.asarray(data.data, dtype=np.float64) if soft else data.bits(), enc)
@@ -96,11 +97,31 @@ class Scram(base.rpps.Pipe):
 class Feedthrough(Scram):
     """Feedthrough (self-synchronizing) scrambler: the scrambled bits go through the register, so the keystream depends on the
     data. y[n] = d[n] ^ y[n-t] for each tap t; descrambling is d[n] = y[n] ^ y[n-t], which needs no seed once a register
-    length of bits has passed (a bit slip or a mid-stream start is lost after that), and turns one bit error into one per tap"""
-    def __init__(self, scram_lfsr: lfsr.LFSR, descram_lfsr: lfsr.LFSR):
+    length of bits has passed (a bit slip or a mid-stream start is lost after that), and turns one bit error into one per tap
+
+    Two more, as ITU-T V.35 has them:
+        invert: every bit is also inverted (odd parity over the data bit and the taps)
+        adverse: {"lag": 8, "run": 31, "every": 32}: the bit is inverted once more when the scrambled bits before it have
+            been equal to the bits `lag` before them exactly `run` + `every`*r times in a row (r = 0, 1, ...). It reads the
+            scrambled bits only, so a descrambler follows it once it has seen one pair that differs"""
+    def __init__(self, scram_lfsr: lfsr.LFSR, descram_lfsr: lfsr.LFSR, invert=False, adverse=None):
         super().__init__()
         self.s_lfsr = scram_lfsr
         self.d_lfsr = descram_lfsr
+        self.invert = bool(invert)
+        self.adverse = None
+        if adverse is not None:
+            if set(adverse) != {"lag", "run", "every"}:
+                raise ConfigError(_s.scramble_adverse_is_not(sorted_adverse=sorted(adverse)))
+            lag, run, every = (int(adverse[k]) for k in ("lag", "run", "every"))
+            if lag < 1 or every < 1 or not 0 < run:
+                raise ConfigError(_s.scramble_adverse_lag_run_and_every(adverse=adverse))
+            self.adverse = (lag, run, every)
+        self.reset_adverse()
+
+    def reset_adverse(self):
+        """Nothing seen yet: no bits to compare, no run"""
+        self._s_adverse = self._d_adverse = (np.zeros(0, bool), 0)
     def __str__(self):
         return f"{type(self).__name__}:{self.s_lfsr}"
 
@@ -108,6 +129,7 @@ class Feedthrough(Scram):
         """Reset LFSR"""
         self.s_lfsr.reset()
         self.d_lfsr.reset()
+        self.reset_adverse()
 
     @staticmethod
     def descramble(bits, taps):
@@ -120,23 +142,78 @@ class Feedthrough(Scram):
         keystream XORs"""
         return self.s_lfsr.delays()
 
+    def _watch(self, sent, seen):
+        """Where the adverse state inverts, over scrambled bits `sent` after `seen` (the last `lag` scrambled bits, the run
+        of equal pairs ending there): (a mask over `sent`, `seen` after them)"""
+        lag, run, every = self.adverse
+        tail, before = seen
+        x = np.concatenate((tail, sent))
+        equal = np.zeros(len(sent), bool)
+        skip = min(max(lag - len(tail), 0), len(sent)) # (the stream's first bits have nothing `lag` before them)
+        equal[skip:] = x[len(tail) + skip:] == x[len(tail) + skip - lag:len(x) - lag]
+        at = np.arange(len(sent))
+        last = np.maximum.accumulate(np.where(equal, -1 - before, at)) if len(sent) else at
+        ending = at - last
+        fire = np.concatenate(([before], ending[:-1]))[:len(sent)] % every == run
+        return fire, (x[-lag:].copy(), int(ending[-1]) if len(sent) else before)
+
     def _run_bits(self, data, reg, descramble):
-        """Scramble (or descramble) `data` from register `reg`: (the bits, the register after them)"""
+        """Scramble (or descramble) `data` through register `reg` alone: (the bits, the register after them)"""
         reg = reg.clone()
         return (reg.descramble(data) if descramble else reg.scramble(data)), reg
 
+    def _apply(self, data, state, descramble):
+        """Scramble (or descramble) `data` from `state` (the register, what the adverse state has seen): (the bits, the
+        state after them)"""
+        reg, seen = state
+        reg = reg.clone()
+        if not self.invert and self.adverse is None:
+            return (reg.descramble(data) if descramble else reg.scramble(data)), (reg, seen)
+        bits = np.asarray(data).astype(bool)
+        if descramble:
+            out = np.asarray(reg.descramble(bits)).astype(bool) ^ self.invert
+            if self.adverse is not None:
+                fire, seen = self._watch(bits, seen)
+                out = out ^ fire
+            return out, (reg, seen)
+        bits = bits ^ self.invert
+        if self.adverse is None:
+            return reg.scramble(bits), (reg, seen)
+        out, i, flip = [], 0, False
+        while i < len(bits):
+            x = bits[i:i + settings.scrambler.ADVERSE_CHUNK].copy()
+            if flip:
+                x[0] = not x[0]
+            trial = reg.clone()
+            sent = np.asarray(trial.scramble(x)).astype(bool)
+            fire, after = self._watch(sent, seen)
+            if flip:
+                fire[0] = False # (this one is already in)
+            hits = np.flatnonzero(fire)
+            if len(hits): # The bits before the first inversion stand; the rest is made again with it
+                k = int(hits[0])
+                trial = reg.clone()
+                sent = np.asarray(trial.scramble(x[:k])).astype(bool) if k else sent[:0]
+                after = self._watch(sent, seen)[1] if k else seen
+                flip = True
+            else:
+                k, flip = len(x), False
+            out.append(sent)
+            reg, seen, i = trial, after, i + k
+        return (np.concatenate(out) if out else bits[:0]), (reg, seen)
+
     def encode(self, data):
         """Scramble, continuing from where the last call left this scrambler"""
-        out, self.s_lfsr = self._run_bits(data, self.s_lfsr, False)
+        out, (self.s_lfsr, self._s_adverse) = self._apply(data, (self.s_lfsr, self._s_adverse), False)
         return out
 
     def decode(self, data):
-        out, self.d_lfsr = self._run_bits(data, self.d_lfsr, True)
+        out, (self.d_lfsr, self._d_adverse) = self._apply(data, (self.d_lfsr, self._d_adverse), True)
         return out
 
     def _stream(self, ctx, key, bits, enc):
-        reg = ctx[key] if key in ctx else (self.s_lfsr if enc else self.d_lfsr).fresh()
-        out, ctx[key] = self._run_bits(bits, reg, not enc)
+        state = ctx[key] if key in ctx else ((self.s_lfsr if enc else self.d_lfsr).fresh(), (np.zeros(0, bool), 0))
+        out, ctx[key] = self._apply(bits, state, not enc)
         return out
 
     @staticmethod
@@ -146,7 +223,7 @@ class Feedthrough(Scram):
         i_poly = np.array(obj["poly"], dtype=int)
         i_s_lfsr = i_lfsr(np.copy(i_seed), np.copy(i_poly))
         i_d_lfsr = i_lfsr(np.copy(i_seed), np.copy(i_poly))
-        impl = type(name, (Feedthrough,), dict())(i_s_lfsr, i_d_lfsr)
+        impl = type(name, (Feedthrough,), dict())(i_s_lfsr, i_d_lfsr, obj.get("invert", False), obj.get("adverse"))
         return impl
 
 
@@ -195,10 +272,10 @@ class Additive(Scram):
         self.passes = None
         if passes:
             if not self.period or frame is not None:
-                raise ConfigError(f"scramble {sequence.name}: `pass` is positions of a `period`")
+                raise ConfigError(_s.scramble_pass_is_positions_of_a(sequence_name=sequence.name))
             self.passes = sorted({int(p) for p in passes})
             if self.passes[0] < 0 or self.passes[-1] >= self.period or len(self.passes) == self.period:
-                raise ConfigError(f"scramble {sequence.name}: `pass` positions inside the period {self.period}, not all of them")
+                raise ConfigError(_s.scramble_pass_positions_inside_the_period(sequence_name=sequence.name, period=self.period))
             self._rank = np.full(self.period, -1, np.int64)
             keep = np.setdiff1d(np.arange(self.period), self.passes)
             self._rank[keep] = np.arange(len(keep))
@@ -214,11 +291,10 @@ class Additive(Scram):
     def recover_from(self, bits):
         """Read the sequence from the first `bits` bits of every frame, zeros before scrambling (see the class)"""
         if self.frame is not None or self.period is not None:
-            raise ConfigError(f"scramble {self.seq.name}: recover is for a sequence restarted by frame starts, not `frame` or `period`")
+            raise ConfigError(_s.scramble_recover_is_for_a_sequence(seq_name=self.seq.name))
         parts = getattr(self.seq, "components", ())
         if len(parts) != 1 or int(bits) < self.seq.register:
-            raise ConfigError(f"scramble {self.seq.name}: recover reads a recurrence of one component from at least its "
-                              f"register's bits, not {bits}")
+            raise ConfigError(_s.scramble_recover_reads_a_recurrence_of(seq_name=self.seq.name, bits=bits))
         self.recover = int(bits)
 
     def _recovering(self, ctx, key, bits):
@@ -259,8 +335,7 @@ class Additive(Scram):
         """Which component of the sequence `control(seed=...)` starts (None: its only one)"""
         parts = getattr(self._unseeded, "specs", None)
         if component is not None and (parts is None or not 0 <= int(component) < len(parts)):
-            raise ConfigError(f"scramble {self.seq.name}: seed_component {component}: the sequence has "
-                              f"{len(parts or [])} components")
+            raise ConfigError(_s.scramble_seed_component_the_sequence_has(seq_name=self.seq.name, component=component, len_parts_or=len(parts or [])))
         self.seed_component = None if component is None else int(component)
         takes = {"length": "live", "frame": "live"}
         if self.frame is None:
@@ -287,15 +362,14 @@ class Additive(Scram):
         seeded = None
         if offset is not None:
             if "offset" not in self.CONTROLS or int(offset) < 0:
-                raise ConfigError(f"scramble {self.seq.name}: offset {offset}: not negative, and not with `frame`")
+                raise ConfigError(_s.scramble_offset_not_negative_and_not(seq_name=self.seq.name, offset=offset))
         if seed is not None:
             if "seed" not in self.CONTROLS:
-                raise ConfigError(f"scramble {self.seq.name}: no seed to set (a recurrence; name `seed_component` when it "
-                                  f"has several)")
+                raise ConfigError(_s.scramble_no_seed_to_set_a(seq_name=self.seq.name))
             try:
                 seeded = self._unseeded.seeded(seed, self.seed_component or 0)
             except ValueError as e:
-                raise ConfigError(f"scramble {self.seq.name}: seed {seed!r}: {e}") from None
+                raise ConfigError(_s.scramble_seed(seq_name=self.seq.name, seed=seed, e=e)) from None
         if seeded is not None:
             self._seeded = seeded
             if length is _KEEP and frame is None and offset is None and self._frames_of():
@@ -427,7 +501,7 @@ class Additive(Scram):
         from ... import sequence as _sequence
         ref = obj.get("sequence")
         if ref is None:
-            raise ConfigError(f"scramble {name}: an additive scrambler names its 'sequence'")
+            raise ConfigError(_s.scramble_an_additive_scrambler_names_its(name=name))
         if isinstance(ref, str):
             seq = _sequence.load(ref)
         elif "name" in ref:

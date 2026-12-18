@@ -4,10 +4,11 @@ import pytest
 
 import rpps as rp
 from rpps.analysis import identify as F
-from rpps.logger import Logger
 from rpps.analysis.code.conv import puncture as PU
 from rpps.code.types.conv import conv
+from rpps.logger import Logger
 from support.blind import _qpsk
+
 
 @pytest.mark.kernels
 def test_unknown_puncture_pattern_on_a_known_mother_code():

@@ -51,8 +51,10 @@ nothing above the link layer is read. No match: the frame goes out whole, as exp
 import numpy as np
 from pysdrlib import units
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 # ---- link types
 
@@ -63,7 +65,7 @@ class LinkType:
         self.name, self.dlt = name, int(dlt)
         self.made_from = {k: list(v) for k, v in (kw.pop("from", None) or {}).items()} # {other link type: transforms}
         if kw:
-            raise ConfigError(f"linktype {name}: unknown keys {sorted(kw)}")
+            raise ConfigError(_s.linktype_unknown_keys(name=name, sorted_kw=sorted(kw)))
         self.arphrd = None if arphrd is None else int(arphrd)
         self.proto = None if proto is None else (int(proto, 0) if isinstance(proto, str) else int(proto))
         self.dissector, self.fcs = dissector, fcs
@@ -160,7 +162,7 @@ def convert(data, src, dst):
         return Capture({"linktype": dst.name, "transform": dst.made_from[src.name]}).forward(data)
     if dst.name in src.made_from:
         return Capture({"linktype": src.name, "transform": src.made_from[dst.name]}).unpacket(data)[0]
-    raise ValueError(f"no conversion between link types {src.name} and {dst.name} (a link type's \"from\" says one)")
+    raise ValueError(_s.no_conversion_between_link_types_and(src_name=src.name, dst_name=dst.name))
 
 def by_dlt(dlt):
     """The link type of a pcap link type number (None: not one of config/linktype)"""
@@ -341,7 +343,7 @@ def unexported_pdu(data):
         if t == EXP_PDU_TAG_DISSECTOR_NAME:
             name = bytes(data[i + 4:i + 4 + n]).rstrip(b"\x00").decode()
         i += 4 + n
-    raise ValueError("exported PDU: no end tag")
+    raise ValueError(_s.exported_pdu_no_end_tag())
 
 # ---- one kind's rule
 
@@ -356,14 +358,14 @@ class Capture:
         spec = dict(spec)
         bad = set(spec) - set(RULE_KEYS)
         if bad:
-            raise ConfigError(f"{where}: unknown keys {sorted(bad)}; a capture rule takes {list(RULE_KEYS)}")
+            raise ConfigError(_s.unknown_keys(where=where, bad=sorted(bad), known=list(RULE_KEYS)))
         self.where, self.params = where, dict(params or {})
         name = spec.get("linktype", "upper_pdu")
         self.find = None
         if name == "find":
             f = dict(spec.get("find") or {})
             if not f.get("in"):
-                raise ConfigError(f"{where}: \"linktype\": \"find\" needs \"find\": {{\"in\": [link types], \"max\": bytes}}")
+                raise ConfigError(_s.linktype_find_needs_find(where=where))
             self.find = ([linktype(n) for n in f["in"]], int(f.get("min", 0)), int(f.get("max", 64)), int(f.get("score", 1)))
             self.linktype = None
         else:
@@ -374,16 +376,16 @@ class Capture:
         self.include = list(spec.get("include") or ["payload"])
         bad = [p for p in self.include if p not in PARTS]
         if bad:
-            raise ConfigError(f"{where}: include takes {list(PARTS)}, not {bad}")
+            raise ConfigError(_s.include_takes_not(where=where, list_parts=list(PARTS), bad=bad))
         self.transform = [dict(t) for t in spec.get("transform", [])]
         for t in self.transform:
             kind = [k for k in t if k in TRANSFORMS]
             if len(kind) != 1:
-                raise ConfigError(f"{where}: a transform is one of {list(TRANSFORMS)}, got {t}")
+                raise ConfigError(_s.a_transform_is_one_of_got(where=where, list_transforms=list(TRANSFORMS), t=t))
             if kind[0] == "header" and t["header"] not in HEADERS:
-                raise ConfigError(f"{where}: no pseudo-header {t['header']!r}; have {sorted(HEADERS)}")
+                raise ConfigError(_s.no_pseudo_header_have(where=where, t_header=t['header'], sorted_headers=sorted(HEADERS)))
             if kind[0] == "restore" and t["restore"] not in RESTORES:
-                raise ConfigError(f"{where}: no restore {t['restore']!r}; have {sorted(RESTORES)}")
+                raise ConfigError(_s.no_restore_have(where=where, t_restore=t['restore'], sorted_restores=sorted(RESTORES)))
             if kind[0] == "fcs":
                 t["_crc"] = _check(t["fcs"])
         self.drop = spec.get("drop")
@@ -460,7 +462,7 @@ class Capture:
             return HEADERS[t["header"]][0](t, msg, values, w) + data
         if "restore" in t:
             return RESTORES[t["restore"]][0](data)
-        raise ConfigError(f"{w}: transform {t}")
+        raise ConfigError(_s.transform(w=w, t=t))
 
     def forward(self, data):
         """The transforms applied to bytes alone (no message: no pseudo-headers, fields or parameters)"""
@@ -512,13 +514,13 @@ class Capture:
             n = crc.width//8
             body, got = data[:-n], data[-n:]
             if _int_bytes(crc.compute(body), n, t.get("order", "big")) != got:
-                raise ValueError(f"{w}: the packet's FCS ({t['fcs']}) does not check out")
+                raise ValueError(_s.the_packet_s_fcs_does_not(w=w, t_fcs=t['fcs']))
             return body
         if "header" in t:
             return data[HEADERS[t["header"]][1](data):]
         if "restore" in t:
             return RESTORES[t["restore"]][1](data)
-        raise ConfigError(f"{w}: transform {t}")
+        raise ConfigError(_s.transform(w=w, t=t))
 
 def _info(p):
     ok = {True: "ok", False: "FAILED", None: ""}[p.crc_ok]

@@ -1,4 +1,4 @@
-"""A catalogue of radio systems by what the blind tools measure: features in, named systems out, with the reasons
+"""A catalog of radio systems by what the blind tools measure: features in, named systems out, with the reasons
 
     f = rp.analysis.catalogue.features(fsk=r, frequency=935.2e6)       # from tool results (or a dict by hand)
     for m in rp.analysis.catalogue.match(f)[:3]:
@@ -14,7 +14,7 @@ Features (any subset; a tool result fills the ones it measures, `features` maps 
   frame, slots a TDMA / TDD frame (s) and its slots
   bandwidth    occupied (Hz); frequency (Hz: the carrier, a weak hint: allocations differ by region)
   burst        True for bursts (TDMA, MF-TDMA, packets), False for a continuous carrier
-  sync         the synchronisation signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
+  sync         the synchronization signal seen: pss_sss (LTE), ssb (NR); ssb_period (s) an NR SSB burst period
   subcarrier, subcarrier_baud    a PM telemetry subcarrier (Hz) and its symbol rate (rp.analysis.framing.telemetry)
   profile      the shipped profile that decoded it (rp.analysis.identify.signals's profile_name): strong evidence
   modulation   cw: an unmodulated carrier or a beacon (the waveform step's tones)
@@ -28,12 +28,14 @@ bandwidth), or one strong one (baud, chip_rate, scs, code_length, profile, subca
 or a modulation alone, names nothing. Systems the features can't tell apart are reported `tied`, not ordered. A blind tool reads some modulations as
 others (pi/4-DQPSK as 8PSK, GMSK as MSK or 2-FSK, C4FM as 4-FSK): systems list what they are seen as too.
 """
-
-import functools
+from typing import Any
 
 from pysdrlib import units
-from .. import _config
+
+from .. import _cache, _config, _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 # feature: (weight, default relative tolerance)
 WEIGHTS = {"modulation": (2.0, None), "baud": (3.0, 0.005), "chip_rate": (3.0, 0.005), "code_length": (2.0, 0.0),
@@ -64,7 +66,8 @@ def load_system(name, obj):
     "tags", and each feature}"""
     unknown = set(obj.get("features") or {}) - set(WEIGHTS)
     if unknown:
-        raise ConfigError(f"system/{name}: no features {sorted(unknown)} (has {sorted(WEIGHTS)})")
+        raise ConfigError(_s.system_no_features_has(name=name, sorted_unknown=sorted(unknown), sorted_weights=sorted(WEIGHTS)))
+    _config.check_link(obj.get("link"), f"system/{name}")
     return {"name": obj.get("title", name), "ref": obj.get("ref"), "id": name, "profile": obj.get("profile"),
             "also": list(obj.get("also") or []),
             "tags": list(obj.get("tags") or []),
@@ -73,7 +76,8 @@ def load_system(name, obj):
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
 _config.declare_definition("system", {"title": "str its name", "features": "dict what is measured", "profile": "str the profile that decodes it",
-                                      "also": "list other profiles whose decode counts as it"})
+                                      "also": "list other profiles whose decode counts as it",
+                                      "link": "dict what the link is by design, over its profile's (config/link.json)"})
 
 DOMAIN = _config.register_domain("system", {"system": load_system})
 
@@ -91,15 +95,15 @@ def systems(fresh=False):
 _configured = systems # `match` takes a `systems` argument
 
 def aliases():
-    """{name: family} of the modulation names folded to the catalogue's (config/table/analysis/modulation_names)"""
+    """{name: family} of the modulation names folded to the catalog's (config/table/analysis/modulation_names)"""
     return _aliases(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _aliases(state):
     return {n: f for n, f in _config.table_rows("analysis/modulation_names")}
 
 def family(name):
-    """A modulation name from any tool as the catalogue's family name (lower case, aliases folded)"""
+    """A modulation name from any tool as the catalog's family name (lower case, aliases folded)"""
     n = str(name).strip().lower()
     return aliases().get(n, n)
 
@@ -133,6 +137,7 @@ class Match:
     """`match`: name, ref, score (-1..1), agree [(feature, reading)], contradict [(feature, reading)], tied (the names
     of other systems the features can't tell this one from: the same score and agreement)"""
     __slots__ = ("name", "ref", "score", "agree", "contradict", "tied")
+    name: Any; ref: Any; score: Any; agree: Any; contradict: Any; tied: Any
     def __init__(self, **kw):
         for k_ in self.__slots__:
             setattr(self, k_, kw.get(k_))
@@ -187,7 +192,7 @@ def match(feats, systems=None, tolerance=None, top=None, prior=2.0):
     return out[:top] if top else out
 
 def features(det=None, fsk=None, cpm=None, ofdm=None, pilots=None, bursts=None, spread=None, frequency=None, **more):
-    """The catalogue's features from rpps.analysis results: det (modulation.Detection), fsk (fsk.FSK), cpm (cpm.CPM or a
+    """The catalog's features from rpps.analysis results: det (modulation.Detection), fsk (fsk.FSK), cpm (cpm.CPM or a
     scheme name), ofdm (waveform.OFDM), pilots (ofdm_pilots.Pilots), bursts (burst.Bursts or waveform.Bursts), spread
     ((chip rate, code length)), frequency (Hz); more: any feature by name (it wins)"""
     f = {}

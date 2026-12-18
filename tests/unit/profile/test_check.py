@@ -52,7 +52,7 @@ def test_a_mistake_one_choice_reaches(tmp_path):
     assert rp.profile.check(write(tmp_path, steps, params=params), mod="qpsk").ok
 
 
-@pytest.mark.parametrize("name, params, n", [("ax25/afsk1200", {"centre": 0}, 200), ("ble/adv", {}, 20)])
+@pytest.mark.parametrize("name, params, n", [("ax25/afsk1200", {"center": 0}, 200), ("ble/adv", {}, 20)])
 def test_a_loopback_gets_the_data_back(name, params, n):
     r = rp.profile.check(name, loopback=True, data_bytes=n, **params)
     got, of = r.loopback["recovered"]
@@ -99,7 +99,7 @@ def test_less_over_the_air_is_a_warning(monkeypatch):
     assert any("over the air, lead 0" in w for w in r.warnings), r.text()
 
 def test_a_loopback_that_cannot_run_says_why():
-    r = rp.profile.check("lte/downlink", loopback=True)
+    r = rp.profile.check("drm/am", loopback=True)
     assert r.ok and "does not transmit" in r.loopback["error"] and "does not transmit" in r.text()
 
 
@@ -114,7 +114,7 @@ def test_the_command(tmp_path, capsys):
     assert "ok: 1 variant, 0 errors" in capsys.readouterr().out
     assert main(["check", str(write(tmp_path, [{"code": "conv"}]))]) == 1
     assert "FAILED" in capsys.readouterr().out
-    assert main(["show", "profile/ax25/afsk1200", "--param", "centre=0"]) == 0
+    assert main(["show", "profile/ax25/afsk1200", "--param", "center=0"]) == 0
     assert '"freq": 0' in capsys.readouterr().out
 
 def test_what_the_air_adds_loses_no_samples():
@@ -174,3 +174,16 @@ def test_an_unframed_profile_is_not_failed_for_misaligned_octets():
     """Bits with no frame: where a byte starts is not known, so what comes back misaligned is told, not an error"""
     r = rp.profile.check("ieee802154/bpsk_868", loopback=True)
     assert r.ok, r.text()
+
+def test_loopback_fields_are_compared():
+    calls = lambda ssid: [{"call": "APRS  ", "ch": 1, "ssid": 0, "ext": 0}, {"call": "N0CALL", "ch": 0, "ssid": ssid, "ext": 1}]
+    sent = [{"addresses": calls(1), "pid": 0xF0}, {"addresses": calls(2), "pid": 0xCF}]
+    r = rp.profile.check("aprs/afsk1200", fields=sent)
+    assert r.ok, r
+    assert [(k, same) for k, _, _, same in r.loopback["fields"]] == [("addresses", True), ("pid", True)]
+    assert "field pid: sent 240, 207: received" in r.text()
+
+def test_loopback_fields_that_no_message_has():
+    r = rp.profile.check("aprs/afsk1200", fields={"pid": 0xCF, "nonesuch": 4})
+    assert not r.ok and r.loopback.get("fields") is not None
+    assert any("field nonesuch: sent 4, and no message received has it" in e for e in r.errors), r

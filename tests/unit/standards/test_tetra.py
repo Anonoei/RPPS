@@ -105,7 +105,7 @@ def test_a_synchronization_burst(block):
     got = [m for m in receive(wave(burst(pdu(), rng), rng), block) if m.crc_ok]
     assert len(got) == 1
     f = got[0].fields
-    assert (f["system_code"], f["colour_code"], f["timeslot"], f["frame"], f["multiframe"], f["tm_sdu"]) == (1, 5, 1, 7, 33, 0x1234567)
+    assert (f["system_code"], f["colour_code"], f["timeslot"], f["frame_number"], f["multiframe"], f["tm_sdu"]) == (1, 5, 1, 7, 33, 0x1234567)
 
 @pytest.mark.parametrize("seed", range(4))
 def test_noise_and_carrier_offset(seed):
@@ -113,7 +113,7 @@ def test_noise_and_carrier_offset(seed):
     x = wave(burst(pdu(colour=seed + 1, frame=seed + 2), rng), rng, noise=0.1)
     x = x*np.exp(2j*np.pi*rng.uniform(-300, 300)*np.arange(len(x))/(18000.0*SPS))
     got = [m for m in receive(x.astype(np.complex64)) if m.crc_ok]
-    assert len(got) == 1 and got[0].fields["colour_code"] == seed + 1 and got[0].fields["frame"] == seed + 2
+    assert len(got) == 1 and got[0].fields["colour_code"] == seed + 1 and got[0].fields["frame_number"] == seed + 2
 
 def test_a_corrupt_block_is_flagged():
     rng = np.random.default_rng(1)
@@ -128,4 +128,4 @@ def test_the_code_repairs_a_few_wrong_symbols(at, turn):
     sym = burst(pdu(frame=11), rng)
     sym[at:at + 2] *= turn # (two boundaries of the differential: a few wrong bits of the block)
     got = [m for m in receive(wave(sym, rng)) if m.crc_ok]
-    assert len(got) == 1 and got[0].fields["frame"] == 11
+    assert len(got) == 1 and got[0].fields["frame_number"] == 11

@@ -6,12 +6,13 @@ import threading
 from collections import deque
 from time import perf_counter
 
+
 def forward(to, name, doc=None):
     """A read-only property that reads `name` of the object in attribute `to`: self.Fs is self.state.Fs"""
     return property(lambda self: getattr(getattr(self, to), name), doc=doc)
 
 class Rate:
-    """Sample rate (Fs), samples per symbol (sps) and centre frequency (cf)"""
+    """Sample rate (Fs), samples per symbol (sps) and center frequency (cf)"""
     __slots__ = ("Fs", "sps", "cf")
     def __init__(self, Fs, sps, cf):
         self.set(Fs, sps, cf)

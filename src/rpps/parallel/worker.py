@@ -10,10 +10,12 @@ gpu: kernels with work for a GPU use the one of `rpps._accel.gpu()`, opened by t
 """
 import numpy as np
 
-from .. import _accel
-from ..base.kernel import Form, Batch
+from .. import _accel, _strings
+from ..base.kernel import Batch, Form
 from .frame import Result
 from .plan import compile
+
+_s = _strings.of(__name__)
 
 class RegionSteps:
     """The built steps of a profile's parallel region, as a picklable recipe (a worker in another process builds its own)"""
@@ -50,7 +52,7 @@ class PlanWorker:
             return []
         keys = {f.key for f in frames}
         if len(keys) != 1:
-            raise ValueError(f"a batch holds frames of one key, got {len(keys)}")
+            raise ValueError(_s.a_batch_holds_frames_of_one(len_keys=len(keys)))
         plan = self.plan(frames[0])
         form = Form(*frames[0].tags)
         b = Batch(np.stack([f.data for f in frames]), form, [f.pos for f in frames], len(frames[0].data),

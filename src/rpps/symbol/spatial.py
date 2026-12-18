@@ -1,12 +1,15 @@
 """Joint detection of spatially multiplexed layers: the demapper that searches every combination of symbols"""
 import numpy as np
 
-from ..errors import StreamError
+from .. import _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
 from ..base.rpps import align
-from .modulation import Modulation
+from ..base.types import Category, Rep
+from ..errors import StreamError
 from .layers import load_layers
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 class SpatialDemap(Modulation):
     """Max-log maximum likelihood demapping of spatial multiplexing: received (n, R) -> the layers' bits as LLRs
@@ -33,7 +36,7 @@ class SpatialDemap(Modulation):
         self.noise = 1.0 if noise is None else float(noise)
         M, L = len(constellation.points), self.map.layers
         if M**L > self.LIMIT:
-            raise ValueError(f"SpatialDemap: {M}^{L} combinations, more than {self.LIMIT}: use rp.sync.SpatialEqualizer")
+            raise ValueError(_s.spatialdemap_combinations_more_than_use_rp(m=M, l=L, limit=self.LIMIT))
         self.bps = constellation.bits_per_symbol
         self._table = None
 
@@ -70,7 +73,7 @@ class SpatialDemap(Modulation):
         ctx = dict(data.ctx)
         x = np.asarray(data.data)
         if data.csi is None and len(x):
-            raise StreamError(f"{self}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+            raise StreamError(_s.spatial_needs_the_channel_of_each_item(value=self))
         held = ctx.pop((self, False), None)
         y = x[:, None] if x.ndim == 1 else x
         H = data.csi if len(x) else np.zeros((0, y.shape[1], L), np.complex64)
@@ -81,7 +84,7 @@ class SpatialDemap(Modulation):
             ctx[(self, False)] = (y[n:], H[n:])
         y, H = y[:n], H[:n]
         if n and (H.ndim != 3 or H.shape[1:] != (y.shape[1], L)):
-            raise StreamError(f"{self}: the channel is (n, {y.shape[1]} receive, {L} layers), not {H.shape}")
+            raise StreamError(_s.the_channel_is_n_receive_layers(value=self, y_shape=y.shape[1], l=L, h_shape=H.shape))
         points, bits = self._combinations()
         M = len(self.constellation.points)
         llr = np.empty((n, L*bps), np.float32)

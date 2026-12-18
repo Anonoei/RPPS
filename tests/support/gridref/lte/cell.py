@@ -28,10 +28,11 @@ import numpy as np
 from rpps.base import Stage
 from rpps.base.control import anchor
 from rpps.base.types import Category, Rep
-from rpps.signal.filters import convolve, correlate, low_pass
-from . import phy
 from rpps.sequence import zadoff_chu
+from rpps.signal.filters import convolve, correlate, low_pass
+
 from .. import settings
+from . import phy
 
 ROOTS = (25, 29, 34) # N_ID2 = 0, 1, 2
 
@@ -277,7 +278,7 @@ def _cells(x, fs, nfft, offset, span, resolution, duplex, gate, max_cells):
 def search(x, fs, offset=0.0, span=50e3, resolution=5e3, duplex="auto", acquire=0.04, max_cells=8, gate=0.2):
     """The cells on a carrier, strongest first, from the start of x
 
-    A list of dicts: pci, duplex ("fdd" or "tdd"), offset [Hz from the centre], start (the first sample of a subframe 0),
+    A list of dicts: pci, duplex ("fdd" or "tdd"), offset [Hz from the center], start (the first sample of a subframe 0),
     sss (the mean SSS correlation, 1: clean), level_db (the synchronization signals' power against the strongest's).
     offset, span, resolution: the carrier offsets searched; acquire: seconds looked at; gate: the strongest cell's PSS
     correlation at least"""
@@ -303,7 +304,7 @@ def _nfft(fs):
 class LteCell(Stage):
     """LTE cell search and half-frame timing (see the module)
 
-    offset: where the carrier is expected [Hz from the centre]; span, resolution: the offsets searched around it [Hz]
+    offset: where the carrier is expected [Hz from the center]; span, resolution: the offsets searched around it [Hz]
     acquire: seconds of samples the acquisition looks at; lose: half-frames without a PSS before acquiring again
     gate: the PSS's normalized correlation below which a half-frame has none
     pci: the cell to receive (-1: the strongest); duplex: "fdd", "tdd" or "auto" (the SSS says)"""

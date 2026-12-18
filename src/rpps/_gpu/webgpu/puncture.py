@@ -2,8 +2,11 @@
 stage rpps.sync.Puncture is the reference"""
 import numpy as np
 
+from ... import _strings
 from .core import operation
 from .stage import RowStage
+
+_s = _strings.of(__name__)
 
 
 def _memory(pred, inputs):
@@ -43,7 +46,7 @@ class PunctureRows(RowStage):
         R, H = len(turns), len(turns)*int(period)
         n = int(window)//int(np.lcm(period, k))*int(np.lcm(period, k))
         if S > 256 or H > 64 or n < per:
-            raise ValueError(f"puncture_rows: {S} states, {H} hypotheses, windows of {n} are not for this kernel")
+            raise ValueError(_s.puncture_rows_states_hypotheses_windows_of(s=S, h=H, n=n))
         super().__init__(core, rows)
         self.S, self.outs, self.P = S, outs, P
         self.period, self.k, self.R, self.H, self.n = int(period), k, R, H, n
@@ -55,17 +58,17 @@ class PunctureRows(RowStage):
         # (held until decided: max_windows windows and the period after them; a row that lost its lock holds the rest
         # of that push till the next)
         if self.incap > self.check*n: # (a check a push: more would pile up)
-            raise ValueError(f"puncture_rows: a push of {self.incap} values is over the {self.check} windows between checks")
+            raise ValueError(_s.puncture_rows_a_push_of_values(incap=self.incap, check=self.check))
         self.F = self.max_windows*n + self.period + 2*self.incap + k
         self.cap = (self.F + self.period + k - 1)//k*k if outcap is None else min(int(outcap), self.F)//k*k
         if outcap is not None and self.cap < min(self.incap + self.period + k, self.F//k*k):
-            raise ValueError(f"puncture_rows: an output of {outcap} does not keep up with {incap} values a push")
+            raise ValueError(_s.puncture_rows_an_output_of_does(outcap=outcap, incap=incap))
         self.Wn = self.max_windows
         words = self.rows*H*self.Wn
         tw = (self.T + 31)//32
         sizes = (4*words*self.T*outs, 4*words*tw*S, 4*self.rows*self.F)
         if max(sizes) > core.max_binding or words > core.max_groups**2:
-            raise ValueError(f"puncture_rows: the trials of {self.rows} rows are more than this device binds")
+            raise ValueError(_s.puncture_rows_the_trials_of_rows(rows=self.rows))
         branch = np.ascontiguousarray(np.concatenate((pred, masks), axis=1), np.uint32)
         first = np.ascontiguousarray(np.stack((np.r_[0.0, np.full(S - 1, 1e30)], inputs), axis=1), np.float32)
         after = np.zeros((S, 2, 2), np.uint32) # the coder: [state, input] -> (state, code bits)

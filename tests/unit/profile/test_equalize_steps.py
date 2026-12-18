@@ -72,7 +72,7 @@ def test_frame_sync_drives_the_frames(method):
         {"at": 0, "values": [[float(v.real), float(v.imag)] for v in z]},
         {"at": 143, "phases": [0, 3, 5, 6, 1, 2, 7, 4, 4, 1, 6, 0, 2, 5, 3, 7], "order": 8},
         {"at": 239, "phases": [1, 6, 0, 2, 5, 3, 7, 0, 3, 5, 6, 1, 2, 7, 4, 4], "order": 8}]}
-    steps = [{"sync": "frame", "zc": {"roots": [25], "length": 63}, "id": "frame", "max_length": 255},
+    steps = [{"sync": "find_word", "zc": {"roots": [25], "length": 63}, "id": "frame", "max_length": 255},
              {"sync": "equalize", "id": "eq", "method": method, "constellation": CONST, "layout": layout, "channel": 3}]
     drive = {"eq": {"frame": "frame"}}
     if method == "dfe":

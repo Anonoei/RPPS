@@ -15,7 +15,7 @@ Run from the repo root. Needs a supported SDR, numpy. The radio helpers are in `
 
     python projects/ble/ble_scan.py                       # 6 s per channel
     python projects/ble/ble_scan.py --seconds 30 --keep captures/
-    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s complex64 centred on the channel)
+    python projects/ble/ble_scan.py --files "captures/ble_{}.cf32"      # saved captures (4 MS/s complex64 centered on the channel)
     python projects/ble/ble_scan.py --hide-names          # do not print local names (shown by default)
     python projects/ble/ble_scan.py --hide-addresses      # do not print full device addresses (shown by default)
     python projects/ble/ble_adv.py captures/ble_37.cf32 --channel 37

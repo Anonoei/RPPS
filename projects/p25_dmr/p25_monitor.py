@@ -1,4 +1,4 @@
-"""Live P25 monitor (phase 1 voice and phase 2 signalling and voice): one HackRF (or a recording played back in real time) -> control-channel decoding, voice channels followed from the grants, unencrypted voice to the browser
+"""Live P25 monitor (phase 1 voice and phase 2 signaling and voice): one HackRF (or a recording played back in real time) -> control-channel decoding, voice channels followed from the grants, unencrypted voice to the browser
 
     python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 8M --control 450.6125M --gain 0.7            # then open http://127.0.0.1:8025/
     python projects/p25_dmr/p25_monitor.py --cf 452.0M --fs 4M --control 450.6125M --remote tcp://HOST:5555    # the HackRF of a pysdrlib server
@@ -238,7 +238,7 @@ class Monitor:
                     note = "phase 2, following" if slot is not None else ("encrypted flag set, not followed" if opts & 0x40 else ("clear flag, following" if freq and self.in_span(freq) else "outside the capture span"))
                     self.log("grant", f"control channel: talkgroup {tg} granted {where} ({note})")
                 if freq is not None and slot is not None:
-                    self.add_channel(freq, "voice", p2=True) # phase 2: both slots of the carrier are followed (signalling and encryption state)
+                    self.add_channel(freq, "voice", p2=True) # phase 2: both slots of the carrier are followed (signaling and encryption state)
                 if freq is not None and slot is None:
                     self.freq_tg[round(freq, 5)] = tg
                     if not opts & 0x40: # a talkgroup flagged encrypted is listed from its grants and never followed

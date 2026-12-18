@@ -17,71 +17,85 @@ config: directories of definitions. A later survey of the same source keeps a si
 offset, width: Hz from cf; snr [dB], baud, duty: as measured, for reading (baud null: no clear line). skip: neither
 identified nor received. priority: a number [0]; the higher are identified and received first, and kept longest where
 not all can be (`rpps monitor`). demod: how to receive it (rpps.analysis.identify, or written by hand); profile null: unknown,
-`unsolved` then says the first step that was not found. received: what `rpps monitor` got of it, over every time it
+`unsolved` then says the first step that was not found. pair: the id of the signal this one is the other direction of, on
+its channel (a DECT handset under its base station); it is no box's of a survey. received: what `rpps monitor` got of it, over every time it
 was received (messages, good, failed, bits, samples dropped). Identifying leaves a signal that has `demod` alone, so hand
-edits stay. Unknown keys are errors.
+edits stay. A key that is not known is warned about (rpps.errors.ConfigWarning) and dropped, so a file a newer RPPS wrote
+still opens. `summary` in a demod is for reading: the signal in one line (rp.profile.summary).
 """
 import json
 import os
-import tempfile
 import re
+import tempfile
+import warnings
 from pathlib import Path
 
+from .. import _strings
+from .._config.common import suggest
 from .._sentinel import SENTINEL
+from ..errors import ConfigWarning
 from . import settings
+
+_s = _strings.of(__name__)
 
 VERSION = 1
 SOURCE = ("file", "device", "format", "Fs", "cf", "gain")
-SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received", "capture")
+SIGNAL = ("id", "offset", "width", "snr", "baud", "duty", "demod", "skip", "priority", "received", "capture", "pair")
 RECEIVED = ("messages", "good", "failed", "bits", "dropped") # Counts `received` holds
 RECEIVE = ("profile", "params", "offset", "baud", "bw", "inverted_spectrum") # What a Decoder takes of `demod`
-DEMOD = (*RECEIVE, "solved", "unsolved")
+DEMOD = (*RECEIVE, "solved", "unsolved", "summary", "analog")
 
 def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 def _known(obj, keys, where):
     if not isinstance(obj, dict):
-        raise ValueError(f"{where}: an object, not {type(obj).__name__}")
+        raise ValueError(_s.an_object_not(where=where, type_obj_name=type(obj).__name__))
     if unknown := sorted(set(obj) - set(keys)):
-        raise ValueError(f"{where}: unknown keys {unknown} (known: {', '.join(keys)})")
+        said = ", ".join(f"{k!r}{suggest(k, keys)}" for k in unknown)
+        warnings.warn(_s.unknown_keys_dropped(where=where, said=said), ConfigWarning, stacklevel=2)
+        for k in unknown:
+            del obj[k]
 
 def check(obj):
-    """ValueError for what is wrong with a signals file's object"""
+    """ValueError for what is wrong with a signals file's object. Keys that are not known are warned about and taken
+    out of it"""
     _known(obj, ("rpps_signals", "source", "config", "signals"), "signals file")
     if obj.get("rpps_signals") != VERSION:
-        raise ValueError(f"signals file: \"rpps_signals\": {VERSION}, not {obj.get('rpps_signals')!r}")
+        raise ValueError(_s.signals_file_rpps_signals_not(version=VERSION, obj_get_rpps_signals=obj.get('rpps_signals')))
     source = obj.get("source")
     _known(source, SOURCE, "source")
     if (source.get("file") is None) == (source.get("device") is None):
-        raise ValueError("source: a file or a device, one of them")
+        raise ValueError(_s.source_a_file_or_a_device())
     if not _number(source.get("Fs")) or source["Fs"] <= 0:
-        raise ValueError("source: Fs, a sample rate above 0")
+        raise ValueError(_s.source_fs_a_sample_rate_above())
     if not isinstance(obj.get("config", []), list):
-        raise ValueError("config: a list of directories")
+        raise ValueError(_s.config_a_list_of_directories())
     ids = set()
     for s in obj.get("signals", []):
         _known(s, SIGNAL, "signal")
         i = s.get("id")
         where = f"signal {i}"
         if not isinstance(i, int) or i in ids:
-            raise ValueError(f"{where}: id, a whole number no other signal has")
+            raise ValueError(_s.id_a_whole_number_no_other(where=where))
         ids.add(i)
         if not _number(s.get("offset")) or not _number(s.get("width")) or s["width"] <= 0:
-            raise ValueError(f"{where}: offset and width [Hz]")
+            raise ValueError(_s.offset_and_width_hz(where=where))
+        if "pair" in s and not isinstance(s["pair"], int):
+            raise ValueError(_s.pair_a_signal_s_id(where=where))
         if "priority" in s and not _number(s["priority"]):
-            raise ValueError(f"{where}: priority, a number")
+            raise ValueError(_s.priority_a_number(where=where))
         if "received" in s:
             _known(s["received"], RECEIVED, f"{where} received")
             if not all(_number(v) for v in s["received"].values()):
-                raise ValueError(f"{where} received: counts")
+                raise ValueError(_s.received_counts(where=where))
         d = s.get("demod")
         if d is not None:
             _known(d, DEMOD, f"{where} demod")
             if "profile" not in d:
-                raise ValueError(f"{where} demod: profile (null: unknown)")
+                raise ValueError(_s.demod_profile_null_unknown(where=where))
             if not isinstance(d.get("params", {}), dict):
-                raise ValueError(f"{where} demod: params, an object")
+                raise ValueError(_s.demod_params_an_object(where=where))
 
 class SignalFile:
     """A signals file (see the module): `source`, `config`, `signals` (dicts, as in the file); `path`: where it is,
@@ -93,7 +107,8 @@ class SignalFile:
         self.signals, self.config = [dict(s) for s in signals], [str(c) for c in config]
         self.path = None if path is None else Path(path)
         self._high = 0 # (ids given: one is not given again while this object lives)
-        self._looked, self._steady = 0, [] # `_follow`'s: surveys taken, and pieces seen: [[lo, hi], [the surveys]]
+        self._looked, self._steady = 0, [] # `_follow`'s: surveys taken, and pieces seen: [(lo, hi), [the surveys], [those with their signal whole]]
+        self._whole = {} # ... and {id: the survey that last boxed it whole}
         check(self.to_dict())
 
     @classmethod
@@ -127,7 +142,7 @@ class SignalFile:
         """Write it (at once: a reader never sees half a file). path: default where it came from"""
         path = self.path if path is None else Path(path)
         if path is None:
-            raise ValueError("save: give a path")
+            raise ValueError(_s.save_give_a_path())
         check(self.to_dict())
         # (a name of this writer's own: two never write into one; on the disk before it takes the place)
         f = tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=path.name + ".", suffix=".part", delete=False)
@@ -207,6 +222,42 @@ class SignalFile:
         return [{k: c[k] if k != "ids" else sorted(c[k]) for k in ("offset", "profile", "ids", "received")}
                 for c in sorted(channels, key=lambda c: c["offset"])]
 
+    def groups(self):
+        """The signals that are one thing over several channels, by what their profiles' links say (rp.links):
+        [{"kind", "profile", "ids", "offsets"}]. kind "hopping": a profile whose transmitters change channel between
+        packets, on the channels it was found on; "network": one whose access shares slots out over several carriers
+        (MF-TDMA), on its carriers. Fewer than two channels are no group"""
+        from .._config.links import link_of, link_properties
+        named = {}
+        for s in self.signals:
+            profile = (s.get("demod") or {}).get("profile")
+            if profile and not s.get("skip"):
+                named.setdefault(profile, []).append(s)
+        out = []
+        for profile, found in sorted(named.items()):
+            channels = []
+            for s in sorted(found, key=lambda s: s["offset"]):
+                if not channels or s["offset"] - channels[-1][0]["offset"] > 0.5*min(s["width"], channels[-1][0]["width"]):
+                    channels.append([s])
+                else:
+                    channels[-1].append(s)
+            if len(channels) < 2:
+                continue
+            try:
+                link = link_of("profile", profile)
+            except Exception: # (written by hand, naming no profile there is)
+                continue
+            access = link_properties(link, "access", "carriers"), link_properties(link, "access", "timing")
+            if "many" in access[0] and "scheduled" in access[1]:
+                kind = "network"
+            elif "between-packets" in link_properties(link, "hopping", "retunes"):
+                kind = "hopping"
+            else:
+                continue
+            out.append({"kind": kind, "profile": profile, "ids": sorted(s["id"] for s in found),
+                        "offsets": [c[0]["offset"] for c in channels]})
+        return out
+
     def add(self, offset, width, **said):
         """A signal not out of a survey -> its entry, with an id of its own. said: the entry's other keys (`demod`, ...)"""
         entry = {"id": self._next_id(), "offset": float(offset), "width": float(width), **said}
@@ -228,23 +279,26 @@ class SignalFile:
         that is no signal's and lies in one's band (INSIDE) is a piece of it: that signal is found, and no other is
         added, unless the piece stays where it is (STEADY of the last LOOKS surveys: a carrier of its own)"""
         old = list(self.signals)
-        found, new = self._follow(old, survey) if near else self._match(old, survey)
+        own = [s for s in old if "pair" not in s] # (the other direction of one, on its channel: the boxes there are that one's)
+        found, new = self._follow(own, survey) if near else self._match(own, survey)
         self.found = set(found)
-        covers = [s for s in old if s.get("demod") is not None or s.get("skip")]
+        covers = [s for s in own if s.get("demod") is not None or s.get("skip")]
         rest = [s for s in old if s["id"] not in found]
-        kept = [s for s in rest if s in covers or "received" in s or "priority" in s or s["id"] in keep]
+        kept = [s for s in rest if s in covers or "received" in s or "priority" in s or "pair" in s or s["id"] in keep]
         for entry in sorted(new, key=lambda s: s["offset"]):
             lo, hi = entry["offset"] - entry["width"]/2, entry["offset"] + entry["width"]/2
             if any(lo <= s["offset"] <= hi for s in covers): # (a box over what identify split or fitted another way)
                 continue
             self._high = max([self._high, *(s["id"] for s in self.signals), *found]) + 1
             found[self._high] = {"id": self._high, **entry}
+            if near:
+                self._whole[self._high] = self._looked
             self.found.add(self._high)
         self.signals = sorted([*found.values(), *kept], key=lambda s: s["id"])
         return self
 
     def _match(self, old, survey):
-        """-> ({id: entry} of those found again, [measurements] of the new): by centre and width"""
+        """-> ({id: entry} of those found again, [measurements] of the new): by center and width"""
         found, new = {}, []
         for sig in sorted(survey, key=lambda s: -(s.snr or 0.0)): # (the strongest choose first)
             same = [s for s in old if s["id"] not in found and _same(s, sig.mid, sig.width)]
@@ -276,21 +330,40 @@ class SignalFile:
                 box[key] = was[key] if was.get("demod") is not None else was[key] + s.EXTENT*(box[key] - was[key])
             found[was["id"]] = _again(was, box)
             taken.add(i)
+            self._whole[was["id"]] = self._looked
+        whole = set(found)
         new = []
         for i, box in enumerate(boxes):
             if i in taken:
                 continue
             of = [was for was in old if _both(box, was) >= s.INSIDE*box["width"]]
-            if of and not self._stays(box):
-                was = min(of, key=lambda s: s["width"])
+            was = min(of, key=lambda s: s["width"]) if of else None
+            if was is not None and ((was.get("demod") or {}).get("analog") or not self._stays(box, was["id"], was["id"] in whole)):
                 found.setdefault(was["id"], was)
             else:
                 new.append(box)
         self._steady = [p for p in self._steady if p[1][-1] > self._looked - s.LOOKS]
         return found, new
 
-    def _stays(self, box):
-        """Whether a piece of a signal has been where it is for most of the last surveys: a carrier of its own"""
+    def fold(self, id):
+        """Make one signal of an analog one (`demod`'s "analog": an FM broadcast station) and of the others in its band:
+        the lowest id of the station keeps it, the rest go but those with a profile or anything said of them
+        -> (the id kept, [the ids gone])"""
+        mine = next(s for s in self.signals if s["id"] == id)
+        S = settings.broadcast
+        stations = [s for s in self.signals if (s.get("demod") or {}).get("analog")
+                    and abs(s["offset"] - mine["offset"]) <= S.SAME]
+        keep = min(stations, key=lambda s: s["id"])
+        gone = [s for s in self.signals if s is not keep and not (s.get("demod") or {}).get("profile")
+                and not any(k in s for k in ("skip", "priority", "received", "pair"))
+                and abs(s["offset"] - keep["offset"]) + s["width"]/2 <= S.REACH + S.SAME]
+        self.signals = [s for s in self.signals if s not in gone]
+        return keep["id"], [s["id"] for s in gone]
+
+    def _stays(self, box, of, whole):
+        """Whether a piece of signal `of` is a carrier of its own: where it is for most of the last surveys, and there
+        with that signal (`whole`: boxed whole in this survey) or long after it. One that is only there instead of it is
+        that signal as it sometimes looks"""
         s = settings.signalfile
         lo, hi = box["offset"] - box["width"]/2, box["offset"] + box["width"]/2
         for p in self._steady:
@@ -298,12 +371,18 @@ class SignalFile:
             if both > 0 and both >= 0.5*(hi - lo + p[0][1] - p[0][0] - both):
                 break
         else:
-            p = [(lo, hi), []]
+            p = [(lo, hi), [], []]
             self._steady.append(p)
         if not p[1] or p[1][-1] != self._looked:
             p[1].append(self._looked)
+            if whole:
+                p[2].append(self._looked)
         p[1] = p[1][-s.LOOKS:]
+        p[2] = [n for n in p[2] if n >= p[1][0]]
         if sum(n > self._looked - s.LOOKS for n in p[1]) < s.STEADY*s.LOOKS:
+            return False
+        last = self._whole.get(of) # (None: never boxed whole here, as one from an earlier run's file)
+        if len(p[2]) < s.TOGETHER*len(p[1]) and last is not None and self._looked - last < s.ALONE:
             return False
         self._steady.remove(p)
         return True
@@ -326,7 +405,7 @@ class SignalFile:
         todo = [s for s in self.signals if not s.get("skip") and (redo or s.get("demod") is None)
                 and (ids is None or s["id"] in ids)]
         if ids is not None and (missing := sorted(set(ids) - {s["id"] for s in self.signals})):
-            raise ValueError(f"no signal {missing} (have {sorted(s['id'] for s in self.signals)})")
+            raise ValueError(_s.no_signal_have(missing=missing, sorted_s_id=sorted((s['id'] for s in self.signals))))
         if not todo:
             return {}
         src = self.open(capture) if source is None else source
@@ -374,8 +453,12 @@ class SignalFile:
         if p.demod is not None:
             d = dict(p.demod)
         d["solved"] = bool(p.solved)
+        if said := p.summary:
+            d["summary"] = said
         if p.unsolved is not None:
             d["unsolved"] = f"{p.unsolved.kind}: {p.unsolved.what}"
+        if p.analog:
+            d["analog"] = p.analog
         sig = p.signal
         split = "." in p.name.split(":")[0]
         at = next((n for n, s in enumerate(self.signals) if s["id"] == parent), None)
@@ -400,6 +483,8 @@ class SignalFile:
         joined = getattr(sig, "merged", None)
         if split or joined:
             entry["offset"], entry["width"] = float(sig.mid), float(sig.width)
+        if p.analog: # (a box may be a piece of the station: the entry is the station)
+            entry["offset"], entry["width"] = float(p.station), float(settings.broadcast.WIDTH)
         if joined: # Boxes identify found to be one signal
             gone = [s for s in self.signals if s["id"] != parent and not s.get("skip")
                     and any(_same(s, mid, width) for mid, width in joined[0])]
@@ -421,7 +506,7 @@ def _measured(sig):
 
 def _again(was, entry):
     """A signal found again: the new measurements, with what was said of it"""
-    return {"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received", "capture") if k in was}}
+    return {"id": was["id"], **entry, **{k: was[k] for k in ("demod", "skip", "priority", "received", "capture", "pair") if k in was}}
 
 def _both(a, b):
     """The width [Hz] two entries' bands share"""
@@ -429,5 +514,5 @@ def _both(a, b):
         - max(a["offset"] - a["width"]/2, b["offset"] - b["width"]/2)
 
 def _same(entry, mid, width):
-    """Whether a box is the file's signal: centre within half its width, widths within 3 to 4"""
+    """Whether a box is the file's signal: center within half its width, widths within 3 to 4"""
     return abs(entry["offset"] - mid) <= 0.5*width and 0.75 <= width/entry["width"] <= 4/3

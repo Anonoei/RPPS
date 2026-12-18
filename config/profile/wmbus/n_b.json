@@ -1,0 +1,24 @@
+{
+  "extends": "c1_b",
+  "comment": [
+    "Wireless M-Bus mode N (EN 13757-4), 169 MHz, frame format B: GFSK at 2.4 or 4.8 kbit/s in a 12.5 kHz channel,",
+    "each symbol a bit, eight 01 pairs, the sync word 0xF672 and the frame (link header `wmbus_b`).",
+    "The sync word and the frame are those of a telegram received over the air, and the deviation (+-2.4 kHz, `sep`,",
+    "at both rates) is TI AN121's. No samples of a transmission were to be had:",
+    "the Gaussian BT 0.5 and which frequency is a one are not checked. The 4-GFSK mode N2g is not this.",
+    "The capture is one channel at `sps` samples per bit (38.4 kS/s at 4800: 8)"
+  ],
+  "ref": "EN 13757-4; TI AN121 (SWRA423); Analog Devices AN-1285",
+  "tags": ["wmbus"],
+  "params": {
+    "rate": {"default": 4800.0, "type": "float", "choices": [2400.0, 4800.0], "comment": "bits a second"},
+    "sep": {"default": 4800.0, "type": "float"}
+  },
+  "requires": {"bw": "sep + rate", "min_samples": "Fs*0.05"},
+  "steps": {
+    "lowpass": {"cutoff": {"expr": "sep/2 + 0.6*rate"}},
+    "burst": {"min_s": 0.02, "max_s": 1.2, "gap_s": 0.02},
+    "sync_wave": {"word": "wmbus_n_b_start"},
+    "sync": {"word": "wmbus_n_b_start", "errors": 1}
+  }
+}

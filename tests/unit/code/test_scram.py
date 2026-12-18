@@ -5,6 +5,7 @@ import rpps as rp
 from support.signals import bits
 
 ALL = [(k, n) for k, names in rp.code.scram.ls().items() for n in names]
+MASKS = {"dmr_full_lc", "ieee80211ah_rep", "somfy_rts"} # fixed masks and obfuscations a standard puts on, not whiteners
 
 def test_a_step_does_not_describe_its_data_when_nothing_logs_it(monkeypatch):
     """Every call of a scrambler or a code used to build its debug line (the block's text) whether anyone read it or not"""
@@ -33,6 +34,8 @@ def test_scram_round_trip(folder, name, rng):
 def test_scram_whitens_constant_input(folder, name):
     if name == "nxdn":
         pytest.skip("turns symbols' signs only: at most one bit of a dibit, so a quarter of zeros come out ones")
+    if name in MASKS:
+        pytest.skip("a fixed mask, not a whitener")
     s = _load(folder, name)
     scr = np.asarray(s.encode(np.zeros(8*204*8, dtype=bool)))
     assert 0.4 < scr.mean() < 0.6

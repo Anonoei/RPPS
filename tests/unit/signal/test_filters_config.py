@@ -1,9 +1,11 @@
 import json
+
 import numpy as np
 import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
+
 
 def test_listing_has_fir_shaping_and_window_presets():
     assert set(rp.signal.filters.ls()) >= {"fir/taps", "fir/windowed", "pulse/rrc", "window/kaiser"}

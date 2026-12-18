@@ -1,6 +1,6 @@
 """FFTBank: many channels of one capture, each at its own width and rate, from one FFT per hop
 
-    bank = rp.signal.FFTBank(Fs, [(mid, width), ...])      # Hz from the capture's centre, Hz wide
+    bank = rp.signal.FFTBank(Fs, [(mid, width), ...])      # Hz from the capture's center, Hz wide
     for blk in src(16384):
         outs = bank.step(blk.data)                        # [samples at bank.Fs_out[k]] per channel, baseband
     outs = bank.flush()                                   # the rest, the end of the stream
@@ -8,9 +8,9 @@
 Overlap-save on a fixed grid from the start of the stream (so the output does not depend on how the input is cut, past
 float rounding):
 every `hop` input samples one FFT of `n` samples (the hop and `overlap` on each side). Each channel takes only the
-bins around its centre, weighted by a smooth mask (flat to `guard` x width / 2, a raised-cosine skirt `transition` x
+bins around its center, weighted by a smooth mask (flat to `guard` x width / 2, a raised-cosine skirt `transition` x
 width wide), and an inverse FFT of n / D of them gives its samples decimated by D directly: D the largest power of two
-that keeps `oversample` x width. The bin grid's rounding of the centre is put right with a phase ramp continuous across
+that keeps `oversample` x width. The bin grid's rounding of the center is put right with a phase ramp continuous across
 hops, so a channel comes out at exactly `mid`. Identifying twenty channels filters the capture once, where a
 shift and decimation per channel (rp.signal.channelize) went over every sample once a channel.
 
@@ -22,8 +22,11 @@ stays inside the overlap), for the narrowest channel. `active` in `step` skips c
 """
 import numpy as np
 
+from .. import _strings
 from ..math.fft import fft_hops, ifft_bins
 from . import settings
+
+_s = _strings.of(__name__)
 
 def _pow2_at_least(x):
     return 1 << max(0, int(np.ceil(np.log2(max(x, 1)))))
@@ -41,7 +44,7 @@ class FFTBank:
         channels = [(float(c[0]), float(c[1])) for c in channels]
         if n is None:
             if not channels:
-                raise ValueError("FFTBank: no channels (or give n, and add them)")
+                raise ValueError(_s.fftbank_no_channels_or_give_n())
             n = FFTBank.size(self.Fs, [w for _, w in channels], oversample, transition, min_bins, max_n)
         self.n = int(n)
         self.overlap = self.n//8
@@ -85,7 +88,7 @@ class FFTBank:
         D = min(self._decimation(width), self.n//8)
         m = self.n//D
         k0 = int(np.round(mid*self.n/self.Fs))
-        off = np.fft.fftfreq(m)*m # 0..m/2-1, -m/2..-1: the bins around the centre, in IFFT order
+        off = np.fft.fftfreq(m)*m # 0..m/2-1, -m/2..-1: the bins around the center, in IFFT order
         f = np.fft.fftfreq(m, D/self.Fs) + (k0*self.Fs/self.n - mid) # Each bin's offset from the channel's centre
         p = 0.5*self.guard*width
         s = min(p + self.transition*width, 0.5*self.Fs/D)

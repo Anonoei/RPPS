@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+
 def _jacobian(fun, x, f0):
     """Forward-difference Jacobian (len(f0), len(x))"""
     J = np.empty((len(f0), len(x)))
@@ -24,6 +25,7 @@ def least_squares(fun, x0, jac=None, max_nfev=None, xtol=1e-10, ftol=1e-10):
     J = np.atleast_2d(jac(x)) if jac else _jacobian(fun, x, f)
     cost = 0.5*f@f
     lam, success = 1e-3, False
+    small = None
     while nfev < max_nfev:
         A, g = J.T@J, J.T@f
         if np.linalg.norm(g, np.inf) < 1e-12*max(cost, 1e-300):

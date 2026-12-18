@@ -2,19 +2,20 @@
 from ..errors import ConfigError
 from . import current
 from .current import search_memo
-from .paths import _check_paths, path_name, roots
-from .registry import EXAMPLE
-from .disk import _fingerprint, _subdirs
-from .reading import _head
-from .selection import expand_tags, selected_paths, selected_tags, state
-from .files import _files, _real, _roots
 from .definitions import STEP_KINDS, _parent, expand
+from .disk import _fingerprint, _subdirs
+from .files import _files, _real, _roots
 from .params import examples, resolve
+from .paths import _check_paths, path_name, roots
+from .reading import _head
+from .registry import EXAMPLE
+from .selection import expand_tags, selected_paths, selected_tags, state
+
 
 def ls(domain, path=None, all=False, blind=False):
     """Definitions of a domain: {"<category>[/<group>]": [names]}, merged across layers (files straight in the domain are under the domain's name).
     all: also the abstract parents (definitions only children load).
-    blind: only what the blind tools (identify, survey, solve, the catalogue) try: not the definitions tagged "example"
+    blind: only what the blind tools (identify, survey, solve, the catalog) try: not the definitions tagged "example"
     (made up to show a feature, no system uses them), under `select_tags` only the tagged ones carrying a selected
     tag (untagged generic ones stay: QPSK, whose DVB-S2 map is tagged, is still a generic set), and under `select_paths`
     only those of the selected directories and what they use"""
@@ -58,7 +59,7 @@ def _ls(domain, roots_, all, blind, used=None):
                 if used is not None and str(f) not in used:
                     continue
                 t = file_tags(f)
-                if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):
+                if EXAMPLE in t or (sel and t and not sel & {*t, *(x for _, ts in map_tags(f) for x in ts)}):  # pyright: ignore[reportUnhashable]
                     continue
             out.setdefault(key, set()).add(f.stem)
     return {k: sorted(v) for k, v in sorted(out.items())}

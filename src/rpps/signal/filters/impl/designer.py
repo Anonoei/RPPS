@@ -1,5 +1,9 @@
 import numpy as np
 
+from .... import _strings
+
+_s = _strings.of(__name__)
+
 def _delta(taps, amp=1, shift=0):
     f = np.zeros(taps)
     f[taps//2+shift] = amp
@@ -24,7 +28,7 @@ _SHAPES = {"sinc": _sinc, "exp": _exp, "sqr": _sqr}
 
 def lowpass(taps, name="sinc"):
     if name not in _SHAPES:
-        raise ValueError(f"no filter shape {name!r} (have {', '.join(_SHAPES)})")
+        raise ValueError(_s.no_filter_shape_have(name=name, join_shapes=', '.join(_SHAPES)))
     f = _SHAPES[name](taps)
     f = f / np.sum(f) # normalize values to 1
     return f

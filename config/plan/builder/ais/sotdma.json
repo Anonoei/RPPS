@@ -1,0 +1,82 @@
+{
+  "comment": [
+    "AIS's slots from its own messages: each station says in its communication state which slots it will use next",
+    "(SOTDMA: the same slot for the frames left, then an offset to a new one; ITDMA:",
+    "an increment to the next, and whether it keeps this one).",
+    "Feed it profile/ais/vhf's messages, a builder a channel: a communication state speaks for the channel it is sent",
+    "on. A class B carrier sense unit reserves nothing"
+  ],
+  "ref": "ITU-R M.1371-5 Annex 2 3.3.5, 3.3.7",
+  "tags": ["ais"],
+  "clock": 27000000.0,
+  "follow": {
+    "kind": "frame",
+    "slot": 0.02666666666666667,
+    "slots": 2250,
+    "at": -0.00677,
+    "symbol_rate": 9600.0,
+    "bw": 25000.0,
+    "reserve": [
+      {
+        "if": "(type == 1 or type == 2) and ((radio >> 14) & 7) > 0",
+        "owner": "mmsi",
+        "after": "slots",
+        "times": "((radio >> 14) & 7)",
+        "fields": {"by": "SOTDMA: same slot"}
+      },
+      {
+        "if": "(type == 1 or type == 2) and ((radio >> 14) & 7) == 0 and (radio & 16383) > 0",
+        "owner": "mmsi",
+        "after": "radio & 16383",
+        "fields": {"by": "SOTDMA: new slot"}
+      },
+      {
+        "if": "type == 3 and ((radio >> 4) & 8191) > 0",
+        "owner": "mmsi",
+        "after": "((radio >> 4) & 8191) + (8192 if ((radio >> 1) & 7) >= 5 else 0)",
+        "length": "((radio >> 1) & 7) + 1 if ((radio >> 1) & 7) < 5 else ((radio >> 1) & 7) - 4",
+        "fields": {"by": "ITDMA: increment"}
+      },
+      {"if": "type == 3 and (radio & 1) == 1", "owner": "mmsi", "after": "slots", "fields": {"by": "ITDMA: kept"}},
+      {
+        "if": "(type == 4 or type == 11) and ((base_radio >> 14) & 7) > 0",
+        "owner": "mmsi",
+        "after": "slots",
+        "times": "((base_radio >> 14) & 7)",
+        "fields": {"by": "SOTDMA: same slot"}
+      },
+      {
+        "if": "(type == 4 or type == 11) and ((base_radio >> 14) & 7) == 0 and (base_radio & 16383) > 0",
+        "owner": "mmsi",
+        "after": "base_radio & 16383",
+        "fields": {"by": "SOTDMA: new slot"}
+      },
+      {
+        "if": "type == 18 and cs == 0 and comm_selector == 0 and ((b_radio >> 14) & 7) > 0",
+        "owner": "mmsi",
+        "after": "slots",
+        "times": "((b_radio >> 14) & 7)",
+        "fields": {"by": "SOTDMA: same slot"}
+      },
+      {
+        "if": "type == 18 and cs == 0 and comm_selector == 0 and ((b_radio >> 14) & 7) == 0 and (b_radio & 16383) > 0",
+        "owner": "mmsi",
+        "after": "b_radio & 16383",
+        "fields": {"by": "SOTDMA: new slot"}
+      },
+      {
+        "if": "type == 18 and cs == 0 and comm_selector == 1 and ((b_radio >> 4) & 8191) > 0",
+        "owner": "mmsi",
+        "after": "((b_radio >> 4) & 8191) + (8192 if ((b_radio >> 1) & 7) >= 5 else 0)",
+        "length": "((b_radio >> 1) & 7) + 1 if ((b_radio >> 1) & 7) < 5 else ((b_radio >> 1) & 7) - 4",
+        "fields": {"by": "ITDMA: increment"}
+      },
+      {
+        "if": "type == 18 and cs == 0 and comm_selector == 1 and (b_radio & 1) == 1",
+        "owner": "mmsi",
+        "after": "slots",
+        "fields": {"by": "ITDMA: kept"}
+      }
+    ]
+  }
+}

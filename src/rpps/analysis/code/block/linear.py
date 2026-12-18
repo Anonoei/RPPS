@@ -18,21 +18,21 @@ The rank methods need about n + settings.linear.EXTRA rows of n bits with few er
 sqrt(len(bits)), at a bit error rate well below 1/n^2 (after a decoder, or a strong signal). What they find is a Guess:
 decoded once saved.
 """
+import contextvars
 import os
 from collections import Counter
-import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from ....events import checkpoint
 from .... import _accel
-
-from ....math.gf2 import rank, nullspace, pmod, pgcd, porder, berlekamp_massey, lfsr_taps
-from ....math.prob import z_critical
-from ...result import Hypothesis, Guess
-from ... import settings
 from ...._sentinel import SENTINEL
+from ....events import checkpoint
+from ....math.gf2 import berlekamp_massey, lfsr_taps, nullspace, pgcd, pmod, porder, rank
+from ....math.prob import z_critical
+from ... import settings
+from ...result import Guess, Hypothesis
+
 
 def deficiency(bits, L, offset=0, segments=3, extra=SENTINEL):
     """L minus the rank of rows of L bits from `offset`, the largest over `segments` stretches of the bits (an error in a row
@@ -163,8 +163,8 @@ def primitive_polys(m):
 
 def bch_of(g, n_sent):
     """The narrow-sense BCH definition with generator g, if it is one: {"type": "bch", ...} or None"""
-    from ....logger import Logger
     from ....code.types.bchgf import bchgf
+    from ....logger import Logger
     N = porder(g)
     r = g.bit_length() - 1
     if N is None:
@@ -374,6 +374,30 @@ def recurrence(bits, n, windows=4, hold=0.9):
 def _checks(H):
     return [list(map(int, np.nonzero(row)[0])) for row in np.asarray(H, dtype=bool)]
 
+def _systematic(bits, n, offset):
+    """A long systematic code whose dense rank search fell short (an LDPC code of hundreds of bits): from words with no
+    errors, k is their rank and every parity bit is solved from the first k (`ldpc.staircase`). (Hypothesis, Guess) or None"""
+    from ....math import gf2
+    from .ldpc import staircase
+    W = (len(bits) - offset)//n
+    if n < settings.linear.SYSTEMATIC_N or W < n + 64:
+        return None
+    words = bits[offset:offset + W*n].reshape(W, n)
+    k = int(gf2.rank(words[:n + 64]))
+    if not n//8 <= k < n:
+        return None
+    try:
+        H, holds = staircase(words, k)
+    except ValueError: # (the first k bits are not the information)
+        return None
+    if holds.min() < 0.999:
+        return None
+    z = float(np.sqrt(min(W, 400)*len(H)))
+    base = {"n": int(n), "k": int(k), "offset": int(offset), "checks_hold": float(holds.mean()), "soft": False}
+    return (Hypothesis("block-blind", f"linear ({n},{k}), systematic", z, {**base, "kind": "linear"}),
+            Guess("block", {"base": "block", "type": "ldpc", "n": int(n), "k": int(k), "checks": _checks(H),
+                            "comment": "found by rpps.analysis.code.block.linear.solve_block (systematic)"}, base))
+
 def solve_block(bits, n=None, offset=None, llr=None, max_len=None, max_n2=128, soft_length=False):
     """Find a binary block code in bits: its length, alignment, checks, and kind. Returns [(Hypothesis, Guess or None)]
 
@@ -381,6 +405,15 @@ def solve_block(bits, n=None, offset=None, llr=None, max_len=None, max_n2=128, s
     allow). llr: soft values of the bits (positive = 0), to pick the cleanest words for the sparse checks, and for the
     checks when the bits are too noisy for the rank (`soft_dual`, about a second); soft_length: the length too
     (`soft_find_length`: seconds a length tried, so only when asked)"""
+    found = _solve_blocks(bits, n, offset, llr, max_len, max_n2, soft_length)
+    if n is not None and (not found or found[0][0].params.get("kind") == "linear"):
+        b = np.asarray(bits, dtype=np.uint8)
+        got = _systematic(b, n, alignment(b, n)[0] if offset is None else offset)
+        if got is not None:
+            return [got]
+    return found
+
+def _solve_blocks(bits, n, offset, llr, max_len, max_n2, soft_length):
     b = np.asarray(bits, dtype=np.uint8)
     soft = False
     if n is None:
@@ -428,6 +461,8 @@ def solve_block(bits, n=None, offset=None, llr=None, max_len=None, max_n2=128, s
             return [(Hypothesis("frame-blind", f"period {n} bits: most words within {np.median(dist)*100:.0f}% of one "
                                 "pattern (fill, not an error-correcting code)", z, {**base, "kind": "fill"}), None)]
 
+    if z < settings.linear.CHECKS_Z: # Checks that held on the words they were solved from and not on the rest: no code
+        return []
     prod = _product_of(b, n, k, offset)
     if prod is not None:
         return [prod]

@@ -85,7 +85,7 @@ def test_profile_step():
 
 def _cell(seed, pss=True, snr=-12.0, Fs=7.68e6):
     """40 ms at Fs: LTE's primary sync of N_ID2 1 every 5 ms from sample 1234, snr dB over noise in its symbols, the
-    carrier 1.002 MHz off the centre"""
+    carrier 1.002 MHz off the center"""
     m = rp.symbol.load_map("lte/sync", n_fft=512, n_id2=1, part="primary")
     l = max(range(m.frame), key=lambda j: (len(m.symbol(j).pilots), -j))
     ref = m.waveform(l).astype(complex)

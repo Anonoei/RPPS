@@ -1,8 +1,13 @@
 """RPPS parent classes"""
+from typing import TYPE_CHECKING, Any, Callable
+
 import numpy as np
 
-from .meta import timed
+from .. import _strings
 from ..errors import StreamError
+from .meta import timed
+
+_s = _strings.of(__name__)
 
 def _stream_of(data):
     """The Stream a block belongs to (its time goes there), None for what is not a block"""
@@ -46,7 +51,7 @@ def align_csi(ctx, key, data, block, pad, log=None):
     """`align` of a block of one or several channels with its channel estimates (Data.csi): (x, csi). A leftover waits
     with its estimates; padding items have an estimate of 0 (nothing known)"""
     if data.csi is None and len(data):
-        raise StreamError(f"{key[0]}: needs the channel of each item, Data.csi (rp.sync.PortEstimator, PortTraining)")
+        raise StreamError(_s.needs_the_channel_of_each_item(v_key=key[0]))
     held = ctx.pop((*key, "csi"), None)
     csi = data.csi if held is None else held if data.csi is None else np.concatenate((held, data.csi))
     x = align(ctx, key, np.asarray(data.data), block, pad, log)
@@ -139,8 +144,11 @@ class Pipe:
         from .rows import looped
         return looped(self, i, rows)
 
-    def control(self, **params):
-        """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
+    if TYPE_CHECKING: # (an operator names the parameters it takes, each its own)
+        control: Callable[..., Any]
+    else:
+        def control(self, **params):
+            """Set parameters of CONTROLS from this point of the stream on; an operator without any ignores it"""
 
     @property
     def controllable(self):
@@ -152,7 +160,7 @@ class Pipe:
         if "frame" in self.CONTROLS:
             self.control(frame=True)
 
-    def pos_rate(self, decode):
+    def pos_rate(self, decode) -> Any:
         """Output items per input item, decoding (or processing) or encoding; None: it can't say before it runs"""
         return None
 
@@ -175,16 +183,16 @@ class Pipe:
         for k, v in saved.items():
             setattr(self, k, v)
 
-    def takes(self, encode):
+    def takes(self, encode) -> Any:
         """The representations (rpps.base.types.Rep) this accepts to encode (True) or decode (False); None: not checked"""
         return None
 
     def __str__(self) -> str:
         return "Pipe"
-    def encode(self, data):
+    def encode(self, data, /) -> Any:
         """Encode data"""
         return NotImplemented
-    def decode(self, data):
+    def decode(self, data, /) -> Any:
         """Decode data"""
         return NotImplemented
     def __rmul__(self, data):
@@ -287,11 +295,11 @@ class Stage(Pipe):
     FAILED = False # A stage that holds back or drops bits a decoder gave: `step` finds the input's mask in `meta.failed`
     # (None: nothing failed) and leaves the output's there, one per item (Data.failed)
 
-    def new_state(self, meta):
+    def new_state(self, meta, /) -> Any:
         """Create this stage's carried state"""
         return None
 
-    def step(self, samples, st, meta):
+    def step(self, samples, st, meta, /) -> Any:
         """Process a block, returning the output. Set meta.op (the output rates) and add to meta.delay as needed"""
         raise NotImplementedError()
 
@@ -319,7 +327,9 @@ class BitStage(Stage):
 def tag_stages(package, category):
     """Give every Stage class defined in `package` (a module or package name, submodules included) the Category `category`,
     unless the class sets its own. In this architecture the package is the category (rpps.base)"""
-    import importlib, pkgutil, sys
+    import importlib
+    import pkgutil
+    import sys
     root = importlib.import_module(package)
     names = [package]
     if hasattr(root, "__path__"):
@@ -342,7 +352,7 @@ class Tee(Pipe):
     chain: what follows takes one branch's output."""
     def __init__(self, **branches):
         if not branches:
-            raise ValueError("a Tee needs at least one branch: Tee(name=stage, ...)")
+            raise ValueError(_s.a_tee_needs_at_least_one())
         self.branches = branches
 
     def __str__(self):
@@ -381,7 +391,7 @@ class PerChannel(Pipe):
     carrier or timing offset is not shared between them."""
     def __init__(self, *ops):
         if not ops:
-            raise ValueError("PerChannel needs an operator")
+            raise ValueError(_s.perchannel_needs_an_operator())
         self.ops = ops
         self.CATEGORY = ops[0].CATEGORY
 
@@ -415,7 +425,7 @@ class PerChannel(Pipe):
         x = np.asarray(data.data)
         if x.ndim != 2 or (len(self.ops) > 1 and x.shape[1] != len(self.ops)):
             want = "C" if len(self.ops) == 1 else len(self.ops)
-            raise StreamError(f"{self} takes a block of (n, {want}) items and channels, not {x.shape}")
+            raise StreamError(_s.takes_a_block_of_n_items(value=self, want=want, x_shape=x.shape))
         C = x.shape[1]
         parent = data.meta.stream
         subs = parent.states.get((self, "streams"))
@@ -424,7 +434,7 @@ class PerChannel(Pipe):
             for s in subs:
                 s.t0 = parent.t0
         if len(subs) != C:
-            raise StreamError(f"{self}: {C} channels after {len(subs)} in the same stream")
+            raise StreamError(_s.channels_after_in_the_same_stream(value=self, c=C, len_subs=len(subs)))
         saved = data.ctx.get((self, "channels")) or [{} for _ in range(C)]
         outs = []
         for c in range(C):
@@ -438,7 +448,7 @@ class PerChannel(Pipe):
             d.weights = None if w is None else w[:, c] if np.ndim(w) == 2 else w
             outs.append(apply(d, self.ops[c % len(self.ops)]))
         if any(isinstance(o, list) or len(o) != len(outs[0]) for o in outs):
-            raise StreamError(f"{self}: the channels gave different numbers of items")
+            raise StreamError(_s.the_channels_gave_different_numbers_of(value=self))
         first = outs[0]
         ctx = dict(data.ctx)
         ctx[(self, "channels")] = [o.ctx for o in outs]

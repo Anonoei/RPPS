@@ -3,12 +3,12 @@
 A library: p25p2_audio.py writes a carrier's voice to a WAV file, and p25_monitor.py follows carriers from the control channel.
 
 Everything follows TIA-102.BBAB (physical layer) and TIA-102.BBAC (MAC layer, Annex E burst bit locations), read from the standards, not from another decoder.
-  demod      the channel is mixed to zero, low-passed, resampled to 48 kS/s (8 per symbol) and the carrier offset found (the PSD centre, then the pi/4 fine step: differential phases to the 4th
+  demod      the channel is mixed to zero, low-passed, resampled to 48 kS/s (8 per symbol) and the carrier offset found (the PSD center, then the pi/4 fine step: differential phases to the 4th
              power point at -1); the phase of each symbol relative to the previous one, in units of pi/4, is the symbol (+-1, +-3), bits as in phase 1 (+3 = 01, +1 = 00, -1 = 10, -3 = 11)
   timing     the best of 8 sample phases is the one at which the 20-symbol inter-slot sync (VCH S-ISCH, Table 5-1) correlates best; its hits give the slot grid (180 symbols per slot, the
              ISCH is the last 10 symbols of one slot and the first 10 of the next)
   slot       DUID (8,4,4), ISCH (40 bits; I-ISCH is a (40,9,16) coset code: slot position in the superframe, logical channel, ultraframe count), then the bits of the burst
-  scrambling the 44-bit LFSR from WACN / system ID / colour code, restarted at each superframe; slot k of the superframe uses sequence bits 360k .. 360k+359
+  scrambling the 44-bit LFSR from WACN / system ID / color code, restarted at each superframe; slot k of the superframe uses sequence bits 360k .. 360k+359
   MAC        the I-OEMI / S-OEMI Reed-Solomon (63,35,29) codeword over GF(64) (shortened / punctured) is decoded with erasures, the MAC PDU opcode and CRC-12 checked: PTT (algorithm, key
              ID, message indicator, source, group), END_PTT, IDLE, ACTIVE, HANGTIME and their Group Voice Channel User messages
   ESS        the (44,16,29) code over the four 4V bursts (ESS-B) and the 2V burst (ESS-A): algorithm ID, key ID, message indicator
@@ -106,7 +106,7 @@ def decode_duid(bits8):
 
 # ---- scrambling ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 def scramble_sequence(wacn, sysid, nac, n=4320):
-    """The outbound scramble sequence (rpps sequence/recurrence/p25p2): 44-bit LFSR from WACN / system ID / colour code, one superframe of n bits"""
+    """The outbound scramble sequence (rpps sequence/recurrence/p25p2): 44-bit LFSR from WACN / system ID / color code, one superframe of n bits"""
     return rp.sequence.load("p25p2", wacn=wacn, sysid=sysid, nac=nac).bits(n)
 
 
@@ -120,7 +120,7 @@ def baseband48(x, fs, cf, freq):
 
 
 def carrier_offset(z):
-    """Residual carrier offset [Hz]: the spectral centre of the (symmetric) signal, refined by the pi/4-DQPSK 4th-power line (the differential phases to the 4th power are all at -1)"""
+    """Residual carrier offset [Hz]: the spectral center of the (symmetric) signal, refined by the pi/4-DQPSK 4th-power line (the differential phases to the 4th power are all at -1)"""
     n = 2**13; k = len(z)//n
     S = (np.abs(np.fft.fftshift(np.fft.fft(z[:k*n].reshape(k, n)*np.hanning(n), axis=1), axes=1))**2).mean(0); f = np.fft.fftshift(np.fft.fftfreq(n, 1/48000))
     m = np.abs(f) < 9000; w = S[m]; w = w - 0.5*np.percentile(w, 90)
@@ -351,7 +351,7 @@ class Decoder:
 
 class ChanP2:
     """A phase 2 channel inside the monitor: complex 48 kS/s baseband in (from the channelizer), decoded slots out (via on_slots) every 0.5 s on a rolling 1.5 s window.
-    params() gives (WACN, system ID, colour code) for descrambling, or None while they are not known yet"""
+    params() gives (WACN, system ID, color code) for descrambling, or None while they are not known yet"""
     def __init__(self, freq, kc, params, on_slots):
         self.freq = freq; self.kc = kc; self.params = params; self.on_slots = on_slots; self.role = "voice"; self.kind = "p2"
         self.taps = low_pass(121, 8e3, fs=48000).filt; self.zi = None

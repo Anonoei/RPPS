@@ -12,7 +12,7 @@ DC spike). The kinds follow what goes wrong on real satellite spectra:
 
     sparse     1-10 RRC carriers (beta 0.05-0.5), 30 kHz-8 MHz wide at 50 MS/s, apart, in-band SNR -6..25 dB
     dense      3-7 carriers 1.0-1.5 widths apart, levels 3-6 dB apart (the "two signals in one" boxes)
-    weak       1-5 dB carriers between 20 dB neighbours (a neighbour's skirt is not the floor)
+    weak       1-5 dB carriers between 20 dB neighbors (a neighbor's skirt is not the floor)
     pedestal   a 10-20 dB transponder hump tens of MHz wide with carriers on it (slices of it are false boxes)
     humps      two broad humps with a V between them, and a sloped passband (no carriers: every box is false)
     bursts     TDMA bursts at duty 0.05-0.5 and a 20 MHz TDD carrier (slices of it are false boxes)
@@ -24,8 +24,8 @@ Scores (per finder, per kind):
     Pd by in-band SNR [dB, signal power over the noise in (1+beta) x baud]: a truth is found when a box overlaps it with
         frequency IoU >= 0.5
     false: boxes matching no truth (boxes over an `ignore` truth, a pedestal or the DC spike, count neither way)
-    merged: boxes holding the centres of two or more truths
-    centre: |box centre - truth| / truth baud, width: box width / baud (the -10 dB width of an RRC carrier is about
+    merged: boxes holding the centers of two or more truths
+    center: |box center - truth| / truth baud, width: box width / baud (the -10 dB width of an RRC carrier is about
         1.2 baud), esn0: box snr + 10 log10(width / baud) - true Es/N0 [dB]
     time IoU: for bursts, when the finder gives t0/t1
     ms: the finder's time for the scene
@@ -44,7 +44,7 @@ FS = 50e6
 
 @dataclass
 class Truth:
-    f: float          # centre [Hz from the capture's centre]
+    f: float          # center [Hz from the capture's center]
     baud: float       # symbol rate [Hz] (a tone: 0)
     beta: float = 0.35
     snr: float = 0.0  # in-band SNR [dB] over (1+beta) baud
@@ -300,7 +300,7 @@ def bench(finders, kinds, seeds, N):
                 boxes = fn(sc.x, sc.Fs)
                 ms = 1e3*(time.perf_counter() - t0)
                 rows, false, merged = score(sc, boxes, T)
-                r = res.setdefault((name, kind), dict(found={}, n={}, false=0, merged=0, centre=[], width=[], esn0=[],
+                r = res.setdefault((name, kind), dict(found={}, n={}, false=0, merged=0, center=[], width=[], esn0=[],
                                                       tiou=[], ms=[], scenes=0))
                 r["scenes"] += 1
                 r["false"] += len(false)
@@ -316,7 +316,7 @@ def bench(finders, kinds, seeds, N):
                         continue
                     r["found"][k] = r["found"].get(k, 0) + 1
                     if t.kind == "rrc" and abs(t.f) + t.bw/2 < 0.45*sc.Fs:
-                        r["centre"].append(abs(b.mid - t.f)/t.baud)
+                        r["center"].append(abs(b.mid - t.f)/t.baud)
                         r["width"].append(b.width/t.baud)
                         if b.snr is not None:
                             r["esn0"].append(b.snr + 10*np.log10(b.width/t.baud) - (t.esn0 - (t.snr - snr)))
@@ -326,14 +326,14 @@ def bench(finders, kinds, seeds, N):
 
 def report(res, finders, kinds):
     head = "Pd " + " ".join(f"{a if a > -99 else '':>3}..{z if z < 99 else '':<3}" for a, z in BINS)
-    print(f"{'finder':<14}{'kind':<10}{head}  false merged  centre/baud  width/baud(10-90%)  esn0 err(med,90%)  tIoU   ms")
+    print(f"{'finder':<14}{'kind':<10}{head}  false merged  center/baud  width/baud(10-90%)  esn0 err(med,90%)  tIoU   ms")
     for kind in kinds:
         for name in finders:
             r = res.get((name, kind))
             if r is None:
                 continue
             pd = " ".join(f"{r['found'].get(k, 0)/r['n'][k]:>8.2f}" if r["n"].get(k) else f"{'-':>8}" for k in range(len(BINS)))
-            c = f"{np.median(r['centre']):.3f}" if r["centre"] else "-"
+            c = f"{np.median(r['center']):.3f}" if r["center"] else "-"
             w = (f"{np.median(r['width']):.2f} ({np.percentile(r['width'], 10):.2f}-{np.percentile(r['width'], 90):.2f})"
                  if r["width"] else "-")
             e = (f"{np.median(r['esn0']):+.2f}, {np.percentile(np.abs(r['esn0']), 90):.2f}" if r["esn0"] else "-")

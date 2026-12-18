@@ -1,0 +1,19 @@
+{
+  "type": "pattern",
+  "comment": [
+    "GLONASS L1OF of one channel as a search finds it: `periods` code periods of 1 ms, each coherent, their powers",
+    "added (a symbol may turn any of them), `sps` samples a chip"
+  ],
+  "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)",
+  "tags": ["glonass"],
+  "params": {
+    "sps": {"default": 4, "type": "int", "min": 1, "comment": "samples per chip"},
+    "periods": {"default": 10, "type": "int", "min": 1, "comment": "code periods added up"}
+  },
+  "rate": {"expr": "sps*511000"},
+  "unit": {"expr": "sps*511"},
+  "period": 1,
+  "segments": [
+    {"at": {"count": {"param": "periods"}}, "sequence": "glonass_st", "chips": 511, "sps": {"param": "sps"}}
+  ]
+}

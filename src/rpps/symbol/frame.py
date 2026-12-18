@@ -28,13 +28,16 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Mod, dtype
+from ..base.control import anchor, emit, publish
+from ..base.rpps import FRAME
 from ..base.types import Category, Rep
 from ..errors import ConfigError
-from ..base.rpps import FRAME
-from ..base.control import publish, anchor, emit
-from .modulation import Modulation
 from .layout import Frame, load_layout
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 def _bits(value, n):
     """n bits of a value (an int or a "0x..." string, any width), most significant first"""
@@ -121,7 +124,7 @@ class Header(_Frame):
         self.k = sum(b for _, b in self.fields)
         G = np.array([_bits(r, n) for r in rows], dtype=np.uint8)
         if G.shape[0] != self.k:
-            raise ConfigError(f"header {name}: {G.shape[0]} code rows for {self.k} field bits")
+            raise ConfigError(_s.header_code_rows_for_field_bits(name=name, g_shape=G.shape[0], k=self.k))
         self.n = int(n)
         self.mask = np.zeros(self.n, np.uint8) if scramble is None else _bits(scramble, self.n)
         msgs = ((np.arange(2**self.k)[:, None] >> np.arange(self.k - 1, -1, -1)) & 1).astype(np.uint8)
@@ -137,7 +140,7 @@ class Header(_Frame):
         if turn:
             names = [f for f, _ in self.fields]
             if turn.get("field") not in names or dict(self.fields)[turn["field"]] != 1:
-                raise ConfigError(f"header {name}: turn needs a one-bit field of {names}, not {turn.get('field')!r}")
+                raise ConfigError(_s.header_turn_needs_a_one_bit(name=name, names=names, turn_get_field=turn.get('field')))
             self.turned = self.messages[:, names.index(turn["field"])].astype(bool)
             self.turn_deg = float(turn.get("degrees", 0))
         self.CONTROLS = {"frame": "live", **{f: "live" for f, _ in self.fields}}
@@ -149,7 +152,7 @@ class Header(_Frame):
     def control(self, frame=None, **fields):
         unknown = set(fields) - set(self.values)
         if unknown:
-            raise ConfigError(f"header {self.name}: no field {sorted(unknown)}")
+            raise ConfigError(_s.header_no_field(name=self.name, sorted_unknown=sorted(unknown)))
         self.values = {**self.values, **{k: int(v) for k, v in fields.items() if v is not None}}
         self._start = True
 
@@ -174,6 +177,7 @@ class Header(_Frame):
         y = y*np.conj(turns(len(y), self.phase, self.rotate, self.cycle, len(self.known_bits)))
         llr = self.constellation.llr(y) # positive: bit 0
         score = (1.0 - 2.0*self.codebook) @ llr
+        llr_t = None
         if self.turn_deg: # Turned messages scored on the symbols turned back
             llr_t = self.constellation.llr(y*np.exp(-1j*np.deg2rad(self.turn_deg)))
             score = np.where(self.turned, (1.0 - 2.0*self.codebook) @ llr_t, score)
@@ -249,7 +253,7 @@ class Header(_Frame):
         from .serial import load as load_mod
         for k in ("constellation", "code", "fields"):
             if k not in obj:
-                raise ConfigError(f"header {name}: needs '{k}'")
+                raise ConfigError(_s.header_needs(name=name, k=k))
         known = obj.get("known") or {"bits": 0, "n": 0}
         if "sequence" in known: # (a `sequence` word, the bits as sent)
             from .. import sequence
@@ -418,9 +422,9 @@ class PhaseScramble(_Frame):
         if hasattr(sequence, "symbols"): # (a complex sequence turns by its own phases: UMTS's scrambling code, +-1 +-j)
             sequence, phases = None, np.degrees(np.angle(np.asarray(sequence.symbols)))
         if (sequence is None) == (phases is None):
-            raise ValueError(f"PhaseScramble({name}): a sequence, or phases, one of the two")
+            raise ValueError(_s.phasescramble_a_sequence_or_phases_one(name=name))
         if (layout is None) != (known_step is None):
-            raise ValueError(f"PhaseScramble({name}): a layout's known symbols take `known_step`; give both or neither")
+            raise ValueError(_s.phasescramble_a_layout_s_known_symbols(name=name))
         self.sequence, self.offsets, self.step = sequence, [int(o) for o in offsets], float(step)
         self.length, self.name = length, name
         self.phases = None if phases is None else [float(p) for p in phases]
@@ -438,11 +442,11 @@ class PhaseScramble(_Frame):
             self.step = float(step)
         if phases is not None:
             if self.phases is None:
-                raise ValueError(f"PhaseScramble({self.name}): turns by a sequence, not by phases")
+                raise ValueError(_s.phasescramble_turns_by_a_sequence_not(name=self.name))
             self.phases = [float(p) for p in phases]
         if layout is not None:
             if self.layout is None:
-                raise ValueError(f"PhaseScramble({self.name}): made without a layout")
+                raise ValueError(_s.phasescramble_made_without_a_layout(name=self.name))
             self.layout = load_layout(layout)
         if data is not None:
             self.data = int(data)
@@ -514,17 +518,17 @@ class Marker(_Frame):
         tx: the marker, then the frame's symbols
 
     symbols: the marker; or `zc` (a length) and the Zadoff-Chu root and shift, controlled per frame (`root`, `shift`),
-    or `sequence` (a definition with symbols), so a transmitter sends the preamble that says what its frame is.
+    or `word` (a definition with symbols), so a transmitter sends the preamble that says what its frame is.
     length: symbols of a frame after the marker; None: frames as a profile's control starts them (`frame`).
     """
-    CONTROLS = {"frame": "live", "root": "live", "shift": "live", "sequence": "live"}
+    CONTROLS = {"frame": "live", "root": "live", "shift": "live", "word": "live"}
 
     def __init__(self, symbols=None, length=None, zc=None, root=None, shift=0, name="marker"):
         super().__init__()
         self.zc, self.root, self.shift, self.name = zc, root, int(shift or 0), name
         self.length = None if length is None else int(length)
         if self.length is not None and self.length <= 0:
-            raise ValueError("symbol Marker: the frame length after the marker is positive (or None: frames by control)")
+            raise ValueError(_s.symbol_marker_the_frame_length_after())
         self.symbols = None if symbols is None else np.asarray(symbols, dtype=np.complex128)
         if self.symbols is None:
             self._make()
@@ -537,12 +541,12 @@ class Marker(_Frame):
             from ..sequence import zadoff_chu
             self.symbols = zadoff_chu(self.root, self.zc, self.shift)
         if self.symbols is None:
-            raise ValueError("symbol Marker: its symbols, a sequence, or a Zadoff-Chu length and root")
+            raise ValueError(_s.symbol_marker_its_symbols_a_word())
 
-    def control(self, frame=None, root=None, shift=None, sequence=None):
-        if sequence is not None:
+    def control(self, frame=None, root=None, shift=None, word=None):
+        if word is not None:
             from .. import sequence as seq
-            self.symbols = np.asarray(seq.load(sequence).symbols, dtype=np.complex128)
+            self.symbols = np.asarray(seq.load(word).symbols, dtype=np.complex128)
         if root is not None or shift is not None:
             self.root = self.root if root is None else int(root)
             self.shift = self.shift if shift is None else int(shift)
@@ -623,7 +627,7 @@ class Puncture(_Frame):
         self.every = int(every)
         self.at = sorted({int(a) % self.every for a in at})
         if not self.at or len(self.at) >= self.every:
-            raise ValueError(f"symbol Puncture: some, not all, of every {self.every} positions")
+            raise ValueError(_s.symbol_puncture_some_not_all_of(every=self.every))
         self.value, self.name = complex(value), name
         self.keep = np.array([i for i in range(self.every) if i not in self.at]) # where the data of a period goes
         self._hole = np.zeros(self.every, bool)

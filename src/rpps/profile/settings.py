@@ -37,10 +37,19 @@ class branch_tx: # rpps.profile.branch_tx
 class catalogue: # rpps.profile.catalogue
     BANDS = True # A search leaves out a profile whose "requires" bands the signal's carrier is outside
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
+    NEAR = 12 # Profiles a signal is not, given with why (`explain`)
 
 class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width
     EVIDENCE = 10.0 # nats the modulation must lead by before it picks a param (rpps.sync.detect: 10 never named noise)
+
+class continuous: # rpps.profile.continuous
+    AHEAD_S = 0.03   # Seconds of samples left queued at the radio before the next chunk is made: a packet waits that long
+    CHUNK_S = 0.005  # Seconds of idle a chunk holds, at least one unit (a flag); a unit of an idle carrier's
+    PROBE_BITS = 256 # Bits a carrier idle's transmitter sends through a spare chain once, to learn its sample rate and level
+    QUEUE = 256      # Packets waiting for a live source before the next is dropped (counted)
+    REPORT_S = 1.0   # Seconds of the stream between reports
+    POLL_S = 0.05    # Seconds a wait for the next packet lasts where nothing paces it (a file, a source that ends), and a full queue's
 
 class fuzz: # rpps.profile.fuzz
     MUTATIONS = 3   # Changes a random variant has at most
@@ -104,3 +113,28 @@ class pipeline: # rpps.profile.pipeline
 
 class batch: # rpps.profile.batch
     KEPT = 1024 # lookups kept, and lookups of frames joined
+
+class compare: # rpps.profile._compare
+    TOL = 1e-3        # an error over this much of the reference's level is a difference
+    SEARCH = 1 << 20  # samples of each that are correlated to align the two
+    TIE = 0.999       # no shift is kept while it correlates this close to the best (periodic signals match at many)
+    FRAMES = 8        # differing frames described
+    SYMBOLS = 6       # differing OFDM symbols described, of a frame
+    PIECES = 100      # without a frame length, the capture is compared in this many pieces
+    # In frequency (rpps.profile._compare_spectrum)
+    BINS = 512        # bins of the spectra compared, where there are samples for them
+    FINE_BINS = 16384 # bins a carrier offset is measured in
+    OFFSET_BINS = 0.5 # an offset under this many of them is not said
+    ALIKE = 0.8       # correlation from which two spectra are one shape moved, or a conjugate one signal
+    UNLIKE = 0.5      # correlation under which the reference conjugated is tried
+    RANGE_DB = 50     # spectra are compared down to this far under their peak
+    BAND_DB = 3       # a bin this many dB from the reference's differs
+    LINE_DB = 10      # a narrow difference is a line from this many dB
+    LINE_BINS = 4     # and narrow up to this many bins within 6 dB of its peak
+    WIDTH = 0.05      # occupied bandwidths this far apart are said
+    CLOCK_WINDOWS = 64 # windows along the recordings their delay is measured in, for the sample clocks
+    CLOCK_REACH = 16  # samples either side of the last window's delay a window is looked for
+    CLOCK_EDGE = 64   # samples at the end of a resampled recording that are left out
+    CLOCK_LEAST = 2e-3 # a drift or a fraction of a sample under this many samples is left alone
+    BANDS = 6         # differing bands described
+    LINES = 6         # lines described

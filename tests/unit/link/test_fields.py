@@ -7,7 +7,8 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 from rpps.link.fields import Schema, Short
-from support.signals import hard, as_data_bits
+from support.signals import as_data_bits, hard
+
 
 def bits_of(*pairs):
     """Bits of (value, width) pairs, most significant first"""
@@ -100,7 +101,7 @@ def test_ax25_frame_message_fields():
         return bytes(c << 1 for c in call.ljust(6).encode()) + bytes([0x60 | ssid << 1 | last])
     pkt = addr("APRS", 0, 0) + addr("N0CALL", 7, 0) + addr("WIDE1", 1, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
     bits = np.asarray((rp.Data(pkt) * fr).data)
-    from rpps.base.control import emit # noqa: F401 (messages go out through emit; read them from a profile runner)
+    from rpps.base.control import emit  # noqa: F401 (messages go out through emit; read them from a profile runner)
     p = rp.profile.load("ax25/afsk1200")
     assert any(s.spec.get("name") == "ax25" for s in p.steps)
     v = fr.payload_schema.parse(np.unpackbits(np.frombuffer(pkt, np.uint8)).astype(bool))[0]
@@ -183,7 +184,7 @@ def test_bcd_mjd_and_time():
     assert s.fixed_bits == 88
 
 def test_prefixed_text_tables():
-    from rpps.link.fields import prefixed_text, prefixed_bytes
+    from rpps.link.fields import prefixed_bytes, prefixed_text
     assert prefixed_text(b"News") == "News"
     assert prefixed_text(b"\x15Caf\xc3\xa9") == "Café"
     assert prefixed_text(b"\x05\xc4\xe9") == "Äé" # 0x05: ISO 8859-9

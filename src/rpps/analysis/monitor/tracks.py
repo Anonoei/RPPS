@@ -2,14 +2,22 @@
 from collections import defaultdict
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
+
 
 @dataclass
 class Track:
     """One signal. Positions are samples of the stream"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     # Where it is
     since: int = None       # where this appearance began (None: not here)
     seen: int = None        # where it was last there
+    left: int = None        # where it was last found to be gone
+    flaps: int = 0          # how many times in a row it has come back soon after
     looks: list = field(default_factory=list) # (position, whether the survey found it) of the last `capture` seconds
+    burst: tuple = None     # (from, to) of its newest burst that can be read, of one that comes and goes
+    blip: int = None        # where its newest burst ended, however short it was
     # What it is
     made: bool = False      # its demod was made here (not written by hand, or by an earlier run)
     job: Future = None      # identify, under way

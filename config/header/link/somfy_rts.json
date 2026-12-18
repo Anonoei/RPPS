@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "Somfy RTS frame after its obfuscation is taken off: a key byte, the button (1 my, 2 up, 4 down, 8 prog), a check",
+    "nibble (the XOR of all the frame's nibbles is 0), the rolling counter, and the remote's address, its low byte",
+    "sent first"
+  ],
+  "ref": "rtl_433 (somfy_rts.c); checked on recordings",
+  "tags": ["somfy"],
+  "order": "msb",
+  "fields": [
+    {"name": "seed", "bits": 8},
+    {"name": "control", "bits": 4},
+    {"name": "checksum", "bits": 4},
+    {"name": "counter", "bits": 16},
+    {"name": "address", "bits": 24}
+  ],
+  "payload": "0",
+  "valid": "((seed ^ control ^ checksum ^ counter ^ address) ^ ((seed ^ control ^ checksum ^ counter ^ address) >> 4) ^ ((seed ^ control ^ checksum ^ counter ^ address) >> 8) ^ ((seed ^ control ^ checksum ^ counter ^ address) >> 12) ^ ((seed ^ control ^ checksum ^ counter ^ address) >> 16) ^ ((seed ^ control ^ checksum ^ counter ^ address) >> 20)) & 15 == 0"
+}

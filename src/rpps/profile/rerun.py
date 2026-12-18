@@ -5,13 +5,13 @@ Rerun owns the checkpoints (`ckpts`) and the span's input kept back (`buf`).
 import copy
 from enum import Enum
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from ..base import control as _control
 from ..base.rpps import FLUSH, failed_of, join_weights
-from . import blocks
-from . import settings
+from . import blocks, settings
 
 _AS_IS = frozenset((int, float, complex, str, bytes, bool, type(None)))
 
@@ -47,6 +47,8 @@ class _Ckpt:
 
 class Rerun:
     """Runner's re-run span: see the module"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _start_rerun(self):
         self.ckpts, self.buf = [], []
@@ -165,6 +167,7 @@ class Rerun:
         outs, cur, first, rewinds = [], start, True, 0
         seg, keep = self._segment()
         whole = flush and len(D) <= settings.runner.WHOLE
+        x = None
         while cur < end or first:
             first = False
             cuts = [x.s0 for x in self.changes if x.s0 is not None and cur < x.s0 < end]

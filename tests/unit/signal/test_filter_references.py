@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.signal.filters import Window, iir
 
+
 def sos(name):
     return iir.as_sos(rp.signal.filters.load(f"iir/{name}").sos())
 

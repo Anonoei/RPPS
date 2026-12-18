@@ -33,7 +33,7 @@
   },
   "define": {
     "burst": [[{"param": "slot_start"}, {"expr": "slot_start + 148"}]],
-    "pick": {"sync": "timing", "method": "fixed", "offset": {"param": "slot_offset"}},
+    "pick": {"sync": "timing", "method": "fixed", "offset_samples": {"param": "slot_offset"}},
     "eq": {
       "sync": "equalize",
       "method": "mlse",
@@ -63,7 +63,7 @@
           {"$use": "eq", "id": "tch_eq"},
           {"code": "interleave", "id": "diagonal", "name": "forney/gsm_tch_fs"},
           {"code": "interleave", "id": "tch_deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "tch_code", "name": "concat/gsm_tch_fs"},
+          {"code": "fec", "id": "tch_code", "name": "concat/gsm_tch_fs"},
           {"code": "interleave", "id": "reorder", "name": "block/gsm_tch_fs_reorder"},
           {"link": "header", "id": "speech", "name": "gsm_tch_fs"}
         ],
@@ -71,15 +71,31 @@
           {"$use": "pick", "id": "sacch_pick"},
           {"$use": "eq", "id": "sacch_eq"},
           {"code": "interleave", "id": "sacch_deinterleave", "name": "block/gsm_burst4"},
-          {"code": "block", "id": "sacch_code", "name": "uep/gsm_xcch"},
+          {"code": "fec", "id": "sacch_code", "name": "uep/gsm_xcch"},
           {"link": "header", "id": "sacch", "name": "gsm_xcch"}
         ]
       }
     }
   },
   "idle": {
-    "branch": "tch",
-    "unit": {"bits": 210},
+    "branches": {
+      "tch": {"unit": {"bits": 210}, "fields": {"class1a": 0}},
+      "sacch": {
+        "unit": {"bits": 184, "head": "0x007F030301", "fill": 43},
+        "comment": [
+          "TS 44.004 6.1 and 44.006 8.4.2.3: no mobile, so the L1 header says power level 0 with no fast power control",
+          "(octet 1) and 'no timing advance value' (octet 2, 1111111); then the L2 fill frame of a DCCH sent by the",
+          "network: address 0x03, UI 0x03, length 0x01, and fill octets 00101011"
+        ]
+      },
+      "ccch": {
+        "unit": {"bits": 184, "head": "0x01", "fill": 43},
+        "comment": [
+          "TS 44.006 8.4.2.3: the fill frame of a BCCH, PCH, AGCH or NCH block:",
+          "L2 pseudo length octet 0x01, then 22 octets of 00101011"
+        ]
+      }
+    },
     "comment": "at the end, speech frames of zeros until the last block's second half is out (block diagonal)"
   },
   "controls": {"sch": {"drive": {"tch_eq": {"args.tsc": "bcc"}, "sacch_eq": {"args.tsc": "bcc"}}}},

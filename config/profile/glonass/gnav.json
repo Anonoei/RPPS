@@ -1,0 +1,62 @@
+{
+  "comment": [
+    "GLONASS navigation strings from one satellite's despread prompt correlations (what a tracking loop or another",
+    "receiver gives), at `sps` samples a 10 ms symbol, received and transmitted. From samples, see glonass/l1of.",
+    "A string is 2 s: 1.7 s of 85 bits in relative code under a 100 Hz meander (Hamming checked), then the 30-symbol",
+    "time mark"
+  ],
+  "ref": "GLONASS ICD L1, L2 edition 5.1 (2008)",
+  "tags": ["glonass"],
+  "link": {
+    "access": "fdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 10, "type": "int", "min": 4, "comment": "samples per 10 ms symbol"},
+    "acquire": {"default": 4, "type": "int", "min": 1, "identify": false, "comment": "strings scored to lock"}
+  },
+  "requires": {
+    "band": [[1237000000.0, 1610000000.0]],
+    "baud": "100",
+    "Fs": "baud*sps",
+    "bw": "200",
+    "min_samples": "Fs*12"
+  },
+  "defaults": {
+    "timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false},
+    "carrier": {"method": "costas", "order": 2, "loop_bw": 0.06}
+  },
+  "loopback": {"bits": 2880, "rate": 100, "comment": "40 strings' data"},
+  "steps": [
+    {"wave": "shape", "pulse": "rect/symbol"},
+    {"sync": "timing"},
+    {"sync": "carrier"},
+    {"symbol": "constellation", "name": "bpsk"},
+    {
+      "sync": "find_period",
+      "period": 200,
+      "unit": 1,
+      "polarity": true,
+      "threshold": 0.95,
+      "check": {"word": "0x3E375096", "bits": 30, "errors": 3},
+      "tune": {"acquire_periods": {"param": "acquire"}, "misses": 4}
+    },
+    {"code": "insert", "word": "glonass_time_mark", "length": 170},
+    {"code": "line", "name": "thomas", "check": false},
+    {"code": "line", "name": "nrzm"},
+    {"code": "fec", "name": "glonass_string"},
+    {"link": "header", "name": "glonass_string"}
+  ],
+  "controls": {
+    "header": {
+      "on": "tx",
+      "frame": 72,
+      "drive": {"header": {"idle": "idle", "string": "string"}},
+      "comment": "transmitting, a string's number and its 72 bits of data; the check bits and the time mark are put on"
+    }
+  }
+}

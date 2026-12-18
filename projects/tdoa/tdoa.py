@@ -15,7 +15,7 @@ Pieces (each importable on its own):
 
 What the hardware must provide: radios that share a clock (GPS-disciplined reference on CLKIN, or one HackRF's CLKOUT into the others) so the delay is stable, and a known-position
 transmitter on the air at the same time to calibrate each radio's start offset. Without a shared clock only the ppm drift is handled, and the calibration then has to be repeated often.
-Delay precision is set by the signal's rms bandwidth: a 12.5 kHz channel gives metres at best in theory and hundreds of metres in practice (multipath); a wider signal is far better.
+Delay precision is set by the signal's rms bandwidth: a 12.5 kHz channel gives meters at best in theory and hundreds of meters in practice (multipath); a wider signal is far better.
 
 """
 import argparse
@@ -113,7 +113,7 @@ def lla_to_enu(lat, lon, lat0, lon0):
 
 
 def true_tdoa(pos, rx, ref=0):
-    """Delay of every receiver relative to receiver `ref` for a transmitter at pos (ENU metres): (|p - r_i| - |p - r_ref|)/c"""
+    """Delay of every receiver relative to receiver `ref` for a transmitter at pos (ENU meters): (|p - r_i| - |p - r_ref|)/c"""
     d = np.linalg.norm(np.asarray(rx) - np.asarray(pos), axis=1)
     return (d - d[ref])/C
 
@@ -136,14 +136,14 @@ def locate(rx, tdoa, sigma, ref=0, x0=None):
         r = least_squares(res, s)
         if best is None or r.cost < best.cost:
             best = r
-    J = best.jac  # residuals are range differences / (c sigma): the Jacobian is already per metre of position, weighted
+    J = best.jac  # residuals are range differences / (c sigma): the Jacobian is already per meter of position, weighted
     cov = np.linalg.pinv(J.T@J)
     ev = np.sqrt(np.maximum(np.linalg.eigvalsh(cov), 0))
     return best.x, cov, ev[::-1], best.fun*sg
 
 
 def gdop(rx, pos, ref=0):
-    """Geometric dilution (metres of position error per metre of range-difference error) at pos for receivers rx"""
+    """Geometric dilution (meters of position error per meter of range-difference error) at pos for receivers rx"""
     rx = np.asarray(rx, float); d = np.linalg.norm(rx - pos, axis=1); u = (pos - rx)/d[:, None]
     G = np.array([u[i] - u[ref] for i in range(len(rx)) if i != ref])
     return float(np.sqrt(np.trace(np.linalg.inv(G.T@G))))

@@ -2,12 +2,12 @@
 things, and nothing they need to run at all is missing"""
 import numpy as np
 import pytest
+from tests.support import lora
+from tests.support.signals import rrc_psk
 
 import rpps as rp
 from rpps.analysis import burst, catalogue
 from rpps.analysis.chain import Chain, Input, Kind
-from tests.support import lora
-from tests.support.signals import rrc_psk
 
 pytestmark = pytest.mark.usefixtures("without_shipped")
 

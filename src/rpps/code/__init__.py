@@ -7,25 +7,21 @@ symbols in turn (`Commutator`), and `Uncoded` for links with no FEC.
 Each step takes either channel or data bits, because a code transform is often several steps.
 """
 # Import helpers/globals
-from .. import base
-from .. import _config
+from .. import _config, base
 
 # -----
-from . import types
-from .serial import ls, names, load, init, find, locate
-from .types import CodeType
-
-from .coding import Coding, Block, Convolutional, Interleaver, puncture_period, mismatch, cached, shared, sharing
-from .uncoded import Uncoded
+from . import scram, types
+from .alist import import_alist, read_alist
+from .coding import Block, Coding, Convolutional, Interleaver, cached, mismatch, puncture_period, shared, sharing
+from .commutator import Commutator
+from .diversity import Diversity
+from .factory import RS, Conv, Cyclic, Golay, Hamming, Repetition
 from .line import Line
 from .marker import Marker
+from .place import Place
+from .serial import find, init, load, locate, ls, names
 from .surround import Surround
 from .take import Take
-from .place import Place
+from .types import CodeType
+from .uncoded import Uncoded
 from .words import Words
-from .diversity import Diversity
-from .commutator import Commutator
-
-from .factory import Hamming, Repetition, RS, Conv, Cyclic, Golay
-from .alist import import_alist, read_alist
-from . import scram

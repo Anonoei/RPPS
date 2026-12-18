@@ -5,7 +5,6 @@ from ...symbol.mapping import hard_bits
 from .. import settings
 from ._window import digest, keep
 
-
 # --- Bit streams from symbols -------------------------------------------------------------------------
 
 def _constellation(c):
@@ -17,7 +16,7 @@ def diff_alphabets(constellation):
     """Phase-change alphabets a differential receiver of `constellation` would demap against: {name: Constellation}
 
     The PSK definitions with as many points (config/constellation/psk: QPSK is the pi/4-DQPSK alphabet, qpsk_axes 802.11b's;
-    a standard's labelling is a named map on them, not another file), and the constellation itself when 1 is one of its points
+    a standard's labeling is a named map on them, not another file), and the constellation itself when 1 is one of its points
     (DBPSK is BPSK)."""
     from ... import symbol
     c = _constellation(constellation)

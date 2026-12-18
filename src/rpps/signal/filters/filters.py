@@ -1,8 +1,9 @@
 import numpy as np
 
+from .filter import FIR
 from .impl.designer import designer
 from .impl.remez import remez as _remez
-from .filter import FIR
+
 
 class ConvFilter(FIR):
     __slots__ = ("filt")
@@ -17,7 +18,7 @@ class ConvFilter(FIR):
         return np.convolve(samples, self.filt, mode="valid")
 
 def low_pass(taps, cutoff, fs=None, window=np.hamming):
-    """Windowed-sinc low pass: `taps` coefficients, cut off at `cutoff` Hz of sample rate `fs` (None: normalised, Nyquist is 1)
+    """Windowed-sinc low pass: `taps` coefficients, cut off at `cutoff` Hz of sample rate `fs` (None: normalized, Nyquist is 1)
     window: a function of the length, e.g. np.hamming (default), np.blackman, or `kaiser_window(beta)`"""
     return ConvFilter(designer(taps, cutoff, fs=fs, pass_zero=True, window=window))
 
@@ -47,7 +48,7 @@ def kaiser_params(atten_db, width):
     return taps | 1, beta
 
 def low_pass_kaiser(cutoff, transition, atten_db=60, fs=1.0):
-    """Low pass that meets a specification: stopband `atten_db` down, the transition (Hz) centred on `cutoff`"""
+    """Low pass that meets a specification: stopband `atten_db` down, the transition (Hz) centered on `cutoff`"""
     taps, beta = kaiser_params(atten_db, transition/fs)
     return low_pass(taps, cutoff, fs, kaiser_window(beta))
 

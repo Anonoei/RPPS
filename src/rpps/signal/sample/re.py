@@ -3,8 +3,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from ...base import Meta
-from .sample import Sample
 from ..filters.impl.designer import designer
+from .sample import Sample
+
 
 class Resample(Sample):
     __slots__ = (
@@ -23,7 +24,7 @@ class Resample(Sample):
         # Cutoff is the Nyquist of the lower rate, at the up-sampled rate. Gain `up` makes up for the zero stuffing
         self.taps = self.up * designer(taps, 1/n, window=np.hamming, scale=True).astype(np.float64)
 
-    def run(self, samples):
+    def run(self, samples, st=None):
         raise NotImplementedError()
 
     def step(self, samples, st, meta: Meta):

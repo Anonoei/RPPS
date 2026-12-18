@@ -1,4 +1,4 @@
-# Profiles: framing and signalling
+# Profiles: framing and signaling
 
 The parts a profile is built from beyond a plain receive chain: sync words and preambles, OFDM maps, headers that
 drive other steps, branches, burst plans and messages in pieces. Read [Profiles](profiles.md) first;
@@ -15,13 +15,15 @@ of any width: 100 bytes are 200 hex digits.
 
 There are two places to find it, both after demodulation and before the FEC:
 
-- **Among bits:** `{"sync": "delimit", "sequence": "<word>", "length": <bits after it>, "keep": true, "polarity": true,
-  "errors": 40}` after the symbol mapping, then `{"code": "marker", "sequence": "<word>", "length": ...}` to strip it.
-  `errors` is how many of the word's bits may be wrong (`{"param": ...}` works too), and `polarity` matches the inverted
-  word too. Use this when the carrier leaves no ambiguity, or only an inversion (BPSK).
-- **Among symbols:** `{"sync": "frame", "sequence": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
+- **Among bits:** `{"sync": "find_word", "word": "<word>", "length": <bits after it>, "polarity": true, "errors": 40}`
+  after the symbol mapping. The word is taken off on receive and put before each frame on transmit; `"keep": true` leaves
+  it in the frame, and `"insert": false` is for a word some other step transmits. Without `length` a frame runs to the
+  next word, or to where a header's control says. `errors` is how many of the word's bits may be wrong (`{"param": ...}`
+  works too), and `polarity` matches the inverted word too. Use this when the carrier leaves no ambiguity, or only an
+  inversion (BPSK).
+- **Among symbols:** `{"sync": "find_word", "word": "<word>", "threshold": 0.3}` before the symbol mapping. The profile
   maps the word to symbols through its own steps, and the match measures the word's phase, so a QPSK or 8PSK carrier
-  left a quarter turn off is put right by the word. Its tolerance is the normalised correlation `threshold`: random
+  left a quarter turn off is put right by the word. Its tolerance is the normalized correlation `threshold`: random
   data correlates about 1/sqrt(symbols), 0.05 for a 400-symbol word.
 
 How many errors to allow: as many as the word's own bit errors need, but no more than random bits could match.
@@ -34,9 +36,48 @@ assert rp.sync.word_errors(800, 1e-9) == 314                  # 100 bytes: 314 w
 assert rp.sync.word_errors(32, 1e-3, positions=8160) == 1     # a 32-bit ASM searched over a CCSDS frame
 ```
 
+The first bound is the word's own bit errors: a rule too strict misses it. `rp.sync.solve_word` weighs both at a bit
+error rate, for "at most so many bits wrong", "so many bits right in a row" and the two together, and picks the rule that
+misses least; a `delimit` step takes them as `errors` and `run`
+(`rpps syncword 0x1ACFFC1D --ber 0.02 --places 8160` prints the table):
+
+```python
+plan = rp.sync.solve_word(32, ber=0.02, positions=8160)
+assert plan.count.errors == 1 and plan.count.miss > 0.13     # the count alone: 13% of words missed
+assert plan.best == plan.joint and plan.best.miss < plan.count.miss
+assert plan.best.false_alarm < 1e-3
+```
+
 For an unknown signal, `rp.analysis.framing.payload.fixed_word(bits)` finds such a word blind among demodulated bits
 (bit errors and all). It gives the word, its period, and the bits each frame's copy differs by, with an `errors` to
 start from. `rp.analysis.framing.frames.find(symbols)` does the same among symbols.
+
+### The same, said once
+
+Where the word comes every `length` symbols and everything is read with one constellation, a `framed` step stands for the
+frame sync, the constellation, the delimiter and the marker, with the lengths worked out:
+
+```json
+{"framed": {"constellation": "qpsk", "word": 4175250008, "bits": 32, "length": 8160, "threshold": 0.93, "errors": 3},
+ "id": "uw"}
+```
+
+`length` counts symbols, the word's included; the next step reads the frame's bits without the word. A word that is known
+as symbols is written as their labels instead of `word` and `bits` (`"symbols": [7, 2, 2, 5]`). A word that may start part
+way into a symbol, because the framing was laid over bits, takes `"unaligned": true`. Further keys of the frame sync go
+under `"frame"` (`{"cfo": "track"}`). The steps it gives are `uw`, `uw.map`, `uw.delimit` and `uw.marker`.
+
+## One profile after another
+
+A deframer that reads decoded bits is a profile of its own, and follows any profile that decodes them:
+
+```json
+{"steps": [{"profile": "my/tpc34"},
+           {"profile": "my/frame/e1", "id": "e1", "args": {"slot": 3}}]}
+```
+
+Each named profile's steps stand in its place, loaded with its `args`, and their controls come with them. A step id both
+use becomes `e1.<id>` in the second.
 
 ## A preamble that says what follows
 
@@ -44,10 +85,10 @@ A frame sync can look for several words at once and say which it found. Each alt
 matched is published with the frame as `word`, with its own fields, so `controls` drive the steps after it from a table,
 the same way a header's fields do:
 
-- `"sequences": {"bs_voice": "dmr_bs_voice", ...}`: words given as bits, mapped to symbols by the profile's own steps
+- `"words": {"bs_voice": "dmr_bs_voice", ...}`: words given as bits, mapped to symbols by the profile's own steps
   (DMR's eight sync patterns: voice or data, base station or mobile).
 - `"zc": {"roots": [25, 29, 34], "length": 63, "shifts": [0]}`: a set of Zadoff-Chu sequences, published with `root`
-  and `shift`. One complex sequence alone is a definition of type `zc` named by `"sequence"`.
+  and `shift`. One complex sequence alone is a definition of type `zc` named by `"word"`.
 - `"before": 54, "length": 132`: the frame starts that many symbols ahead of its word (a sync word in the middle of a
   burst) and is that long; `length` can be driven by a control too.
 - Real levels (an FM discriminator's) stay real, and the match's phase is a polarity. `"scale": true` puts the levels
@@ -60,9 +101,9 @@ the same way a header's fields do:
 - `"classify": ["psk/qpsk", "psk/8psk"]`: when the word does not say the modulation, each frame's symbols are scored
   against the candidates and the best published as `modulation`.
 
-On transmit, `{"symbol": "marker", "zc": {"length": 63, "root": 25}}` puts known symbols before each frame (its `root`,
-`shift` or `sequence` set per frame by a control), and strips them on receive. `{"symbol": "puncture", "every": 36,
-"at": [35]}` drops a symbol at those places of every period (P25's status symbols) and puts `value` there on transmit.
+On transmit, `{"code": "insert", "zc": {"length": 63, "root": 25}}` puts known symbols before each frame (its `root`,
+`shift` or `word` set per frame by a control), and strips them on receive. `{"code": "take", "every": 36,
+"drop": [35]}` drops a symbol at those places of every period (P25's status symbols) and puts `value` there on transmit.
 
 ```python
 --8<-- "examples/zc_modes.py"
@@ -96,7 +137,7 @@ reserved or empty, with the known cells' values. A profile names it in each step
 | `{"sync": "ofdm", "method": "pilots", "map"}` | whole subcarriers of offset and the pilot pattern's phase |
 | `{"sync": "ofdm", "method": "frame", "map"}` | before the FFT: frames found by a known symbol (a phase reference), the offset taken off |
 | `{"sync": "preamble", "map", "symbols"}` | in a burst: timing (and with `repeat`, offset) from the map's preamble symbols |
-| `{"sync": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
+| `{"sync": "equalize", "method": "pilots", "map"}` | the channel from pilots or a preamble taken off, each cell weighted by \|H\|^2 for the demapper |
 | `{"symbol": "carriers", "map"}` | carrier values <-> data symbols, in time or frequency differential where the map says |
 
 Rates a header sets are driven as any (`controls`); a burst's steps may end in branches (a header branch driving a data
@@ -105,12 +146,12 @@ step).
 
 Several receive antennas are a block (n, antennas) ([`rpps.base`](../api/base.md), Several channels): `"per_channel":
 true` runs a step on each, `{"sync": "ports", "map", "ports"}` estimates every transmit port's channel from per-port
-maps, `{"symbol": "port_carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
+maps, `{"symbol": "carriers"}` takes the data cells, and `{"sync": "spatial"}`, `{"symbol": "spacetime"}`,
 `{"symbol": "layers"}` and `{"symbol": "spatial_demap"}` detect. A burst's preamble is found over all antennas at once
 (`ieee80211n/ht_mixed` with `antennas` set reads up to four streams).
 
 The shipped `ieee80211a/ofdm`, `dvbt/native` and `dab/mode1` (DAB+, [its sub-channel found by the
-FIC](#signalling-that-places-what-follows)), transmitted and received:
+FIC](#signaling-that-places-what-follows)), transmitted and received:
 
 ```python
 --8<-- "examples/ofdm_links.py"
@@ -162,7 +203,7 @@ A header that is all its branch takes of a frame still drives the later branches
 An FFT size, a guard interval or a resource map shapes the whole chain, so no header can change it mid-stream.
 `"detect"` finds such params once: every combination of their choices is tried on the first window of samples, the one
 whose messages check out is taken, and its receiver starts at that window's first sample ([the
-rules](../api/profile.md)). `"learn"` also takes params from the signalling the probe read. A param given to `load` is
+rules](../api/profile.md)). `"learn"` also takes params from the signaling the probe read. A param given to `load` is
 not searched. `dvbt/auto`, `dvbt2/auto`, `isdbt/auto`, `dab/auto` and `drm/am` find themselves this way:
 
 ```python
@@ -177,11 +218,11 @@ assert not isinstance(known, rp.profile.DetectRunner)
 A call of such a receiver gives a list (the outputs of the chosen chain, empty while it searches); `found` holds the
 params in use.
 
-## Signalling that places what follows
+## Signaling that places what follows
 
 Where a header says which items are whose (a multiplex's sub-channel, a physical layer pipe), a branch's `take` names
 the step that read it and works its ranges out frame by frame, `{"calc"}` expressions over that step's fields (and a
-table's row, and constants under `"values"`); `"delay": 1` is signalling that describes the next frame:
+table's row, and constants under `"values"`); `"delay": 1` is signaling that describes the next frame:
 
 ```json
 {"branch": "channels", "frame": {"param": "mode.items"},
@@ -220,18 +261,18 @@ A profile with a branch step can transmit (`rpps trace` says whether one does): 
 send each packet as a frame of its kind's branch (`--field fs.word=bs_data`).
 
 A frame whose ranges are unknown or don't fit is not read, and reported (`stream.control.reports`, `"take"`). What else
-signalling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
+signaling needs ([`rpps.profile.branch`](../api/profile.md), `rpps.profile.control`, `rpps.link.header`):
 
 | Need | Write |
 |---|---|
-| signalling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
+| signaling repeated every frame drives codes only when it changes | `"on_change": true` in the controls entry |
 | each frame's length in the branch's own steps | a controls entry keyed by the branch step's id: `"items"`, `"frame"` |
 | "else": the frames whose header did not read | `"publish": ["failed"]` on the header, `select` `"not ok"`, `"fresh"` |
 | fields carried in the payload, once its check has passed | `"publish": ["payload"]` on the header |
 | records among many (the wanted sub-channel's) | `{"link": "packets"}` to cut them, `idle` on a param or a header's `select` |
 | a frame cut where its header lists, each piece checked | `{"link": "packets", "cuts": [...], "check": ...}` |
-| a superframe found by its header's check word | `{"sync": "align", "check": {"crc", "over", "field"}, "stride"}` |
-| addresses that skip the signalling cells | `"within"` in the `take`: the address space the ranges count in |
+| a superframe found by its header's check word | `{"sync": "find_period", "check": {"crc", "over", "field"}, "stride"}` |
+| addresses that skip the signaling cells | `"within"` in the `take`: the address space the ranges count in |
 | a size from one header, a place from another | `"step"`: a list |
 | the whole frame read with what its first symbols said | `"at": "frame"` in the controls entry |
 
@@ -279,11 +320,11 @@ carriers cuts each burst on its own carrier, and with a plan names its place:
 - `{"sync": "burst", "carriers": [{"freq", "width", "rate"}, ...], "sps": 4}`: bursts on many carriers of one wideband
   capture, each carrier brought to baseband at `sps` samples a symbol (`rp.sync.Bursts`). Each burst's fields
   (`carrier`, `freq`, `start`) reach the steps after it; its type comes from its unique word (a frame sync with
-  `sequences`), its length and code from a table keyed on the word.
+  `words`), its length and code from a table keyed on the word.
 - `"plan": "<name>"` (or `control(plan=...)`): each burst is placed in the plan (`superframe`, `frame`, `slot`,
   `tx_type`, `assignment`), and its decoded messages carry those under `fields["burst"]`. The plan's time in the capture
   (its origin) is given, or found: the bursts vote for it, and their unique words keep it there (the clock is tracked).
-  `"gate": "plan"` cuts every slot the plan gives, whether its energy shows or not.
+  `"by": "plan"` cuts every slot the plan gives, whether its energy shows or not.
 - Transmitting, the plan places each burst: `tx(data, fields={"superframe", "frame", "slot"})`.
 - When a burst's type changes more than a few parameters (its layout, unique word, code and lengths together), the
   burst step's controls entry loads the steps after it for each burst: `"controls": {"burst": {"params": {"waveform":
@@ -298,8 +339,12 @@ A plan (`rpps.plan`) comes from where the network keeps it:
 - **A definition**, `config/plan/<family>/<name>.json`, in the same model: a standard's fixed structure, a test. A
   sequence's `hop` moves its frames from channel to channel (an expression); a
   frame's `repeat` and `every` make a train of bursts.
+- **From what the senders reserve**, where each transmission says which slots its sender will use next (a
+  self-organising TDMA): `b = rp.plan.builder("ais/sotdma")`, `b.feed(message, Fs)` for each message of the channel,
+  and `b.plan` has the reserved slots, each under its station.
 - **Learned from the bursts**, when the forward link is not heard: `rp.analysis.burst.learn_plan(bursts)` finds
-  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`).
+  the BTU, the frame and the slots, and saves a definition (`.save(name, dir)`). A network that hops is learned as
+  its dwell and a `hop` over the channels in the order it visits them.
 
 Whether a plan, from anywhere, explains the bursts: `rp.analysis.burst.check_plan(plan, bursts)` fits its origin
 and clock to them and puts each in a slot of its carrier (in a slot of its kind, another kind's, overrunning it, or
@@ -369,9 +414,9 @@ Slow telegraphy and broadcast data need few steps of their own, each generic and
 | Step | Does | Used by |
 |---|---|---|
 | `{"sync": "startstop", "data": 5, "stop": 1.5, "mark": 1}` | asynchronous characters from a discriminator's levels, each on its own start edge (`rpps.sync.StartStop`) | `rtty/ita2` |
-| `{"sync": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
-| `{"sync": "align", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
-| `{"code": "words", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
+| `{"sync": "timing", "method": "runs", "unit": [0.025, 0.2]}` | on-off keying redrawn on its dot grid, the dot estimated from the run lengths (`rpps.sync.RunTiming`) | `morse/ook` |
+| `{"sync": "find_period", "check": {...}}` | block boundaries found by validity: a code's parity and offset words, a constant weight, a unit repeated further on, the majority of copies (`rpps.sync.checks`) | `rds/groups`, `gps/lnav`, `sitor/b` |
+| `{"code": "fec", "name": "rds"}` | check words whose parity may follow the word before, offset words in a cycle (config/fec/words, `rpps.code.words`) | `rds/groups`, `gps/lnav` |
 | `{"code": "diversity", "unit": 7, "step": 2, "copies": [0, 5], "weight": 4}` | copies sent apart, combined (`rpps.code.Diversity`) | `sitor/b` |
 | `{"link": "text", "name": "ita2"}` | characters by an alphabet (config/alphabet), text in messages (`rpps.link.text`) | `rtty/ita2`, `psk31/bpsk`, `morse/ook`, `sitor/b` |
 
@@ -421,8 +466,8 @@ one branch:
     "from": "baud",
     "default": "1000000",
     "branches": {
-      "1000000": [{"code": "conv", "name": "k7_171_133/1_2"}],
-      "2000000": [{"code": "conv", "name": "k7_171_133/3_4"}]
+      "1000000": [{"code": "fec", "name": "k7_171_133/1_2"}],
+      "2000000": [{"code": "fec", "name": "k7_171_133/3_4"}]
     }
   }
 ]
@@ -441,12 +486,12 @@ A choice with none of those fields is compared by its name (`"9600"`, `"0p20"`).
 **A param with `"reach": true`** is a range of carrier offsets the profile searches by its own sync signals (a cell
 search). A blind search that found no sync in a candidate's channel runs it again with the param as wide as the channel
 leaves room about the box, at most `settings.framed.REACH`: where a signal's sync is sparse in time (an NR cell's SS/PBCH
-block), the survey's box is a fragment of it and its centre is off by more than the default.
+block), the survey's box is a fragment of it and its center is off by more than the default.
 
 **A branch with `"from"`** is a param of the branch's name whose choices are its branches: `load(name, coding="2000000")`
 sets it, and a search tries it like any other. The chosen branch's steps stand where the branch step is, so steps may
 follow it and a branch may be empty. It takes `"default"` (the first branch where not said), `"identify"`, `"comment"`
-and `"when"`. A [branch step without `"from"`](#signalling-that-places-what-follows) is another thing: it runs every branch and ends the chain.
+and `"when"`. A [branch step without `"from"`](#signaling-that-places-what-follows) is another thing: it runs every branch and ends the chain.
 
 **Who picks.** A blind search tries the one choice picked; where nothing matches, or that was not measured, it tries
 them all. `rp.profile.Decoder` takes `bw`, `cf` and `baud` as it is given them, and measures the modulation, the roll-off

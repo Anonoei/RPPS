@@ -1,14 +1,14 @@
 """Link transform: data bits <-> packets: framing (HDLC, byte stuffing) and integrity checks (CRC, composite, checksum), defined in
 config/crc, config/frame and config/header/link; packet compression in config/compression. Decoding refuses channel bits: decode them first (or `rp.code.Uncoded()` for no FEC)
 
-A link header decodes packets too: a header inside a frame's payload (`{"link": "frame"}` then `{"link": "header"}`, the
+A link header decodes packets too: a header inside a frame's payload (`{"link": "framing"}` then `{"link": "header"}`, the
 frame step's `frame` and `frame_bits` driving the header's `frame` and `length`) strips a frame's own header and reads it.
 
 Packets that cross frames (`rpps.link.packets`, `{"link": "packets"}`): a stream of packets in fixed frames' data fields,
 cut back out by a pointer (CCSDS first header pointer, DVB-S2 SYNCD) and each packet's length, per channel; or one
 frame cut at the offsets its header lists (`cuts`), each piece checked.
 
-Records behind checked delimiters (`rpps.link.delimited`, `{"link": "delimited"}`): an aggregate frame's records, each
+Records behind checked delimiters (`rpps.link.delimited`, `{"link": "split"}`): an aggregate frame's records, each
 after a short header with its length and check; a damaged one costs its record alone.
 
 Messages split across frames (`rpps.link.reassemble`, `{"link": "reassemble"}`): fragments that each say where they
@@ -31,20 +31,18 @@ fragmented where they don't fit (`{"link": "encapsulation", "name": "gse"}`).
 Captures (`rpps.link.capture`): a profile's messages as packets of a link type (config/linktype), for Wireshark and
 interfaces (rpps.source.PcapSink, rpps.source.Tun), each rule with its inverse for transmitting.
 """
-from .crc import crc
-from .hdlc import hdlc
-from . import check
-from .checksum import checksum
+from . import capture, check, lzs
 from .bytestuff import bytestuff
-from .encap import Encap, CRC, Frame
-from .header import Header
-from . import lzs
+from .capture import Capture, Captures, LinkType, Packet, linktype
+from .checksum import checksum
 from .compression import Compression
 from .context import HeaderCompression
-from .payload import PayloadCompression
-from .serial import ls, load, root
-from .text import Alphabet, Text, alphabet
-from . import capture
-from .trailer import Trailer
+from .crc import crc
+from .encap import CRC, Encap, Frame
 from .encapsulation import Encapsulation, load_encapsulation
-from .capture import LinkType, linktype, Capture, Captures, Packet
+from .hdlc import hdlc
+from .header import Header
+from .payload import PayloadCompression
+from .serial import load, ls, root
+from .text import Alphabet, Text, alphabet
+from .trailer import Trailer

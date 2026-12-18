@@ -24,3 +24,13 @@ def test_a_change_picks_its_own():
     assert tests == [f"tests/unit/analysis/{p}" for p in ("identify", "spectrum")]
     assert "ident" in accuracy and not speed
     assert CHECK["plan"](["src/rpps/_config/paths.py", "src/rpps/sync/costas.py"])[0] == ["tests/unit"]
+
+
+def test_narrow_follows_a_definition_to_its_profiles_tests():
+    path = "config/plan/builder/tetra/uplink.json"
+    texts = {path: "{}", "config/profile/tetra/uplink.json": '{"plan": "tetra/uplink"}',
+             "config/profile/aprs/afsk1200.json": "{}", "config/sequence/other.json": "{}"}
+    tests = {"tests/unit/a/test_a.py": 'load("tetra/uplink")', "tests/unit/a/test_b.py": "load('aprs/afsk1200')"}
+    assert CHECK["profiles_using"](path, texts) == ["tetra/uplink"]
+    assert CHECK["narrowed"](path, texts, tests) == ["tests/unit/a/test_a.py"]
+    assert CHECK["narrowed"]("config/sequence/other.json", texts, tests) is None

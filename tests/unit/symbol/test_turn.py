@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from rpps.symbol import Turn
 
+
 def test_round_trip_and_the_two_sets():
     rng = np.random.default_rng(0)
     c = rp.symbol.load("psk/qpsk_axes")

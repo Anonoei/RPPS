@@ -3,10 +3,12 @@ from itertools import combinations
 
 import numpy as np
 
-from ... import _accel
-from .code_type import register
-from .rs import rs, _int
+from ... import _accel, _strings
 from .. import settings
+from .code_type import register
+from .rs import _int, rs
+
+_s = _strings.of(__name__)
 
 @register("rs_soft")
 class rs_soft(rs):
@@ -54,7 +56,7 @@ class rs_soft(rs):
     @classmethod
     def from_encoder(cls, log, enc, **kw):
         if not isinstance(enc, rs):
-            raise ValueError(f"rs_soft decodes a Reed-Solomon code, not {type(enc).__name__}")
+            raise ValueError(_s.rs_soft_decodes_a_reed_solomon(type_enc_name=type(enc).__name__))
         beta = None
         if enc.basis == "dual": # The power of alpha the dual basis was made from
             beta = next(b for b in range(1, 2**enc.m - 1) if _same_basis(enc, b))
@@ -68,7 +70,7 @@ class rs_soft(rs):
         self.trials, self.chase, self.factor = int(trials), int(chase), float(factor)
         self.margin, self.seed = margin, int(seed)
         if self.trials < 0 or not 0 <= self.chase <= settings.rs_soft.MAX_CHASE or self.factor <= 0:
-            raise ValueError(f"rs_soft: trials of 0 or more, chase 0..{settings.rs_soft.MAX_CHASE}, factor above 0")
+            raise ValueError(_s.rs_soft_trials_of_0_or(settings_rs_soft_max_chase=settings.rs_soft.MAX_CHASE))
 
     def _likelihoods(self, x, symbols):
         """Log posteriors (W, den, 2^m) of each sent symbol's value (as its bits spell it)"""

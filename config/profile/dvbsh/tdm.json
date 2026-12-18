@@ -3,23 +3,30 @@
     "DVB-SH TDM (the satellite's single carrier): SH frames of PL slots of 2176 symbols (two pilot fields of 80 before",
     "sub-slots of 1008), each slot scrambled from the start (the sequence of DVB-S2, n = 0).",
     "A frame is found by its start word, sent as the payload is.",
-    "Its first 3 capacity units are the start word and the signalling field (turbo coded at rate 1/5);",
-    "then whole turbo words through the time interleaver, then padding. The signalling field (given as a message;",
+    "Its first 3 capacity units are the start word and the signaling field (turbo coded at rate 1/5);",
+    "then whole turbo words through the time interleaver, then padding. The signaling field (given as a message;",
     "its version 0) says the puncturing pattern, the frame width and the time interleaver, and drives them:",
     "each frame's words are the ones it says, and a change starts the interleaver again.",
     "Out come the transport packets (less their sync byte, their CRC-16 checked) of EFRAMEs whose header checks.",
     "The modulation and the frame length (frame_cus, which the frame sync needs before it reads anything:",
-    "a frame whose signalling says it holds more is not read, and reported) are parameters.",
+    "a frame whose signaling says it holds more is not read, and reported) are parameters.",
     "Nothing after the interleaver comes out until its longest delay has passed. Not read:",
     "the low latency extension's second multiplex, SHIP's physical services (every EFRAME's packets come out",
     "together). Synthetic tests only"
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.6; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "identify": false,
   "idle": {
-    "branch": "data",
-    "unit": {"bits": 1496, "head": "0x1FFF10", "fill": 255},
+    "branches": {"data": {"unit": {"bits": 1496, "head": "0x1FFF10", "fill": 255}}},
     "comment": [
       "null transport packets (less their sync byte) at the end, until the time interleaver has given out the data"
     ]
@@ -32,9 +39,7 @@
     "fields": {
       "signalling": {"frame_width_cus": 24, "punct_pat_id": 10, "common_multiplier": 1, "late_taps": 48, "slices": 1}
     },
-    "comment": [
-      "short SH frames (24 capacity units), the signalling field saying them; the time interleaver fills first"
-    ]
+    "comment": "short SH frames (24 capacity units), the signaling field saying them; the time interleaver fills first"
   },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
@@ -85,15 +90,14 @@
     {"sync": "timing"},
     {"sync": "carrier", "id": "carrier", "order": {"param": "modulation.order"}},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "frame",
       "word": "0xF3484536B855DF1B6FD32468F368BC5A6CD02627074CB0A41197970508F31EDDACCF9E4F",
-      "bits": 288,
       "length": {"expr": "frame_cus*2016//modulation.bits//2016*2176"},
       "cfo": "track"
     },
     {
-      "symbol": "scramble",
+      "code": "scramble",
       "id": "plscram",
       "sequence": "dvbs2_pl",
       "args": {"n": {"param": "code"}},
@@ -129,12 +133,12 @@
       "known": [{"range": [0, 288], "sequence": {"step": "frame"}}, {"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "signalling": [
-          {"code": "block", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
+          {"code": "fec", "id": "sfturbo", "name": "turbo/dvbsh_signalling"},
           {"link": "header", "id": "signalling", "name": "dvbsh_signalling", "select": {"version": 0}}
         ],
         "data": [
           {"code": "interleave", "id": "time", "name": "forney/dvbsh"},
-          {"code": "block", "id": "turbo", "name": "turbo/dvbsh"},
+          {"code": "fec", "id": "turbo", "name": "turbo/dvbsh"},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
           {
             "link": "header",

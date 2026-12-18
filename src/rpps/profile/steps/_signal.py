@@ -1,7 +1,9 @@
 """signal steps (receive only, but a known rotation, shift by `cycles`, and a subcarrier's phase modulation)"""
-from ... import _config
+from ... import _config, _strings
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _one, _need, declare_steps, step_class
+from ._core import STAGE, _need, _one, declare_steps, register_step, step_class
+
+_s = _strings.of(__name__)
 
 
 @register_step("signal", "filter")
@@ -15,7 +17,7 @@ def _shift(kind, spec, rep, ctx):
     transmitter applies: its exact inverse, from `phase` turns at the first sample"""
     from ... import signal
     if ("freq" in spec) == ("cycles" in spec):
-        raise ConfigError("signal shift: `freq` [Hz] or `cycles` (turns a sample), one of the two")
+        raise ConfigError(_s.signal_shift_freq_hz_or_cycles())
     phase = spec.get("phase", 0.0)
     if "cycles" in spec:
         c = spec["cycles"]
@@ -34,9 +36,17 @@ def _subcarrier(kind, spec, rep, ctx):
 @register_step("signal", "resample")
 @_one
 def _resample(spec, ctx):
-    """Rational resampling by up/down (a capture at 2.5 MS/s to 4 samples a symbol at 500 kBd: up 4, down 5)"""
+    """Rational resampling by up/down (a capture at 2.5 MS/s to 4 samples a symbol at 500 kBd: up 4, down 5). "taps": 0, with
+    `down` alone: no filter, every down-th sample kept, from sample `first`"""
     from ... import signal
-    return signal.sample.re.Polyphase(_need(spec, "up", "signal resample"), _need(spec, "down", "signal resample"), spec.get("taps"))
+    up, down = spec.get("up", 1), _need(spec, "down", "signal resample")
+    if spec.get("taps") == 0:
+        if up != 1:
+            raise ConfigError(_s.signal_resample_without_a_filter_taps())
+        return signal.sample.down.Decimate(down, spec.get("first", 0))
+    if "first" in spec:
+        raise ConfigError(_s.signal_resample_first_is_for_keeping())
+    return signal.sample.re.Polyphase(up, down, spec.get("taps"))
 
 @register_step("signal", "channelize")
 @_one
@@ -49,7 +59,7 @@ def _channelize(spec, ctx):
 def _designed_fir(kind, spec, rep, ctx):
     """A windowed FIR designed in Hz from the stream's sample rate: {"signal": "lowpass", "cutoff": 100e3, "taps": 101} or
     {"signal": "bandpass", "cutoff": [50e3, 150e3], "transition": 20e3, "atten_db": 60} (a Kaiser window meeting that)"""
-    from ...signal.filters.serial import windowed_taps, Designed
+    from ...signal.filters.serial import Designed, windowed_taps
     obj = _config.Keys({k: v for k, v in dict.items(spec) if k != "signal"}, read=getattr(spec, "read", None)) # (what the
     obj["pass"], obj["units"] = kind, "hz"                                                                         # design reads is the step's)
     _need(obj, "cutoff", f"signal {kind}")
@@ -71,8 +81,9 @@ declare_steps("signal",
     highpass=_FIR,
     bandpass=_FIR,
     bandstop=_FIR,
-    resample={"up": "int! interpolation", "down": "int! decimation", "taps": "int|list the polyphase filter"},
-    channelize={"freq": "float the channel's centre [Hz]", "width": "float! its width [Hz]",
+    resample={"up": "int interpolation (1)", "down": "int! decimation", "taps": "int|list the polyphase filter; 0: none",
+    "first": "int without a filter: the first sample kept"},
+    channelize={"freq": "float the channel's center [Hz]", "width": "float! its width [Hz]",
     "oversample": "float output rate, in widths"},
     shift={"freq": "float frequency shift [Hz] (or cycles)", "cycles": "float turns a sample (or freq): transmitted too",
            "phase": "float turns at the first sample"},
@@ -80,10 +91,6 @@ declare_steps("signal",
                 "phase": "float the subcarrier's turns at the first sample"})
 
 # ---- the steps that are one class: their keys are its arguments, the defaults its own (rpps.profile.steps._core)
-
-step_class("signal", "decimate", "signal.sample.down.Decimate",
-    "",
-    {"ratio": "int! keep one sample in this many", "offset": "int the first kept"})
 
 step_class("signal", "dc_block", "signal.DCBlock",
     "",

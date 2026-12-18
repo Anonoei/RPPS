@@ -13,6 +13,14 @@
   ],
   "ref": "ETSI EN 302 583 V1.2.1 5.1-5.5, 5.7; ETSI TS 102 584 V1.3.1 7.2.3.3",
   "tags": ["dvb-sh"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "loopback": {
     "params": {"mode": "1k", "start": "tps"},
     "branches": {"data": 23936},
@@ -144,17 +152,11 @@
     "min_samples": "mode.n*600",
     "comment": "baud: the subcarrier spacing (Fs 64/7 MS/s for 8 MHz channels, 40/7 for 5 MHz, 64/35 for 1.7 MHz)"
   },
+  "defaults": {"map": {"name": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}}},
   "steps": [
     {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"expr": "mode.n//guard.d"}},
-    {"wave": "ofdm", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}, "back": 8},
-    {
-      "sync": "ofdm",
-      "id": "pilot_phase",
-      "method": "pilots",
-      "map": {"expr": "'dvbt/' + mode"},
-      "args": {"cp": {"expr": "mode.n//guard.d"}},
-      "shifts": {"param": "shifts"}
-    },
+    {"wave": "ofdm", "back": 8},
+    {"sync": "ofdm", "id": "pilot_phase", "method": "pilots", "shifts": {"param": "shifts"}},
     {
       "sync": "ofdm",
       "id": "sh_frame",
@@ -165,10 +167,10 @@
       "frame": 68,
       "start": "first",
       "where": "(2*b[23] + b[24]) % min(m, 4) == 0 and (m < 4 or b[35] == 0 and b[103] == 0)",
-      "span": 2,
+      "span_symbols": 2,
       "values": {"m": {"expr": "mode.frames*2//(2 if hierarchy.tps else constellation.bits)"}}
     },
-    {"sync": "pilots", "map": {"expr": "'dvbt/' + mode"}, "args": {"cp": {"expr": "mode.n//guard.d"}}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots"},
     {
       "symbol": "carriers",
       "map": {"expr": "'dvbt/' + mode"},
@@ -203,7 +205,7 @@
         }
       }
     },
-    {"symbol": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
+    {"code": "interleave", "name": {"expr": "'block/dvbt_symbol_' + mode"}},
     {"symbol": "constellation", "when": "hierarchy == 'none'", "name": {"expr": "'qam/dvbt2_' + constellation"}},
     {"symbol": "constellation", "when": "hierarchy != 'none'", "name": {"expr": "'qam/dvbt_16qam_alpha' + hierarchy"}},
     {
@@ -235,7 +237,7 @@
       "known": [{"after": "data", "scramble": "additive/dvbs2_bb"}],
       "branches": {
         "data": [
-          {"code": "block", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
+          {"code": "fec", "id": "turbo", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
           {"code": "scramble", "id": "escram", "name": "additive/dvbs2_bb", "length": 12282},
           {
             "link": "header",
@@ -283,7 +285,7 @@
             "count": {"expr": "pattern.data*2016"},
             "fill": "additive/dvbs2_bb"
           },
-          {"code": "block", "id": "turbo_hp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
+          {"code": "fec", "id": "turbo_hp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern"}}},
           {"code": "scramble", "id": "escram_hp", "name": "additive/dvbs2_bb", "length": 12282},
           {
             "link": "header",
@@ -321,7 +323,7 @@
             "count": {"expr": "pattern_lp.data*2016"},
             "fill": "additive/dvbs2_bb"
           },
-          {"code": "block", "id": "turbo_lp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern_lp"}}},
+          {"code": "fec", "id": "turbo_lp", "name": "turbo/dvbsh", "args": {"pattern": {"param": "pattern_lp"}}},
           {"code": "scramble", "id": "escram_lp", "name": "additive/dvbs2_bb", "length": 12282},
           {
             "link": "header",

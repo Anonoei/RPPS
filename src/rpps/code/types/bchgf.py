@@ -2,11 +2,13 @@ import functools
 
 import numpy as np
 
-from ... import _accel
-from .. import settings
-from .code_type import CodeType, register
+from ... import _accel, _cache, _strings
 from ...math import cyclic
 from ...math.gf import GF
+from .. import settings
+from .code_type import CodeType, register
+
+_s = _strings.of(__name__)
 
 @register("bch")
 class bchgf(CodeType):
@@ -27,7 +29,7 @@ class bchgf(CodeType):
         self.size, self.exp, self.log = self.gf.size, self.gf.exp, self.gf.log
         self.gen = _generator(m, poly, t)
         if len(self.gen) - 1 != n - k:
-            raise ValueError(f"BCH generator has degree {len(self.gen)-1}, but n-k={n-k}")
+            raise ValueError(_s.bch_generator_has_degree_but_n(len_gen=len(self.gen) - 1, n_k=n - k))
 
     def mul(self, a, b):
         return self.gf.mul(a, b)
@@ -81,7 +83,7 @@ class bchgf(CodeType):
         found = cyclic.correct(self.gf, S, self.den, 2*self.t, self.t, fcr=1, binary=True)
         return None if found is None else found[0]
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("TABLE")
 def _generator(m, poly, t):
     """Binary generator polynomial of the t-error BCH code over GF(2^m), highest degree first (cached: read-only)"""
     gf = GF(m, poly)
@@ -102,7 +104,7 @@ def _generator(m, poly, t):
     g.flags.writeable = False
     return g
 
-@functools.lru_cache(maxsize=settings.bchgf.CACHED)
+@_cache.cached("BIG") # (a DVB-S2 frame's is 12-30 MB)
 def _parity(m, poly, t, k):
     """Parity block of the systematic encoder: row i is x^(r+k-1-i) mod g(x), float32 (k, r) for a product with the message
 

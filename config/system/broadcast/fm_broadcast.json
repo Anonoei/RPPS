@@ -1,10 +1,18 @@
 {
   "comment": [
     "FM broadcast: what the identifier matches a measured signal against (FM, 150 kHz to 260 kHz wide);",
-    "recognised by its features only: no profile receives it"
+    "recognized by its features only: no profile receives it"
   ],
   "ref": "ITU-R BS.450",
   "title": "FM broadcast",
+  "link": {
+    "access": "scpc",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "features": {
     "modulation": ["fm"],
     "bandwidth": {"range": [150000.0, 260000.0]},

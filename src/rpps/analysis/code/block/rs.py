@@ -14,17 +14,17 @@ What is needed: the length n, from `lengths` (hints, the frame period of the bit
 exhaustively; at least `words` + 2 codewords of bits with few errors. Symbol interleaving (depth I: codeword bytes every
 I-th byte) is undone by `depths`.
 """
-import functools
 import math
 
 import numpy as np
 
+from .... import _cache
 from ....events import checkpoint
-from ...result import Hypothesis, Guess
-from ...framing.bits import frame_length
-from ....math.prob import deviance_z
 from ....math.gf import GF
+from ....math.prob import deviance_z
 from ... import settings
+from ...framing.bits import frame_length
+from ...result import Guess, Hypothesis
 
 PRIMITIVE = (0x11D, 0x12B, 0x12D, 0x14D, 0x15F, 0x163, 0x165, 0x169, 0x171, 0x187, 0x18D, 0x1A9, 0x1C3, 0x1CF, 0x1E7, 0x1F5)
 _REV = np.array([int(f"{i:08b}"[::-1], 2) for i in range(256)], dtype=np.uint8)
@@ -72,7 +72,7 @@ def _mul_tables(EXP, LOG, power):
     e = (LOG[p, by] + (np.arange(255)*power)[None, :, None]) % 255
     return np.where(by == 0, 0, EXP[p, e]).astype(np.uint8)
 
-@functools.lru_cache(maxsize=4)
+@_cache.cached("TABLE")
 def _by_beta(exp, log):
     """`_mul_tables` at power 1 of the fields with these EXP and LOG (as bytes): kept, a search asks it at every length"""
     EXP = np.frombuffer(exp, np.int64).reshape(-1, 510)
@@ -113,8 +113,8 @@ def _count_zeros(V, n, EXP, LOG, words):
 
 def _verify(stream, n, k, poly, fcr, prim, phase, invert, words=64):
     """Words at this alignment whose syndromes are all zero (one repeated value doesn't count), out of how many"""
-    from ....logger import Logger
     from ....code.types.rs import rs
+    from ....logger import Logger
     code = rs(Logger().Child("blind-rs", 0), k, n, 8, poly, fcr, prim)
     seg = stream[phase:]
     W = min(words, len(seg)//n)

@@ -8,7 +8,7 @@ The radio's own bursts (Inventory.artifact) and those under MIN_FRAMES frames (a
 (Inventory.close_gaps: an on-off keyed packet's pulses). Then, while bursts are left:
   1. width: the width most bursts share (within WIDTH_TOL of it) and the bursts that have it: one system's bursts have
      one occupied width, whatever their lengths (packets of several sizes) or channels;
-  2. channels: their centres clustered (a gap of half the width parts two channels), each channel the median of its
+  2. channels: their centers clustered (a gap of half the width parts two channels), each channel the median of its
      bursts'; a channel whose bursts' median width is not this width is another system's (it waits for its own turn);
   3. grid: the spacing that puts the most bursts on one grid with the busiest channel (each difference between two
      channels, and its halves to quarters, no closer than 3/4 of the width: channels of one system don't overlap), a
@@ -26,8 +26,9 @@ from pysdrlib import units
 
 from ..._sentinel import SENTINEL
 from ...math.mask import clusters
-from ..spectrum.hopping import spacing as grid_step
 from .. import settings
+from ..spectrum.hopping import spacing as grid_step
+
 
 class Group:
     """Bursts of one system (see the module). channels (Hz, absolute, ascending), spacing (Hz; 0 for one channel), width
@@ -64,7 +65,7 @@ class Group:
         return np.argmin(np.abs(np.asarray(freqs, float)[:, None] - c[None, :]), axis=1)
 
     def records(self):
-        """The bursts as learn_plan and check_plan take them: {freq (its channel's, Hz from the centre), start, length}"""
+        """The bursts as learn_plan and check_plan take them: {freq (its channel's, Hz from the center), start, length}"""
         b = self.inventory
         return [{"freq": self.channels[c] - b.cf, "start": float(a), "length": float(z - a)}
                 for a, z, c in zip(b.t0, b.t1, self.channel_of(b.mid))]
@@ -113,7 +114,7 @@ def _width_cluster(logw, tol):
     return np.flatnonzero(np.abs(logw - w0) <= reach)
 
 def _channels(freqs, width):
-    """(centres, label a burst): freqs clustered where consecutive sorted ones are within half the width"""
+    """(centers, label a burst): freqs clustered where consecutive sorted ones are within half the width"""
     freqs = np.asarray(freqs, float)
     lab, n = clusters(freqs, max(width/2, 1.0))
     centres = np.array([np.median(freqs[lab == k]) for k in range(n)]) if n else np.zeros(0)

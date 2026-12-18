@@ -6,7 +6,7 @@ the receiver tries the candidates on the first samples, takes the one that check
     "detect": {
       "params": ["mode", "guard"],        the params searched, each with "choices": every combination is a candidate
       "try": {"differential": [0, 12]},   optional: further params searched, with the values given here (one whose
-                                          value the signalling then says, and whose "choices", if any, are more)
+                                          value the signaling then says, and whose "choices", if any, are more)
       "window": 1500000,                  samples judged at once: a number, or {"calc": expression of the params} (the
                                           largest over the candidates, so all are judged on the same samples)
       "rank": {"n_fft": {"calc": "mode.n"}, "n_cp": {"calc": "mode.n//guard.d"}, "keep": 2, "symbols": 32},
@@ -14,8 +14,8 @@ the receiver tries the candidates on the first samples, takes the one that check
                                           of the "keep" best (FFT size, prefix) pairs tried (default 2). Judged on the
                                           window's first "symbols" of each: enough to pass a silent start
       "accept": {"message": "fac", "count": 2},     a candidate is taken when its probe gives so many messages of that kind
-                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4}. "unchecked":
-                                          true counts messages with no check too (a signalling block with a code but no
+                                          that check out; or, or also, an estimate: {"est": "pattern.metric", "min": 0.4} (a list: any of them). "unchecked":
+                                          true counts messages with no check too (a signaling block with a code but no
                                           CRC: one whose code failed still does not count)
       "until": "tps",                     optional: the probe runs the steps this one needs, not the whole chain
       "learn": {"message": "tps", "params": {"rate": {"calc": "['1/2', '2/3'][code_rate]"}}},
@@ -48,13 +48,15 @@ loaded by name (rp.profile.load).
 """
 import numpy as np
 
-from .runner import Reporting
-from . import settings
-from .. import _config
+from .. import _config, _strings
 from ..base.control import of
 from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
+from . import settings
+from .runner import Reporting
+
+_s = _strings.of(__name__)
 
 _KEYS = {"params", "try", "window", "rank", "accept", "until", "learn", "lost", "comment"}
 _BAD = (ConfigError, TypeError, ValueError, ArithmeticError, IndexError, KeyError)
@@ -63,7 +65,7 @@ _UNSET = object()
 
 def _only(obj, keys, need, where):
     if not isinstance(obj, dict) or set(obj) - set(keys) - {"comment"} or set(need) - set(obj):
-        raise ConfigError(f"{where}: takes {sorted(keys)}" + (f" and needs {sorted(need)}" if need else "") + f", not {obj!r}")
+        raise ConfigError(_s.takes_and_needs_not(where=where, keys=sorted(keys), need=sorted(need), obj=obj) if need else _s.takes_not(where=where, keys=sorted(keys), obj=obj))
     return obj
 
 
@@ -75,11 +77,11 @@ class Detect:
         self.params = list(obj["params"])
         for p in self.params:
             if p not in decl or not isinstance(decl[p], dict) or not decl[p].get("choices"):
-                raise ConfigError(f"{where}: {p!r} is not a param with \"choices\"")
+                raise ConfigError(_s.is_not_a_param_with_choices(where=where, p=p))
         tries = obj.get("try") or {}
         if not isinstance(tries, dict) or not all(k in decl and isinstance(v, list) and v and k not in self.params
                                                   for k, v in tries.items()):
-            raise ConfigError(f"{where}: \"try\" is {{param: [values]}} of params not among \"params\", not {tries!r}")
+            raise ConfigError(_s.try_is_of_params_not_among(where=where, tries=tries))
         self.tries = dict(tries)
         self.params += list(tries)
         self.window = obj["window"]
@@ -88,24 +90,25 @@ class Detect:
             _only(self.rank, ("n_fft", "n_cp", "keep", "symbols"), ("n_fft", "n_cp"), f"{where} rank")
         self.accept = _only(obj["accept"], ("message", "count", "est", "min", "unchecked"), (), f"{where} accept")
         if "message" not in self.accept and "est" not in self.accept:
-            raise ConfigError(f"{where} accept: a \"message\" kind, an estimate (\"est\"), or both")
-        if "est" in self.accept and ("." not in self.accept["est"] or "min" not in self.accept):
-            raise ConfigError(f"{where} accept: \"est\" is \"<name>.<key>\" of stream.est, with its \"min\"")
+            raise ConfigError(_s.accept_a_message_kind_an_estimate(where=where))
+        est = self.accept.get("est", [])
+        if "est" in self.accept and (any("." not in e for e in ([est] if isinstance(est, str) else est) or [""]) or "min" not in self.accept):
+            raise ConfigError(_s.accept_est_is_step_id_key(where=where))
         learn = obj.get("learn") or []
         self.learn = [dict(r) for r in ([learn] if isinstance(learn, dict) else learn)]
         for r in self.learn:
             _only(r, ("message", "params"), ("message", "params"), f"{where} learn")
             if bad := sorted(set(r["params"]) - set(decl)):
-                raise ConfigError(f"{where} learn: {bad} are not params of the profile")
+                raise ConfigError(_s.learn_are_not_params_of_the(where=where, bad=bad))
         self.lost = obj.get("lost")
         if self.lost is not None:
             _only(self.lost, ("windows", "message", "unchecked", "rewind"), ("windows",), f"{where} lost")
         self.until = obj.get("until")
         if self.until is not None and self.until not in {st.id for st in steps}:
-            raise ConfigError(f"{where}: until {self.until!r}: no such step")
+            raise ConfigError(_s.until_no_such_step(where=where, until=self.until))
         named = [self.accept.get("message"), (self.lost or {}).get("message")] + [r["message"] for r in self.learn]
         if bad := sorted({k for k in named if k is not None} - set(kinds)):
-            raise ConfigError(f"{where}: no message kinds {bad} (the profile gives {sorted(kinds)})")
+            raise ConfigError(_s.no_message_kinds_the_profile_gives(where=where, bad=bad, sorted_kinds=sorted(kinds)))
 
     def searching(self, given):
         """Whether a profile loaded with the params `given` has anything to find"""
@@ -121,7 +124,7 @@ class DetectRunner(Reporting):
         self.kinds = kinds
         self.name = f"{profile.name} rx (detect)"
         if not profile._loaded:
-            raise ConfigError(f"profile {profile.name}: \"detect\" needs a profile loaded by name (rp.profile.load)")
+            raise ConfigError(_s.profile_detect_needs_a_profile_loaded(profile_name=profile.name))
         self.candidates, self.window = self._candidates()
         self._profiles, self._ratios, self._probes = {}, {}, {}
         self.reset()
@@ -178,7 +181,7 @@ class DetectRunner(Reporting):
             self._values.append(values)
             windows.append(int(self._calc(spec.window, values, "window")))
         if min(windows) < 1:
-            raise ConfigError(f"{self.name}: a window of at least one sample")
+            raise ConfigError(_s.a_window_of_at_least_one(name=self.name))
         return out, max(windows)
 
     def _calc(self, v, values, what):
@@ -260,11 +263,11 @@ class DetectRunner(Reporting):
                 if metric < int(acc.get("count", 1)):
                     return None
             if "est" in acc:
-                name, _, key = acc["est"].partition(".")
-                v = stream.est.get(name, {}).get(key)
-                if v is None or not v >= acc["min"]:
+                named = [e.partition(".") for e in ([acc["est"]] if isinstance(acc["est"], str) else acc["est"])]
+                got = [v for name, _, key in named if (v := stream.est.get(name, {}).get(key)) is not None]
+                if not got or not max(got) >= acc["min"]:
                     return None
-                metric = float(v)
+                metric = float(max(got))
             stale = False # (a rule learned params the probe was not made with: the rules after it read a new one's)
             for rule in spec.learn:
                 want = {k: src for k, src in rule["params"].items() if k not in self.profile.given}
@@ -280,7 +283,7 @@ class DetectRunner(Reporting):
                     v = m.fields[src] if isinstance(src, str) else _config.evaluate(src["calc"], m.fields, "detect learn")
                     if out.get(k, _UNSET) != v:
                         out[k], stale = v, True
-            self._load(out) # (params the signalling gives that the profile refuses: no candidate)
+            self._load(out) # (params the signaling gives that the profile refuses: no candidate)
         except (*_BAD, FileNotFoundError) as e:
             of(self._meta.stream).reports.append({"what": "detect", "params": out, "at": pos, "error": str(e)})
             return None
@@ -299,7 +302,7 @@ class DetectRunner(Reporting):
 
     def _call(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         x = np.asarray(data.data)
         self._meta = data.meta
         self._type = (type(data), data.CAT, data.DT, data.ctx, data.REP)

@@ -4,6 +4,7 @@ import pytest
 
 from rpps.analysis.spectrum import pencil
 
+
 def test_two_lines_closer_than_a_bin():
     """256 samples at 1 MHz: an FFT bin is 3.9 kHz; tones 1.5 kHz apart (0.4 of a bin) are told apart, each to a few tens
     of Hz at -37 dB noise (exact without noise)"""

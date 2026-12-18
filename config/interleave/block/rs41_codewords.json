@@ -1,0 +1,16 @@
+{
+  "type": "block",
+  "comment": [
+    "Vaisala RS41, a frame after its header (48 parity octets, then 264 of message, octets least significant bit",
+    "first) to its two Reed-Solomon codewords, one after the other, symbols most significant bit first and highest",
+    "power first: the codewords take the message octets by turns and have them last octet first, and 24 parity octets",
+    "each, last first"
+  ],
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "map": "to",
+  "perm": {
+    "n": 2496,
+    "each": "8*((1 - (((i//8) % 156)//132))*(48 + 2*(131 - ((i//8) % 156)) + ((i//8)//156)) + (((i//8) % 156)//132)*(24*((i//8)//156) + 155 - ((i//8) % 156))) + 7 - i % 8"
+  }
+}

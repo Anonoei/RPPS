@@ -1,8 +1,11 @@
 import numpy as np
 
-from .modulation import Modulation
+from .. import _strings
 from ..base import Mod, dtype
 from ..base.types import Category, Rep
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 class Turn(Modulation):
     """Symbols turned by a phase that repeats: symbol k by `degrees[k % len(degrees)]`
@@ -11,7 +14,7 @@ class Turn(Modulation):
         bits = syms / Turn([45, 0]) / constellation
 
     A constellation that alternates between two sets of points (pi/4-QPSK sent as the points on the axes and, the next symbol,
-    those at 45 degrees) is the plain constellation and this: the standard's absolute labelling is kept, with no phase
+    those at 45 degrees) is the plain constellation and this: the standard's absolute labeling is kept, with no phase
     change coded (`Differential` is the one that codes it). Receiving turns each symbol back by the same angle, so the
     symbols the constellation then reads are on its own points; the weights and magnitudes pass through.
 
@@ -25,7 +28,7 @@ class Turn(Modulation):
     def __init__(self, degrees, offset=0):
         deg = [degrees] if isinstance(degrees, (int, float)) else list(degrees)
         if not deg or not all(isinstance(d, (int, float, np.integer, np.floating)) for d in deg):
-            raise ValueError(f"Turn: degrees are one number or a list of them, not {degrees!r}")
+            raise ValueError(_s.turn_degrees_are_one_number_or(degrees=degrees))
         self.degrees = [float(d) for d in deg]
         self.offset = int(offset)
         self._rot = np.exp(1j*np.deg2rad(self.degrees))

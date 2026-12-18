@@ -8,8 +8,9 @@ import pytest
 
 import rpps as rp
 from rpps.base import Stage
-from support.signals import rrc_psk as psk
 from support.lmr import dmr_bursts, fm4
+from support.signals import rrc_psk as psk
+
 
 def shaped(n_sym=4000, sps=8, seed=0):
     rng = np.random.default_rng(seed)

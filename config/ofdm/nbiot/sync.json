@@ -1,0 +1,58 @@
+{
+  "comment": [
+    "NB-IoT's synchronization signals (36.211 10.2.7), normal cyclic prefix, over the 80 ms in which the secondary",
+    "comes round: the primary (NPSS) in subframe 5 and the secondary (NSSS) in subframe 9 of each even radio frame,",
+    "both on the last 11 symbols of their subframe. The NPSS is a length 11 Zadoff-Chu sequence on 11 subcarriers, the",
+    "same each symbol but for a sign; the NSSS is one sequence of 132 over 12 subcarriers and the 11 symbols, which",
+    "names the cell and, by a cyclic shift of 0 to 3 quarters, the even frame of the eight.",
+    "(The NPSS of the odd frames is left out: a period of the search holds one of each.) `part` leaves one of the two",
+    "out"
+  ],
+  "ref": "3GPP TS 36.211 10.2.7",
+  "tags": ["nb-iot"],
+  "params": {
+    "n_fft": {"default": 128, "comment": "the FFT (128 at 1.92 MS/s)"},
+    "cell": {"default": 0, "comment": "narrowband physical cell id, 0..503"},
+    "root": {"default": 5, "comment": "the NPSS's Zadoff-Chu root"},
+    "part": {"default": "both", "comment": "primary, secondary or both"},
+    "cover": {"default": [0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0], "comment": "the NPSS symbols that are inverted"},
+    "rows": {
+      "default": [0, 31, 63, 127],
+      "comment": "the rows of the 128 Hadamard matrix that are b_q, by cell // 126"
+    }
+  },
+  "n_fft": {"param": "n_fft"},
+  "cp": {"expr": "9*n_fft//128"},
+  "cps": [
+    {"expr": "10*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "9*n_fft//128"},
+    {"expr": "10*n_fft//128"}
+  ],
+  "frame": 14,
+  "frames": 80,
+  "carriers": {"from": -6, "to": 5},
+  "cells": [
+    {"role": "null"},
+    {
+      "role": "pilot",
+      "when": "part != 'secondary'",
+      "symbols": {"from": 3, "to": 14},
+      "where": "(m % 20 == 5) & (k <= 4)",
+      "phases": "11*cover[l - 3] - root*(k + 6)*(k + 7)",
+      "order": 22
+    },
+    {
+      "role": "pilot",
+      "when": "part != 'primary'",
+      "symbols": {"from": 3, "to": 14},
+      "where": "m % 20 == 9",
+      "phases": "262*((((rows[cell // 126] // 1) & ((12*(l - 3) + k + 6) // 1)) % 2 + ((rows[cell // 126] // 2) & ((12*(l - 3) + k + 6) // 2)) % 2 + ((rows[cell // 126] // 4) & ((12*(l - 3) + k + 6) // 4)) % 2 + ((rows[cell // 126] // 8) & ((12*(l - 3) + k + 6) // 8)) % 2 + ((rows[cell // 126] // 16) & ((12*(l - 3) + k + 6) // 16)) % 2 + ((rows[cell // 126] // 32) & ((12*(l - 3) + k + 6) // 32)) % 2 + ((rows[cell // 126] // 64) & ((12*(l - 3) + k + 6) // 64)) % 2) % 2) - 131*(m // 20)*(12*(l - 3) + k + 6) - 2*(cell % 126 + 3)*((12*(l - 3) + k + 6) % 131)*((12*(l - 3) + k + 6) % 131 + 1)",
+      "order": 524
+    }
+  ]
+}

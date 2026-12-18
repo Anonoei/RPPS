@@ -6,7 +6,7 @@
     "from 100101010000000, started at the first bit after the preamble) and turbo coded:",
     "the duo-binary circular code of clause 6.4.4 at `rate`, `bytes` bytes (53-byte ATM cells, or MPEG2-TS packets of",
     "188; N = 4 bytes couples; no check of the burst's own) in the natural or reverse `order`, the first bit of a",
-    "couple on the I channel, a 0 positive (Figure 22). The common signalling channel burst is dvbrcs/csc.",
+    "couple on the I channel, a 0 positive (Figure 22). The common signaling channel burst is dvbrcs/csc.",
     "Received burst by burst: the burst is cut, the preamble found by its waveform (the carrier phase and offset and",
     "the symbol places), the symbols turned into bits, decoded and derandomized. Out come the payload bytes.",
     "NOT VALIDATED against a real DVB-RCS return link: written from the standard alone. Not made:",
@@ -16,6 +16,15 @@
   ],
   "ref": "ETSI EN 301 790 V1.5.1 6.2, 6.3, 6.4.1, 6.4.4, 6.5",
   "tags": ["dvb-rcs"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": ["none", "per-packet"],
+    "pairs": ["dvbrcs/forward"]
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "baud": {
@@ -63,18 +72,16 @@
     {"signal": "lowpass", "cutoff": {"expr": "0.8*baud"}, "transition": {"expr": "0.4*baud"}, "atten_db": 40},
     {
       "sync": "burst",
-      "factor": 5.0,
-      "win": 8,
       "min_s": {"expr": "0.5*(preamble_bits//2 + couples)/baud"},
       "max_s": {"expr": "2.0*(preamble_bits//2 + couples)/baud + 0.002"},
       "gap_s": {"expr": "8/baud"},
       "lead": 128,
-      "tail": 8
+      "tail": 8,
+      "tune": {"factor": 5.0, "window_samples": 8}
     },
     {
       "sync": "preamble",
       "id": "sync_wave",
-      "name": "sync_wave",
       "word": {"param": "preamble"},
       "bits": {"param": "preamble_bits"},
       "gate": 0.5,
@@ -82,26 +89,18 @@
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
-    {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window": 16},
+    {"sync": "carrier", "id": "carrier", "method": "dd", "constellation": "psk/qpsk", "window_symbols": 16},
     {"symbol": "constellation", "name": "psk/qpsk", "mapping": "R090 inverted"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "sync",
       "word": {"param": "preamble"},
       "bits": {"param": "preamble_bits"},
       "errors": 4,
-      "keep": true,
       "length": {"param": "bits"}
     },
     {
-      "code": "marker",
-      "id": "start",
-      "word": {"param": "preamble"},
-      "bits": {"param": "preamble_bits"},
-      "length": {"param": "bits"}
-    },
-    {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "turbo/dvbrcs",
       "args": {"couples": {"expr": "n"}, "rate": {"param": "rate"}, "order": {"param": "order"}}
@@ -110,14 +109,7 @@
     {"link": "header", "id": "packet", "name": "dvbrcs_trf", "args": {"bytes": {"param": "bytes"}}}
   ],
   "controls": {
-    "sync": {
-      "drive": {
-        "start": {"frame": "frame"},
-        "scramble": {"frame": "frame"},
-        "fec": {"frame": "frame"},
-        "packet": {"frame": "frame"}
-      }
-    }
+    "sync": {"drive": {"scramble": {"frame": "frame"}, "fec": {"frame": "frame"}, "packet": {"frame": "frame"}}}
   },
   "variants": {
     "columns": ["name", "params.bytes", "loopback.bytes", "comment"],

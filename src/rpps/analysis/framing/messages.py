@@ -16,8 +16,11 @@ In the table a "." is a hex digit the same as in the frame above, so counters an
 import numpy as np
 
 from .. import settings
-from . import checksum as _checksum, crc as _crc, fields as _fields
+from . import checksum as _checksum
+from . import crc as _crc
+from . import fields as _fields
 from .crc import _frames
+
 
 class MessageType:
     """One kind of message: length [bits]; key: (first bit, width, value) of its type field, or None; frames: the

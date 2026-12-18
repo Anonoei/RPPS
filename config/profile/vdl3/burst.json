@@ -19,6 +19,14 @@
   ],
   "ref": "ICAO Annex 10 Vol III Part I 6.4.2, 6.4.4, Tables 6-1, 6-2",
   "tags": ["vdl3"],
+  "link": {
+    "access": "tdma",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "burst": {
@@ -37,41 +45,33 @@
   "requires": {"baud": "10500", "Fs": "baud*sps", "bw": "25e3", "min_samples": "Fs*0.03"},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "1.0*10500"}, "transition": {"expr": "0.4*10500"}, "atten_db": 40},
-    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.002, "max_s": 0.03, "gap_s": 0.004, "lead": 64, "tail": 8},
     {
-      "sync": "preamble",
-      "id": "sync_wave",
-      "name": "sync_wave",
-      "sequence": {"param": "burst.word"},
-      "gate": 0.2,
-      "correct": true
+      "sync": "burst",
+      "min_s": 0.002,
+      "max_s": 0.03,
+      "gap_s": 0.004,
+      "lead": 64,
+      "tail": 8,
+      "tune": {"factor": 5.0, "window_samples": 8}
     },
+    {"sync": "preamble", "id": "sync_wave", "word": {"param": "burst.word"}, "gate": 0.2, "correct": true},
     {"wave": "shape", "pulse": "rrc/0p60"},
     {"sync": "timing", "method": "known", "anchor": "sync_wave"},
     {"symbol": "differential"},
     {"symbol": "constellation", "name": "psk/8psk", "mapping": "bluetooth"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "sync",
-      "sequence": {"param": "burst.word"},
+      "word": {"param": "burst.word"},
       "errors": 6,
-      "keep": true,
       "length": {"param": "burst.bits"}
     },
-    {"code": "marker", "id": "start", "sequence": {"param": "burst.word"}, "length": {"param": "burst.bits"}},
     {"code": "scramble", "id": "scramble", "name": "additive/vdl_pn15"},
-    {"code": "block", "id": "fec", "name": {"param": "burst.fec"}},
+    {"code": "fec", "id": "fec", "name": {"param": "burst.fec"}},
     {"link": "header", "id": "packet", "name": {"param": "burst.header"}}
   ],
   "controls": {
-    "sync": {
-      "drive": {
-        "start": {"frame": "frame"},
-        "scramble": {"frame": "frame"},
-        "fec": {"frame": "frame"},
-        "packet": {"frame": "frame"}
-      }
-    }
+    "sync": {"drive": {"scramble": {"frame": "frame"}, "fec": {"frame": "frame"}, "packet": {"frame": "frame"}}}
   },
   "loopback": {"bits": 496, "frames": 3},
   "variants": {

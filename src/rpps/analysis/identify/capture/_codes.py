@@ -1,13 +1,16 @@
 """The code of locked symbols: what was found, what may be built on it, and the searches when nothing fits (rpps.analysis.identify.capture)"""
 import numpy as np
 from pysdrlib import units
-from ....sync.rolloff import measured_rolloff
-from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
-from ._measures import _strong, esn0_gap
-from ._result import FOUND, GUESS, SignalID, UNSOLVED, _code_steps, _guess_steps, weights
+
 from .... import events
+from ....profile.steps import code_kind
+from ....sync.rolloff import measured_rolloff
 from ... import settings
-from ._frames import frame_steps
+from ._framed import _load, _run, _searches, _weak, deeper, evidence, framed, ties
+from ._frames import frame_steps, framed_product, repeated_product, word_named, word_profile
+from ._measures import _strong, esn0_gap
+from ._result import FOUND, GUESS, UNSOLVED, SignalID, _code_steps, _guess_steps, weights
+
 
 def could_check(steps, found):
     """Whether profile steps add, to those found, something that could have checked them (a block code, framing, a link
@@ -18,7 +21,7 @@ def could_check(steps, found):
             for b in (s.get("branches") or {}).values():
                 yield from all_of(b.get("steps", []) if isinstance(b, dict) else b if isinstance(b, list) else [])
     def checking(ss):
-        return sum("link" in s or s.get("code") == "block" or s.get("sync") in ("delimit", "align", "frame", "burst")
+        return sum("link" in s or code_kind(s) in ("block", "fec") or s.get("sync") in ("find_word", "find_period", "burst")
                    or bool((s.get("message") or {}).get("check")) for s in all_of(ss))
     return checking(steps) > checking(found)
 
@@ -99,6 +102,10 @@ def linear_steps(chain, name):
     p.fec = fec
     c = symbol.load_or_generate(det.mod)
     weak = fec is not None and fec.found and rate_doubt and not _strong(fec)
+    # A code no profile has is a fit and no more (a short code fits much that is not it): a profile whose unique word
+    # is in the frames and whose own checks pass goes first
+    if fec is not None and fec.found and not fec.profile_name and chain.blind and chain.syms and word_named(chain, p, det):
+        return p
     if fec is not None and fec.found and not weak:
         p.profile_name, p.profile_params = fec.profile_name, fec.profile_params
         _code_steps(p, fec, c)
@@ -139,7 +146,7 @@ def linear_steps(chain, name):
         name, heads, n, inverted, params, ids, ev = fr[0]
         p.profile_name, p.profile_params, p.inverted = name, params, bool(inverted)
         p.add("spectrum", "inverted: the symbols conjugated before the profile" if inverted else "normal",
-              note=f"the frame preamble turns {'backwards' if inverted else 'forwards'}, symbol to symbol")
+              note=f"the frame preamble turns {'backward' if inverted else 'forward'}, symbol to symbol")
         tied = [t[0] for t in ties(fr)[1:]]
         checked = ", ".join(f"{k} {ps}/{ps + fs}" for k, (ps, fs) in sorted(ev["checks"].items()))
         p.add("frame", f"{name}: {n} headers decoded",
@@ -158,6 +165,8 @@ def linear_steps(chain, name):
                   note=f"the frames' {', '.join(h for g in ids for h in g if h in heads)} headers read, but not one frame's payload "
                        "decoded: a mode the profile doesn't cover (the headers say which), or symbols too poor for its code")
         return p
+    if chain.blind and chain.syms and word_named(chain, p, det): # (before the blind tools: a short code they fit would end it)
+        return p
     try:
         p.fec = fec = chain.look(fec)
     except Exception as e:
@@ -173,13 +182,27 @@ def linear_steps(chain, name):
               note=f"re-encoding is not far enough below a wrong code's to confirm the symbols: {'; '.join(rate_doubt)}")
         return p
     if fec.inner:
+        # A few short checks hold over much that isn't their code, most of all idle frames: a product code in the
+        # frames, which checks itself row by row and column by column, goes before them
+        if chain.blind and chain.syms and not rate_doubt[len(fit_doubt):] and not doubt and framed_product(chain, p, det):
+            return p
         _guess_steps(p, fec.inner)
+        if fec.repeat is not None and fec.inner[0].guess is not None:
+            p.add("payload", "what the signal carries", UNSOLVED,
+                  note=f"the symbols repeat every {fec.repeat} (idle, a test pattern or one frame sent again): a code or scrambler "
+                       "that fits them is not shown to be theirs. A capture with data on it would tell")
         return p
     coded = False
     if not rate_doubt and not doubt and chain.syms:
+        # Frames that are all the same first: idle data through a scrambler that starts again with each frame is so
+        # clean a recurrence that it would be called a PRBS, with the code over it unseen
+        if chain.blind and repeated_product(np.concatenate(chain.syms)[2000:], p, det):
+            return p
         coded = frame_steps(chain, p, det)
         if det.mod == "8psk" and chain.blind and chain.syms and not coded: # (the search is for PSK points)
             tcm_steps(chain, p, det)
+    elif fit_doubt and len(rate_doubt) == len(fit_doubt) and not doubt and chain.blind and chain.syms:
+        coded = framed_product(chain, p, det) # (a product code checks itself, whatever the fit is called)
     if chain.blind and rate_doubt and chain.near and not chain.retry:
         cyclic_verdict(chain, p, det)
     more ="" if fec.complete else f"; the capture ended before the full window ({fec.n} symbols): more may still show it"
@@ -196,6 +219,8 @@ def linear_steps(chain, name):
         why = f"the symbols repeat every {fec.repeat} (fill, a test pattern or one frame sent again); {why}"
     if coded: # (the blind block code on the frames is the fec step: a guess, which the configured scans had none of)
         return p
+    if chain.blind and chain.syms and not rate_doubt and not doubt and word_profile(chain, p, np.concatenate(chain.syms)[2000:], None, det):
+        return p # (last: frames all the same show no period, and a profile with no check verifies nothing)
     p.add("fec", "no definition fits", UNSOLVED, candidates=cand,
           note=(f"{too_short(fec, det)}; " if fec.blind_short else "") + why + more + ("; the symbol rate is doubtful" if rate_doubt else "") +
                ("; the modulation itself is doubtful" if doubt else "") +
@@ -225,8 +250,8 @@ def cyclic_verdict(chain, p, det):
 def tcm_steps(chain, p, det):
     """No code on the bits: a trellis code on the labels (rpps.analysis.code.conv.tcm: Ungerboeck, pragmatic), when one holds"""
     events.emit("trying", "a trellis code on the labels")
-    from ...code.conv import tcm
     from .... import symbol
+    from ...code.conv import tcm
     y = np.concatenate(chain.syms)[2000:2000 + 30000]
     M = len(symbol.load_or_generate(det.mod).points)
     try:

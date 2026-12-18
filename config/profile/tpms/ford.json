@@ -1,0 +1,53 @@
+{
+  "comment": [
+    "Ford tyre pressure sensors, 315 and 433.92 MHz: 2-FSK at 19230 chips a second, Manchester coded, after a preamble",
+    "of alternating chips ending 0110, 64 bits under a byte sum (link header `tpms_ford`).",
+    "The capture is the channel at `sps` samples a chip (230.76 kS/s: 12)"
+  ],
+  "ref": "rtl_433 (tpms_ford.c); checked on recordings",
+  "tags": ["tpms"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 12, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 19230.0, "type": "float", "comment": "chips a second"},
+    "sep": {"default": 80000.0, "type": "float", "comment": "Hz between the two frequencies"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "sep + 2*rate", "min_bw": "bw/4", "min_samples": "Fs*5e-3"},
+  "loopback": {"bytes": 0, "frames": 3},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"id": 0, "pressure": 0, "temperature": 0, "flags": 68},
+      "drive": {"message": {"id": "id", "pressure": "pressure", "temperature": "temperature", "flags": "flags"}}
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 2.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.003,
+      "max_s": 0.1,
+      "gap_s": 0.001,
+      "lead": 48,
+      "tail": 60,
+      "tune": {"factor": 6.0, "window_samples": 64}
+    },
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
+    {"sync": "preamble", "id": "sync_wave", "word": "tpms_ford_start", "gate": 0.6, "correct": true},
+    {"wave": "shape", "pulse": "rect/frequency"},
+    {"sync": "timing", "method": "oerder_meyr", "min_symbols": 64, "window_s": 0, "clock": false},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"code": "insert", "id": "lead", "lead": {"word": "0x5555", "repeat": 2}},
+    {"code": "insert", "id": "tail", "tail": {"word": "0x00"}},
+    {"sync": "find_word", "id": "sync", "word": "tpms_ford_start", "errors": 1, "polarity": false, "length": 128},
+    {"code": "line", "id": "chips", "name": "thomas"},
+    {"link": "header", "id": "message", "name": "tpms_ford"}
+  ]
+}

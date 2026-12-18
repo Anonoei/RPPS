@@ -8,8 +8,11 @@ Rep and dtype are separate because forms cross representations: LLRs and hard bi
 (channel bits) and after it (data bits).
 """
 from enum import Enum
+from typing import cast
+
 import numpy as np
 import numpy.typing as nt
+
 
 class Category(Enum):
     """The kind of operation that produced the data"""
@@ -59,7 +62,7 @@ class dtype(Enum):
 
     @property
     def dtype(self) -> nt.DTypeLike:
-        return self.value[1]
+        return cast(nt.DTypeLike, self.value[1]) # (MSG has none: numpy reads None as float64)
 
 # The representation a form has when nothing says otherwise: bits from the user are data bits, demodulated bits are
 # channel bits. A code transform says which side of the decoder its bits are on (see `DataBlock.derive`)

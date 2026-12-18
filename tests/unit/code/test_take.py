@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def _run(x, op, sizes, encode):
     out, stream, ctx, at = [], None, {}, 0
     for k, n in enumerate(sizes):

@@ -1,10 +1,10 @@
 {
   "comment": [
-    "VDL mode 2: what the identifier matches a measured signal against (8PSK or D8PSK, 10.5 kBd, 25 kHz wide);",
-    "recognised by its features only: no profile receives it"
+    "VDL mode 2: what the identifier matches a measured signal against (8PSK or D8PSK, 10.5 kBd, 25 kHz wide)."
   ],
   "ref": "ICAO Annex 10 vol III",
   "title": "VDL mode 2",
+  "profile": "vdl2/avlc",
   "features": {
     "modulation": ["8psk", "d8psk"],
     "baud": 10500.0,

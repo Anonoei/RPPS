@@ -23,7 +23,7 @@ import numpy as np
 
 import rpps as rp
 
-Fs, BAUD, FO = 1e6, 50e3, 150e3 # a 50 kBd QPSK carrier 150 kHz above the centre of a 1 MS/s recording
+Fs, BAUD, FO = 1e6, 50e3, 150e3 # a 50 kBd QPSK carrier 150 kHz above the center of a 1 MS/s recording
 
 def recording(path):
     """Write a synthetic capture as a SigMF recording (16-bit integers, as a radio would give them)"""

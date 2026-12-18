@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def noise(rng, n, sigma=1.0):
     return sigma*(rng.standard_normal(n) + 1j*rng.standard_normal(n))/np.sqrt(2)
 
@@ -173,7 +174,7 @@ def test_refusals():
     with pytest.raises(ValueError, match="period"):
         rp.sync.PatternSearch({"a": p, "b": rp.sequence.load("pattern/gps_l1ca")}).searcher(1.0)
     with pytest.raises(ConfigError, match="not a pattern"):
-        rp.profile.load("ft8/standard").__class__("x", {"steps": [{"sync": "search", "sequence": "barker11"}]})
+        rp.profile.load("ft8/standard").__class__("x", {"steps": [{"sync": "find_pattern", "sequence": "barker11"}]})
 
 
 def test_a_subcarrier_makes_each_chip_a_pair_of_halves():

@@ -1,0 +1,19 @@
+{
+  "type": "link",
+  "comment": [
+    "Ford tyre pressure sensor message: the sensor's number, the pressure (quarter psi), the temperature (degrees C +",
+    "56; a status code where bit 7 is set), flags (0x40 moving, 0x20 the pressure's ninth bit, 0x08 learning) and the",
+    "sum of the bytes"
+  ],
+  "ref": "rtl_433 (tpms_ford.c); checked on recordings",
+  "tags": ["tpms"],
+  "order": "msb",
+  "fields": [
+    {"name": "id", "bits": 32},
+    {"name": "pressure", "bits": 8},
+    {"name": "temperature", "bits": 8},
+    {"name": "flags", "bits": 8}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "sum8"}
+}

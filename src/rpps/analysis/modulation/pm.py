@@ -18,14 +18,17 @@ baseband signal holding everything else:
                         two lines of phi at f_sc +- rate/2. `subcarrier` takes it to complex baseband for its own rate
   tones                 single lines in phi (ranging, a subcarrier with nothing on it)
 """
+from typing import Any
+
 import numpy as np
 
 from ...math import spectral
-from ..spectrum import cyclic
-from ..spectrum.cyclic import comb_rate
-from .. import settings
 from ...math.fft import fft, ifft
 from ...math.spectral import periodogram
+from .. import settings
+from ..spectrum import cyclic
+from ..spectrum.cyclic import comb_rate
+
 
 class PM:
     """Result of `analyze`. carrier: offset (Hz) of the residual carrier, None if there is none; share: the carrier's part
@@ -35,6 +38,8 @@ class PM:
     subcarriers: [(f_sc, half spacing of its line pair)]; phase: phi(t) (rad, a sample each input sample); lines: phi's"""
     __slots__ = ("carrier", "share", "index", "phase_rms", "rate", "biphase", "tau", "tones", "subcarriers", "phase",
                  "lines", "why")
+    carrier: Any; share: Any; index: Any; phase_rms: Any; rate: Any; biphase: Any; tau: Any; tones: Any; subcarriers: Any
+    phase: Any; lines: Any; why: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -164,7 +169,7 @@ def analyze(x, Fs, pfa=1e-6, loop=200.0, lo=None, candidates=4, max_samples=2**2
             elif subs[k][1] == 0.0:
                 subs[k] = (subs[k][0], half)
             used.update((i, j))
-    # Tones: phi's other lines (not a subcarrier's sideband or centre)
+    # Tones: phi's other lines (not a subcarrier's sideband or center)
     tones = []
     for i, l in enumerate(pool):
         if i in used or any(abs(l.freq - fsc) < max(half, 0.0) + tol(fsc) for fsc, half in subs):

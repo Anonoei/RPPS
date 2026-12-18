@@ -1,15 +1,15 @@
 [build-system]
-requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.11,<1"]
+requires = ["setuptools>=77.0", "pybind11>=2.12", "pysdrlib>=0.11.1,<1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "rpps"
-version = "0.11.0"
+version = "0.12.0"
 description = "Receive, transmit and reverse-engineer radio signals in Python, from samples to packets"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-requires-python = ">=3.12"
+requires-python = ">=3.10"
 authors = [
     {name = "Anonoei", email="to+dev@an0.us"}
 ]
@@ -23,6 +23,12 @@ classifiers = [
 
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Programming Language :: C++",
     "Programming Language :: C",
 
@@ -30,16 +36,16 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
 ]
 keywords = ["anonoei", "dsp", "sdr", "software-radio", "modulation", "fec", "demodulator", "signal-analysis"]
-dependencies = ["numpy>=2.0", "pysdrlib>=0.11,<1"]
+dependencies = ["numpy>=2.0", "pysdrlib>=0.11.1,<1", "tomli>=1.1; python_version < '3.11'"]
 
 [project.optional-dependencies]
 viz = ["matplotlib"]
 gpu = ["wgpu>=0.31"]
-ui = ["websockets>=13", "pysdrlib[remote]>=0.11,<1"] # `rpps serve` (remote: finding radios on servers)
-test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema"] # jsonschema: the definitions against `rpps schema`
+ui = ["websockets>=13", "pysdrlib[remote]>=0.11.1,<1"] # `rpps serve` (remote: finding radios on servers)
+test = ["pytest", "pytest-xdist", "coverage>=7.10", "jsonschema", "async-timeout; python_version < '3.11'"] # jsonschema: the definitions against `rpps schema`
 oracle = ["scipy"] # only the tests that check against it: RPPS itself must not need it
-docs = ["zensical>=0.1.3", "mkdocstrings-python>=2.0"]
-dev = ["rpps[viz,ui,test,oracle,docs]", "twine", "build", "bumpver"]
+docs = ["zensical>=0.1.3; python_version >= '3.11'", "mkdocstrings-python>=2.0"]
+dev = ["rpps[viz,ui,test,oracle,docs]", "twine", "build", "bumpver", "ruff==0.17.6"] # (ruff: the version CI checks with)
 
 [project.scripts]
 rpps = "rpps.cli:main"
@@ -61,7 +67,7 @@ where = ["src"]
 
 
 [tool.bumpver]
-current_version = "0.11.0"
+current_version = "0.12.0"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message = "bump version {old_version} -> {new_version}"
 tag_message = "{new_version}"
@@ -78,14 +84,16 @@ push = false
     'version = "{version}"'
 ]
 "src/rpps/__init__.py" = ["{version}"]
+"docker/Dockerfile" = ['ARG RPPS_VERSION={version}']
+"docs/guide/docker.md" = ['installs RPPS {version}']
 
 
 [tool.cibuildwheel]
 # Wheels for every CPython in requires-python (python-publish.yml, a job each); each must carry rpps._native
-build = "cp312-* cp313-* cp314-*"
+build = "cp310-* cp311-* cp312-* cp313-* cp314-* cp315-*"
 skip = "*-musllinux_* *-win32"
 environment = { RPPS_REQUIRE_NATIVE = "1" }
-test-requires = ["pytest", "pytest-xdist", "matplotlib"]
+test-requires = ["pytest", "pytest-xdist", "matplotlib", "async-timeout; python_version < '3.11'"]
 test-command = "python -c \"import rpps._native\" && python {project}/tests/run_wheel_tests.py"
 
 
@@ -96,12 +104,24 @@ source = ["rpps"]
 patch = ["subprocess"] # the xdist workers, and the examples and CLI the tests start
 
 # Errors and pyflakes only: real mistakes (an undefined name, a definition twice), no style
+[tool.ruff]
+line-length = 140
+src = ["src", "tests", "tools", "examples"]
+
 [tool.ruff.lint]
-select = ["E9", "F"]
-ignore = ["F841"] # (unused locals: often a named part of an unpacking)
+# The same set in pysdrlib, RPPS and pyspecan
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["E701", "E702", "E731", "E741",
+          "F841"] # (unused locals: often a named part of an unpacking)
+
+[tool.ruff.lint.isort]
+known-first-party = ["rpps"]
 
 [tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["F401", "F403", "F811"] # (re-exports)
+"__init__.py" = ["F401", "F403", "F811", "E402"] # (re-exports, some after what they need)
+"tests/**" = ["E402"]
+"tools/**" = ["E402"]
+"projects/**" = ["E402", "I001"] # (scripts put their folder on sys.path, or set BLAS threads, between imports: the order is meant)
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
@@ -115,3 +135,25 @@ markers = [
 ]
 # A definition or step with a key nothing reads is an error in the tests (rpps.errors.ConfigWarning)
 filterwarnings = ["error::rpps.errors.ConfigWarning"]
+
+[tool.pyright]
+include = ["src/rpps"]
+# "This might be None" is off: attributes start as None and are set before they are read, all through the numeric code
+reportOptionalMemberAccess = false
+reportOptionalSubscript = false
+reportOptionalOperand = false
+reportOptionalIterable = false
+reportOptionalCall = false
+reportOptionalContextManager = false
+# Inferred types are off too: nothing is annotated, and on numpy code these are all but all false. What stays on is what
+# has found bugs here: names unbound or undefined, imports that don't resolve, unhashable keys, private imports
+reportArgumentType = false
+reportAssignmentType = false
+reportAttributeAccessIssue = false
+reportCallIssue = false
+reportFunctionMemberAccess = false
+reportGeneralTypeIssues = false
+reportIncompatibleMethodOverride = false
+reportIndexIssue = false
+reportOperatorIssue = false
+reportUnusedExpression = false # (`data >> sink` is a statement)

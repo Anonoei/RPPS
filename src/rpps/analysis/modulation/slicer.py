@@ -17,7 +17,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ... import _strings
 from .. import settings
+
+_s = _strings.of(__name__)
 
 MODES = ("amplitude", "frequency", "phase", "differential") # what a complex signal is read as: |x|, its instantaneous
 # frequency [Hz], its phase [rad], the cosine of its change over a bit (DPSK: +1 the same phase as a bit before, -1 the opposite)
@@ -34,7 +37,7 @@ def _changes(x, sps):
     return z
 
 def bias(x, sps):
-    """The turn [rad] a bit that `differential` sees on every change: the carrier's offset from the centre over a bit,
+    """The turn [rad] a bit that `differential` sees on every change: the carrier's offset from the center over a bit,
     from the changes squared (which a flip of the phase, 0 or pi, does not change)"""
     z = _changes(np.asarray(x, np.complex128), float(sps))
     return float(np.angle(np.sum(z**2))/2) if np.any(z) else 0.0
@@ -51,7 +54,7 @@ def trace(x, mode, Fs=1.0, sps=None):
         return np.unwrap(np.angle(x)).astype(np.float64)
     if mode == "differential":
         if not sps or sps < 1:
-            raise ValueError("differential: how many samples a bit?")
+            raise ValueError(_s.differential_how_many_samples_a_bit())
         z = _changes(x.astype(np.complex128), float(sps))
         return (z*np.exp(-1j*bias(x, sps))).real/np.maximum(np.abs(z), 1e-30)
     if mode == "frequency":
@@ -59,7 +62,7 @@ def trace(x, mode, Fs=1.0, sps=None):
             return np.zeros(len(x))
         f = np.angle(x[1:]*np.conj(x[:-1]))*(Fs/(2*np.pi))
         return np.concatenate((f[:1], f)).astype(np.float64)
-    raise ValueError(f"{mode!r}: one of {', '.join(MODES)}")
+    raise ValueError(_s.mode_one_of(mode=mode, join_modes=', '.join(MODES)))
 
 def best(x, sps, Fs=1.0):
     """Which of amplitude and frequency complex x is keyed in: the one whose bits open the eye the most"""
@@ -78,7 +81,7 @@ def index(levels, sps, Fs):
     t = threshold(levels)
     lo, hi = levels[levels <= t], levels[levels > t]
     if not len(lo) or not len(hi):
-        raise ValueError("the frequency has one level only")
+        raise ValueError(_s.the_frequency_has_one_level_only())
     return float((hi.mean() - lo.mean())/(Fs/sps))
 
 def steps(sps, offset, level=0.0, turn=None):
@@ -87,9 +90,9 @@ def steps(sps, offset, level=0.0, turn=None):
     high value a one. turn: of the complex samples themselves (the `differential` trace), the signal read at those
     instants, each symbol against the one before, turned back by `turn` [rad] (`bias`), the bit a 1 where the phase held"""
     out = [{"signal": "level", "level": round(float(level), 9)}] if level and turn is None else []
-    out.append({"sync": "timing", "method": "fixed", "sps": round(float(sps), 9), "offset": round(float(offset), 6)})
+    out.append({"sync": "timing", "method": "fixed", "sps": round(float(sps), 9), "offset_samples": round(float(offset), 6)})
     if turn is not None:
-        out += [{"symbol": "differential", "lag": 1}, {"symbol": "turn", "degrees": [round(float(np.degrees(-turn)), 6)]}]
+        out += [{"symbol": "differential", "lag": 1}, {"code": "scramble", "phases": [round(float(np.degrees(-turn)), 6)]}]
     return out + [{"symbol": "constellation", "name": "bpsk", "mapping": "R180"}]
 
 @dataclass
@@ -129,7 +132,7 @@ def _at(x, t):
 
 def edges(x, sps, level):
     """The instant [samples, below sps] half a bit after where the signal crosses `level` most often, over all of x: the
-    centre of a bit read from its edges, which a signal with square bits (no eye to open) gives too. -> (instant,
+    center of a bit read from its edges, which a signal with square bits (no eye to open) gives too. -> (instant,
     share of the crossings that agree: 1 all on one phase, 0 spread), or None under settings.slicer.CROSSINGS"""
     x = np.asarray(x, np.float64)
     above = x > level
@@ -166,9 +169,9 @@ def slice(x, sps, offset=None, level=None):
     x = np.real(np.asarray(x)).astype(np.float64).ravel()
     sps = float(sps)
     if not sps >= 1.0:
-        raise ValueError(f"{sps:g} samples a bit: a bit takes one sample at least")
+        raise ValueError(_s.samples_a_bit_a_bit_takes(sps=sps))
     if len(x) < sps:
-        raise ValueError("the signal is shorter than one bit")
+        raise ValueError(_s.the_signal_is_shorter_than_one())
     level = threshold(x) if level is None else float(level)
     spread = float(np.percentile(x, 99) - np.percentile(x, 1)) or 1.0
     start, far = eye(x, sps, level) if offset is None else (float(offset), None)

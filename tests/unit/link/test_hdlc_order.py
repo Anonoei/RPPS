@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.signals import hard, as_data_bits
+from support.signals import as_data_bits, hard
+
 
 def fcs16(data):
     """CRC-16/X.25 bit by bit"""

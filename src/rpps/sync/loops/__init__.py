@@ -17,10 +17,10 @@ its Python loop as the reference. Their loop filter is `pll.PILoop`, its gains f
 | `CMA` | equalizer taps, per symbol: constant modulus, blind | `equalize.BlockLS` (`blind=True`) |
 """
 from . import pll, ted
-from .pll import PILoop, loop_gains
-from .mm import MM
-from .tll import TLL
-from .costas import Costas
 from .agc import AGC, PeakAGC
+from .costas import Costas
+from .equalize import CMA, LMS
+from .mm import MM
+from .pll import PILoop, loop_gains
 from .squelch import Squelch
-from .equalize import LMS, CMA
+from .tll import TLL

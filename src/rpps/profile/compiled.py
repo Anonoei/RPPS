@@ -10,7 +10,7 @@ With OFDM in the trunk, a batch's front end runs in a thread of its own while th
 spend their time in array maths, so a second core takes the front end off the receiver's.
 
 A message is the plain receiver's: its kind, fields, payload, check and sample. What differs: messages come a batch at a
-time (`batch` frames of delay, twice that with OFDM in the trunk), nothing is output, and only what is used here is
+time (up to `batch` frames of delay, twice that with OFDM in the trunk; a stream's first batches are smaller, doubling to it), nothing is output, and only what is used here is
 taken:
 
 - a trunk of a tracker with `frames`, an `ofdm` with `frames` and an `estimate` of pilot windows, one frame long,
@@ -21,24 +21,26 @@ taken:
 and a profile that asks for more is refused (ConfigError) when the receiver is made. A trunk of the tracker alone gives
 the branches its frames' samples (each branch its own OFDM); `take` may give a branch a range of each frame by the
 tracker's fields, and `select` read an earlier branch's."""
+import contextvars
 import copy
 from collections import OrderedDict
-import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base import control
 from ..base.data import Data
-from ..wave.ofdm import OFDMRx
 from ..errors import ConfigError
+from ..wave.ofdm import OFDMRx
 from . import settings
-from .batch import Frames, MOVES, alone, apply, kind
+from .batch import MOVES, Frames, alone, apply, kind
 from .control import rate_of
 from .message import Message
 from .search import Try
 from .steps._core import STAGE
+
+_s = _strings.of(__name__)
 
 _POS = 1 << 20 # Positions a frame has of its own among those messages and publications are placed at
 
@@ -65,6 +67,7 @@ class _Branch:
         self.built = [(slot.how, slot.op if isinstance(slot.op, Try) else copy.copy(slot.op), dict(slot.params))
                       for slot in chain.slots]
         self.ids = [slot.step.id for slot in chain.slots]
+        self.fixed = frozenset(i for i, (_, op, _) in zip(self.ids, self.built) if not isinstance(op, Try)) # steps built for their parameters
         self.ops = OrderedDict() # (step, its parameters) -> operator
         self.chains = OrderedDict() # the parameters of all -> [(how, operator)]
         self.inside = {k: e for k, e in chain.entries.items() if k in self.ids and set(e.drive) & set(self.ids)}
@@ -95,7 +98,7 @@ class CompiledRx:
     def __init__(self, profile, batch, kinds=None, **rx):
         self.profile, self.batch, self.kinds, self._rx = profile, int(batch), kinds, rx
         if self.batch < 1:
-            raise ConfigError(f"profile {profile.name}: a batch of 1 frame or more")
+            raise ConfigError(_s.profile_a_batch_of_1_frame(profile_name=profile.name))
         self._ahead = None # a batch whose front end is under way: (its future, fields, positions)
         self._pool = None
         self.reset()
@@ -110,27 +113,26 @@ class CompiledRx:
         ops = [] if trunk is None else [s.op for s in trunk.slots if not s.step.id.startswith("@")] # (the exit)
         front = len(ops) == 3 and hasattr(ops[1], "frames") and hasattr(ops[2], "estimate") and not ops[2].interpolate
         if not (ops and hasattr(ops[0], "frames") and (len(ops) == 1 or front)):
-            raise ConfigError(f"profile {name}: rx(batch=) takes a tracker, OFDM and a channel estimate ahead of the branches")
+            raise ConfigError(_s.profile_rx_batch_takes_a_tracker(name=name))
         self.cell_id = trunk.slots[0].step.id
         plain = all(set(r) <= {"step", "when", "fresh", "comment"} for rules in getattr(run, "select", {}).values()
                     for r in rules)
         ranged = all(set(t) <= {"step", "ranges", "comment"} and t.get("step") == self.cell_id and len(t["ranges"]) == 1
                      and set(t["ranges"][0]) == {"range"} for t in (run.take or {}).values())
         if (run.frame is None) != (len(ops) == 1 and run.framed) or not (plain and ranged):
-            raise ConfigError(f"profile {name}: rx(batch=) takes frames of the tracker's, `take` of one range of each by "
-                              f"the {self.cell_id!r} step's fields and `select` by fields")
+            raise ConfigError(_s.profile_rx_batch_takes_frames_of(name=name, cell_id=self.cell_id))
         self.run, self.trunk, self.name = run, trunk, name
         self.cell, self.ofdm, self.est = ops if front else (ops[0], None, None)
         self.branches = [_Branch(n, run.chains[n]) for n in run.order]
         for b in self.branches: # (what a step says for later ones of its branch is worked out once for each length, `_chain`)
             for sid in b.inside:
                 if not getattr(b.built[b.ids.index(sid)][1], "SAYS_BY_LENGTH", False):
-                    raise ConfigError(f"profile {name}: rx(batch=): in branch {b.name!r} step {sid!r} drives later steps by "
-                                      f"what it reads (only a step like `FrameOrder`, by how much it is given, can)")
+                    raise ConfigError(_s.profile_rx_batch_in_branch_step(name=name, b_name=b.name, sid=sid))
         self.entries = {**trunk.entries, **run.bus.entries}
         self.frames = Frames()
         self.held = [] # blocks of tracked frames not yet read: (samples, fields, positions)
         self.count = 0
+        self.size = min(10, self.batch) # frames the next batch takes: few at first, so a stream's first messages are not late
         self.number = 0 # frames read
         self.placed = 0 # frames tracked, those lost included
         self.messages = []
@@ -159,8 +161,9 @@ class CompiledRx:
             self.held.append((samples, {**fields, "_place": place}, at))
             self.count += len(samples)
         self._like = data
-        while self.count >= self.batch or data.flush and self.count:
-            self._batch(*self._take(min(self.batch, self.count)))
+        while self.count >= self.size or data.flush and self.count:
+            self._batch(*self._take(min(self.size, self.count)))
+            self.size = min(2*self.size, self.batch)
         if data.flush:
             self._drain()
 
@@ -283,9 +286,13 @@ class CompiledRx:
 
     def _chain(self, b, params, like):
         """The branch's steps under `params`, with what its own steps say for those after them"""
-        key = (len(like), repr(sorted((k, sorted(v.items(), key=str)) for k, v in params.items() if k in b.ids
-                                      and not isinstance(b.built[b.ids.index(k)][1], Try))))
-        got = b.chains.get(key)
+        mine = [(k, v) for k, v in params.items() if k in b.fixed]
+        key = (len(like), tuple((k, tuple(v.items())) for k, v in mine)) # (asked for every frame)
+        try:
+            got = b.chains.get(key)
+        except TypeError: # (a list among the values)
+            key = (len(like), repr(mine))
+            got = b.chains.get(key)
         if got is None:
             params = dict(params)
             chain, extra, d = [], {}, like
@@ -429,7 +436,7 @@ class CompiledRx:
             size = given.get("frame", tr.frame)
             if lengths[i] and lengths[i] >= size:
                 if lengths[i] != size:
-                    raise ConfigError(f"profile {self.name}: rx(batch=): {b.name} gives {lengths[i]} items for frames of {size}")
+                    raise ConfigError(_s.profile_rx_batch_gives_items_for(name=self.name, b_name=b.name, lengths_i=lengths[i], size=size))
                 reads.append(i)
                 controls.append(given)
         if not reads:

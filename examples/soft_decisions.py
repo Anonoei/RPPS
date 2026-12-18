@@ -12,6 +12,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main(esn0s=(1.0, 2.0, 3.0, 4.0), nbytes=4000):
     rng = np.random.default_rng(0)
     qpsk = rp.symbol.load("psk/qpsk")

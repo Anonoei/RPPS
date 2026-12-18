@@ -90,7 +90,7 @@ def test_dpsk_is_sliced_as_the_change_of_phase_a_bit(tmp_path):
         head, _ = w.view(0, "slicer", 0, 2400, opts={"mode": "differential"})
         assert head["mode"] == "differential" and head["threshold"] == 0.0 and head["opening"] > 0.8
         said = w.slice(0, 8, head["offset"] % 8, 0.0, "differential")
-        assert "against the one before" in said and [list(s)[0] for s in w.steps] == ["sync", "symbol", "symbol", "symbol"]
+        assert "against the one before" in said and [list(s)[0] for s in w.steps] == ["sync", "symbol", "code", "symbol"]
         got = w.layers[-1]["data"]
         assert w.layers[-1]["rep"] == "bits" and max(agree(got, bits), agree(1 - got, bits)) > 0.97 # (a held phase is a 1)
         w.undo()
@@ -192,7 +192,7 @@ def test_a_field_that_cannot_be_named_changes_nothing(tmp_path, fields, why):
 
 def test_fields_are_named_on_frames_cut_out_in_place_of_the_step_that_cut_them(tmp_path):
     with Workbench(frames(tmp_path), kind="bits", format="bits") as w:
-        w.add({"sync": "delimit", "word": "0xaa", "bits": 8, "length": 24, "keep": True, "message": {"kind": "frame", "bits": 32}})
+        w.add({"sync": "find_word", "word": "0xaa", "bits": 8, "length": 24, "keep": True, "message": {"kind": "frame", "bits": 32}})
         w.label(1, [{"name": "start", "start": 0, "bits": 8}, {"name": "n", "start": 8, "bits": 8}])
         assert "message" not in w.steps[0] and w.steps[1]["link"] == "header"
         assert w.layers[-1]["messages"][5]["fields"]["n"] == 5
@@ -352,6 +352,7 @@ def test_what_is_made_goes_out_of_a_simulated_radio_where_it_may(made, tmp_path,
 def test_the_socket_makes_and_refuses(tmp_path):
     pytest.importorskip("websockets")
     from websockets.asyncio.client import connect
+
     from rpps.ui.server import Server
 
     async def run():
@@ -377,3 +378,24 @@ def test_the_socket_makes_and_refuses(tmp_path):
             await say(type="gen_make", profile="zwave/r2", kind="hex", data="xyz")
             assert (await read("generator"))["type"] == "error"
     asyncio.run(run())
+
+def test_a_profile_of_several_kinds_of_frame_makes_its_test_data(made):
+    """No one message fills DMR's branches: the transmission its "loopback" says, which its receiver reads"""
+    g, work = made
+    assert g.form("dmr/burst")["branches"]
+    with pytest.raises(ValueError, match="test data"):
+        g.make("dmr/burst", "", "text", "hello")
+    name, said = g.make("dmr/burst", "", "test", "", repeat=2)
+    x, Fs = g.made[name]
+    assert "test data of dmr/burst" in said and "×2" in said
+    decoder = rp.profile.Decoder("dmr/burst", Fs)
+    got = decoder.feed(x, flush=True)
+    assert any(m.kind == "slot_type" and m.crc_ok is not False for m in got)
+    with pytest.raises(ValueError, match="vary a message"):
+        g.sweep("dmr/burst", "", "test", "", {"cc": "all"})
+
+def test_test_data_over_the_pages_samples_is_cut_and_said(made, monkeypatch):
+    g, _ = made
+    monkeypatch.setattr(settings.generator, "SAMPLES", 4000)
+    name, said = g.make("dmr/burst", "", "test", "")
+    assert len(g.made[name][0]) <= 4000 and "the start of it" in said

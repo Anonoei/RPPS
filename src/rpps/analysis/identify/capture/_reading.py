@@ -2,18 +2,21 @@
 import contextlib
 import functools
 import time
+
 import numpy as np
 from pysdrlib import units
+
 from .... import events
 from ....code import sharing
 from ... import settings
-from ._receive import receive_steps
-from ._chain import _Chain
-from ._result import GUESS, SignalID, Step, UNSOLVED
 from ...survey import join_boxes
-from ._verify import _Shipped, _named
+from . import _broadcast, _tone
+from ._chain import _Chain
+from ._receive import receive_steps
+from ._result import GUESS, UNSOLVED, SignalID, Step
 from ._systems import name_systems
-from . import _tone
+from ._verify import _named, _Shipped, keyed_lines
+
 
 @sharing() # (the profiles a search loads share their codes)
 def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, survey=None, symbols=2**18, max_blocks=None,
@@ -37,12 +40,36 @@ def _profile(source, signals, freq=None, blocks=450, block=16384, blind=True, su
     if prepared: # (made by the process that dealt them out: its names, its boxes)
         for s in picked:
             index.setdefault(id(s), getattr(s, "index_hint", None))
-    else:
+    analog = []
+    if not prepared:
         picked = _prepare(source, picked, sv, index)
-        bank_n = bank_length(source.Fs, picked)
+        bank_n = bank_length(source.Fs, picked) # (of all of them: the others' channels don't depend on what is analog)
+        analog, picked = _analog(source, picked, sv, index)
     reading = _Reading(source, picked, index, block, blocks, cap, blind=blind, symbols=symbols, hint=hint, budget=budget,
                        bank_n=bank_n)
-    return reading.solve()
+    return _merged(analog, reading.solve() if picked or not analog else [])
+
+def _merged(analog, rest):
+    """The analog signals' results among the others', by frequency"""
+    if not analog:
+        return rest
+    return sorted(analog + rest, key=lambda p: getattr(p.signal, "mid", 0.0))
+
+def _analog(source, picked, sv, index):
+    """(the results of the picked signals that are on an FM broadcast station, the signals that are not)"""
+    found = _broadcast.stations(source, list({id(s): s for s in [*picked, *sv]}.values()))
+    analog, rest = [], []
+    cf = float(getattr(source, "cf", 0.0) or 0.0)
+    for s in picked:
+        station = _broadcast.on(s, found)
+        if station is None:
+            rest.append(s)
+            continue
+        p = _broadcast.result(s, station, index.get(id(s)), cf)
+        with events.on(**_about((index.get(id(s)), cf + s.mid))):
+            events.emit("done", _headline(p), profile=p)
+        analog.append(p)
+    return analog, rest
 
 def bank_length(Fs, signals):
     """The channel bank's length for these signals together (rp.signal.FFTBank.size; None: none has a band to read)"""
@@ -58,9 +85,13 @@ def _choose(source, signals, freq, survey):
         picked = list(signals)
         sv = sv if sv is not None else picked
     else:
-        sv = sv if sv is not None else list(_survey(source))
+        if sv is None:
+            found = _survey(source)
+            sv = list(found)
+            if not sv and freq is None and signals is None:
+                sv = keyed_lines(source, getattr(found, "lines", ()))
         if freq is not None:
-            picked = [min(sv, key=lambda s: abs(s.mid - freq))] if len(sv) else []
+            picked = [sv[nearest(sv, freq)]] if len(sv) else []
         elif signals is None:
             picked = list(sv)
         else:
@@ -184,7 +215,7 @@ class _Reading:
                                    GUESS, note="boxes " + ", ".join(f"{units.format(m, 'Hz', precision=3, prefix='M', sign=True)} {units.format(w, 'Hz', precision=0, prefix='k')}" for m, w in parts)))
         if getattr(s, "refit", None) and p.steps:
             m0, w0 = s.refit
-            p.steps.insert(1, Step("box", f"fitted to the signal: centre {units.format((s.mid - m0), 'Hz', precision=1, prefix='k', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide "
+            p.steps.insert(1, Step("box", f"fitted to the signal: center {units.format((s.mid - m0), 'Hz', precision=1, prefix='k', sign=True)}, {units.format(s.width, 'Hz', precision=0, prefix='k')} wide "
                                           f"(the survey's box {units.format(w0, 'Hz', precision=0, prefix='k')})", GUESS,
                                    note="a fine spectrum of the capture (its 95th percentile over time), edges 10 dB under the top"))
         return p
@@ -214,7 +245,7 @@ class _Reading:
 
     def untoned(self, k, p):
         """Signal k read again without the strongest line in its band, where no modulation was read in it (_tone): the
-        reading that gives one, whose chain then stands for the signal, else p. Bursts are not read again: cancelling a
+        reading that gives one, whose chain then stands for the signal, else p. Bursts are not read again: canceling a
         tone leaves them bursts, and their code search is the long part"""
         ch = self.chains[k]
         linear = lambda q: q.ofdm is None and q.symbol_steps()[0] is not None # (the retry is for a modulation of one carrier)
@@ -223,7 +254,7 @@ class _Reading:
         x, width = ch.samples(), getattr(ch.sig, "width", None)
         if not width or (freq := _tone.find(x, ch.ch.Fs, width)) is None:
             return p
-        what = f"with the tone at {units.format(freq, 'Hz', precision=1, prefix='k', sign=True)} of its centre cancelled"
+        what = f"with the tone at {units.format(freq, 'Hz', precision=1, prefix='k', sign=True)} of its center canceled"
         with events.on(**_about(ch.tag)):
             events.emit("trying", what)
         c = _Chain(ch.sig, self.source.Fs, ch.blind, ch=ch.ch, mods=ch.mods, named=ch.named,
@@ -263,6 +294,7 @@ class _Reading:
         """A good lock no code fits: other readings of it (the runner-up constellation, 2x and 1/2 the rate), the one
         that gets furthest kept (rpps._effort "retries")"""
         from .... import _effort
+        p = self.smaller(k, p)
         ch = self.chains[k]
         tries = [] if self.spent(ch) else ch.retries(p, _effort.get("retries"))
         for j, (b, m) in enumerate(tries):
@@ -270,24 +302,54 @@ class _Reading:
             with events.on(**_about(ch.tag)), self.span(ch.tag, self.share[0] + self.share[1], 1.0):
                 events.emit("trying", f"another reading: {what}", done=j + 1, total=len(tries))
             events.check()
-            # The channel samples the chain already filtered (`near`), not the capture through the bank once more; no blind
-            # tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
-            c = _Chain(ch.sig, self.source.Fs, False, baud=b, ch=ch.ch, mods=m,
-                       named=functools.partial(self.look, ch.sig), cf=getattr(self.source, "cf", None) or None)
-            c.retry, c.tag = True, ch.tag
-            c.blind = True # (retries are a blind run's: the framing search stays on them)
-            with events.on(**_about(c.tag)):
-                for blk in ch.near:
-                    c.step(blk)
-                c.step(np.zeros(0, np.complex64), last=True)
-            q = self.build(c)
-            ch.seconds += c.seconds
+            c, q = self.again(ch, b, m)
             p.seconds = ch.seconds
-            if (q.solved or q.profile_name) and _further(q, p): # (a code or a name: no more steps before the same end)
+            if (q.solved or q.profile_name) and _further(q, p) and not (m and c.on_subset(ch.stream.det.mod)): # (a code or a name: no more steps before the same end)
                 q.steps.insert(1, Step("retry", what, GUESS, note="the first reading locked but no code fit: " +
                                        (p.unsolved.what if p.unsolved is not None else "")))
                 p, p.seconds = q, ch.seconds
         return p
+
+    def again(self, ch, b, m, betas=None):
+        """A signal's chain read once more, as constellations `m` or at rate `b`: (chain, profile)"""
+        # The channel samples the chain already filtered (`near`), not the capture through the bank once more; no blind
+        # tools (a find on another reading is a guess of a guess) and no cyclic spectrum (the same samples')
+        c = _Chain(ch.sig, self.source.Fs, False, baud=b, ch=ch.ch, mods=m, betas=betas,
+                   named=functools.partial(self.look, ch.sig), cf=getattr(self.source, "cf", None) or None)
+        c.retry, c.tag = True, ch.tag
+        c.blind = True # (retries are a blind run's: the framing search stays on them)
+        with events.on(**_about(c.tag)):
+            for blk in ch.near:
+                c.step(blk)
+            c.step(np.zeros(0, np.complex64), last=True)
+        q = self.build(c)
+        ch.seconds += c.seconds
+        return c, q
+
+    def smaller(self, k, p):
+        """Signal k read as a smaller constellation whose points are part of the one read (settings.measures.SMALLER),
+        where its symbols sit on that many points and it locks: a code "found" on the larger one is the rule that says
+        which points are used"""
+        ch = self.chains[k]
+        det = ch.stream.det if ch.blind and not ch.dead and hasattr(ch, "stream") else None
+        if det is None or det.mod is None or p.profile_name or self.spent(ch) or not ch.near:
+            return p
+        name = settings.measures.SMALLER.get(det.mod.split("/")[-1])
+        if name is None or not ch.on_subset(name):
+            return p
+        what = f"{name.split('/')[-1].upper()}: the symbols sit on half the points"
+        with events.on(**_about(ch.tag)):
+            events.emit("trying", f"another reading: {what}")
+        c, q = self.again(ch, det.baud, [name], None if det.beta is None else (det.beta,))
+        acq = next((st for st in q.steps if st.kind == "acquire"), None)
+        p.seconds = ch.seconds
+        if acq is None or acq.status == UNSOLVED or "doubtful" in (acq.note or ""):
+            return p
+        q.steps.insert(1, Step("retry", what, GUESS, note=f"first read as {det.mod.split('/')[-1].upper()}"))
+        c.seconds, c.near = ch.seconds, ch.near
+        q.seconds = ch.seconds
+        self.chains[k] = c
+        return q
 
     def finish(self, p, tag):
         """p named by a shipped profile where nothing else did, and said to be done"""
@@ -312,13 +374,26 @@ def _will_try():
     return f"definitions: {count(profile.ls(blind=True))} profiles, {count(_config.ls('fec', blind=True))} codes"
 
 def _about(tag):
-    """A chain's (survey index, centre frequency) as its events' fields"""
+    """A chain's (survey index, center frequency) as its events' fields"""
     return {"signal": tag[0], "freq": tag[1]}
+
+def nearest(sv, freq):
+    """The index of the signal of a survey (not empty) that `freq` (Hz from the capture's center) means: of those whose band
+    holds it, one with no signals of its own on it before a floor or band that has some (their centers can be the same),
+    then the nearest center"""
+    def rank(i):
+        s = sv[i]
+        away = abs(s.mid - freq)
+        inside = away <= s.width/2
+        return (not inside, inside and bool(getattr(s, "holds", 0)), away)
+    return min(range(len(sv)), key=rank)
 
 def _headline(p):
     """A finished profile in a line"""
     if p.profile_name:
         return f"profile {p.profile_name}"
+    if not p.carries_data:
+        return p.analog or "no data"
     if p.solved:
         return "solved"
     return f"unsolved at {p.unsolved.kind}: {p.unsolved.what}" if p.unsolved is not None else "unsolved"
@@ -327,7 +402,7 @@ _JOB = None # What a forked worker of `_parallel` profiles (inherited, not pickl
 
 def _prepare(source, picked, sv, index):
     """The signals as `profile` runs them: one spread signal the survey cut into boxes (a spreading code's spectrum has
-    notches: 802.11b's Barker code is 21 dB down at its centre) merged; `index` gets the survey place of the merged ones
+    notches: 802.11b's Barker code is 21 dB down at its center) merged; `index` gets the survey place of the merged ones
     (their names). The survey's boxes are otherwise what it reads"""
     merged = join_boxes(source, picked, sv)
     for m in merged:

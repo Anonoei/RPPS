@@ -1,4 +1,4 @@
-"""A strong tone on a signal: read with the tones cancelled, and received that way"""
+"""A strong tone on a signal: read with the tones canceled, and received that way"""
 import numpy as np
 
 import rpps as rp
@@ -9,7 +9,7 @@ FS = 1e6
 SPS = 8
 
 def _capture(tone_db, n=30_000, esn0=17, offset=-1400.0, seed=1):
-    """Shaped QPSK at FS/SPS baud, a tone `tone_db` of its power `offset` Hz off its centre"""
+    """Shaped QPSK at FS/SPS baud, a tone `tone_db` of its power `offset` Hz off its center"""
     rng = np.random.default_rng(seed)
     N = SPS*n
     up = np.zeros(N, complex)

@@ -9,13 +9,14 @@
     "NOAA's public page gives the rate, the codes and the roll-off. Transmits as ccsds/aos_packets"
   ],
   "ref": "NOAASIS HRIT/EMWIN reception; CCSDS 131.0-B-5, 732.0-B-4; goestools, SatDump",
+  "link": {"role": "forward", "topology": "broadcast", "duplex": "one-way"},
   "params": {"depth": {"default": 4, "comment": "Reed-Solomon interleaving depth"}},
   "requires": {"baud": "927e3", "Fs": "baud*sps", "bw": "1.205e6", "min_samples": "3*sps*2*(32 + 8*255*depth)"},
   "steps": {
     "shape": {"pulse": "rrc/0p30"},
     "+after:constellation": [
-      {"sync": "puncture", "conv": "k7_171_133/1_2"},
-      {"code": "conv", "name": "k7_171_133/1_2"},
+      {"sync": "puncture_phase", "conv": "k7_171_133/1_2"},
+      {"code": "fec", "name": "k7_171_133/1_2"},
       {"code": "line", "name": "nrzm"}
     ]
   }

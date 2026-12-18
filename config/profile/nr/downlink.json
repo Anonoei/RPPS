@@ -12,11 +12,18 @@
   ],
   "ref": "3GPP TS 38.211 7.3-7.4, 38.212 7.1, 7.3, 38.213 13, 38.214 5.1; TR 38.811 (NTN)",
   "tags": ["nr"],
-  "receive_only": "its reference and synchronization signals are not built to transmit",
+  "link": {
+    "access": "ofdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-frame",
+    "duplex": ["fdd", "tdd"],
+    "hopping": "none"
+  },
   "params": {
     "offset": {
       "default": 0.0,
-      "comment": "where the SS/PBCH block's centre is expected, from the centre of the samples [Hz]"
+      "comment": "where the SS/PBCH block's center is expected, from the center of the samples [Hz]"
     },
     "span": {
       "default": 60000.0,
@@ -38,7 +45,7 @@
     "fc": {
       "default": 0.0,
       "comment": [
-        "the SS/PBCH block centre's absolute frequency [Hz], on the synchronization raster:",
+        "the SS/PBCH block center's absolute frequency [Hz], on the synchronization raster:",
         "the phase NR's upconversion gives each symbol (38.211 5.4) is reckoned with it, by the cell search (whether",
         "the cell applies it) and the PDSCH (it tries its symbols with it taken off and without; 0: never)"
       ]
@@ -62,6 +69,19 @@
         "fields make a DCI): the PDSCH's CRC then says which are real;",
         "false DCIs cost time, so a known `rnti` is far cheaper"
       ]
+    },
+    "pci": {"default": 0, "identify": false, "comment": "transmit: the physical cell id"},
+    "sfn0": {"default": 0, "identify": false, "comment": "transmit: the radio frame number of the first frame"},
+    "sib1_mcs": {
+      "default": -1,
+      "identify": false,
+      "choices": [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "comment": [
+        "transmit: the MCS of a system information block (SIB1) sent with every SS/PBCH block, in CORESET 0 (index 0,",
+        "search space 0) and the whole of its 24 resource blocks:",
+        "608, 808, 984, 1288, 1608, 1928, 2280, 2664, 3104, 3496 bits at MCS 0 to 9. Give the block as `tx({\"sib1\":",
+        "bits}, ...)`; -1: none"
+      ]
     }
   },
   "requires": {
@@ -71,7 +91,7 @@
     "bw": "0.9*Fs",
     "min_samples": "Fs*0.2",
     "from_cf": {"fc": "cf"},
-    "comment": "baud: the subcarrier spacing; cf: the SS/PBCH block centre (fc)"
+    "comment": "baud: the subcarrier spacing; cf: the SS/PBCH block center (fc)"
   },
   "steps": [
     {
@@ -79,8 +99,8 @@
       "name": "nr",
       "id": "cell",
       "scs": {"param": "scs"},
-      "offset": {"param": "offset"},
-      "span": {"param": "span"},
+      "offset_hz": {"param": "offset"},
+      "span_hz": {"param": "span"},
       "fc": {"param": "fc"},
       "pattern": {"param": "pattern"},
       "confirm": [
@@ -147,10 +167,10 @@
               "args": {"n_fft": "$n_fft", "pci": "$pci", "ibar": {"hyp": "ibar"}},
               "block": 1,
               "interpolate": false,
-              "span": [-8, 16]
+              "span_samples": [-8, 16]
             },
             {
-              "symbol": "port_carriers",
+              "symbol": "carriers",
               "map": "nr/ssb",
               "ports": 1,
               "args": {"n_fft": "$n_fft", "pci": "$pci", "ibar": {"hyp": "ibar"}}
@@ -158,7 +178,7 @@
             {"symbol": "spacetime", "name": "single"},
             {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
             {"code": "scramble", "name": "additive/nr_pbch", "args": {"pci": "$pci", "v": {"hyp": "v"}}},
-            {"code": "block", "name": "polar/nr_pbch"},
+            {"code": "fec", "id": "block", "name": "polar/nr_pbch"},
             {"code": "scramble", "name": "additive/nr_pbch_payload", "args": {"pci": "$pci", "v": {"hyp": "v2"}}},
             {"code": "interleave", "name": "block/nr_pbch_payload"},
             {
@@ -177,7 +197,18 @@
       "order": ["pbch", "pdcch", "pdsch"],
       "select": {
         "pbch": {"step": "cell", "when": "blk_start >= 0"},
-        "pdsch": {"step": "pdcch", "when": "rnti != 0", "fresh": true}
+        "pdsch": {"step": "pdcch", "when": "rnti != 0", "fresh": true},
+        "ssb_tx": {"step": "cell", "when": "slot == 0 and sfn % 2 == 0"},
+        "pdcch_tx": {
+          "step": "cell",
+          "when": "mcs >= 0 and slot == 0 and sfn % 2 == 0",
+          "values": {"mcs": {"param": "sib1_mcs"}}
+        },
+        "sib1_tx": {
+          "step": "cell",
+          "when": "mcs >= 0 and slot == 0 and sfn % 2 == 0",
+          "values": {"mcs": {"param": "sib1_mcs"}}
+        }
       },
       "take": {"pbch": {"step": "cell", "ranges": [{"range": [{"calc": "blk_start"}, {"calc": "blk_end"}]}]}},
       "branches": {
@@ -251,10 +282,10 @@
                 "args": {"n_fft": {"param": "nfft"}, "pci": {"hcalc": "pci"}, "ibar": {"hyp": "ibar"}},
                 "block": 1,
                 "interpolate": false,
-                "span": [-8, 16]
+                "span_samples": [-8, 16]
               },
               {
-                "symbol": "port_carriers",
+                "symbol": "carriers",
                 "map": "nr/ssb",
                 "ports": 1,
                 "args": {"n_fft": {"param": "nfft"}, "pci": {"hcalc": "pci"}, "ibar": {"hyp": "ibar"}}
@@ -262,7 +293,7 @@
               {"symbol": "spacetime", "name": "single"},
               {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
               {"code": "scramble", "name": "additive/nr_pbch", "args": {"pci": {"hcalc": "pci"}, "v": {"hyp": "v"}}},
-              {"code": "block", "name": "polar/nr_pbch"},
+              {"code": "fec", "id": "block", "name": "polar/nr_pbch"},
               {
                 "code": "scramble",
                 "name": "additive/nr_pbch_payload",
@@ -649,10 +680,10 @@
                 },
                 "block": 1,
                 "interpolate": false,
-                "span": [-8, 16]
+                "span_samples": [-8, 16]
               },
               {
-                "symbol": "port_carriers",
+                "symbol": "carriers",
                 "map": "nr/coreset",
                 "ports": 1,
                 "args": {
@@ -671,7 +702,8 @@
               {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
               {"code": "scramble", "name": "additive/nr_pdcch", "args": {"pci": {"hcalc": "pci"}}},
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "polar/nr_dci",
                 "args": {
                   "K": {"hcalc": "ceil(log2(n_rb*(n_rb + 1)/2)) + 52"},
@@ -716,10 +748,10 @@
             },
             "block": 14,
             "interpolate": false,
-            "span": [-8, 16]
+            "span_samples": [-8, 16]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "cells_d",
             "map": "nr/pdsch",
             "ports": 1,
@@ -775,7 +807,8 @@
                 "args": {"pci": {"hcalc": "pci"}, "rnti": {"hcalc": "rnti"}}
               },
               {
-                "code": "block",
+                "code": "fec",
+                "id": "block",
                 "name": "segmented/nr_transport",
                 "args": {
                   "B": {"hcalc": "kp"},
@@ -792,7 +825,168 @@
               }
             ]
           }
+        ],
+        "ssb_tx": [
+          {
+            "wave": "ofdm",
+            "id": "ssb_tx_ofdm",
+            "map": "nr/ssb_slot",
+            "args": {"n_fft": {"param": "nfft"}, "pci": {"param": "pci"}}
+          },
+          {
+            "symbol": "carriers",
+            "id": "ssb_tx_cells",
+            "map": "nr/ssb_slot",
+            "args": {"n_fft": {"param": "nfft"}, "pci": {"param": "pci"}}
+          },
+          {"symbol": "constellation", "id": "ssb_tx_qpsk", "name": "psk/qpsk", "mapping": "dvb-s2"},
+          {
+            "code": "scramble",
+            "id": "ssb_tx_scramble",
+            "name": "additive/nr_pbch",
+            "args": {"pci": {"param": "pci"}, "v": 0}
+          },
+          {"code": "fec", "id": "ssb_tx_code", "name": "polar/nr_pbch"},
+          {
+            "code": "scramble",
+            "id": "ssb_tx_payload_scramble",
+            "name": "additive/nr_pbch_payload",
+            "args": {"pci": {"param": "pci"}, "v": 0}
+          },
+          {"code": "interleave", "id": "ssb_tx_interleave", "name": "block/nr_pbch_payload"},
+          {"link": "header", "id": "ssb_mib", "name": "nr_pbch_payload"}
+        ],
+        "pdcch_tx": [
+          {"wave": "ofdm", "id": "dci_tx_ofdm", "map": "nr/slot", "args": {"n_fft": {"param": "nfft"}, "mu": 0}},
+          {
+            "symbol": "carriers",
+            "id": "dci_tx_cells",
+            "map": "nr/coreset",
+            "args": {
+              "n_fft": {"param": "nfft"},
+              "pci": {"param": "pci"},
+              "slot": 0,
+              "bin0": {"expr": "nfft//2 - 120"},
+              "n_rb": 24,
+              "nsym": 2,
+              "first": 0,
+              "cce": 0,
+              "L": 4
+            }
+          },
+          {"symbol": "constellation", "id": "dci_tx_qpsk", "name": "psk/qpsk", "mapping": "dvb-s2"},
+          {"code": "scramble", "id": "dci_tx_scramble", "name": "additive/nr_pdcch", "args": {"pci": {"param": "pci"}}},
+          {"code": "fec", "id": "dci_tx_code", "name": "polar/nr_dci", "args": {"K": 61, "E": 432, "mask": 65535}},
+          {"link": "header", "id": "dci_tx", "name": "nr_dci_1_0", "args": {"n_rb": 24}}
+        ],
+        "sib1_tx": [
+          {"wave": "ofdm", "id": "sib1_tx_ofdm", "map": "nr/slot", "args": {"n_fft": {"param": "nfft"}, "mu": 0}},
+          {
+            "symbol": "carriers",
+            "id": "sib1_tx_cells",
+            "map": "nr/pdsch",
+            "args": {
+              "n_fft": {"param": "nfft"},
+              "pci": {"param": "pci"},
+              "slot": 0,
+              "bin0": {"expr": "nfft//2 - 120"},
+              "n_rb": 24,
+              "first": 0,
+              "count": 24,
+              "vrb": 0,
+              "start": 2,
+              "nlen": 12,
+              "dm": [2, 7, 11],
+              "ssb_first": 2,
+              "ssb_end": 6,
+              "ssb_low": {"expr": "nfft//2 - 120"},
+              "ssb_high": {"expr": "nfft//2 + 120"}
+            }
+          },
+          {"symbol": "constellation", "id": "sib1_tx_qpsk", "name": "psk/qpsk", "mapping": "dvb-s2"},
+          {
+            "code": "scramble",
+            "id": "sib1_tx_scramble",
+            "name": "additive/nr_pdsch",
+            "args": {"pci": {"param": "pci"}, "rnti": 65535}
+          },
+          {
+            "code": "fec",
+            "id": "sib1_tx_code",
+            "name": "segmented/nr_transport",
+            "args": {
+              "B": {"expr": "[608, 808, 984, 1288, 1608, 1928, 2280, 2664, 3104, 3496][max(sib1_mcs, 0)] + 16"},
+              "G": 3744,
+              "bg": 2,
+              "rv": 0,
+              "qm": 2
+            }
+          },
+          {
+            "link": "header",
+            "id": "sib1_tb",
+            "name": "nr_transport_block",
+            "args": {"tbs": {"expr": "[608, 808, 984, 1288, 1608, 1928, 2280, 2664, 3104, 3496][max(sib1_mcs, 0)]"}}
+          }
         ]
+      },
+      "transmit_only": ["ssb_tx", "pdcch_tx", "sib1_tx"],
+      "tx": {
+        "frame": {"expr": "15*nfft"},
+        "combine": "add",
+        "receive_only": ["pbch", "pdcch", "pdsch"],
+        "plan": {
+          "values": {"sfn0": {"param": "sfn0"}, "mcs": {"param": "sib1_mcs"}, "pci": {"param": "pci"}},
+          "counters": {"slot": "k % 10", "sfn": "(sfn0 + k//10) % 1024"},
+          "rules": [
+            {"fields": {"cell": {"slot": {"calc": "slot"}, "sfn": {"calc": "sfn"}}}},
+            {
+              "branch": "ssb_tx",
+              "only": "slot == 0 and sfn % 2 == 0",
+              "fields": {
+                "ssb_mib": {
+                  "choice": {"calc": "0"},
+                  "sfn_hi": {"calc": "sfn//16"},
+                  "scs_common": {"calc": "0"},
+                  "k_ssb_lsb": {"calc": "0"},
+                  "dmrs_pos": {"calc": "0"},
+                  "coreset0": {"calc": "0"},
+                  "ss0": {"calc": "0"},
+                  "barred": {"calc": "1"},
+                  "intra_freq": {"calc": "1"},
+                  "spare": {"calc": "0"},
+                  "sfn_lo": {"calc": "sfn % 16"},
+                  "hrf": {"calc": "0"},
+                  "k_ssb_msb": {"calc": "0"},
+                  "reserved": {"calc": "0"}
+                },
+                "ssb_tx_payload_scramble": {"args.v": {"calc": "(sfn//2) % 4"}}
+              }
+            },
+            {
+              "branch": "pdcch_tx",
+              "only": "mcs >= 0 and slot == 0 and sfn % 2 == 0",
+              "fields": {
+                "dci_tx": {
+                  "fdra": {"calc": "47"},
+                  "tdra": {"calc": "0"},
+                  "vrb": {"calc": "0"},
+                  "mcs": {"calc": "mcs"},
+                  "rv": {"calc": "0"},
+                  "sii": {"calc": "0"},
+                  "reserved": {"calc": "0"}
+                },
+                "dci_tx_scramble": {"args.pci": {"calc": "pci"}}
+              }
+            },
+            {
+              "branch": "sib1_tx",
+              "only": "mcs >= 0 and slot == 0 and sfn % 2 == 0",
+              "data": "sib1",
+              "fields": {"sib1_tx_scramble": {"args.pci": {"calc": "pci"}}}
+            }
+          ]
+        }
       }
     }
   ],
@@ -933,5 +1127,6 @@
   "capture": {
     "pbch": {"linktype": "upper_pdu", "dissector": "nr-rrc.bcch.bch"},
     "pdsch": {"linktype": "upper_pdu", "dissector": "nr-rrc.bcch.dl.sch"}
-  }
+  },
+  "loopback": {"plan": {}, "rate": 7680000, "frames": 120, "comment": "120 ms: an SS/PBCH block every 20 ms of it"}
 }

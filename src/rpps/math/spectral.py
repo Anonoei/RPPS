@@ -10,9 +10,12 @@ import functools
 import numpy as np
 from pysdrlib.fft import framed_psd
 
-from .interp import parabolic_offset
+from .. import _cache, _strings
 from . import settings
-from .fft import fft, rfft, kernel_takes
+from .fft import fft, kernel_takes, rfft
+from .interp import parabolic_offset
+
+_s = _strings.of(__name__)
 
 def bins_for(n, nfft):
     """`nfft`, or the power of two that leaves n samples at least 8 frames of it (16 bins at the least)"""
@@ -35,7 +38,7 @@ def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
     hop = max(1, int(nfft*(1 - overlap))) if hop is None else int(hop)
     M = (len(x) - nfft)//hop + 1
     if M < 1:
-        raise ValueError(f"Need at least {nfft} samples")
+        raise ValueError(_s.need_at_least_samples(nfft=nfft))
     win = _hann_win(nfft)
     # (in single precision where the kernel takes it; else in double: numpy's complex64 FFT is the slower)
     taper = win.astype(np.float32) if kernel_takes(nfft) else win
@@ -52,7 +55,7 @@ def spectrogram(x, Fs, nfft, overlap=0.5, hop=None, density=True):
         P *= np.float32(1/(np.sum(win**2)*Fs))
     return P, hop
 
-@functools.lru_cache(maxsize=16)
+@_cache.cached("TABLE")
 def _hann_win(nfft):
     """The Hann window, float32 values held in double"""
     return np.hanning(nfft).astype(np.float32).astype(np.float64)
@@ -130,7 +133,7 @@ def lines(z, Fs, lo, hi, pfa=1e-3, top=4, pad=2, width=None, exclude=None):
         rb[np.abs(f[idx] - f[k]) < exclude] = 0
     return out
 
-@functools.lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _window_terms(nfft, hop):
     """The Hann window's correlation between bins (lags 1..7) and between frames hop apart (lags 1, 2, ...)"""
     win = np.hanning(nfft)
@@ -152,5 +155,5 @@ def _dof_cached(nfft, hop, M, k):
 
 def periodogram_dof(nfft, hop, M, k):
     """Degrees of freedom of the mean of k adjacent bins over M frames of a Hann periodogram (unit-mean exponential bins,
-    correlated: neighbours through the window's spectrum, overlapping frames through its overlap)"""
+    correlated: neighbors through the window's spectrum, overlapping frames through its overlap)"""
     return _dof_cached(int(nfft), int(hop), int(max(M, 1)), int(max(k, 1)))

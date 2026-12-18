@@ -7,15 +7,17 @@ the channels as tasks of one batcher (rpps._batcher), so that the array work sev
 batch."""
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from .._batcher import Batcher
 from ..base.data import Data
-from ..base.device import DeviceIn, BITS, SOFT, SAMPLES
+from ..base.device import BITS, SAMPLES, SOFT, DeviceIn
 from ..base.rows import gpu_form
 from ..base.rpps import FLUSH
 from ..code.coding import sharing
 from ..profile.runner import Runner
 from .batched import Cutter
+
+_s = _strings.of(__name__)
 
 def _head(runner):
     """The runner of the steps on the stream of a profile's receiver, None where it starts with something else"""
@@ -167,9 +169,9 @@ class Channels:
         """Channel c goes on as `other`'s channel `from_c` would: what it holds and where it is in its stream. Both of one
         profile and rate, every step on the device, and at the same `counters`"""
         if any(t is not None for t in (self._tails[c], other._tails[from_c])):
-            raise ValueError("take: channels whose every step runs on the device")
+            raise ValueError(_s.take_channels_whose_every_step_runs())
         if self.counters() != other.counters():
-            raise ValueError("take: the two are not at the same counters")
+            raise ValueError(_s.take_the_two_are_not_at())
         for f, g in zip(self._forms, other._forms, strict=True):
             if f.stage is not None:
                 self.gpu.take_rows(f.stage, c, g.stage, from_c)
@@ -214,11 +216,11 @@ class Channels:
         if here:
             samples = np.ascontiguousarray(samples, np.complex64)
         elif not self._forms or samples.shape[1] > self.block:
-            raise ValueError(f"rows on the device: for a receiver with device steps, {self.block} samples at most")
+            raise ValueError(_s.rows_on_the_device_for_a(block=self.block))
         if samples.ndim != 2 or len(samples) != self.channels:
-            raise ValueError(f"{self.channels} channels of samples (channels, n), not {samples.shape}")
+            raise ValueError(_s.channels_of_samples_channels_n_not(channels=self.channels, samples_shape=samples.shape))
         if self._ended:
-            raise ValueError("these streams ended with flush=True: reset() before the next ones")
+            raise ValueError(_s.these_streams_ended_with_flush_true())
         self._ended = bool(flush)
         got = [[] for _ in range(self.channels)] # what the front gave each channel: items, and failed masks
         if self._forms:

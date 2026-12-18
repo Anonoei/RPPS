@@ -6,7 +6,7 @@ noise deviations, at least settings.read.STEP_DB; the levels are multiples of th
 top). At each level the runs over it are matched to the runs of the level above (those nest in them): a run with none
 in it is a new peak; one whose single thing's sides hold (to settings.read.HOLD of its width, wider than
 settings.read.LINE_BINS) is that thing, a step more held; otherwise each thing in it that has held is done there (it
-merges with a neighbour, or widens onto what it stands on: that level is its base) and a new thing starts on the run
+merges with a neighbor, or widens onto what it stands on: that level is its base) and a new thing starts on the run
 under them. What never held is absorbed (a rough top's bumps, a speck of noise beside a carrier). A thing is what held
 a step or more (a hump's sides move at every step: it is none), and not only what stands on it (settings.read.FILL of
 it or more: carriers side by side, a carrier's skirt; they take its base and outer sides). A peak standing
@@ -41,11 +41,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ...math.mask import runs
-from .. import settings
 from ...math.spectral import periodogram_dof
+from .. import settings
 from .frames import _run_min
 from .timing import _on
 from .types import Signal
+
 
 @dataclass
 class Region:
@@ -113,6 +114,7 @@ def _read(y, step, drop_db=10.0, ends=(False, False), hold=1.0):
             T[into]["kids"].append(k)
     ou = np.zeros(0, np.int64)
     ok = []
+    t = None
     for L in reversed(Ls):
         a_s, b_s = _runs(y, L)
         i0s, i1s = np.searchsorted(ou, a_s, "left"), np.searchsorted(ou, b_s, "left")

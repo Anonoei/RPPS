@@ -1,14 +1,15 @@
 """Symbol rate estimates: the |x|^2 cyclostationary line on samples (`find_baud`), the rate of symbols (`find_rate`), the
 pulse's roll-off from the spectrum (`find_rolloff`)"""
-from functools import lru_cache
 
 import numpy as np
 
+from .. import _cache
+from ..math.fft import fft, ifft, rfft
 from ..math.interp import parabolic_offset
 from ..math.rolling import box_mean
-from . import settings
-from ..math.fft import fft, ifft, rfft
 from ..math.spectral import periodogram
+from . import settings
+
 
 def find_baud(x, Fs, lo=None, hi=None, pad=4):
     """Find the symbol rate from IQ samples using the |x|^2 cyclostationary line
@@ -58,7 +59,7 @@ def _line(x, Fs, lo, hi, pad):
     d = parabolic_offset(*np.log(spec[k-1:k+2] + 1e-30)) if 0 < k < len(spec)-1 else 0.0
     return (k + d)*Fs/N, float(band[k])
 
-@lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _hann(n):
     """np.hanning(n), kept: a survey's boxes come in a few lengths"""
     w = np.hanning(n)
@@ -90,7 +91,7 @@ def standard_rolloff(beta):
 def find_rolloff(x, Fs, baud, cfo=0.0, nfft=None, grid=ROLLOFF_GRID):
     """The roll-off of an RRC-shaped signal from its spectrum: (beta, residual)
 
-    A Welch spectrum of x (the signal at `cfo` Hz from x's centre, `baud` symbols a second, some floor beside it) fitted
+    A Welch spectrum of x (the signal at `cfo` Hz from x's center, `baud` symbols a second, some floor beside it) fitted
     by a raised cosine of each beta in `grid` plus a flat floor, each by least squares in its level and floor; the beta
     whose fit leaves the least (residual: its rms over the signal's level). It measures the composite edge: a transponder
     or receiver filter that steepens the edges reads as a smaller beta than the pulse's. Matched-filter likelihoods can't

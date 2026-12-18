@@ -9,8 +9,8 @@ pytest.importorskip("websockets")
 from websockets.asyncio.client import connect
 
 from rpps.ui.server import Server
-
 from support.hopper import CHANNELS, FS, hopper
+
 
 async def until(ws, kind, view="bursts"):
     while True:

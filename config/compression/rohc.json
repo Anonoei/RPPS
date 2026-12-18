@@ -1,0 +1,662 @@
+{
+  "type": "context",
+  "comment": [
+    "ROHC, RFC 3095 with RFC 3843: profiles 0x0000 (uncompressed), 0x0001 (RTP/UDP/IP), 0x0002 (UDP/IP) and 0x0004",
+    "(IP), one IPv4 header without options, small CIDs (flow: 0 to 15), unidirectional mode. Receive:",
+    "IR, IR-DYN, UO-0, the UO-1 and UOR-2 formats and extensions 0 to 3. Transmit:",
+    "IR, IR-DYN, UO-0 and UOR-2 without extensions; profile says which profile. Not read:",
+    "IPv6, two IP headers, CSRC and extension-header lists, large CIDs, segments, feedback, ESP, timer-based",
+    "timestamps"
+  ],
+  "given": {
+    "flow": 0,
+    "profile": 2,
+    "irs": 3,
+    "interval": 200,
+    "kept_f": 0,
+    "kept_c": 0,
+    "kept_sn": 0,
+    "kept_rnd": 0,
+    "kept_nbo": 1,
+    "kept_sid": 0,
+    "kept_stride": 1,
+    "kept_off": 0
+  },
+  "contexts": 16,
+  "lead": {"name": "add", "if": "first >= 0xe1 and first <= 0xef", "bits": 8, "tx": "0xe0 + flow", "tx_if": "flow"},
+  "header": [
+    {"name": "version", "at": 0, "bits": 4},
+    {"name": "ihl", "at": 4, "bits": 4},
+    {"name": "tos", "at": 8, "bits": 8},
+    {"name": "total_length", "at": 16, "bits": 16},
+    {"name": "ip_id", "at": 32, "bits": 16},
+    {"name": "frag", "at": 48, "bits": 16},
+    {"name": "df", "at": 49, "bits": 1},
+    {"name": "ttl", "at": 64, "bits": 8},
+    {"name": "protocol", "at": 72, "bits": 8},
+    {"name": "ip_checksum", "at": 80, "bits": 16},
+    {"name": "src", "at": 96, "bits": 32},
+    {"name": "dst", "at": 128, "bits": 32},
+    {"name": "sport", "at": 160, "bits": 16},
+    {"name": "dport", "at": 176, "bits": 16},
+    {"name": "udp_len", "at": 192, "bits": 16},
+    {"name": "udp_ck", "at": 208, "bits": 16},
+    {"name": "rtp_v", "at": 224, "bits": 2},
+    {"name": "rtp_p", "at": 226, "bits": 1},
+    {"name": "rtp_x", "at": 227, "bits": 1},
+    {"name": "rtp_cc", "at": 228, "bits": 4},
+    {"name": "rtp_m", "at": 232, "bits": 1},
+    {"name": "rtp_pt", "at": 233, "bits": 7},
+    {"name": "rtp_sn", "at": 240, "bits": 16},
+    {"name": "rtp_ts", "at": 256, "bits": 32},
+    {"name": "ssrc", "at": 288, "bits": 32}
+  ],
+  "length": "0 if kept_p == 0 else 20 if kept_p == 4 else 28 if kept_p == 2 else 40",
+  "valid": "kept_p == 0 or (kept_p in [1, 2, 4] and version == 4)",
+  "codes": {
+    "sdvl": [
+      {"prefix": "0", "bits": 7},
+      {"prefix": "10", "bits": 14},
+      {"prefix": "110", "bits": 21},
+      {"prefix": "111", "bits": 29}
+    ]
+  },
+  "types": {
+    "ir": {
+      "if": "first == 0xfd or first == 0xfc",
+      "full": {
+        "cid": "add & 15",
+        "prefix": [
+          {"name": "ptype", "bits": 8, "tx": "0xfc if profile == 0 else 0xfd"},
+          {"name": "pid", "bits": 8, "tx": "profile"},
+          {"name": "crc", "bits": 8}
+        ],
+        "layout": {"p": "pid"},
+        "build": "0 if kept_p == 0 else 20 if kept_p == 4 else 28 if kept_p == 2 else 40",
+        "keep": {
+          "sn": "0 if kept_p == 0 else (sn)",
+          "rnd": "0 if kept_p == 0 else (rnd)",
+          "nbo": "0 if kept_p == 0 else (nbo)",
+          "sid": "0 if kept_p == 0 else (sid)",
+          "stride": "0 if kept_p == 0 else (stride)",
+          "off": "0 if kept_p == 0 else ((((ip_id if nbo else (((ip_id) & 255) << 8 | (ip_id) >> 8)) - sn) % 65536))",
+          "c": "0 if kept_p == 0 else (0)",
+          "f": "kept_f + 1"
+        }
+      },
+      "items": [
+        {"field": "version", "if": "kept_p != 0"},
+        {"var": "_v0", "bits": 4, "if": "kept_p != 0"},
+        {"field": "protocol", "if": "kept_p != 0"},
+        {"field": "src", "if": "kept_p != 0"},
+        {"field": "dst", "if": "kept_p != 0"},
+        {"field": "ihl", "value": "5", "if": "kept_p != 0"},
+        {"field": "sport", "if": "kept_p in [1, 2]"},
+        {"field": "dport", "if": "kept_p in [1, 2]"},
+        {"field": "ssrc", "if": "kept_p == 1"},
+        {"field": "tos", "if": "kept_p != 0"},
+        {"field": "ttl", "if": "kept_p != 0"},
+        {"field": "ip_id", "if": "kept_p != 0"},
+        {"field": "df", "if": "kept_p != 0"},
+        {"var": "rnd", "bits": 1, "if": "kept_p != 0"},
+        {"var": "nbo", "bits": 1, "if": "kept_p != 0"},
+        {"var": "sid", "bits": 1, "if": "kept_p != 0"},
+        {"var": "_zero", "bits": 4, "if": "kept_p != 0"},
+        {"var": "_list", "bits": 8, "if": "kept_p != 0"},
+        {"field": "udp_ck", "if": "(kept_p != 0) and (kept_p in [1, 2])"},
+        {"field": "rtp_v", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_p", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"var": "rx", "bits": 1, "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_cc", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_m", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_pt", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_sn", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"field": "rtp_ts", "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"var": "_csrc", "bits": 8, "if": "(kept_p != 0) and (kept_p == 1)"},
+        {"var": "_res", "bits": 3, "if": "(kept_p != 0) and (kept_p == 1 and rx)"},
+        {"field": "rtp_x", "if": "(kept_p != 0) and (kept_p == 1 and rx)"},
+        {"var": "mode", "bits": 2, "if": "(kept_p != 0) and (kept_p == 1 and rx)"},
+        {"var": "tis", "bits": 1, "if": "(kept_p != 0) and (kept_p == 1 and rx)"},
+        {"var": "tss", "bits": 1, "if": "(kept_p != 0) and (kept_p == 1 and rx)"},
+        {
+          "var": "stride",
+          "code": "sdvl",
+          "if": "(kept_p != 0) and (kept_p == 1 and rx and tss)",
+          "else": "kept_stride"
+        },
+        {"var": "_time", "code": "sdvl", "if": "(kept_p != 0) and (kept_p == 1 and rx and tis)"},
+        {"var": "sn", "bits": 16, "if": "(kept_p != 0) and (kept_p in [2, 4])"},
+        {"var": "sn", "value": "rtp_sn", "if": "(kept_p != 0) and (kept_p == 1)"}
+      ]
+    },
+    "ir_dyn": {
+      "if": "first == 0xf8",
+      "cid": {"value": "add & 15"},
+      "items": [
+        {"var": "_type", "bits": 8},
+        {"var": "pid", "bits": 8},
+        {"var": "crc", "bits": 8},
+        {"field": "tos"},
+        {"field": "ttl"},
+        {"field": "ip_id"},
+        {"field": "df"},
+        {"var": "rnd", "bits": 1},
+        {"var": "nbo", "bits": 1},
+        {"var": "sid", "bits": 1},
+        {"var": "_zero", "bits": 4},
+        {"var": "_list", "bits": 8},
+        {"field": "udp_ck", "if": "(kept_p in [1, 2])"},
+        {"field": "rtp_v", "if": "(kept_p == 1)"},
+        {"field": "rtp_p", "if": "(kept_p == 1)"},
+        {"var": "rx", "bits": 1, "if": "(kept_p == 1)"},
+        {"field": "rtp_cc", "if": "(kept_p == 1)"},
+        {"field": "rtp_m", "if": "(kept_p == 1)"},
+        {"field": "rtp_pt", "if": "(kept_p == 1)"},
+        {"field": "rtp_sn", "if": "(kept_p == 1)"},
+        {"field": "rtp_ts", "if": "(kept_p == 1)"},
+        {"var": "_csrc", "bits": 8, "if": "(kept_p == 1)"},
+        {"var": "_res", "bits": 3, "if": "(kept_p == 1 and rx)"},
+        {"field": "rtp_x", "if": "(kept_p == 1 and rx)"},
+        {"var": "mode", "bits": 2, "if": "(kept_p == 1 and rx)"},
+        {"var": "tis", "bits": 1, "if": "(kept_p == 1 and rx)"},
+        {"var": "tss", "bits": 1, "if": "(kept_p == 1 and rx)"},
+        {"var": "stride", "code": "sdvl", "if": "(kept_p == 1 and rx and tss)", "else": "kept_stride"},
+        {"var": "_time", "code": "sdvl", "if": "(kept_p == 1 and rx and tis)"},
+        {"var": "sn", "bits": 16, "if": "(kept_p in [2, 4])"},
+        {"var": "sn", "value": "rtp_sn", "if": "(kept_p == 1)"}
+      ],
+      "keep": {
+        "sn": "sn",
+        "rnd": "rnd",
+        "nbo": "nbo",
+        "sid": "sid",
+        "stride": "stride",
+        "off": "(((ip_id if nbo else (((ip_id) & 255) << 8 | (ip_id) >> 8)) - sn) % 65536)",
+        "c": "kept_c + 1"
+      }
+    },
+    "compressed": {
+      "if": "first < 0xe0",
+      "cid": {"value": "add & 15"},
+      "items": [
+        {"var": "t0", "bits": 1, "if": "kept_p != 0"},
+        {"var": "t1", "bits": 1, "if": "kept_p != 0 and t0"},
+        {"var": "_t2", "bits": 1, "if": "kept_p != 0 and t0 == 1 and t1 == 1"},
+        {"var": "sn_b", "bits": 4, "if": "kept_p != 0 and t0 == 0"},
+        {"var": "crc", "bits": 3, "if": "kept_p != 0 and t0 == 0"},
+        {"var": "id_b", "bits": 6, "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p in [2, 4]"},
+        {
+          "var": "tbit",
+          "bits": 1,
+          "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and not kept_rnd",
+          "else": 1
+        },
+        {"var": "ts_b", "bits": 6, "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and kept_rnd"},
+        {
+          "var": "ts_b",
+          "bits": 5,
+          "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and not kept_rnd and tbit"
+        },
+        {
+          "var": "id_b",
+          "bits": 5,
+          "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and not kept_rnd and not tbit"
+        },
+        {
+          "var": "x",
+          "bits": 1,
+          "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and not kept_rnd and not tbit",
+          "else": 0
+        },
+        {
+          "var": "m",
+          "bits": 1,
+          "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1 and (kept_rnd or tbit)",
+          "else": 0
+        },
+        {"var": "sn_b", "bits": 5, "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p in [2, 4]"},
+        {"var": "sn_b", "bits": 4, "if": "kept_p != 0 and t0 == 1 and t1 == 0 and kept_p == 1"},
+        {"var": "crc", "bits": 3, "if": "kept_p != 0 and t0 == 1 and t1 == 0"},
+        {"var": "sn_b", "bits": 5, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p in [2, 4]"},
+        {"var": "ts_b", "bits": 6, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1 and kept_rnd"},
+        {"var": "five", "bits": 5, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1 and not kept_rnd"},
+        {"var": "tbit", "bits": 1, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1 and not kept_rnd"},
+        {
+          "var": "ts_b",
+          "value": "five",
+          "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1 and not kept_rnd and tbit"
+        },
+        {
+          "var": "id_b",
+          "value": "five",
+          "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1 and not kept_rnd and not tbit"
+        },
+        {"var": "m", "bits": 1, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1"},
+        {"var": "sn_b", "bits": 6, "if": "kept_p != 0 and t0 == 1 and t1 == 1 and kept_p == 1"},
+        {"var": "x", "bits": 1, "if": "kept_p != 0 and t0 == 1 and t1 == 1"},
+        {"var": "crc", "bits": 7, "if": "kept_p != 0 and t0 == 1 and t1 == 1"},
+        {
+          "var": "snk",
+          "value": "4 if t0 == 0 else (5 if kept_p in [2, 4] else 4) if t1 == 0 else (5 if kept_p in [2, 4] else 6)",
+          "if": "kept_p != 0",
+          "else": 0
+        },
+        {
+          "var": "idk",
+          "value": "0 if t0 == 0 else (6 if t1 == 0 and kept_p in [2, 4] else 0) if kept_p in [2, 4] else (5 if not kept_rnd and not tbit else 0)",
+          "if": "kept_p != 0",
+          "else": 0
+        },
+        {
+          "var": "tsk",
+          "value": "0 if t0 == 0 or kept_p in [2, 4] else (6 if kept_rnd else 5*tbit) if t1 == 0 else (6 if kept_rnd else 5*tbit)",
+          "if": "kept_p != 0",
+          "else": 0
+        },
+        {"var": "id_b", "value": "0", "if": "idk == 0"},
+        {"var": "ts_b", "value": "0", "if": "tsk == 0"},
+        {"var": "sn_b", "value": "sn_b", "if": "kept_p != 0", "else": "0"},
+        {"var": "et", "bits": 2, "if": "kept_p != 0 and x", "else": 0},
+        {"var": "e_sn", "bits": 3, "if": "kept_p != 0 and x and et < 3"},
+        {"var": "e_t", "bits": 3, "if": "kept_p != 0 and x and et < 3"},
+        {"var": "e_b1", "bits": 8, "if": "kept_p != 0 and x and et < 3 and et >= 1"},
+        {"var": "e_b2", "bits": 8, "if": "kept_p != 0 and x and et < 3 and et == 2"},
+        {"var": "snk", "value": "snk + 3", "if": "kept_p != 0 and x and et < 3", "else": "snk"},
+        {"var": "sn_b", "value": "sn_b << 3 | e_sn", "if": "kept_p != 0 and x and et < 3", "else": "sn_b"},
+        {
+          "var": "plus_ts",
+          "value": "kept_p == 1 and (kept_rnd or tbit)",
+          "if": "kept_p != 0 and x and et < 3",
+          "else": 0
+        },
+        {"var": "plusk", "value": "3 if et < 2 else 11", "if": "kept_p != 0 and x and et < 3"},
+        {"var": "plus", "value": "e_t if et < 2 else e_t << 8 | e_b1", "if": "kept_p != 0 and x and et < 3"},
+        {
+          "var": "id_b",
+          "value": "(id_b << (3 if et == 0 else 11) | (e_t if et == 0 else e_t << 8 | e_b1)) if et < 2 else (id_b << 8 | e_b2)",
+          "if": "kept_p != 0 and x and et < 3 and kept_p in [2, 4]",
+          "else": "id_b"
+        },
+        {
+          "var": "idk",
+          "value": "idk + (3 if et == 0 else 11 if et == 1 else 8)",
+          "if": "kept_p != 0 and x and et < 3 and kept_p in [2, 4]",
+          "else": "idk"
+        },
+        {
+          "var": "ts_b",
+          "value": "ts_b << plusk | plus",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and plus_ts and not kept_rnd",
+          "else": "ts_b"
+        },
+        {
+          "var": "tsk",
+          "value": "tsk + plusk",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and plus_ts and not kept_rnd",
+          "else": "tsk"
+        },
+        {
+          "var": "id_b",
+          "value": "id_b << plusk | plus",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and not plus_ts",
+          "else": "id_b"
+        },
+        {
+          "var": "idk",
+          "value": "idk + plusk",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and not plus_ts",
+          "else": "idk"
+        },
+        {
+          "var": "minus",
+          "value": "e_b1 if et == 1 else e_b2",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and et >= 1"
+        },
+        {
+          "var": "id_b",
+          "value": "id_b << 8 | minus",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and et >= 1 and plus_ts and not kept_rnd",
+          "else": "id_b"
+        },
+        {
+          "var": "idk",
+          "value": "idk + 8",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and et >= 1 and plus_ts and not kept_rnd",
+          "else": "idk"
+        },
+        {
+          "var": "ts_b",
+          "value": "ts_b << 8 | minus",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and et >= 1 and not plus_ts",
+          "else": "ts_b"
+        },
+        {
+          "var": "tsk",
+          "value": "tsk + 8",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and et >= 1 and not plus_ts",
+          "else": "tsk"
+        },
+        {
+          "var": "ts_b",
+          "value": "ts_b << (plusk + (8 if et >= 1 else 0)) | (plus << 8 | minus if et >= 1 else plus)",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and kept_rnd",
+          "else": "ts_b"
+        },
+        {
+          "var": "tsk",
+          "value": "tsk + plusk + (8 if et >= 1 else 0)",
+          "if": "kept_p != 0 and x and et < 3 and kept_p == 1 and kept_rnd",
+          "else": "tsk"
+        },
+        {"var": "fs", "bits": 1, "if": "kept_p != 0 and x and et == 3", "else": 0},
+        {"var": "frts", "bits": 1, "if": "kept_p != 0 and x and et == 3 and kept_p == 1", "else": 0},
+        {"var": "tsc", "bits": 1, "if": "kept_p != 0 and x and et == 3 and kept_p == 1", "else": 1},
+        {"var": "_mode", "bits": 2, "if": "kept_p != 0 and x and et == 3 and kept_p in [2, 4]"},
+        {"var": "fi", "bits": 1, "if": "kept_p != 0 and x and et == 3", "else": 0},
+        {"var": "fip", "bits": 1, "if": "kept_p != 0 and x and et == 3", "else": 0},
+        {"var": "frtp", "bits": 1, "if": "kept_p != 0 and x and et == 3 and kept_p == 1", "else": 0},
+        {"var": "_ip2", "bits": 1, "if": "kept_p != 0 and x and et == 3 and kept_p in [2, 4]"},
+        {"var": "ftos", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip", "else": 0},
+        {"var": "fttl", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip", "else": 0},
+        {"field": "df", "if": "kept_p != 0 and x and et == 3 and fip"},
+        {"var": "fpr", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip", "else": 0},
+        {"var": "_ipx", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip"},
+        {"var": "nbo", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip", "else": "kept_nbo"},
+        {"var": "rnd", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip", "else": "kept_rnd"},
+        {"var": "_ip2b", "bits": 1, "if": "kept_p != 0 and x and et == 3 and fip"},
+        {
+          "var": "six",
+          "value": "ts_b if kept_rnd else five << 1 | tbit",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {
+          "var": "tbit",
+          "value": "1 if rnd else six & 1",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {
+          "var": "ts_b",
+          "value": "six if rnd else (six >> 1 if tbit else 0)",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {
+          "var": "tsk",
+          "value": "6 if rnd else 5*tbit",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {
+          "var": "id_b",
+          "value": "0 if rnd or tbit else six >> 1",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {
+          "var": "idk",
+          "value": "0 if rnd or tbit else 5",
+          "if": "kept_p != 0 and x and et == 3 and kept_p == 1 and kept_p != 0 and t0 == 1 and t1 == 1 and rnd != kept_rnd"
+        },
+        {"var": "e_sn", "bits": 8, "if": "kept_p != 0 and x and et == 3 and fs"},
+        {"var": "snk", "value": "snk + 8", "if": "kept_p != 0 and x and et == 3 and fs", "else": "snk"},
+        {"var": "sn_b", "value": "sn_b << 8 | e_sn", "if": "kept_p != 0 and x and et == 3 and fs", "else": "sn_b"},
+        {"var": "sd0", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frts"},
+        {"var": "sd1", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frts and sd0", "else": 0},
+        {"var": "sd2", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frts and sd0 and sd1", "else": 0},
+        {
+          "var": "sdk",
+          "value": "7 if not sd0 else 14 if not sd1 else 21 if not sd2 else 29",
+          "if": "kept_p != 0 and x and et == 3 and frts",
+          "else": 0
+        },
+        {"var": "e_ts", "bits": 7, "if": "kept_p != 0 and x and et == 3 and frts and sdk == 7"},
+        {"var": "e_ts", "bits": 14, "if": "kept_p != 0 and x and et == 3 and frts and sdk == 14"},
+        {"var": "e_ts", "bits": 21, "if": "kept_p != 0 and x and et == 3 and frts and sdk == 21"},
+        {"var": "e_ts", "bits": 29, "if": "kept_p != 0 and x and et == 3 and frts and sdk == 29"},
+        {"var": "ts_b", "value": "ts_b << sdk | e_ts", "if": "kept_p != 0 and x and et == 3 and frts", "else": "ts_b"},
+        {"var": "tsk", "value": "min(tsk + sdk, 32)", "if": "kept_p != 0 and x and et == 3 and frts", "else": "tsk"},
+        {"field": "tos", "if": "kept_p != 0 and x and et == 3 and fip and ftos"},
+        {"field": "ttl", "if": "kept_p != 0 and x and et == 3 and fip and fttl"},
+        {"field": "protocol", "if": "kept_p != 0 and x and et == 3 and fip and fpr"},
+        {"var": "e_id", "bits": 16, "if": "kept_p != 0 and x and et == 3 and fi"},
+        {"var": "id_b", "value": "e_id", "if": "kept_p != 0 and x and et == 3 and fi", "else": "id_b"},
+        {"var": "idk", "value": "16", "if": "kept_p != 0 and x and et == 3 and fi", "else": "idk"},
+        {"var": "_rmode", "bits": 2, "if": "kept_p != 0 and x and et == 3 and frtp"},
+        {"var": "frpt", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp", "else": 0},
+        {"var": "em", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp", "else": 0},
+        {"var": "erx", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp", "else": 0},
+        {"var": "_fcsrc", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp"},
+        {"var": "ftss", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp", "else": 0},
+        {"var": "ftis", "bits": 1, "if": "kept_p != 0 and x and et == 3 and frtp", "else": 0},
+        {"field": "rtp_x", "value": "erx", "if": "kept_p != 0 and x and et == 3 and frtp"},
+        {"field": "rtp_p", "if": "kept_p != 0 and x and et == 3 and frtp and frpt"},
+        {"field": "rtp_pt", "if": "kept_p != 0 and x and et == 3 and frtp and frpt"},
+        {
+          "var": "stride",
+          "code": "sdvl",
+          "if": "kept_p != 0 and x and et == 3 and frtp and ftss",
+          "else": "kept_stride"
+        },
+        {"var": "_time", "code": "sdvl", "if": "kept_p != 0 and x and et == 3 and frtp and ftis"},
+        {"var": "nbo", "value": "nbo", "if": "kept_p != 0 and x and et == 3", "else": "kept_nbo"},
+        {"var": "rnd", "value": "rnd", "if": "kept_p != 0 and x and et == 3", "else": "kept_rnd"},
+        {"var": "sid", "value": "kept_sid", "if": "kept_p != 0"},
+        {"field": "ip_id", "if": "kept_p != 0 and rnd"},
+        {"field": "udp_ck", "if": "kept_p in [1, 2] and udp_ck != 0"},
+        {
+          "var": "snp",
+          "value": "-1 if kept_p in [2, 4] else (1 if snk <= 4 else (1 << (snk - 5)) - 1)",
+          "if": "kept_p != 0"
+        },
+        {
+          "var": "sn",
+          "value": "(kept_sn - snp + ((sn_b - (kept_sn - snp)) % (1 << snk))) % 65536",
+          "if": "kept_p != 0",
+          "else": "0"
+        },
+        {
+          "var": "ido",
+          "value": "((kept_off + ((id_b - kept_off) % (1 << idk))) % 65536) if idk else kept_off",
+          "if": "kept_p != 0"
+        },
+        {
+          "field": "ip_id",
+          "value": "((sn + ido) % 65536) if nbo else ((((sn + ido) % 65536) & 255) << 8 | ((sn + ido) % 65536) >> 8)",
+          "if": "kept_p != 0 and not rnd and not sid"
+        },
+        {"field": "rtp_sn", "value": "sn", "if": "kept_p == 1"},
+        {"var": "snd", "value": "((sn - kept_sn + 32768) % 65536) - 32768", "if": "kept_p == 1"},
+        {"var": "tref", "value": "(rtp_ts // stride if tsc else rtp_ts) if stride else rtp_ts", "if": "kept_p == 1"},
+        {"var": "tp", "value": "(1 << max(tsk - 2, 0)) - 1", "if": "kept_p == 1"},
+        {
+          "field": "rtp_ts",
+          "value": "((tref - tp + ((ts_b - (tref - tp)) % (1 << tsk))) * (stride if tsc and stride else 1) + (rtp_ts % stride if tsc and stride else 0)) % (1 << 32)",
+          "if": "kept_p == 1 and tsk"
+        },
+        {"field": "rtp_ts", "value": "(rtp_ts + snd*stride) % (1 << 32)", "if": "kept_p == 1 and not tsk"},
+        {"field": "rtp_m", "value": "em if et == 3 and frtp else m", "if": "kept_p == 1"},
+        {"var": "stride", "value": "stride", "if": "kept_p == 1", "else": "kept_stride"}
+      ],
+      "keep": {
+        "sn": "0 if kept_p == 0 else (sn)",
+        "rnd": "0 if kept_p == 0 else (rnd)",
+        "nbo": "0 if kept_p == 0 else (nbo)",
+        "sid": "0 if kept_p == 0 else (sid)",
+        "stride": "0 if kept_p == 0 else (stride)",
+        "off": "0 if kept_p == 0 else ((((ip_id if nbo else (((ip_id) & 255) << 8 | (ip_id) >> 8)) - sn) % 65536))",
+        "c": "kept_c + 1"
+      }
+    }
+  },
+  "update": [
+    {"field": "total_length", "value": "size", "if": "kept_p != 0"},
+    {"field": "ip_checksum", "check": "internet16", "over": [["0", "20"]], "if": "kept_p != 0"},
+    {"field": "udp_len", "value": "size - 20", "if": "kept_p in [1, 2]"}
+  ],
+  "verify": [
+    {
+      "check": "crc3_rohc",
+      "if": "first < 0xe0 and kept_p == 1 and not (t0 and t1)",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "24"]},
+        {"bytes": ["28", "29"]},
+        {"bytes": ["36", "40"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]},
+        {"bytes": ["24", "28"]},
+        {"bytes": ["29", "36"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc3_rohc",
+      "if": "first < 0xe0 and kept_p == 2 and not (t0 and t1)",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "24"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]},
+        {"bytes": ["24", "28"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc3_rohc",
+      "if": "first < 0xe0 and kept_p == 4 and not (t0 and t1)",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "20"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc7_rohc",
+      "if": "first < 0xe0 and kept_p == 1 and t0 and t1",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "24"]},
+        {"bytes": ["28", "29"]},
+        {"bytes": ["36", "40"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]},
+        {"bytes": ["24", "28"]},
+        {"bytes": ["29", "36"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc7_rohc",
+      "if": "first < 0xe0 and kept_p == 2 and t0 and t1",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "24"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]},
+        {"bytes": ["24", "28"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc7_rohc",
+      "if": "first < 0xe0 and kept_p == 4 and t0 and t1",
+      "parts": [
+        {"bytes": ["0", "2"]},
+        {"bytes": ["6", "10"]},
+        {"bytes": ["12", "20"]},
+        {"bytes": ["2", "6"]},
+        {"bytes": ["10", "12"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc8_rohc",
+      "if": "first == 0xfc and kept_p == 0",
+      "parts": [{"received": ["0", "(3 if add else 2)"]}],
+      "equals": "crc",
+      "distrust": false
+    },
+    {
+      "check": "crc8_rohc",
+      "if": "first == 0xf8 or (first == 0xfd and kept_p != 0)",
+      "parts": [
+        {"received": ["0", "(3 if add else 2)"]},
+        {"value": "0", "bits": 8},
+        {"received": ["(3 if add else 2) + 1", "used"]}
+      ],
+      "equals": "crc",
+      "distrust": false
+    }
+  ],
+  "lost": "keep",
+  "tx": {
+    "flow": ["src", "dst"],
+    "cid": "flow",
+    "full": "ir",
+    "compressed": ["compressed", "ir_dyn"],
+    "full_when": "kept_f < irs or kept_c >= interval or kept_p != profile",
+    "checks": {"crc": [0, 1, 2, 3, 4, 5, 6, 7]},
+    "full_vars": {
+      "sn": "rtp_sn if profile == 1 else (kept_sn + 1) % 65536",
+      "rnd": "0",
+      "nbo": "1",
+      "sid": "0",
+      "rx": "1",
+      "mode": "1",
+      "tis": "0",
+      "tss": "1",
+      "stride": "kept_stride",
+      "_v0": "0",
+      "_zero": "0",
+      "_list": "0",
+      "_csrc": "0",
+      "_res": "0"
+    },
+    "vars": {
+      "sn": "rtp_sn if kept_p == 1 else (kept_sn + 1) % 65536",
+      "rnd": "kept_rnd",
+      "nbo": "kept_nbo",
+      "sid": "kept_sid",
+      "stride": "kept_stride",
+      "dsn": "(sn - kept_sn) % 65536",
+      "tsd": "(rtp_ts - old_rtp_ts - dsn*stride) % (1 << 32) if kept_p == 1 else 0",
+      "plain": "dsn >= 1 and dsn <= 15 and (kept_p != 1 or (tsd == 0 and rtp_m == 0))",
+      "t0": "not plain",
+      "t1": "1",
+      "_t2": "0",
+      "x": "0",
+      "et": "0",
+      "tbit": "1",
+      "m": "rtp_m if kept_p == 1 else 0",
+      "five": "(rtp_ts // stride) % 32 if kept_p == 1 and stride else 0",
+      "ts_b": "five",
+      "id_b": "0",
+      "sn_b": "sn % 16 if plain else (sn % 32 if kept_p != 1 else sn % 64)",
+      "fip": "0",
+      "fs": "0",
+      "fi": "0",
+      "frts": "0",
+      "frtp": "0",
+      "_type": "0xf8",
+      "pid": "profile",
+      "rx": "1",
+      "mode": "1",
+      "tis": "0",
+      "tss": "1",
+      "_zero": "0",
+      "_list": "0",
+      "_csrc": "0",
+      "_res": "0"
+    }
+  }
+}

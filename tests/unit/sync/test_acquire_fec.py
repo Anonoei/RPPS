@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.analysis import identify as F
 from rpps.sync import Detection
 
+
 def noisy(s, rng, sigma=0.12):
     return (s + sigma*(rng.standard_normal(len(s)) + 1j*rng.standard_normal(len(s)))).astype(np.complex64)
 
@@ -92,7 +93,7 @@ def test_a_stream_that_ends_early_is_decided_on_what_it_holds(dvbs):
 
 @pytest.mark.kernels
 def test_symbols_held_from_a_rate_acquire_decided_again_are_dropped(dvbs):
-    """Acquire first takes a wrong rate (on a stretch with no transitions: neighbours alike, which read as a stream
+    """Acquire first takes a wrong rate (on a stretch with no transitions: neighbors alike, which read as a stream
     repeating every symbol), then decides again: what was held at the first rate is not looked in for the code, whatever the cut"""
     rng = np.random.default_rng(5)
     junk = noisy(np.exp(1j*(np.pi/4 + 2e-3*np.arange(12000))), rng) # (one point turning slowly: no symbols at all)

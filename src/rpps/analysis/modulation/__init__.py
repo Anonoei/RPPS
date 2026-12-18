@@ -3,4 +3,4 @@ slicer draws: a threshold, the samples a bit and where each is decided, estimate
 
 How low an Es/N0 `rpps.sync.cumulants.classify` (and rpps.sync.detect) names each constellation at: tools/bench_modclass.py, its
 findings in its docstring, kept by tests/unit/analysis/modulation/test_modclass_threshold.py"""
-from . import fsk, cpm, pm, quality, impairments, cancel, slicer
+from . import cancel, cpm, fsk, impairments, pm, quality, slicer

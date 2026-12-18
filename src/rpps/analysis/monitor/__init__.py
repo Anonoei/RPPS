@@ -10,8 +10,9 @@ Which file does what: `monitor` (the stream, the survey into the signals file), 
 
 **Found.** The survey is a boxes.Finder over about half a second, stepped once a look
 (settings.monitor.PERIOD). A signal seen stays while the survey finds it or its band is above the floor (KEEP_DB), and
-is gone after `hold` seconds without either; one that returns has its id back (REMEMBER, for one with no answer yet). A
-wider box on a carrier's centre is its skirt, not a signal (SKIRT, CENTRED). Every id is kept for the run: a bursting
+is gone after `hold` seconds without either (not given: HOLD, and once it has a profile what its link's access says,
+HOLD_BY: a second for one that is always on, longer for bursts and push-to-talk); one that returns has its id back (REMEMBER, for one with no answer yet). A
+wider box on a carrier's center is its skirt, not a signal (SKIRT, CENTERED). Every id is kept for the run: a bursting
 carrier has one, however long it is quiet, and a box in pieces is not as many signals (rp.analysis.SignalFile.update).
 
 **Fixed channels.** A profile that is always on the same carriers ("requires" channels: BLE advertising, ADS-B, AIS)
@@ -19,12 +20,20 @@ is tried on each the stream holds, from its first CHANNEL_CAPTURE seconds and ev
 received there, whatever the survey has boxed: a check that passes there makes the channel one signal, received.
 
 **Identified.** One there for `capture` seconds, found in most looks of the last `capture` (PRESENT: not one only held
-since a momentary box), is identified from the samples held, in processes of their own (`jobs`). One no profile was found for is identified
+since a momentary box), is identified from the samples held, in processes of their own (`jobs`). So is one that comes
+and goes, from its second burst on, once a whole one (BURST_SNR, BURST_LEAST) is held. One no profile was found for is identified
 again (RETRY apart, TRIES times) only with something new to see: the last read nothing of it, or it is RETRY_DB
 stronger now. What overlaps a signal left unnamed waits for what does not. Profiles already received are tried on it first, and each one learned later, in
 one more process, a signal at a time: one that reads it takes it (TRIAL_GOOD). A failed trial is repeated (the signal
 may have been quiet). A box inside the channel of a running receiver is a piece of its signal, and is not
 identified while that runs.
+
+**By the profile's link** (rp.links). The profiles of a received one's other direction ("pairs") are tried on new
+signals too, and where both directions share a channel (tdd, simplex) on that channel while it is received: one that
+reads is a signal of its own (`"pair"` in the file, the id it is beside), there while the first is. A profile that hops
+between packets is tried on a new signal after one short burst, and a check passed is enough (HOP_GOOD); its channels
+are one signal in the file's `groups()`, as are the carriers of an MF-TDMA network. One whose time plan comes from its
+other direction says which plan builder reads it ("identified"'s `plan`).
 
 **Received.** Each signal with a profile has a receiver (rp.profile.Receiver), which starts from a little before where
 the signal was first seen (LEAD), as far back as the samples are held, and stops when it is gone. One that gives nothing

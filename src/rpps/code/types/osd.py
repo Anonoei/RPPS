@@ -3,13 +3,15 @@ statistics", IEEE Trans. IT 41, 1995): any binary linear code from its generator
 from math import comb
 
 import numpy as np
-from ...math import gf2
 
-from ... import _accel, _batcher, _config
-from .code_type import CodeType, register, word_errors, as_llr
-from .soft import accepted
-from ...math.gf2 import pack_rows, unpack_rows, eliminate_packed, rref
+from ... import _accel, _batcher, _config, _strings
+from ...math import gf2
+from ...math.gf2 import eliminate_packed, pack_rows, rref, unpack_rows
 from .. import settings
+from .code_type import CodeType, as_llr, register, word_errors
+from .soft import accepted
+
+_s = _strings.of(__name__)
 
 MAX_ORDER = 3
 SCALE = 1 << 30       # The largest reliability of a word as an integer: sums are exact, the C++ kernel picks the same word
@@ -36,7 +38,7 @@ def options(obj):
         return {"order": int(obj)}
     unknown = set(obj) - {"order", "crc", "pad", "margin", "comment"}
     if unknown:
-        raise ValueError(f"osd: unknown keys {sorted(unknown)}, have \"order\", \"crc\", \"pad\", \"margin\"")
+        raise ValueError(_s.unknown_keys(where="osd", bad=sorted(unknown), known=('order', 'crc', 'pad', 'margin')))
     check = None
     if obj.get("crc"):
         check = CrcCheck(_config.load_ref(obj["crc"]).encoder, obj.get("pad", 0))
@@ -77,12 +79,12 @@ class osd(CodeType):
         """The decoder of the linear code `enc`: its generator is what it encodes unit messages to"""
         k, n = enc.num*enc.unit, enc.den*enc.unit
         if n > settings.osd.MAX_N:
-            raise ValueError(f"osd: codewords of {n} bits (at most {settings.osd.MAX_N})")
+            raise ValueError(_s.osd_codewords_of_bits_at_most(n=n, settings_osd_max_n=settings.osd.MAX_N))
         G = np.asarray(enc.encode(np.eye(k, dtype=bool).reshape(-1))).astype(np.uint8).reshape(-1, n)
         u = np.random.default_rng(0).integers(0, 2, (4, k)).astype(bool)
         c = np.asarray(enc.encode(u.reshape(-1))).astype(np.uint8).reshape(-1, n)
         if len(G) != k or not np.array_equal(gf2.matmul(u, G), c):
-            raise ValueError(f"osd: {type(enc).__name__} is not a linear code of {k} message bits")
+            raise ValueError(_s.osd_is_not_a_linear_code(type_enc_name=type(enc).__name__, k=k))
         return cls(log, G, **kw)
 
     def __init__(self, log, generator, order=2, check=None, margin=None):
@@ -91,15 +93,15 @@ class osd(CodeType):
         super().__init__(log, None, k, n)
         self.order = int(order)
         if not 0 <= self.order <= MAX_ORDER:
-            raise ValueError(f"osd: order {order}, 0..{MAX_ORDER}")
+            raise ValueError(_s.osd_order(order=order, max_order=MAX_ORDER))
         if sum(comb(k, i) for i in range(self.order + 1)) > settings.osd.MAX_PATTERNS:
-            raise ValueError(f"osd: order {self.order} of k = {k} is more than {settings.osd.MAX_PATTERNS} patterns a word")
+            raise ValueError(_s.osd_order_of_k_is_more(order=self.order, k=k, settings_osd_max_patterns=settings.osd.MAX_PATTERNS))
         self.generator, self.check, self.margin = G, check, margin
         R, piv = rref(np.concatenate((G, np.eye(k, dtype=np.uint8)), axis=1), n)
         if len(piv) != k:
-            raise ValueError(f"osd: the generator has rank {len(piv)}, not {k}")
+            raise ValueError(_s.osd_the_generator_has_rank_not(len_piv=len(piv), k=k))
         if check is not None and check.width >= k:
-            raise ValueError(f"osd: a CRC of {check.width} bits in a message of {k}")
+            raise ValueError(_s.osd_a_crc_of_bits_in(check_width=check.width, k=k))
         self._pivots, self._solve = np.asarray(piv), R[:, n:].astype(np.int64) # u = c[pivots] solve
 
     def encode(self, bits):

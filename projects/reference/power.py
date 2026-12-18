@@ -1,7 +1,7 @@
 """Calibrate a receiver's level: what dBFS is in dBm at its antenna port, at the gains and frequency it is set to
 
     python projects/reference/power.py floor --nf 8 --freq 751M --fs 10M           # no equipment: the input terminated
-    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M         # a signal generator's tone, at the centre
+    python projects/reference/power.py tone --dbm -60 --freq 751M --fs 10M         # a signal generator's tone, at the center
     python projects/reference/power.py yfactor --enr 15 --on on.sigmf --off off.sigmf --fs 10M --freq 751M   # a noise source
 
 Prints the offset (dBm at the port = dBFS + offset) and the pysdrlib call that keeps it,

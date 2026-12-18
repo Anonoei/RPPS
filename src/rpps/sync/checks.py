@@ -27,9 +27,14 @@ fraction of them that fit. Offsets are in bits, and may reach past the period: `
 
 `build(spec)` gives the Check, whose `score(bits, ks)` is [cycle position, offset] -> 0..1.
 """
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 class Check:
     """positions: the length of its cycle (1: any block is alike); reach: bits from a block's start it reads; history:
@@ -47,10 +52,12 @@ def _take(b, starts, n):
 
 class _Unit(Check):
     """A check of `bits` bits at each of `at`, scored by the fraction of them that fit"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, bits, at, extra=0):
         self.bits, self.at = int(bits), np.asarray([0] if at is None else at, np.int64)
         if self.bits < 1 or not len(self.at) or self.at.min() < 0:
-            raise ConfigError("a check's bits are positive and its offsets (\"at\") 0 or more")
+            raise ConfigError(_s.a_check_s_bits_are_positive())
         self.reach = int(self.at.max()) + self.bits + extra
 
     def score(self, bits, ks):
@@ -80,7 +87,7 @@ class SameCheck(_Unit):
     def __init__(self, same, bits, at=None):
         self.same = [int(s) for s in np.atleast_1d(same)]
         if not self.same or min(self.same) < 1:
-            raise ConfigError("\"same\" is the offsets (1 or more bits) the unit repeats at")
+            raise ConfigError(_s.same_is_the_offsets_1_or())
         super().__init__(bits, at, max(self.same))
 
     def fits(self, b, starts):
@@ -97,7 +104,7 @@ class CrcCheck(_Unit):
         first, end = (int(v) for v in over)
         field = end if field is None else int(field)
         if not 0 <= first < end or field < 0:
-            raise ConfigError("a crc check's \"over\" is [start, end) bits of the unit, \"field\" where its CRC is (0 or more)")
+            raise ConfigError(_s.a_crc_check_s_over_is())
         self.first, self.end, self.field = first, end, field
         super().__init__(max(end, field + self.crc.width), at)
 
@@ -145,7 +152,7 @@ class CodeCheck(Check):
         c = self.code
         self.at = np.asarray([0] if at is None else at, np.int64)
         if not len(self.at) or self.at.min() < 0 or np.any(self.at % c.n):
-            raise ConfigError(f"a code check's offsets (\"at\") are whole words of {c.n} bits")
+            raise ConfigError(_s.a_code_check_s_offsets_at(c_n=c.n))
         self.positions, self.history = c.cycle, c.history
         self.reach = int(self.at.max()) + c.n
 
@@ -161,13 +168,15 @@ class CodeCheck(Check):
         return out/len(self.at)
 
 class _Parts(Check):
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, parts):
         if not parts:
-            raise ConfigError("a check of parts needs at least one")
+            raise ConfigError(_s.a_check_of_parts_needs_at())
         self.parts = parts
         many = {p.positions for p in parts} - {1}
         if len(many) > 1:
-            raise ConfigError(f"the parts of a check have cycles of different lengths: {sorted(many)}")
+            raise ConfigError(_s.the_parts_of_a_check_have(sorted_many=sorted(many)))
         self.positions = many.pop() if many else 1
         self.history = max(p.history for p in parts)
         self.reach = max(p.reach for p in parts)
@@ -186,7 +195,7 @@ class MajorityCheck(Check):
     def __init__(self, copies, inner):
         self.copies = np.asarray(copies, np.int64)
         if len(self.copies) % 2 == 0 or self.copies.min() < 0:
-            raise ConfigError("\"majority\" is an odd number of copies' offsets, 0 or more")
+            raise ConfigError(_s.majority_is_an_odd_number_of())
         self.inner = inner
         self.positions, self.history = inner.positions, inner.history
         self.reach = inner.reach + int(self.copies.max())
@@ -213,12 +222,12 @@ def build(spec):
     if "majority" in kinds:
         kinds = ["majority"]
     if len(kinds) != 1:
-        raise ConfigError(f"a check names one of {sorted(_KEYS)}, not {spec!r}")
+        raise ConfigError(_s.a_check_names_one_of_not(sorted_keys=sorted(_KEYS), spec=spec))
     kind = kinds[0]
     args = {k: spec[k] for k in _KEYS[kind] if k in spec} # (each key read: a profile reports those nothing took)
     bad = set(dict.keys(spec)) - set(_KEYS[kind]) - {"comment"}
     if bad:
-        raise ConfigError(f"check {kind}: unknown keys {sorted(bad)}; it takes {list(_KEYS[kind])}")
+        raise ConfigError(_s.unknown_keys(where=f"check {kind}", bad=sorted(bad), known=list(_KEYS[kind])))
     try:
         if kind == "word":
             return WordCheck(**args)
@@ -236,4 +245,4 @@ def build(spec):
             return MajorityCheck(args["majority"], build(args["check"]))
         return (AllChecks if kind == "all" else AnyCheck)([build(s) for s in args[kind]])
     except (TypeError, KeyError, ValueError, FileNotFoundError) as e:
-        raise ConfigError(f"check {kind}: {e}") from None
+        raise ConfigError(_s.check(kind=kind, e=e)) from None

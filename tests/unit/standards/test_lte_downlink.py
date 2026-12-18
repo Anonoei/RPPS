@@ -220,3 +220,42 @@ def test_branches_that_read_nothing_keep_no_pile_of_changes(): # (the TDD contro
         rx(blk)
         held.append(max(len(c.changes) for c in rx.chains.values()))
     assert max(held[len(held)//2:]) <= max(held[:len(held)//2]) + 10 < 600
+
+# ---- the transmitter
+
+def sent(n_rb, frames, **params):
+    fft = {6: 128, 15: 256}[n_rb]
+    tx = rp.profile.load("lte/downlink", n_rb=n_rb, **params).tx()
+    outs = [tx(frames=10*frames, rate=14e3*fft), tx.flush()]
+    return np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+
+@pytest.mark.parametrize("n_rb,pci,cfi", [(6, 77, 2), (15, 301, 1)])
+def test_the_transmitter_sends_the_references_samples(n_rb, pci, cfi):
+    """One port: reference and synchronization signals, the PBCH with its SFN counting on, a PCFICH every subframe"""
+    x = sent(n_rb, 8, pci=pci, cfi=cfi, sfn0=6)
+    ref = lte.tx.downlink(pci=pci, ports=1, n_rb=n_rb, frames=8, cfi=cfi, sfn0=6)[0]
+    assert len(x) == len(ref) and np.abs(x - ref).max() < 1e-5
+
+@pytest.mark.parametrize("n_rb,pci,cfi", [(6, 77, 3), (15, 301, 2)])
+def test_the_transmitter_sends_the_references_system_information(n_rb, pci, cfi):
+    """SIB1's place: a DCI 1A to the SI-RNTI and its PDSCH in subframe 5 of every even frame, the same twice"""
+    sib = np.random.default_rng(1).integers(0, 2, 144).astype(bool) # (MCS 5 on 2 blocks' size: 144 bits)
+    fft = {6: 128, 15: 256}[n_rb]
+    tx = rp.profile.load("lte/downlink", n_rb=n_rb, pci=pci, cfi=cfi, sfn0=6, sib1_mcs=5).tx()
+    outs = [tx({"sib1": sib}, frames=40, rate=14e3*fft), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    ref = lte.tx.downlink(pci=pci, ports=1, n_rb=n_rb, frames=4, cfi=cfi, sfn0=6, sib=sib.astype(np.uint8), mcs=5)[0]
+    assert len(x) == len(ref) and np.abs(x - ref).max() < 1e-5
+
+
+@pytest.mark.parametrize("ports,n_rb,mcs", [(2, 6, 3), (2, 25, 5), (4, 6, 3), (4, 15, 9)])
+def test_the_transmitter_sends_the_references_samples_on_every_port(ports, n_rb, mcs):
+    """Transmit diversity over 2 and 4 antenna ports: each port's reference signals and its share of every channel"""
+    from support.gridref import lte as ref_lte
+    fs = {6: 128, 15: 256, 25: 512}[n_rb]*15000
+    sib = np.random.default_rng(1).integers(0, 2, ref_lte.phy.tbs_table()[mcs][1]).astype(bool)
+    tx = rp.profile.load("lte/downlink", pci=17, sfn0=6, n_rb=n_rb, tx_ports=ports, cfi=3, sib1_mcs=mcs).tx()
+    outs = [tx({"sib1": sib}, frames=40, rate=fs), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    ref = ref_lte.tx.downlink(pci=17, ports=ports, n_rb=n_rb, frames=4, sfn0=6, cfi=3, sib=sib.astype(np.uint8), mcs=mcs).T
+    assert x.shape == ref.shape and np.abs(x - ref).max() < 2e-5

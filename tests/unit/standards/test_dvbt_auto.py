@@ -1,13 +1,13 @@
 """DVB-T found by itself (`dvbt/auto`): mode and guard at acquisition, constellation and rate by the transmission
-parameter signalling (ETSI EN 300 744 4.6), written here from the text and put on the TPS carriers of the native
+parameter signaling (ETSI EN 300 744 4.6), written here from the text and put on the TPS carriers of the native
 profile's transmission; a reconfiguration at a super-frame boundary"""
 import runpy
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
+from support.paths import ROOT
 
 LINKS = runpy.run_path(str(ROOT/"examples"/"ofdm_links.py"), run_name="ofdm_links")
 FS = 64e6/7

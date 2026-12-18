@@ -8,10 +8,10 @@ DVB-S2 16APSK (`load("apsk/dvbs2_16apsk", rate="2/3")`) is never confused with t
                      "points": [{"mag": 1, "pha": 45}, {"re": 0.7, "im": -0.7}, [-0.7, 0.7], ...],   where the points are: phase in degrees
                      or "rings": [{"n": 4, "mag": 1, "pha": 45}, {"n": 12, "mag": 2.85, "pha": 15}],    PSK / APSK rings, innermost first
                      "rotate": -45,                                                                      degrees added to every point
-                     "maps": [{"map": [0, 1, 3, 2], "comment": "Grey"}, ...],                           the ways of labelling them with bits
+                     "maps": [{"map": [0, 1, 3, 2], "comment": "Grey"}, ...],                           the ways of labeling them with bits
                      "normalize": true}                                                                  scale to unit mean power (default)
         maps[i].map[point] is the value (bits, first bit most significant) the point carries. The first map is the default;
-        its turns are not listed (the code makes them, below): a map in the file is a labelling of its own (a standard's).
+        its turns are not listed (the code makes them, below): a map in the file is a labeling of its own (a standard's).
         `rp.symbol.load(name, "R090")` picks another by index or a word of its comment, and every rotation and spectral inversion of
         the first map is added (see rpps.symbol.mapping).
     multilevel      {"constellation": a name, "cells": symbols a frame, "levels": [{"bits": [label bits], "code": a block
@@ -22,14 +22,14 @@ DVB-S2 16APSK (`load("apsk/dvbs2_16apsk", rate="2/3")`) is never confused with t
 """
 import re
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-
-from .modulation import Modulation
-from .constellation import Constellation, PSK, QAM, APSK, ASK
-
+from .constellation import APSK, ASK, PSK, QAM, Constellation
 from .frame import Header
+from .modulation import Modulation
 from .multilevel import Multilevel
+
+_s = _strings.of(__name__)
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
@@ -83,7 +83,7 @@ def generate(name: str) -> Constellation:
     """Make a constellation from its name: "16QAM", "QAM64", "8PSK", "16APSK", "4ASK", "OOK"... (no definition file)"""
     m = _GENERATED.match(name.strip())
     if m is None:
-        raise ConfigError(f"No modulation {name!r}: not a definition ({ls()}) and not a name like 16QAM, 8PSK, 16APSK, 4ASK")
+        raise ConfigError(_s.no_modulation_not_a_definition_and(name=name, ls=ls()))
     order, kind = m.group(1) or m.group(3), m.group(2).upper()
     M = int(order) if order else None
     if kind == "BPSK":
@@ -93,7 +93,7 @@ def generate(name: str) -> Constellation:
     if kind == "OOK":
         return ASK(2)
     if M is None:
-        raise ConfigError(f"{name!r} needs an order, like 16{kind}")
+        raise ConfigError(_s.needs_an_order_like(name=name, kind=kind))
     return {"PSK": PSK, "QAM": QAM, "APSK": APSK, "ASK": ASK}[kind](M)
 
 def load(ref: str, mapping=None, **params) -> Constellation:
@@ -105,7 +105,7 @@ def load(ref: str, mapping=None, **params) -> Constellation:
     path = _config.find("constellation", ref)
     if path is None:
         hint = f"; {ref!r} is a shape: rp.symbol.generate({ref!r})" if _GENERATED.match(str(ref).strip()) else ""
-        raise ConfigError(f"constellation/{ref}: no definition{hint}{_config.hint('constellation', ref, _config.ls('constellation'))}")
+        raise ConfigError(_s.constellation_no_definition(ref=ref, hint=hint, config_hint_constellation=_config.hint('constellation', ref, _config.ls('constellation'))))
     mod = _config.shared("constellation", path, params, lambda: init(ref, _config.resolve_file(path, params, f"constellation/{ref}")))
     if mapping is not None:
         mod.set_mapping(mapping)

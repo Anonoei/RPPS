@@ -24,8 +24,11 @@ what chance gives over that many frames:
 """
 import numpy as np
 
+from ... import _strings
 from ...math.mask import runs
 from ..result import Guess
+
+_s = _strings.of(__name__)
 
 class Field:
     """start (bit), width, kind (constant, counter, id, length, enum, random, varying), detail (dict: value, step,
@@ -169,7 +172,7 @@ def map(frames, groups=None, lengths=None, length=None, hold=0.95, max_width=32,
     F = np.array([r[:L] for r in rows], dtype=np.uint8)
     N = len(F)
     if N < 4:
-        raise ValueError(f"{N} frames: need 4 at least to tell fields from chance")
+        raise ValueError(_s.frames_need_4_at_least_to(n=N))
     groups = None if groups is None else np.asarray(groups)
     p1 = F.mean(axis=0)
     const = (p1 >= hold) | (p1 <= 1 - hold)

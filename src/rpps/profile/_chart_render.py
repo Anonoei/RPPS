@@ -6,6 +6,7 @@ from html import escape
 
 from . import settings
 
+
 def _title(s):
     out = f"{s['category']} {s['kind']}"
     if s.get("method"):
@@ -40,7 +41,7 @@ def needs(d):
     if r.get("input") not in (None, "baseband"):
         out.append(("input", r["input"]))
     if r.get("from_cf"):
-        out.append(("from the centre frequency", ", ".join(r["from_cf"])))
+        out.append(("from the center frequency", ", ".join(r["from_cf"])))
     return out
 
 def held(d):
@@ -62,6 +63,30 @@ def _param(p, named=True):
         more.append(f"a row of table {p['table']}")
     return out + (f"  [{'; '.join(more)}]" if more else "")
 
+def nested(steps):
+    """The steps as they are drawn: the branches under another ("under") are a split of their own after its steps"""
+    out = []
+    for s in steps:
+        if s["category"] != "branch":
+            out.append(s)
+            continue
+        def hung(above):
+            made = []
+            for b in s["branches"]:
+                if b.get("under", "") != above:
+                    continue
+                chain, below = nested(b["steps"]), hung(b["name"])
+                if below:
+                    chain.append({"category": "branch", "kind": "", "id": f"after {b['name']}", "after": b["name"],
+                                  "branches": below, "uses": [], "settings": {}})
+                made.append({**b, "steps": chain})
+            return made
+        out.append({**s, "branches": hung("")})
+    return out
+
+def _split(s):
+    return f"then, by what {s['after']} read" if s.get("after") else f"branch {s['id']}"
+
 # ---- terminal
 
 def text(d, width=110):
@@ -77,6 +102,8 @@ def text(d, width=110):
         wrap(d["comment"], "  ")
     if d["standard"]:
         wrap(d["standard"], "         ", "  ref:   ")
+    if d.get("link"):
+        wrap("; ".join(f"{k} {', '.join(v)}" for k, v in d["link"].items()), "         ", "  link:  ")
     out.append(f"  file:  {d['file']}")
     for key, label in (("parents", "extends"), ("children", "extended by"), ("named_by", "named by")):
         if d.get(key):
@@ -91,14 +118,14 @@ def text(d, width=110):
             wrap(_param(p) + (f"  {p['comment']}" if p["comment"] else ""), "        ", "  param ")
     if d.get("detect"):
         x = d["detect"]
-        wrap(f"found at acquisition: {', '.join(x['found'])}" + (f"; learned from the signalling: {', '.join(x['learned'])}" if x["learned"] else ""),
+        wrap(f"found at acquisition: {', '.join(x['found'])}" + (f"; learned from the signaling: {', '.join(x['learned'])}" if x["learned"] else ""),
              "    ", "  ")
     if held(d):
         head("Memory")
         wrap(held(d), "  ")
     if d["steps"]:
         head("Steps (receive order)")
-        _tree(d, d["steps"], "  ", out, wrap)
+        _tree(d, nested(d["steps"]), "  ", out, wrap)
     if d["left_out"]:
         head("Left out with these params")
         for s in d["left_out"]:
@@ -135,13 +162,12 @@ def _tree(d, steps, pad, out, wrap):
         last = i == len(steps) - 1
         tee, bar = ("└─ ", "   ") if last else ("├─ ", "│  ")
         if s["category"] == "branch":
-            out.append(f"{pad}{tee}branch {s['id']}" + (f"  (frames of {s['frame']} items)" if isinstance(s.get("frame"), int) else ""))
+            out.append(f"{pad}{tee}{_split(s)}" + (f"  (frames of {s['frame']} items)" if isinstance(s.get("frame"), int) else ""))
             for j, b in enumerate(s["branches"]):
                 end = j == len(s["branches"]) - 1
                 inner = pad + bar + ("   " if end else "│  ")
-                out.append(f"{pad}{bar}{'└─ ' if end else '├─ '}[{b['name']}]")
-                if b["select"]:
-                    wrap("frames where " + b["select"], inner + "    ", inner + "  ")
+                wrap(f"[{b['name']}]" + (f"  if {b['if']}" if b["if"] else "  always"), inner + "    ",
+                     f"{pad}{bar}{'└─ ' if end else '├─ '}")
                 if b["take"]:
                     wrap("takes " + b["take"], inner + "    ", inner + "  ")
                 _tree(d, b["steps"], inner, out, wrap)
@@ -173,13 +199,13 @@ def mermaid(d):
     def chain(steps, prev, first_label=""):
         for s in steps:
             if s["category"] == "branch":
-                fork = node(_label(f"branch {s['id']}"), ("{{", "}}"))
+                fork = node(_label(_split(s)), ("{{", "}}"))
                 out.append(f"  {prev} --> {fork}")
                 nodes[s["id"]] = fork
                 for b in s["branches"]:
                     out.append(f'  subgraph b_{n[0]}_{len(out)}["{_label(b["name"])}"]')
                     out.append("    direction TB")
-                    gate = _label(b["select"] and "where " + b["select"], b["take"] and "takes " + b["take"])
+                    gate = _label(b["if"] and "if " + b["if"], b["take"] and "takes " + b["take"])
                     chain(b["steps"], fork, gate)
                     out.append("  end")
                 continue
@@ -190,7 +216,7 @@ def mermaid(d):
             out.append(f"  {prev} {arrow} {me}")
             prev, first_label = me, ""
         return prev
-    chain(d["steps"], prev)
+    chain(nested(d["steps"]), prev)
     if not d["steps"]:
         for u in d["uses"]:
             me = node(_label(u))
@@ -273,7 +299,7 @@ def _chips(refs):
 
 # ---- the flow chart (SVG, laid out here: the page needs nothing from elsewhere)
 
-_LANES = ("--control", "--sync", "--wave", "--symbol") # control lines, a colour a driving step
+_LANES = ("--control", "--sync", "--wave", "--symbol") # control lines, a color a driving step
 
 def _clip(s, n):
     s = str(s)
@@ -302,7 +328,7 @@ def _frame(b):
 
 def _gate(b):
     """The lines that say which frames and items a branch gets"""
-    return [line for t in (b["select"] and "where " + b["select"], b["take"] and "takes " + b["take"]) if t
+    return [line for t in (b["if"] and "if " + b["if"], b["take"] and "takes " + b["take"]) if t
             for line in textwrap.wrap(t, settings.chart_render.LINE)]
 
 def _terminator(cx, y, said, out):
@@ -311,7 +337,7 @@ def _terminator(cx, y, said, out):
                f'<text x="{cx:g}" y="{y + 18:g}" text-anchor="middle">{escape(_clip(said, 36))}</text>')
 
 def _lay(steps, x, y, width, above, out, boxes, driven):
-    """Draw `steps` down from y, centred in [x, x + width]; above: the point the first one hangs from. -> the bottom"""
+    """Draw `steps` down from y, centered in [x, x + width]; above: the point the first one hangs from. -> the bottom"""
     cx = x + width/2
     def edge(to_y, label=""):
         ax, ay = above
@@ -324,7 +350,7 @@ def _lay(steps, x, y, width, above, out, boxes, driven):
         edge(y, s.get("takes", ""))
         i = len(boxes)
         boxes.append((s, left, y))
-        title = f"branch {s['id']}" if branch else f"{s['category']} {s['kind']}" + (f" ({s['method']})" if s.get("method") else "")
+        title = _split(s) if branch else f"{s['category']} {s['kind']}" + (f" ({s['method']})" if s.get("method") else "")
         second = (f"id {s['id']}" if not branch and s["id"] != s["kind"] else
                   f"frames of {s['frame']} items" if isinstance(s.get("frame"), int) else s.get("operator", ""))
         third = f"to {s['message']} messages" if s.get("message") else s.get("does", "")
@@ -368,7 +394,7 @@ def _lay(steps, x, y, width, above, out, boxes, driven):
     return y + settings.chart_render.END + settings.chart_render.GAP
 
 def _controls_drawn(d, boxes, right):
-    """Right-angle lines from each driving step to those it drives: a lane and a colour a driving step"""
+    """Right-angle lines from each driving step to those it drives: a lane and a color a driving step"""
     at = {}
     for i, (s, x, y) in enumerate(boxes):
         at.setdefault(s["id"], []).append(i)
@@ -400,12 +426,13 @@ def _controls_drawn(d, boxes, right):
 
 def _flow(d):
     """(the SVG, the boxes' steps in the order the SVG numbers them)"""
-    width, out, boxes, driven = _width(d["steps"]), [], [], {}
+    steps = nested(d["steps"])
+    width, out, boxes, driven = _width(steps), [], [], {}
     for c in d["controls"]:
         driven.setdefault(c["to"], {}).setdefault(c["from"], []).append(c["param"])
     cx = 10 + width/2
     _terminator(cx, 10, f"in: {d['steps'][0].get('takes', '').lower() or 'samples'}", out)
-    bottom = _lay(d["steps"], 10, 10 + settings.chart_render.END + settings.chart_render.GAP, width, (cx, 10 + settings.chart_render.END), out, boxes, driven)
+    bottom = _lay(steps, 10, 10 + settings.chart_render.END + settings.chart_render.GAP, width, (cx, 10 + settings.chart_render.END), out, boxes, driven)
     lines, right = _controls_drawn(d, boxes, width + 10)
     w, h = int(right + 24), int(bottom)
     marker = lambda i, c: (f'<marker id="{i}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">'
@@ -421,7 +448,7 @@ def _step_data(d, drawn):
     for s in drawn:
         driven = [f"{c['from']}: {c['param']} = {c['value']}" for c in d["controls"] if c["to"] == s["id"]]
         drives = [f"{c['to']}.{c['param']} = {c['value']}" for c in d["controls"] if c["from"] == s["id"]]
-        out.append({"title": f"branch {s['id']}" if s["category"] == "branch" else _title(s), "where": where.get(id(s), ""),
+        out.append({"title": _split(s) if s["category"] == "branch" else _title(s), "where": where.get(id(s), ""),
                     "about": s.get("about") or s.get("does", ""), "comment": s.get("comment", ""), "operator": s.get("operator", ""),
                     "takes": s.get("takes", ""), "gives": s.get("gives", ""), "spec": s.get("spec", {}), "uses": s.get("uses", []),
                     "message": s.get("message", ""), "memory": size(s["bytes"]) if s.get("bytes") else "", "driven": driven, "drives": drives})
@@ -472,7 +499,7 @@ def html(d):
         branches = sum(len(s["branches"]) for s, _ in _flat(d["steps"]) if s["category"] == "branch")
         toggles = '<label><input type="checkbox" id="fit"> fit to the page</label>'
         if d["controls"]:
-            toggles += ' &nbsp; <label><input type="checkbox" id="nocontrols"> hide controls (dashed: the step that sets another; colours tell them apart)</label>'
+            toggles += ' &nbsp; <label><input type="checkbox" id="nocontrols"> hide controls (dashed: the step that sets another; colors tell them apart)</label>'
         out.append(f"<h2>Flow, in receive order</h2><p class='dim'>{len(every)} steps, {branches} branches, {len(d['controls'])} controls. "
                    f"Select a step for its details.</p><p>{toggles}</p><div class='wide'>{svg}</div>")
         table = [(e(where), f"<code>{e(s['id'])}</code>", e(_title(s)), e(f"{s['takes']} to {s['gives']}" if s.get("takes") else ""),
@@ -488,7 +515,7 @@ def html(d):
                    ("from", "drives", "value", "may load")))
     if d.get("detect"):
         x = d["detect"]
-        out.append("<h2>Found at acquisition</h2>" + _rows([("found", e(", ".join(x["found"]))), ("learned from the signalling",
+        out.append("<h2>Found at acquisition</h2>" + _rows([("found", e(", ".join(x["found"]))), ("learned from the signaling",
                    e(", ".join(x["learned"]))), ("accepted when", e(", ".join(f"{k}: {v}" for k, v in x["accept"].items())))]))
     if d["kinds"]:
         out.append("<h2>Messages</h2>" + _rows([(f"<code>{e(k)}</code>", f"step {e(s)}", e(d["capture"].get(k) or "")) for k, s in d["kinds"].items()],

@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from support.gpu import GPU, needs_gpu
 
+
 @needs_gpu
 def test_fir_stream_refuses():
     with pytest.raises(ValueError, match="taps"):

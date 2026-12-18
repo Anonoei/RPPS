@@ -63,6 +63,11 @@ LDPC, turbo, TPC, polar, short block and algebraic) and compares the Eb/N0 each 
 (`--update-baseline` on a good commit first); its charts, in `.benchmarks/fec/charts/`, draw the baseline behind
 the new curves. Run it after touching a decoder or its kernel.
 
+**Receiver regressions:** `python tools/bench_snr.py --core --check` receives ten profiles in noise and off frequency
+(about 4 minutes) and compares the Es/N0 each needs for 90% of its frames and how far off frequency it reads with this
+machine's baseline; its charts are in `.benchmarks/snr/charts/`. Without `--core` it runs every profile that has a
+`"loopback"`. Run it after touching sync, a filter or a shared receive step.
+
 **Crashes:** `python tools/fuzz.py --cases 1000 --jobs 8` gives damaged signals to the blind and receive tools, which
 must answer or raise an error they mean to. A failure prints the seed that repeats it.
 
@@ -182,7 +187,7 @@ include its header from `pysdrlib.get_include()`: pysdrlib is a build requiremen
 
 **Vector paths** (`simd/`). A kernel with an AVX2, AVX-512 or GFNI path marks it `RPPS_TARGET`, picks it by
 `simd_level()` (`cpu.hpp`) and keeps a portable loop, which is all `CPPFLAGS=-DRPPS_NO_SIMD` builds. Loops several
-kernels share, or that need compiler vectorisation for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
+kernels share, or that need compiler vectorization for AVX2, go in `loops.inl`, built twice (`dispatch.hpp`). Only
 that AVX2 build has the FMA flag, and only `madd8` (the resampler's reads) may use it.
 
 Adding one: write `csrc/rpps_native/<package>/<name>.cpp`, include it in one of `units/*.cpp`, add `<name>` to the list
@@ -247,6 +252,34 @@ after the module that reads it, with its comment:
 - What is never tuned stays beside its code: a standard's numbers, mathematics, number formats, values a C++ kernel
   holds. List it in `FIXED` of `tests/unit/policy/test_settings.py`, which fails on any other module-level number.
 
+## Caches
+
+A function whose result is kept for its arguments uses `@_cache.cached("TABLE")` (`rpps._cache`), not `functools.cache` or
+`lru_cache`: those keep without limit, or count entries however large they are. A cache has a budget in bytes, named by
+its class in `rpps.base.settings.cache` (`SMALL`, `TABLE` for arrays, `BIG` for long ones); results are shared, so not to be
+written to. A cache asked for what it pushed out grows up to a ceiling, and then stops taking more rather than push out and
+make the same thing again; `rpps._cache.info()` says how each is doing. `tests/unit/policy/test_cache.py` fails on a cache
+of the old kind (a lookup of numbers or names on a hot path is listed there).
+
+## Strings
+
+What RPPS says to a person (error messages, warnings, CLI help, prints) is not written in the code that says it. It is in
+`src/rpps/_strings/en/`, a Python file a package, with `common.py` for what several packages say:
+
+```python
+# docs: skip
+# _strings/en/profile.py
+no_branch = "{name}: there is no branch {branch!r}"
+
+# profile/branch.py
+raise ConfigError(_s.no_branch(name=self.name, branch=b))
+```
+
+Write the message as an f-string where it belongs, then run `python tools/strings.py move <file>`: it moves the text to
+the package's file, reuses a string that is already there, and rewrites the call. `tests/unit/policy/test_strings.py`
+fails on a message left in the code, a string nothing reads, and a call whose values don't match its template. Templates,
+plurals, lists and locales: the docstring of `rpps/_strings/__init__.py`.
+
 ## Testing
 
 `ruff check` (errors and pyflakes rules, `pyproject.toml`) passes too: CI's Lint job runs it.
@@ -295,7 +328,8 @@ The analysis tests have a folder for each part of `rpps.analysis`, so a change r
 A change to a C++ kernel the analysis uses also runs `tests/unit/native/test_analysis.py`.
 
 `python tools/check.py` picks the tests and benchmarks for the files changed (`--base dev` for the whole branch, `-n` to
-see the choice) and runs the tests and accuracy benchmarks side by side.
+see the choice) and runs the tests and accuracy benchmarks side by side. A changed definition calls for whole folders:
+`--narrow` runs only the test files that name a profile using it, for while you work on it.
 
 `python tools/compare.py REF <bench>` measures speed against another commit, running the two alternately so that the
 rest of the machine's work falls on both alike.
@@ -337,17 +371,21 @@ their own `src` first on the path). It warns when a commit is good after one tha
 
 ## Changelog
 
-A change a user can see gets an entry in CHANGELOG.md under the "(Unreleased)" heading, in the change that makes it. It
+A change a user can see gets an entry in CHANGELOG.md under the `## Unreleased` heading, in the change that makes it. It
 is written for someone upgrading, not for whoever wrote the code.
 
 A release has these sections, in this order, leaving out those with nothing in them:
 
 ```markdown
-## X.Y.Z (Unreleased)
+## Unreleased
 
 ### Highlights
 
 - The few things someone deciding whether to upgrade should know, a line each.
+
+### Upgrading
+
+- What to do when upgrading, where there is more to it than the entries under Breaking.
 
 ### Breaking
 
@@ -386,9 +424,9 @@ A release has these sections, in this order, leaving out those with nothing in t
 
 | Workflow | When | Does |
 |---|---|---|
-| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.12-3.14, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (three shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; `ruff check`; the fast tests against the oldest pysdrlib `pyproject.toml` allows; on pull requests to `main`, a release wheel |
+| `tests.yml` | push to `main` / `dev`, pull requests, weekly | fast tests on Python 3.10-3.15, Ubuntu and Windows (two shards each), and 3.12 on Linux arm64; the slow tests; the oracle tests on 3.12; the no-kernel pass (three shards); GPU kernels on software adapters; sdist → wheel and the examples in a clean venv; the Docker image; the docs build; `ruff check`; the fast tests against the oldest pysdrlib `pyproject.toml` allows; on pull requests to `main`, a release wheel |
 | `deploy-docs.yml` | push to `main` | `python tools/builder.py -d` (Zensical) to GitHub Pages |
-| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.12-3.14; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
+| `python-publish.yml` (Release) | a GitHub release | waits for the commit's Tests run to pass; cibuildwheel, a job a wheel (CPython 3.10-3.15; Linux x86_64 and arm64, Windows; each wheel must carry `rpps._native` and pass `tests/run_wheel_tests.py`); checks the tag against the version, publishes by trusted publishing (which names this file); then `docker-publish.yml` |
 | `docker-publish.yml` | called by the release; by hand with a tag | builds the release's image from PyPI, tests it, pushes it to ghcr.io and Docker Hub |
 
 No commit is tested twice: a pull request from `dev` shows its push's checks, and a push to `main` whose files already
@@ -396,9 +434,9 @@ passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second
 Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
 (`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
 
-To release: check CHANGELOG.md's section against [Changelog](#changelog) and give its "(Unreleased)" heading its
-date; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
-`src/rpps/__init__.py`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
+To release: check CHANGELOG.md's section against [Changelog](#changelog) and rename its `## Unreleased` heading to
+`## X.Y.Z (date)`; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and
+`src/rpps/__init__.py` and `docker/Dockerfile`, commits, does not tag); merge to `main`; publish a GitHub release tagged exactly `v<version>`.
 
 
 ## Conventions

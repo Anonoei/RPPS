@@ -1,0 +1,72 @@
+{
+  "type": "link",
+  "comment": [
+    "Oregon Scientific weather sensors, protocol 2.1: nibbles sent least significant bit first, the sensor's type,",
+    "channel and rolling number, then BCD temperature (tenths) and humidity, a barometer's pressure for the types that",
+    "have one, and the sum of the nibbles so far. Read:",
+    "BTHGN129 (0x5D53), BTHR918 (0x5D50), BHTR968 (0x5D60), RTGN318 (0x0CC3, the first nibble free).",
+    "`extra` is the byte most types send after the sum"
+  ],
+  "ref": "rtl_433 (oregon_scientific.c); checked on recordings",
+  "tags": ["oregon-scientific"],
+  "order": "lsb",
+  "fields": [
+    {"name": "n0", "bits": 4, "tx": "sensor >> 12 & 15"},
+    {"name": "n1", "bits": 4, "tx": "sensor >> 8 & 15"},
+    {"name": "n2", "bits": 4, "tx": "sensor >> 4 & 15"},
+    {"name": "n3", "bits": 4, "tx": "sensor >> 0 & 15"},
+    {"name": "sensor_nibbles", "value": "(n0 << 12) + (n1 << 8) + (n2 << 4) + n3"},
+    {"name": "channel", "bits": 4},
+    {"name": "id_low", "bits": 4, "tx": "device & 15"},
+    {"name": "id_high", "bits": 4, "tx": "device >> 4"},
+    {"name": "flags", "bits": 4},
+    {"name": "n8", "bits": 4, "tx": "round(abs(temperature)*10) % 10"},
+    {"name": "n9", "bits": 4, "tx": "round(abs(temperature)*10)//10 % 10"},
+    {"name": "n10", "bits": 4, "tx": "round(abs(temperature)*10)//100 % 10"},
+    {"name": "n11", "bits": 4, "tx": "round(abs(temperature)*10)//1000 + 8*(temperature < 0)"},
+    {"name": "n12", "bits": 4, "tx": "humidity % 10"},
+    {"name": "n13", "bits": 4, "tx": "humidity//10"},
+    {"name": "n14", "bits": 4},
+    {
+      "name": "n15",
+      "bits": 4,
+      "tx": "((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) & 15",
+      "if": "(sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)"
+    },
+    {
+      "name": "n16",
+      "bits": 4,
+      "tx": "((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) >> 4 & 15",
+      "if": "(sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)"
+    },
+    {"name": "n17", "bits": 4, "if": "(sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)"},
+    {"name": "n18", "bits": 4, "if": "(sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)"},
+    {
+      "name": "sum",
+      "value": "n0 + n1 + n2 + n3 + channel + id_low + id_high + flags + n8 + n9 + n10 + n11 + n12 + n13 + n14 + (n15 + n16 + n17 + n18 if (sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904) else 0)"
+    },
+    {
+      "name": "check_low",
+      "bits": 4,
+      "tx": "((sensor >> 12 & 15) + (sensor >> 8 & 15) + (sensor >> 4 & 15) + (sensor & 15) + channel + (device & 15) + (device >> 4) + flags + round(abs(temperature)*10) % 10 + round(abs(temperature)*10)//10 % 10 + round(abs(temperature)*10)//100 % 10 + round(abs(temperature)*10)//1000 + 8*(temperature < 0) + humidity % 10 + humidity//10 + n14 + ((((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) & 15) + (((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) >> 4 & 15) + n17 + n18 if (sensor == 23891 or sensor == 23888 or sensor == 23904) else 0)) & 15"
+    },
+    {
+      "name": "check_high",
+      "bits": 4,
+      "tx": "((sensor >> 12 & 15) + (sensor >> 8 & 15) + (sensor >> 4 & 15) + (sensor & 15) + channel + (device & 15) + (device >> 4) + flags + round(abs(temperature)*10) % 10 + round(abs(temperature)*10)//10 % 10 + round(abs(temperature)*10)//100 % 10 + round(abs(temperature)*10)//1000 + 8*(temperature < 0) + humidity % 10 + humidity//10 + n14 + ((((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) & 15) + (((pressure - 600)//2 if sensor == 23891 else pressure - (795 if sensor == 23888 else 856)) >> 4 & 15) + n17 + n18 if (sensor == 23891 or sensor == 23888 or sensor == 23904) else 0)) >> 4 & 15"
+    },
+    {"name": "extra", "bits": 8, "if": "sensor_nibbles != 23888"},
+    {"name": "sensor", "value": "sensor_nibbles"},
+    {"name": "device", "value": "id_low + 16*id_high"},
+    {"name": "battery_ok", "value": "1 - (flags >> 2 & 1)"},
+    {"name": "temperature", "value": "(100*n10 + 10*n9 + n8 + 1000*(n11 & 7))/(-10 if n11 & 8 else 10)"},
+    {"name": "humidity", "value": "10*n13 + n12"},
+    {
+      "name": "pressure",
+      "value": "2*(n15 + 16*n16) + (n17 & 1) + 600 if sensor_nibbles == 23891 else n15 + 16*n16 + (795 if sensor_nibbles == 23888 else 856)",
+      "if": "(sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)"
+    }
+  ],
+  "valid": "((sensor_nibbles & 4095) == 3267 or (sensor_nibbles == 23891 or sensor_nibbles == 23888 or sensor_nibbles == 23904)) and sum == check_low + 16*check_high",
+  "payload": "0"
+}

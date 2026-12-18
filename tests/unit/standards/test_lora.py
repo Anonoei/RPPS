@@ -150,3 +150,25 @@ def test_a_clean_frame_is_found_where_it_starts(noise):
     x = x + noise*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
     got = receive(x.astype(np.complex64), 7)
     assert [(m.payload, m.sample) for m in got] == [(payload, 2048 + 1567)]
+
+@pytest.mark.parametrize("sf", [5, 6])
+def test_spreading_factors_below_seven(sf):
+    """gr-lora_sdr's chain as it stands at SF5 and SF6 (an SX126x frames these differently): received, and sent the same"""
+    good = 0
+    for seed in range(6):
+        rng = np.random.default_rng(seed)
+        payload = bytes(rng.integers(0, 256, 12).tolist())
+        w = frame(payload, sf)
+        x = 0.05*(rng.standard_normal(len(w) + 1200) + 1j*rng.standard_normal(len(w) + 1200))
+        x[400:400 + len(w)] += w
+        msgs = receive(x.astype(np.complex64), sf, length=12, freq=500)
+        good += [m.payload for m in msgs] == [payload]
+    assert good == 6
+    bits = np.unpackbits(np.frombuffer(payload, np.uint8)).astype(bool)
+    y = np.asarray(rp.profile.load("lora/implicit", sf=sf, length=12).tx()(rp.Data(bits, Fs=BW, sps=1, flush=True), at=0.002, flush=True).data)
+    N = 1 << sf
+    lead, start = 12*N + N//4, int(round(0.002*BW))
+    whole = (len(w) - lead)//N*N
+    got = y[start + lead:start + lead + whole].reshape(-1, N)
+    want = w[lead:lead + whole].reshape(-1, N)
+    assert np.abs(np.sum(got*want.conj(), axis=1)).min() > 0.999*N

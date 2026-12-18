@@ -1,0 +1,44 @@
+{
+  "comment": [
+    "IEEE 802.11ah S1G_1M, 1 MHz at 1 MS/s: 32 carriers, 26 used, pilots on -7 and 7.",
+    "A burst begins with the short training field (symbols 0 to 3, nothing estimates from them here) and the first",
+    "long one (symbols 4 to 7: a prefix of 16 samples and the training symbol twice, then twice more behind the usual",
+    "8), then six SIG symbols from symbol 8 and the data. The pilots are 1, -1 and -1, 1 by turns, times the 127-bit",
+    "polarity sequence. The short training field's values were measured off a transmission (IQEngine, 1 MHz at MCS 0),",
+    "not read in the standard"
+  ],
+  "ref": "IEEE Std 802.11-2020 clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
+  "tags": ["ieee-802.11ah"],
+  "n_fft": 32,
+  "cp": 8,
+  "carriers": {"from": -13, "to": 13},
+  "null": [0],
+  "cps": [8, 8, 8, 8, 16, 0, 8, 8],
+  "head": 8,
+  "period": 254,
+  "cells": [
+    {"role": "null", "symbols": [0, 1, 2, 3]},
+    {
+      "role": "reserved",
+      "symbols": [0, 1, 2, 3],
+      "carriers": [-12, -8, -4, 4, 8, 12],
+      "values": [[0.5, 0.5], [-1, -1], [1, 1], [-1, -1], [-1, -1], [-0.5, -0.5]],
+      "boost": "(26/9)**0.5"
+    },
+    {
+      "role": "training",
+      "symbols": [4, 5, 6, 7],
+      "values": [1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, 1, -1]
+    },
+    {
+      "role": "pilot",
+      "symbols": {"from": 8},
+      "carriers": [-7, 7],
+      "values": [1, -1],
+      "times": [
+        {"sequence": "ieee80211a_ofdm", "index": "(l - 8) % 127", "map": [1, -1]},
+        {"sequence": "msk_turn_low", "index": "(l - 8) % 2", "map": [1, -1]}
+      ]
+    }
+  ]
+}

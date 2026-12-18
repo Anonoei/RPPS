@@ -1,7 +1,7 @@
 {
   "type": "segmented",
   "comment": [
-    "DVB-T2 L1-post signalling, the BCH code: `blocks` shortened 16K codewords (rate 1/2) of k_sig bits each.",
+    "DVB-T2 L1-post signaling, the BCH code: `blocks` shortened 16K codewords (rate 1/2) of k_sig bits each.",
     "The bits sent of a block follow from k_sig, the modulation and the P2 symbols (7.3.1.2, steps 1-4). Received:",
     "dvbt2_l1_post_ldpc, then dvbt2_l1_post_bch"
   ],

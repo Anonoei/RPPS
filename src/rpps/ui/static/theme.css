@@ -1,0 +1,58 @@
+/* Every color of the page. style.css and the scripts name these and write none of their own (tests/unit/ui/test_theme.py).
+   To tint one, mix it: color-mix(in srgb, var(--info) 15%, transparent) */
+:root {
+    color-scheme: dark;
+
+    /* surfaces and text: pyspecan's web view */
+    --bg-dark: hsl(336 0% 1%);
+    --bg: hsl(300 0% 4%);
+    --bg-light: hsl(0 0% 9%);
+    --bg-raised: hsl(0 0% 13%);
+    --text: hsl(300 0% 95%);
+    --text-muted: hsl(300 0% 69%);
+    --text-strong: hsl(0 0% 100%);
+    --text-on-light: hsl(0 0% 0%);
+    --highlight: hsl(330 0% 39%);
+    --border: hsl(0 0% 28%);
+    --border-muted: hsl(300 0% 18%);
+    --shadow: hsl(0 0% 0% / 0.55);
+    --scrim-light: hsl(0 0% 0% / 0.3);
+
+    /* what something means */
+    --danger: hsl(9 26% 64%);
+    --warning: hsl(52 19% 57%);
+    --success: hsl(146 17% 59%);
+    --info: hsl(217 28% 65%);
+    --primary: hsl(146 24% 24%);
+    --primary-hover: hsl(146 26% 30%);
+    --alarm: hsl(9 55% 32%);
+    --alarm-muted: hsl(9 55% 20%);
+
+    /* where the data is, from samples to messages */
+    --stage-samples: hsl(210 65% 62%);
+    --stage-symbols: hsl(150 50% 52%);
+    --stage-bits: hsl(40 75% 56%);
+    --stage-messages: hsl(285 55% 68%);
+
+    /* marks on a plot, told apart only from each other: its lines, a burst's channel */
+    --mark-0: hsl(205 75% 62%);
+    --mark-1: hsl(36 85% 58%);
+    --mark-2: hsl(150 55% 52%);
+    --mark-3: hsl(285 60% 70%);
+    --mark-4: hsl(355 68% 64%);
+    --mark-5: hsl(180 60% 48%);
+    --mark-6: hsl(58 65% 52%);
+    --mark-7: hsl(248 65% 72%);
+
+    /* things told apart only from each other: a frame's fields */
+    --series-0: hsl(210 55% 34%);
+    --series-1: hsl(32 60% 33%);
+    --series-2: hsl(150 42% 27%);
+    --series-3: hsl(285 36% 38%);
+    --series-4: hsl(354 45% 38%);
+    --series-5: hsl(185 50% 27%);
+    --series-6: hsl(55 52% 27%);
+    --series-7: hsl(250 38% 42%);
+    --series-8: hsl(100 32% 28%);
+    --series-9: hsl(320 40% 35%);
+}

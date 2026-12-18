@@ -1,6 +1,10 @@
 """Frequencies as numbers or as people write them"""
 import re
 
+from .. import _strings
+
+_s = _strings.of(__name__)
+
 _UNITS = {"": 1.0, "h": 1.0, "k": 1e3, "m": 1e6, "g": 1e9}
 _PARSE = re.compile(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([hkmg]?)(?:hz)?\s*$", re.I)
 
@@ -12,7 +16,7 @@ class Frequency(float):
         if isinstance(freq, str):
             m = _PARSE.match(freq)
             if m is None:
-                raise ValueError(f"Invalid frequency {freq!r}: use a number with a unit (433.92M, 2.4GHz, 10k) or scientific notation (1e6)")
+                raise ValueError(_s.invalid_frequency_use_a_number_with(freq=freq))
             freq = float(m.group(1)) * _UNITS[m.group(2).lower()]
         return super().__new__(cls, freq)
 

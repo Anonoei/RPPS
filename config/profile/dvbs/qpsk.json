@@ -6,6 +6,14 @@
   ],
   "ref": "EN 300 421",
   "tags": ["dvb-s"],
+  "link": {
+    "access": ["tdm", "scpc"],
+    "role": "forward",
+    "topology": ["broadcast", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "code": {
@@ -39,19 +47,12 @@
     {"sync": "timing"},
     {"sync": "carrier", "order": 4, "constellation": "qpsk"},
     {"symbol": "constellation", "name": "qpsk", "mapping": "R090 inverted"},
-    {"sync": "puncture", "conv": {"param": "code"}},
-    {"code": "conv", "name": {"param": "code"}},
-    {"sync": "align", "id": "packets", "period": 204, "pattern": {"sequence": "dvbs_sync"}, "name": "packets"},
+    {"sync": "puncture_phase", "conv": {"param": "code"}},
+    {"code": "fec", "id": "conv", "name": {"param": "code"}},
+    {"sync": "find_period", "id": "packets", "period": 204, "pattern": {"word": "dvbs_sync"}},
     {"code": "interleave", "name": "forney/12_17"},
-    {"code": "block", "name": "rs/204_188"},
-    {
-      "sync": "align",
-      "id": "frames",
-      "period": 188,
-      "pattern": {"sequence": "dvbs_sync"},
-      "name": "frames",
-      "start": "pattern"
-    },
+    {"code": "fec", "id": "block", "name": "rs/204_188"},
+    {"sync": "find_period", "id": "frames", "period": 188, "pattern": {"word": "dvbs_sync"}, "start": "pattern"},
     {
       "code": "scramble",
       "name": "additive/dvb_energy",

@@ -9,6 +9,7 @@ from ..base.rpps import failed_of
 from ..errors import ConfigError
 from ..link.fields import Schema, Short
 
+
 class MessageUnits:
     """The message steps of a runner: {slot index: the step's "message" spec}, and what each holds of a frame that a
     block cut"""

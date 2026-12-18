@@ -1,6 +1,7 @@
 """Building a profile loads each code step's definition once: receive and transmit have operators of their own over it"""
 import rpps as rp
 
+
 def test_a_code_step_is_loaded_once_a_build(monkeypatch):
     p = rp.profile.load("dvbs/qpsk")
     loads = []

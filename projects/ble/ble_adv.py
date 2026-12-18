@@ -1,6 +1,6 @@
 """Bluetooth LE advertising-channel receiver (1 Mbit/s GFSK): bursts in a capture -> link-layer packets -> advertising PDUs
 
-    python projects/ble/ble_adv.py data/ble_37.cf32 --channel 37          # complex64 at 4 MS/s centred on the channel
+    python projects/ble/ble_adv.py data/ble_37.cf32 --channel 37          # complex64 at 4 MS/s centered on the channel
 
 Bluetooth Core Specification v6.0, Vol 6 Part B (link layer): 1 Msym/s GFSK, modulation index 0.5 (+-250 kHz), a bit 1 is the higher frequency. Packet on air:
 preamble (0x55 here, 8 bits), access address 0x8E89BED6 (32 bits), PDU (2-byte header + payload), CRC-24; all fields LSB first. PDU and CRC are whitened with

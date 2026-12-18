@@ -12,16 +12,17 @@ A process pool, a GPU or an FPGA are further executors with the same four method
 group, a bitstream and its DMA) and how batches get there changes. A worker never raises for one bad frame: it returns
 `Result.dropped`; an exception is a bug and comes out at `result()`.
 """
+import contextvars
 import os
 import queue
 import warnings
-import contextvars
 from concurrent.futures import Future, ThreadPoolExecutor
 
-from .. import _memory
+from .. import _env, _memory, _strings
 from . import settings
 from .frame import Result
-from .. import _env
+
+_s = _strings.of(__name__)
 
 class Executor:
     """Runs batches of frames. Subclasses set `capacity` (batches in flight before the scheduler waits)"""
@@ -138,6 +139,7 @@ class ProcessExecutor(Executor):
 
     def prepare(self, worker):
         import multiprocessing as mp
+
         from .. import _config
         self.worker = worker
         method = self.start_method or ("fork" if "fork" in mp.get_all_start_methods() else "spawn")
@@ -173,7 +175,7 @@ class _Joined:
 def _run(worker, batch):
     out = list(worker(batch))
     if len(out) != len(batch) or any(not isinstance(r, Result) or r.seq != f.seq for r, f in zip(out, batch)):
-        raise RuntimeError("a worker gives one Result per frame, in the order given")
+        raise RuntimeError(_s.a_worker_gives_one_result_per())
     return out
 
 def make(executor="inline", **kw):
@@ -183,5 +185,5 @@ def make(executor="inline", **kw):
     kinds = {"inline": InlineExecutor, "thread": ThreadExecutor, "process": ProcessExecutor}
     if executor not in kinds:
         from ..errors import ConfigError
-        raise ConfigError(f"no executor {executor!r}, have {sorted(kinds)}")
+        raise ConfigError(_s.no_executor_have(executor=executor, sorted_kinds=sorted(kinds)))
     return kinds[executor](**kw)

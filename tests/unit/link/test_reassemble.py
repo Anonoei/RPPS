@@ -10,6 +10,7 @@ from rpps.base.types import Rep
 from rpps.errors import ConfigError
 from rpps.link.reassemble import Reassemble
 
+
 def bits(v, n):
     return ((int(v) >> np.arange(n - 1, -1, -1)) & 1).astype(bool)
 
@@ -286,7 +287,7 @@ def test_transmit_checks_the_fields_tx():
 def test_in_a_profile(tmp_path, config_layer):
     """Frames found by their word; the fragments joined; a header step reads each joined message; captured"""
     prof = {"comment": "t", "steps": [
-        {"sync": "delimit", "id": "word", "word": "0x1acffc1d", "bits": 32, "length": 40},
+        {"sync": "find_word", "id": "word", "word": "0x1acffc1d", "bits": 32, "length": 40, "insert": False},
         {"code": "uncoded"},
         {"link": "reassemble", "id": "join", "fields": FLAGS["fields"], "channel": "ch", "count": "n", "modulo": 16,
          "first": "f", "last": "l"},
@@ -333,3 +334,45 @@ def test_a_first_that_sees_what_is_held():
     stray = f(0, 5, b"zz") # (not a start: passed over)
     msgs, _, est = run(spec, [stray, f(0, 0, b"ab"), f(0, 1, b"cd"), f(1, 2, b"ef"), f(1, 2, b"gh")])
     assert datas(msgs) == [b"abcdef", b"gh"] and est["orphan"] == 1 and est["lost"] == 0
+
+# ---- fragments that only say more follow
+
+MORE = {"fields": [{"name": "more", "bits": 1}, {"name": "seq", "bits": 7}], "count": "seq", "modulo": 128, "last": "more == 0"}
+
+def more(parts, n0):
+    return [frag([(i < len(parts) - 1, 1), ((n0 + i) % 128, 7)], p) for i, p in enumerate(parts)]
+
+@pytest.mark.parametrize("resync,got", [(False, [b"".join(A), A[2], b"".join(B)]), (True, [b"".join(A), b"".join(B)])])
+def test_resync_passes_over_the_tail_of_a_lost_start(resync, got):
+    frames = more(A, 125) + more(A, 0)[2:] + more(B, 3) # the second A's first two fragments are lost
+    msgs, _, _ = run({**MORE, "resync": resync}, frames)
+    assert datas(msgs) == got
+
+def test_resync_needs_a_count_and_a_last():
+    with pytest.raises(ConfigError, match="needs count and last"):
+        Reassemble({"link": "reassemble", "first": "1", "resync": True}, "m")
+
+def test_transmit_counts_on_merges_a_short_tail_and_frames_each_fragment():
+    spec = {"link": "reassemble", "fields": [{"name": "more", "bits": 1, "tx": "i < n - 1"}, {"name": "seq", "bits": 7, "tx": "k % 128"}],
+            "count": "seq", "modulo": 128, "last": "more == 0", "resync": True,
+            "tx": {"split": 80, "tail": 32, "frames": True}}
+    op = Reassemble(spec, "m")
+    stream, ctx, frames = None, {}, []
+    sent = [bytes(range(23)), bytes(range(100, 133)), b"short"] # 10+10+3 (the 3 joins the 10), 10+10+10+3, 5
+    for k, m in enumerate(sent):
+        op.control(frame=k)
+        d = rp.Data(raw(m), Fs=1e3, sps=1, stream=stream, flush=k == len(sent) - 1)
+        stream = d.stream
+        d.ctx = {**ctx, **d.ctx}
+        y = d * op
+        ctx = {a: v for a, v in y.ctx.items() if not isinstance(a, str)}
+        x = np.asarray(y.data).astype(bool)
+        said = [] if stream.control is None else [p for p in stream.control.published if p[0] is op]
+        if stream.control is not None:
+            stream.control.published = []
+        for _, f, _, out, _, _ in said:
+            frames.append(x[out:out + f["fragment_bits"]])
+    heads = [(int(f[0]), int(np.packbits(f[:8])[0] & 127), len(f)//8 - 1) for f in frames]
+    assert heads == [(1, 0, 10), (0, 1, 13), (1, 2, 10), (1, 3, 10), (0, 4, 13), (0, 5, 5)]
+    msgs, _, _ = run({key: v for key, v in spec.items() if key not in ("link", "tx")}, frames)
+    assert datas(msgs) == sent

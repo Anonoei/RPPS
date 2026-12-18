@@ -6,8 +6,8 @@
     t.kind, t.fsk, t.linear, t.ook, t.lora, t.sync_word, t.crc, t.checksum, t.profiles, t.named, t.bursts
 
 Up to TRIAL_BURSTS of the group's bursts, the strongest spread over its channels, are read again and each cut to
-baseband on its own centre (one FFT of the burst and a margin, the bins about its centre kept, back at Fs/D, D the
-largest whole decimation leaving OVERSAMPLE widths, nothing kept more than a width off the centre: the width is
+baseband on its own center (one FFT of the burst and a margin, the bins about its center kept, back at Fs/D, D the
+largest whole decimation leaving OVERSAMPLE widths, nothing kept more than a width off the center: the width is
 the power's spread, and an FSK's tones and skirts reach past it): a hopper's bursts become one channel's. On each, between the inventory's
 edges, with the noise level from the margins:
   - its envelope's kurtosis E|x|^4/(E|x|^2)^2 with the noise's part taken out: about 1 for a constant envelope (FSK,
@@ -31,22 +31,23 @@ a CRC over the rest (rpps.analysis.framing.crc.search), else a checksum (framing
 (rp.profile.candidates) is run on the bursts laid end to end at its rate: those whose frames' checks pass, the most
 first, `named` the first when its checks pass more than fail.
 """
-import functools
+from typing import Any
 
 import numpy as np
 from pysdrlib import units
 
-from ... import events
-from ... import _config
+from ... import _cache, _config, _strings, events
 from ..._sentinel import SENTINEL
 from .. import settings
+
+_s = _strings.of(__name__)
 
 
 def chirp_systems():
     """[(name, profile, sync word, bandwidths)] of config/table/analysis/chirp_systems"""
     return _chirp_systems(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _chirp_systems(state):
     return [(n, p, int(w, 0), tuple(b)) for n, p, w, b in _config.table_rows("analysis/chirp_systems")]
 
@@ -58,6 +59,7 @@ class BurstLook:
     """One burst as `trial` saw it: t0, t1 (s), freq (Hz, absolute), kind ("constant", "linear", "ook", "chirp"),
     kurtosis (noise taken out), low (share of its smoothed power at the noise), slope (Hz/s), sweep (Hz), snr (dB)"""
     __slots__ = ("t0", "t1", "freq", "kind", "kurtosis", "low", "slope", "sweep", "snr")
+    t0: Any; t1: Any; freq: Any; kind: Any; kurtosis: Any; low: Any; slope: Any; sweep: Any; snr: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -97,10 +99,10 @@ class Trial:
         S, g = settings.trial_steps, self.group
         Fs = float(Fs or self.Fs)
         if self.fsk is not None and self.fsk.M in FSK_DEMAP:
-            baud, centre = self.fsk.baud, self.fsk.centre
+            baud, center = self.fsk.baud, self.fsk.center
             cutoff = self.fsk.deviation + S.FSK_PASS*baud
         elif self.fsk is None and self.ook is not None:
-            baud, centre = self.ook["rate"], 0.0
+            baud, center = self.ook["rate"], 0.0
             cutoff = S.OOK_PASS*baud
         else:
             return None, None, "only FSK of two or four tones and on-off keying have steps"
@@ -109,7 +111,7 @@ class Trial:
         down = 1 if hops else max(1, int(sps//S.SPS))
         left = S.SPS if hops else round(sps/down, 4)
         steps = []
-        offset = g.channels[0] + centre
+        offset = g.channels[0] + center
         if not hops:
             if abs(offset) > S.OFFSET*baud:
                 steps.append({"signal": "shift", "freq": round(-offset, 1)})
@@ -121,9 +123,9 @@ class Trial:
         if hops or g.duty < S.CONTINUOUS:
             # (on-off keying is off for bits at a time: its gate is smoothed over several)
             win = max(8, int(round(left*(S.OOK_SMOOTH if self.fsk is None else 1))))
-            cut = {"sync": "burst", "factor": 6.0, "win": win, **self._lengths()}
+            cut = {"sync": "burst", "factor": 6.0, "window_samples": win, **self._lengths()}
             if hops: # (each carrier its own channel, at SPS samples a symbol)
-                cut["carriers"] = [{"freq": round(float(f) + centre, 1), "width": round(2*cutoff, 1),
+                cut["carriers"] = [{"freq": round(float(f) + center, 1), "width": round(2*cutoff, 1),
                                     "rate": round(float(baud), 3)} for f in g.channels]
                 cut["sps"] = S.SPS
             steps.append(cut)
@@ -143,17 +145,17 @@ class Trial:
 
     def cut_steps(self):
         """The profile step that cuts this group's bursts out of the capture, whatever their modulation, for steps to
-        follow: each of its channels brought to the centre, at `settings.trial_steps.SPS` samples a symbol where the
+        follow: each of its channels brought to the center, at `settings.trial_steps.SPS` samples a symbol where the
         symbol rate was measured"""
         S, g = settings.trial_steps, self.group
         fsk = self.fsk if self.fsk is not None and self.fsk.M else None # (an unsolved reading's rate is not one)
         found = fsk or self.linear
         baud = found.baud if found is not None else self.ook["rate"] if self.ook is not None else None
-        centre = fsk.centre if fsk is not None else 0.0
+        center = fsk.center if fsk is not None else 0.0
         width = round(float(max(g.width, g.inventory.Fs/g.inventory.nfft)), 1)
-        carriers = [{"freq": round(float(f) + centre, 1), "width": width,
+        carriers = [{"freq": round(float(f) + center, 1), "width": width,
                      **({} if baud is None else {"rate": round(float(baud), 3)})} for f in g.channels]
-        return [{"sync": "burst", "factor": 6.0, "win": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
+        return [{"sync": "burst", "factor": 6.0, "window_samples": S.SPS, **self._lengths(), "carriers": carriers, # (about a symbol)
                  **({} if baud is None else {"sps": S.SPS})}]
 
     def _lengths(self):
@@ -213,11 +215,11 @@ def _reader(source):
         return lambda a, n: np.asarray(x[max(a, 0):max(a, 0) + n], np.complex64)
     if hasattr(source, "peek"):
         return lambda a, n: np.asarray(source.peek(n, max(a, 0)), np.complex64)
-    raise TypeError("trial: an array, or a source that can read again (rp.source.File, SigMF)")
+    raise TypeError(_s.trial_an_array_or_a_source())
 
 def _cut(y, f, Fs, D, keep):
     """y moved down by f (Hz) and decimated by D: one FFT, the bins within Fs/(2D) of f taken, those more than `keep`
-    Hz off it zeroed (a neighbour inside the decimated band stays out)"""
+    Hz off it zeroed (a neighbor inside the decimated band stays out)"""
     n = -(-len(y)//D)*D
     Y = np.fft.fft(y, n)
     m = n//D
@@ -233,10 +235,10 @@ def _headers(gated, Fs_b, noise):
     header a kind of burst where lengths tell kinds apart: rpps.analysis.burst.preamble.burst_kinds), else a word that
     repeats inside the longest (`periodic_word`). A header: {"steps": each symbol's turn from the one before, in
     1/order of a circle (so no carrier phase is in it), "order", "period": symbols between a repeating word's, or None}"""
-    from ..framing import frames
-    from .preamble import burst_kinds, periodic_word
     from ... import symbol as rsym
     from ...sync.acquire import symmetry
+    from ..framing import frames
+    from .preamble import burst_kinds, periodic_word
     s = settings.burst
     x = _joined(gated, Fs_b, noise)
     B = [b for b in frames.bursts(x, Fs_b, head=s.HEAD, most=s.HEADS) if b.det is not None]
@@ -332,7 +334,7 @@ def _kind(st, dur):
 def _shared_bits(rows, search=16, agree=0.6):
     """(the leading bits the rows share, where they start in each row, the rows used) or (None, None, None): bits as
     +-1 symbols to `shared_preamble`, which slides each row onto the others and takes the run where their steps (the
-    product of neighbouring bits: a flipped polarity drops out) agree"""
+    product of neighboring bits: a flipped polarity drops out) agree"""
     from .preamble import shared_preamble
     R = [np.asarray(r, np.uint8) for r in rows]
     class Row:
@@ -421,6 +423,7 @@ def _profiles(stream, Fs_b, baud, width, names=None, cf=None):
     resampled to each one's rate: messages whose check passed and failed, and every message found; those that found
     any, the most passed first, then the most found"""
     from fractions import Fraction
+
     from ... import profile
     from ...base import Data
     from ...signal.sample import resample_poly
@@ -474,6 +477,7 @@ def _lora(bursts, Fs_b, looks, t):
     """Chirps: the chirp systems' profile (config/table/analysis/chirp_systems) at the measured SF and bandwidth, with the sync
     word read off the frames"""
     from fractions import Fraction
+
     from ... import profile
     from ...base import Data
     from ...signal.sample import resample_poly
@@ -634,8 +638,8 @@ def trial(group, source, max_bursts=SENTINEL, profiles=True):
     rows = None
     baud = None
     if t.kind == "constant":
-        # Each burst's symbol timing is its own: their rate lines don't add when joined. The longest few each analysed,
-        # the commonest rate taken; every burst's tones then at that rate. Analysed on their last part: a preamble
+        # Each burst's symbol timing is its own: their rate lines don't add when joined. The longest few each analyzed,
+        # the commonest rate taken; every burst's tones then at that rate. Analyzed on their last part: a preamble
         # leads, and a long alternating one (Z-Wave's 40 bytes, over half a frame) puts the rate line at half the rate
         from ..modulation import fsk
         found = []

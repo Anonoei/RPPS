@@ -1,10 +1,11 @@
 """Frequency domain visualizations"""
-import numpy as np
 import matplotlib.patches as patches
+import numpy as np
 
 from ... import analysis
 from ..base import line
-from ..utils import fft, freq_axis, bins
+from ..utils import bins, fft, freq_axis
+
 
 def psd(ax, samps, Fs=1.0, cf=0.0, vbw_hz=None):
     """Power spectral density [dB] against frequency; pass the returned line back to update it"""
@@ -38,6 +39,7 @@ def psdreal(ax, samps, Fs=1, cf=0, vbw_hz=None):
 
 def psd_minmax(ax, samps, sr=1, vbw_hz=None, cache=None):
     cache = {} if cache is None else cache # (the lowest and highest so far: the caller's, kept between its calls)
+    line_max = line_min = None
     if isinstance(ax, tuple):
         line, line_min, line_max = ax
         line = psd(line, samps, sr, vbw_hz=vbw_hz)

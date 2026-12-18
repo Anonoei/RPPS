@@ -1,15 +1,10 @@
 """`{"code": "try"}`: frames read under several hypotheses, the first whose check passes taken (rpps.profile.search)"""
+from ... import _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, DECODE, register_step, build, declare_steps
+from ._core import DECODE, STAGE, build, declare_steps, register_step
 
-@register_step("code", "place", keys={"length": "int! items of the word", "offset": "int where the soft bits it is given start"})
-def _place(kind, spec, rep, ctx):
-    """{"code": "place", "length": 1920, "offset": 480}: soft bits of part of a word among erasures (rpps.code.Place)"""
-    from ... import code
-    if not spec.get("length"):
-        raise ConfigError(f"code place {spec.get('id', 'place')!r}: needs \"length\"")
-    return [(DECODE, code.Place(spec["length"], spec.get("offset", 0)))], [], Rep.CHANNEL
+_s = _strings.of(__name__)
 
 @register_step("code", "try")
 def _try(kind, spec, rep, ctx):
@@ -17,9 +12,9 @@ def _try(kind, spec, rep, ctx):
     from ..search import Try, _hypotheses, _substitute
     where = f"code try {spec.get('id', 'try')!r}"
     if not spec.get("steps"):
-        raise ConfigError(f"{where}: needs \"steps\", the chain each hypothesis is read by")
+        raise ConfigError(_s.needs_steps_the_chain_each_hypothesis(where=where))
     if spec.get("frame") is None:
-        raise ConfigError(f"{where}: needs \"frame\", the items of a frame")
+        raise ConfigError(_s.needs_frame_the_items_of_a(where=where))
     def prepare(values):
         return [_substitute(s, values, f"{where} {values}") for s in spec["steps"]]
     prepare.spec = spec["steps"] # (what it fills in: which live values it can read)
@@ -43,7 +38,7 @@ def _try(kind, spec, rep, ctx):
             built += [(how, op) for how, op in step.rx if how in (STAGE, DECODE)]
             now = step.gives
         if not built:
-            raise ConfigError(f"{where}: its steps have no receive side")
+            raise ConfigError(_s.its_steps_have_no_receive_side(where=where))
         if len(chains) >= 4096:
             chains.clear()
         chains[key] = built
@@ -53,7 +48,7 @@ def _try(kind, spec, rep, ctx):
     if hyps and not spec.get("params"): # Transmitting: the chain of one hypothesis (the first, or the one `tx` indexes), its steps' transmit sides in reverse
         at = int(spec.get("tx", 0))
         if not 0 <= at < len(hyps):
-            raise ConfigError(f"{where}: \"tx\" is the number of a hypothesis, 0 to {len(hyps) - 1}, not {at}")
+            raise ConfigError(_s.tx_is_the_number_of_a(where=where, len_hyps=len(hyps) - 1, at=at))
         try:
             now, built = rep, []
             for s in prepare(hyps[at]):

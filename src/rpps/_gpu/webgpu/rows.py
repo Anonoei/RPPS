@@ -1,8 +1,13 @@
 """Operations on rows of one length, a channel each (rows.wgsl): a FIR filter, and the search for periodic units"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from .core import DeviceArray, operation
 from .stage import RowStage
+
+_s = _strings.of(__name__)
 
 MOST_TAPS = 257
 
@@ -15,14 +20,14 @@ class FirRows(RowStage):
         super().__init__(core, rows)
         self.h = np.ascontiguousarray(taps, np.complex64)
         if not 1 < len(self.h) <= MOST_TAPS:
-            raise ValueError(f"fir_stream: 2 to {MOST_TAPS} taps, not {len(self.h)}")
+            raise ValueError(_s.fir_stream_2_to_taps_not(most_taps=MOST_TAPS, len_h=len(self.h)))
         self.past = self.state_of(8*(len(self.h) - 1), pair=True)
 
     @operation
     def push(self, x):
         before, clear, data, n = self.samples_in(x, "rows_x")
         if not n:
-            raise ValueError("fir_stream: 1 sample or more a row")
+            raise ValueError(_s.fir_stream_1_sample_or_more())
         rows, taps, core = self.rows, len(self.h), self.core
         out = core.buffer("rows_fir", 8*rows*n)
         hb = core.constant(("rows_taps", self.h.tobytes()), lambda: self.h)
@@ -48,7 +53,7 @@ class LagRows(RowStage):
     def push(self, x):
         before, clear, data, n = self.samples_in(x, "lag_x")
         if not n:
-            raise ValueError("lag_stream: 1 sample or more a row")
+            raise ValueError(_s.lag_stream_1_sample_or_more())
         rows, core = self.rows, self.core
         out = core.buffer("rows_lag", 8*rows*n)
         u = core.uniform(rows, n, self.lag, self.gain)
@@ -60,6 +65,8 @@ class LagRows(RowStage):
 
 
 class Rows:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     max_fir_taps = MOST_TAPS
 
     def fir_stream(self, rows, taps):
@@ -83,8 +90,7 @@ class Rows:
         L = len(allowed)
         flips = 2 if polarity else 1
         if not (0 < periods <= 64 and 0 < L <= 16 and allowed.shape[1] == 1 << unit and 0 < unit <= span):
-            raise ValueError(f"periodic_search: {periods} periods of {L} pattern positions of {unit}-bit units are not for "
-                             f"this kernel")
+            raise ValueError(_s.periodic_search_periods_of_pattern_positions(periods=periods, l=L, unit=unit))
         if rows == 0:
             return tuple(np.zeros(0, t) for t in (np.int64, np.int64, bool, np.int64, np.int64))
         xb = self.upload("rows_bits", bits)

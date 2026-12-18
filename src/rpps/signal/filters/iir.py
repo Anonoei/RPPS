@@ -15,24 +15,26 @@ array operations: the form a GPU runs. On the CPU, the C++ kernel (`sos_filter`,
 a sample and section) is 1.3-1.7x faster single-threaded, so it runs when loaded. An IIR has no constant group delay,
 so a stream's `delay` is not changed by it.
 """
-from types import SimpleNamespace
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
-from .filter import Filter
+from ... import _accel, _strings
 from .. import settings
+from .filter import Filter
+
+_s = _strings.of(__name__)
 
 # ---- Sections
 
 def as_sos(sos):
-    """Sections as a float (n, 6) array normalised to a0 = 1"""
+    """Sections as a float (n, 6) array normalized to a0 = 1"""
     sos = np.atleast_2d(np.asarray(sos, dtype=float))
     if sos.ndim != 2 or sos.shape[1] != 6 or len(sos) == 0:
-        raise ValueError(f"sos is a list of rows [b0 b1 b2 a0 a1 a2], got shape {sos.shape}")
+        raise ValueError(_s.sos_is_a_list_of_rows(sos_shape=sos.shape))
     if np.any(sos[:, 3] == 0):
-        raise ValueError("a section has a0 = 0")
+        raise ValueError(_s.a_section_has_a0())
     return sos / sos[:, 3:4]
 
 def poles(sos):
@@ -129,7 +131,7 @@ class IIR(Filter):
         self.sos = as_sos(sos)
         self.sos[0, :3] *= gain
         if len(poles(self.sos)) and np.max(np.abs(poles(self.sos))) > 1 + 1e-9:
-            raise ValueError(f"unstable IIR: a pole has radius {np.max(np.abs(poles(self.sos))):.6g}")
+            raise ValueError(_s.unstable_iir_a_pole_has_radius(max_abs_poles=np.max(np.abs(poles(self.sos)))))
         self._cascade = _Cascade(self.sos)
 
     def __str__(self):
@@ -187,7 +189,7 @@ def _split(roots, tol=1e-7):
     real = np.abs(r.imag) <= tol*np.maximum(1.0, np.abs(r))
     pos, neg = r[~real & (r.imag > 0)], r[~real & (r.imag < 0)]
     if len(pos) != len(neg):
-        raise ValueError("complex roots must come in conjugate pairs")
+        raise ValueError(_s.complex_roots_must_come_in_conjugate())
     return list(pos), sorted(r[real].real, key=abs)
 
 def _pairs(roots):
@@ -213,7 +215,7 @@ def zpk2sos(z, p, k=1.0):
     """Sections for a filter of zeros z, poles p and gain k (z-plane, conjugates in pairs). Fewer zeros than poles means delays"""
     z, p = np.asarray(z, dtype=complex), np.asarray(p, dtype=complex)
     if len(z) > len(p):
-        raise ValueError(f"{len(z)} zeros and {len(p)} poles: the filter would not be causal")
+        raise ValueError(_s.zeros_and_poles_the_filter_would(len_z=len(z), len_p=len(p)))
     delay = len(p) - len(z)
     if len(p) == 0:
         return as_sos([[k, 0, 0, 1, 0, 0]])
@@ -233,14 +235,14 @@ def tf2sos(b, a=(1.0,)):
     """Sections for the transfer function b(z^-1) / a(z^-1) (coefficients of rising powers of z^-1, as scipy.signal)"""
     b, a = np.atleast_1d(np.asarray(b, dtype=float)), np.atleast_1d(np.asarray(a, dtype=float))
     if len(a) == 0 or a[0] == 0:
-        raise ValueError("a[0] must not be 0")
+        raise ValueError(_s.a_0_must_not_be())
     if not np.any(b):
-        raise ValueError("all numerator coefficients are 0")
+        raise ValueError(_s.all_numerator_coefficients_are())
     delay = len(b) - len(np.trim_zeros(b, "f")) # Leading zeros of b are a pure delay
     b = np.trim_zeros(b, "f")
     n = max(len(a), len(b)) - 1
     if n > settings.iir.MAX_ORDER_TF:
-        warnings.warn(f"order {n} transfer function: converting to sections loses accuracy, give sos or zpk instead")
+        warnings.warn(_s.order_transfer_function_converting_to_sections(n=n))
     b, a = np.pad(b, (0, n + 1 - len(b))), np.pad(a, (0, n + 1 - len(a)))
     if n == 0:
         sos = as_sos([[b[0]/a[0], 0, 0, 1, 0, 0]])
@@ -303,21 +305,21 @@ def design(kind, order, pass_, cutoff, ripple_db=None, atten_db=None):
     cutoff: the edge as a fraction of the sample rate (the -3 dB point of a butter; the ripple edge of cheby1; the stop edge of cheby2),
     or [low, high] for bandpass and bandstop."""
     if kind not in ("butter", "cheby1", "cheby2"):
-        raise ValueError(f"unknown design {kind!r}")
+        raise ValueError(_s.unknown_design(kind=kind))
     if pass_ not in PASSES:
-        raise ValueError(f"pass must be one of {PASSES}, not {pass_!r}")
+        raise ValueError(_s.one_of(what="pass", choices=PASSES, got=pass_))
     if int(order) != order or not 1 <= order <= 40:
-        raise ValueError(f"order must be a whole number from 1 to 40, not {order}")
+        raise ValueError(_s.order_must_be_a_whole_number(order=order))
     if kind == "cheby1" and not (ripple_db and ripple_db > 0):
-        raise ValueError("cheby1 needs ripple_db > 0")
+        raise ValueError(_s.cheby1_needs_ripple_db())
     if kind == "cheby2" and not (atten_db and atten_db > 0):
-        raise ValueError("cheby2 needs atten_db > 0")
+        raise ValueError(_s.cheby2_needs_atten_db())
     band = pass_ in ("bandpass", "bandstop")
     edges = np.atleast_1d(np.asarray(cutoff, dtype=float))
     if len(edges) != (2 if band else 1):
-        raise ValueError(f"a {pass_} needs {'[low, high]' if band else 'one cutoff'}")
+        raise ValueError(_s.a_needs(v_pass=pass_, low_high_if='[low, high]' if band else 'one cutoff'))
     if np.any(edges <= 0) or np.any(edges >= 0.5) or (band and edges[0] >= edges[1]):
-        raise ValueError(f"cutoff must lie in (0, 0.5) of the sample rate, and low < high: {cutoff}")
+        raise ValueError(_s.cutoff_must_lie_in_0(cutoff=cutoff))
     z, p, k = _proto(kind, int(order), ripple_db, atten_db)
     w = 2*np.tan(np.pi*edges)
     if pass_ == "lowpass":
@@ -332,7 +334,7 @@ def design(kind, order, pass_, cutoff, ripple_db=None, atten_db=None):
 def single_pole(alpha):
     """y[n] = alpha x[n] + (1 - alpha) y[n-1]: a leaky integrator / exponential average (0 < alpha <= 1)"""
     if not 0 < alpha <= 1:
-        raise ValueError(f"alpha must be in (0, 1], not {alpha}")
+        raise ValueError(_s.alpha_must_be_in_0(alpha=alpha))
     return as_sos([[alpha, 0, 0, 1, -(1 - alpha), 0]])
 
 class RunningMean:
@@ -370,11 +372,11 @@ def biquad(shape, f0, q=0.7071067811865476, gain_db=0.0):
     """One RBJ audio-EQ cookbook biquad. f0: centre/corner as a fraction of the sample rate; q: quality factor;
     gain_db: for peaking and the shelves"""
     if shape not in _BIQUAD:
-        raise ValueError(f"biquad shape must be one of {BIQUADS}, not {shape!r}")
+        raise ValueError(_s.one_of(what="biquad shape", choices=BIQUADS, got=shape))
     if not 0 < f0 < 0.5:
-        raise ValueError(f"f0 must lie in (0, 0.5) of the sample rate, not {f0}")
+        raise ValueError(_s.f0_must_lie_in_0(f0=f0))
     if q <= 0:
-        raise ValueError("q must be positive")
+        raise ValueError(_s.q_must_be_positive())
     w0 = 2*np.pi*f0
     c, alpha, A = np.cos(w0), np.sin(w0)/(2*q), 10**(gain_db/40)
     row = _BIQUAD[shape](c, alpha, A, 2*np.sqrt(A)*alpha)

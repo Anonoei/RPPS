@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.mark.oracle
 def test_designers_match_scipy():
     scipy_signal = pytest.importorskip("scipy.signal")

@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..base import Stage
-from ..base import settings
-from ..base.device import DeviceForm, SAMPLES
+from .. import _strings
+from ..base import Stage, settings
+from ..base.device import SAMPLES, DeviceForm
 from ..base.pieces import in_pieces
 from ..base.rows import Rows
+
+_s = _strings.of(__name__)
 
 class FM(Stage):
     """Frequency modulator: a shaped level signal becomes a constant-envelope signal whose frequency follows it. The phase is
@@ -15,8 +17,8 @@ class FM(Stage):
 
         levels + Zeros(sps) + pulse + FM(h)          # a held level a is a tone of a*h/step cycles per symbol
 
-    h: modulation index, the frequency spacing of neighbouring levels in cycles per symbol (0.5: MSK; BLE 0.5; 4FSK C4FM 1/3...).
-    step: the distance between neighbouring levels of the signal (2 for levels -1 +1 or -3 -1 +1 +3). The signal must be at
+    h: modulation index, the frequency spacing of neighboring levels in cycles per symbol (0.5: MSK; BLE 0.5; 4FSK C4FM 1/3...).
+    step: the distance between neighboring levels of the signal (2 for levels -1 +1 or -3 -1 +1 +3). The signal must be at
     meta.sps >= 1 samples per symbol, and real; its pulse should leave a held level at unit gain (rp.signal.filters shaping `rect`,
     `gaussian`).
     deviation: analog FM instead (broadcast, voice): a level of 1.0 is this many Hz off the carrier, whatever the symbol rate
@@ -37,7 +39,7 @@ class FM(Stage):
             inc = 2*np.pi*self.deviation/meta.Fs*x.astype(np.float64)
         else:
             if meta.sps < 1:
-                raise ValueError(f"FM needs samples per symbol >= 1, got {meta.sps}: set sps on the stream or upsample first")
+                raise ValueError(_s.fm_needs_samples_per_symbol(meta_sps=meta.sps))
             inc = 2*np.pi*self.h/(self.level_step*meta.sps)*x.astype(np.float64)
         ph = st.phase + np.cumsum(inc)
         if len(ph):

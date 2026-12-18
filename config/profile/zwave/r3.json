@@ -12,8 +12,7 @@
   "steps": {
     "shape": {"pulse": "gaussian/bt0p6"},
     "mpdu": {"name": "zwave_r3"},
-    "sof": {"sequence": "zwave_r3_start", "errors": 2},
-    "start": {"sequence": "zwave_r3_start"},
-    "sof_wave": {"offset": {"expr": "-288*sps"}}
+    "sof": {"word": "zwave_r3_start", "errors": 2},
+    "sof_wave": {"offset_samples": {"expr": "-288*sps"}}
   }
 }

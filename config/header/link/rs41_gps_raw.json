@@ -1,0 +1,12 @@
+{
+  "type": "link",
+  "comment": "Vaisala RS41, the gps raw sub-block: its type and length, 89 octets of data and their CRC-16",
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [{"name": "type", "bits": 8, "default": 125}, {"name": "size", "bits": 8, "default": 89}],
+  "valid": "type == 125 and size == 89",
+  "payload": "712",
+  "fcs": {"crc": "rs41", "over": "payload"}
+}

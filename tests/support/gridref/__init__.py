@@ -8,7 +8,6 @@ standards tests receive
 `oracle.load("lte/grid_downlink")` is the old receiver as a profile (steps `ref_*`, registered by `support.gridref.steps`)."""
 from pathlib import Path
 
-from . import lte
-from . import nr
+from . import lte, nr
 
 ROOT = Path(__file__).parent/"config" # (the oracle profiles: a config directory)

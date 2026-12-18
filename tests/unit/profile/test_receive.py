@@ -199,6 +199,7 @@ def test_blocks_are_placed_where_the_caller_says(two, tmp_path):
 @pytest.mark.parametrize("n", [0, 1, 5, 1 << 17, (3 << 17) + 7])
 def test_an_array_sent_in_pieces_arrives_as_the_array(n):
     import pickle
+
     from rpps.profile.ring import InPieces
     x = np.arange(n, dtype=np.complex64)
     y = pickle.loads(pickle.dumps(InPieces(x)))

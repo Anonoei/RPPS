@@ -1,13 +1,16 @@
-import functools
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .. import _cache, _strings
 from ..code.types.code_type import CodeType
 from ..math.bits import reflect
 
+_s = _strings.of(__name__)
+
 _REV8 = np.array([reflect(i, 8) for i in range(256)], dtype=np.uint8) # Byte with its bits reversed
 
-@functools.lru_cache(maxsize=256)
+@_cache.cached("TABLE")
 def _byte_table(width, poly, mask):
     """Register update for one byte, most significant bit first, once a (width, poly): the shipped definitions repeat
     a few polynomials (read only)"""
@@ -24,8 +27,8 @@ class crc(CodeType):
     """Parametrised CRC (Rocksoft model: width, poly, init, refin, refout, xorout), any width from 1 to 64
 
     Two views of the same register:
-      compute(data)       bytes / a uint8 array, as the catalogues define it: with `refin` each byte goes in least
-                          significant bit first. compute(b"123456789") is the catalogue's check value.
+      compute(data)       bytes / a uint8 array, as the catalogs define it: with `refin` each byte goes in least
+                          significant bit first. compute(b"123456789") is the catalog's check value.
       compute_bits(bits)  a bit stream of any length, fed in the order given (the order it is sent). `refin` is then
                           already in the order of the bits; `refout` and `xorout` apply as usual, so
                           compute(data) == compute_bits(np.unpackbits(data, bitorder="little" if refin else "big")).
@@ -42,12 +45,14 @@ class crc(CodeType):
     antenna port mask or RNTI, the Mode S address). syndrome(bits) is the received CRC field XOR the computed one: 0 for
     a good frame, the overlay (or an error pattern) otherwise.
     """
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, log, width=16, poly=0x1021, init=0, refin=False, refout=False, xorout=0, check=None, pad=0, reject_zero=False, keep=None):
         super().__init__(log, None, 1, 1)
         if not 1 <= width <= 64:
-            raise ValueError(f"CRC width {width}: need 1 to 64 bits")
+            raise ValueError(_s.crc_width_need_1_to(width=width))
         if keep is not None and not 1 <= keep <= width:
-            raise ValueError(f"CRC keep {keep}: 1 to the width, {width}")
+            raise ValueError(_s.crc_keep_1_to_the_width(keep=keep, width=width))
         self.size, self.poly, self.init = width, poly, init
         self.width = width if keep is None else keep # (the bits of the check)
         self.pad = int(pad) # Zeros the CRC is computed over after the message (FT8: 77 bits as 82), not sent
@@ -57,7 +62,7 @@ class crc(CodeType):
         self.check = check
         self.table = self._table() if width >= 8 else None
         if check is not None and self.compute(b"123456789") != check:
-            raise ValueError(f"CRC definition fails its check value: {self.compute(b'123456789'):#x} != {check:#x}")
+            raise ValueError(_s.crc_definition_fails_its_check_value(compute_b=self.compute(b'123456789'), check=check))
 
     def _table(self):
         """Register update for one byte, most significant bit first (the register in its unreflected form)"""
@@ -88,7 +93,7 @@ class crc(CodeType):
         return ((c ^ self.xorout) & self.mask) >> (self.size - self.width)
 
     def compute(self, data):
-        """CRC of bytes (catalogue convention: `refin` feeds each byte least significant bit first)"""
+        """CRC of bytes (catalog convention: `refin` feeds each byte least significant bit first)"""
         data = np.frombuffer(bytes(data), np.uint8)
         if self.refin:
             data = _REV8[data]
@@ -103,7 +108,7 @@ class crc(CodeType):
 
     # ------------------------------------------------------------------ the CRC field in a bit stream
     def to_bytes(self, value):
-        """The CRC as bytes, the way catalogue protocols append it to byte data (little-endian when refout)"""
+        """The CRC as bytes, the way catalog protocols append it to byte data (little-endian when refout)"""
         n = -(-self.width//8)
         return value.to_bytes(n, "little" if self.refout else "big")
 
@@ -121,7 +126,7 @@ class crc(CodeType):
     def _split(self, bits):
         bits = np.asarray(bits).astype(np.uint8).reshape(-1)
         if len(bits) < self.width:
-            raise ValueError(f"{len(bits)} bits: shorter than the {self.width}-bit CRC")
+            raise ValueError(_s.bits_shorter_than_the_bit_crc(len_bits=len(bits), width=self.width))
         return bits[:-self.width], bits[-self.width:]
 
     def _of_message(self, bits):

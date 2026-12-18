@@ -3,6 +3,7 @@ import numpy as np
 
 from rpps.analysis.survey.read import _merge, _valleys
 
+
 def test_a_valley_is_cut_at_its_middle_when_prominent_enough():
     x = np.array([5, 5, 6, 4, 4, 4, 6, 6, 3, 6, 6, 6.])
     assert _valleys(x, 1.5) == [4, 8]
@@ -20,6 +21,7 @@ def test_cuts_of_every_scale_are_merged_when_closer_than_a_line():
 def _comb(kids):
     """A comb of 16-bin carriers with 4-bin notches over bins 100..420 (a thing), and `kids` things of 30 bins on it"""
     from types import SimpleNamespace
+
     from rpps.analysis.survey.read import _cut
     A = np.ones(512)
     for k in range(16):

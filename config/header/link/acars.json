@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "An ACARS block: mode, address (address0 to address6, the registration, '.' filled), technical acknowledgement,",
+    "An ACARS block: mode, address (address0 to address6, the registration, '.' filled), technical acknowledgment,",
     "label (label0, label1), block identifier, each a 7-bit character with its name, least significant bit first, and",
     "its odd parity bit (set transmitting, not checked receiving: the BCS covers it);",
     "then the payload, the characters up to and with the suffix (ETX or ETB), each with its odd parity bit in the top",

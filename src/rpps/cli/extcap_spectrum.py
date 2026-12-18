@@ -8,12 +8,15 @@ and why, is being received, is gone), a packet whose Info column reads it. RPPS'
 """
 import struct
 import time
+
 import numpy as np
+
 from rpps._sentinel import SENTINEL
+
 from . import settings
 
 USER1 = 148
-SWEEP = ">4sBBHddH" # a sweep: magic "RPSW", version, flags, bins, centre, rate, signals; then `bins` int8 dB levels, then each signal:
+SWEEP = ">4sBBHddH" # a sweep: magic "RPSW", version, flags, bins, center, rate, signals; then `bins` int8 dB levels, then each signal:
 STATUS = ">4sBB" # a status line: magic "RPST", version, flags; then the UTF-8 text
 SIGNAL = ">ddBBB" # offset [Hz], width [Hz], flags (1: received), id, the profile's length; then the profile's UTF-8 bytes
 

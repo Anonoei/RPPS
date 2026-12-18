@@ -1,7 +1,7 @@
 """Frequency hopping: the hops, their dwell, the hop set and its spacing, and the signal de-hopped
 
     h = rp.analysis.spectrum.hopping.track(x, Fs)        # Hops: dwells (start, end, frequency), dwell time, channels, spacing
-    y = rp.analysis.spectrum.hopping.dehop(x, Fs, h)     # every dwell mixed to 0 Hz and joined: one channel's signal to analyse
+    y = rp.analysis.spectrum.hopping.dehop(x, Fs, h)     # every dwell mixed to 0 Hz and joined: one channel's signal to analyze
 
 A hopper is a narrow signal that jumps: over the capture the spectrum looks wide and flat, at any instant it is one
 narrow peak. A short-time spectrum (frames much shorter than a dwell, bins much narrower than the hop set) has, frame by
@@ -10,12 +10,15 @@ spacing) is a dwell. The dwell time is the median of whole dwells (the first and
 set is the frequencies the dwells visit, clustered; the spacing is the greatest common step between them (the median of
 the smallest differences, then refined over all of them).
 """
+from typing import Any
+
 import numpy as np
 from pysdrlib import units
 
 from ...math.mask import clusters
-from .cyclic import spectrum_floor
 from ...math.spectral import spectrogram
+from .cyclic import spectrum_floor
+
 
 class Dwell:
     __slots__ = ("start", "end", "freq", "power")
@@ -31,6 +34,7 @@ class Hops:
     one channel visited, dwells shorter than a quarter of the capture, the signal at an instant under half as wide as over
     the capture)"""
     __slots__ = ("dwells", "dwell", "rate", "channels", "spacing", "active", "hopping")
+    dwells: Any; dwell: Any; rate: Any; channels: Any; spacing: Any; active: Any; hopping: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

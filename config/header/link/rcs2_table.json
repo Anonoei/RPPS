@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-RCS2 lower layer signalling tables as carried in GSE (protocol type 0x0082, no label):",
+    "DVB-RCS2 lower layer signaling tables as carried in GSE (protocol type 0x0082, no label):",
     "table_id, interactive_network_id, version_number, current_next_indicator, then the table's content:",
     "the Superframe Composition Table (0xA0), Frame Composition Table 2 (0xAB), Broadcast Configuration Table (0xAC;",
     "a tx type's format data read as the linear modulation burst format of Table 6-18 when its format class is 1, else",
@@ -37,7 +37,7 @@
             {"name": "reserved_2", "bits": 6},
             {"name": "superframe_start_time_ext", "bits": 9},
             {"name": "superframe_duration", "bits": 32},
-            {"name": "superframe_centre_frequency", "bits": 32, "scale": 100, "comment": "Hz (100 Hz units)"},
+            {"name": "superframe_center_frequency", "bits": 32, "scale": 100, "comment": "Hz (100 Hz units)"},
             {"name": "superframe_count", "bits": 16},
             {"name": "reserved_3", "bits": 3},
             {"name": "frame_loop_count", "bits": 5, "tx": "len(frames) - 1"},
@@ -48,7 +48,7 @@
                 {"name": "frame_type", "bits": 8},
                 {"name": "frame_start_time", "bits": 32},
                 {
-                  "name": "frame_centre_frequency_offset",
+                  "name": "frame_center_frequency_offset",
                   "bits": 24,
                   "signed": true,
                   "scale": 100,

@@ -1,9 +1,17 @@
 """Burst time plans (rpps.plan), bursts on many carriers placed in them (rp.sync.Bursts, PlanTx), and the demo MF-TDMA
 profile (profile/demo/mftdma) sent and received by itself"""
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 import rpps as rp
+
+
+@pytest.fixture(autouse=True)
+def _mftdma(config_layer):
+    """A small synthetic MF-TDMA network (profile and plan demo/mftdma), for the tests only"""
+    config_layer(str(Path(__file__).resolve().parents[2]/"support"/"config"))
 
 NCR = 27e6
 BTU = 16200
@@ -13,7 +21,7 @@ def _plan(**over):
            "tx_types": {"1": {"btus": 1, "offset": 270}, "2": {"btus": 2, "offset": 270}, "3": {"btus": 3, "offset": 270}},
            "frame_types": {"1": {"duration": 25*BTU, "btu": {"duration": BTU, "bw": 600e3, "symbol_rate": 500e3},
                                  "time_units": 25, "grid": [1e6, -1e6, 0], "sections": [[1, 4], [2, 4], [3, 3], [0, 20]]}},
-           "sequences": {"0": {"start": 1000, "duration": 25*BTU, "centre": 14e9, "count": 65534,
+           "sequences": {"0": {"start": 1000, "duration": 25*BTU, "center": 14e9, "count": 65534,
                                "frames": [{"type": 1, "start": 0, "offset": 0}]}}}
     obj.update(over)
     return rp.plan.init("test", obj)
@@ -65,6 +73,12 @@ def _send(rng, superframes=3, per=5):
     x = np.concatenate([np.asarray(tx(rp.Data(pay, sps=1), fields=f).data) for _, f, pay in items] + [np.asarray(tx.flush().data)])
     return x, items
 
+@pytest.fixture(params=["each", "bank"])
+def carriers_read(request, monkeypatch):
+    """A test run twice: every carrier channelized on its own, and all read from one filter bank (as many carriers are)"""
+    monkeypatch.setattr(rp.sync.settings.plan, "BANK", 1 if request.param == "bank" else 10**9)
+    return request.param
+
 LEAD = 7777 # samples before the plan's first tick: the true origin is -LEAD/8e6*NCR ticks
 
 def _channel(x, rng, cfo=1500.0, ppm=20.0, snr_db=15.0):
@@ -91,12 +105,12 @@ def test_plan_tx_puts_each_burst_on_its_slot(rng):
         tx(rp.Data(pay, sps=1), fields=f)
     tx.flush()
     for (w, _, _), (start, n, freq) in zip(items, tx.sent):
-        assert freq == pytest.approx(w.freq) # (the plan's centre is the output's)
+        assert freq == pytest.approx(w.freq) # (the plan's center is the output's)
         first = w.burst/NCR*8e6 # Its first symbol on the slot's burst start; the pulse's first half (12.5 symbols) before it
         assert first - start == pytest.approx(12.5*8e6/w.symbol_rate, abs=1)
 
 @pytest.mark.parametrize("block", [1 << 15, 12345])
-def test_demo_round_trip_with_the_plan(rng, block):
+def test_demo_round_trip_with_the_plan(rng, block, carriers_read):
     """Sent by the profile, a 20 ppm clock, a 1.5 kHz offset, noise: every burst decoded and placed; the origin acquired
     from the bursts and followed from their preambles"""
     x, items = _send(rng)
@@ -106,7 +120,7 @@ def test_demo_round_trip_with_the_plan(rng, block):
                 got[(f["terminal"], f["seq"])].get("tx_type")) == (w.superframe, w.slot, w.tx_type) for w, f, _ in items)
     assert est["locked"] and abs(est["origin"] + LEAD/8e6*NCR) < 2.5*NCR/250e3 # (measured: within 180 ticks, 1.7 symbols)
 
-def test_demo_detection_only(rng):
+def test_demo_detection_only(rng, carriers_read):
     """No plan: the carriers given, each burst's type from its unique word"""
     x, items = _send(rng)
     C = [{"freq": -2e6, "width": 337.5e3, "rate": 250e3}, {"freq": -1.5e6, "width": 337.5e3, "rate": 250e3},
@@ -115,7 +129,7 @@ def test_demo_detection_only(rng):
     assert set(got) == {(f["terminal"], f["seq"]) for _, f, _ in items}
     assert all("superframe" not in b for b in got.values())
 
-def test_bursts_any_cut(rng):
+def test_bursts_any_cut(rng, carriers_read):
     x, _ = _send(rng, 2, 4)
     y = _channel(x, rng)
     def cut(block, **kw):
@@ -129,7 +143,7 @@ def test_bursts_any_cut(rng):
         assert a.keys() == b.keys() and len(a) >= 2
         assert all(np.allclose(a[k], b[k], atol=1e-6) for k in a)
 
-def test_plan_gate_cuts_what_energy_misses(rng):
+def test_plan_gate_cuts_what_energy_misses(rng, carriers_read):
     """The origin given (as a forward link's clock gives it): at -6 dB over the capture the energy gate loses bursts that
     the plan's windows still cut and decode (measured over 10 seeds: energy 0-2 of 15, plan 9-14, at least 7 more)"""
     import json
@@ -140,7 +154,7 @@ def test_plan_gate_cuts_what_energy_misses(rng):
     for gate in ("energy", "plan"):
         for st in obj["steps"]:
             if st.get("sync") == "burst":
-                st["gate"], st["origin"] = gate, -LEAD/8e6*NCR
+                st["by"], st["origin"] = gate, -LEAD/8e6*NCR
         rx, n = rp._config.load_obj("profile", "test/gate", obj).rx(), 0
         for blk in rp.source.Memory(y, Fs=8e6)(1 << 15):
             blk + rx
@@ -167,7 +181,7 @@ def test_hop_moves_each_superframe():
     assert freqs == [-3e6, 3e6, 1e6, -1e6, -3e6, 3e6] # (3k mod 4)
     assert sorted(p.carriers()) == [-3e6, -1e6, 1e6, 3e6]
 
-def test_a_hopping_carrier_round_trip(rng):
+def test_a_hopping_carrier_round_trip(rng, carriers_read):
     plan = _hopping_plan()
     dur, items = plan.sequences[0].duration, []
     tx = rp.profile.load("demo/mftdma").tx()
@@ -227,7 +241,7 @@ def test_a_plan_learned_from_detected_bursts(rng, tmp_path, config_layer):
         names.setdefault((w.frame, w.slot), set()).add((b["frame"], b["slot"]))
     assert all(len(v) == 1 for v in names.values()) and len(set().union(*names.values())) == len(names)
 
-def test_a_capture_at_any_rate(rng):
+def test_a_capture_at_any_rate(rng, carriers_read):
     """7.8125 MS/s (100 MS/s / 12.8) is no whole multiple of 4 x 250 kBd: each carrier is decimated, then resampled"""
     from rpps.signal.sample.fractional import FractionalPolyphase
     x, items = _send(rng)
@@ -374,3 +388,54 @@ def test_ble_whitening_matches_core_part_c(channel, bits):
     """Core Part C 4.1: the first 64 bits of the whitening sequence of a channel"""
     got = rp.sequence.load("ble_whiten", channel=channel).bits(64)
     assert "".join(str(int(b)) for b in got) == bits.replace(" ", "")
+
+
+@pytest.mark.parametrize("block", [1 << 12, 1 << 30])
+def test_by_plan_gives_the_schedule_and_nothing_else(block):
+    """A burst in a slot nobody was assigned is found by its energy, and not by the plan"""
+    Fs, btu = 1e6, int(10e-3*27e6)
+    plan = rp._config.load_obj("plan", "test/schedule", {"base": "plan", "clock": 27e6, "tx_types": {"1": {}},
+        "frame_types": {"1": {"duration": 4*btu, "btu": {"duration": btu, "bw": 100e3, "symbol_rate": 80e3},
+                              "time_units": 4, "grid": [0], "sections": [[1, 3]]}},
+        "sequences": {"0": {"start": 0, "duration": 4*btu, "center": 0, "count": 0,
+                            "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
+    plan.assign(0, 0, 0, [(7, 1)], offset=1)
+    rng = np.random.default_rng(2)
+    x = 0.02*(rng.standard_normal(40000) + 1j*rng.standard_normal(40000)).astype(np.complex64)
+    for at in (11000, 31000): # slot 1, assigned, and slot 3, not
+        x[at:at + 6000] += np.exp(0.5j*np.pi*rng.integers(0, 4, 500)).repeat(12).astype(np.complex64)
+    def run(gate):
+        op = rp.sync.Bursts(plan=plan, origin=0.0, gate=gate, factor=6, win=64)
+        out = []
+        for blk in rp.source.Memory(x, Fs=Fs)(block):
+            out += [b.ctx["burst"] for b in blk + op]
+        return out
+    assert [b.get("assignment") for b in run("plan")] == [7]
+    if block > len(x):
+        assert len(run("energy")) == 2
+
+
+def test_a_plan_by_its_axes_is_the_controllers():
+    short = rp._config.load_obj("plan", "test/axes", {"base": "plan", "period": 0.01, "slot": 0.001,
+        "types": {"data": {"slots": 3, "offset": 1e-4, "fields": {"word": "a"}}},
+        "grids": [{"f": [-100e3, 100e3], "symbol_rate": 80e3, "bw": 100e3, "layout": ["data*3", "free", "data*2"]}]})
+    long = rp._config.load_obj("plan", "test/model", {"base": "plan", "clock": 27e6,
+        "tx_types": {"1": {"btus": 3, "offset": 2700, "fields": {"word": "a"}}},
+        "frame_types": {"1": {"duration": 270000, "btu": {"duration": 27000, "bw": 100e3, "symbol_rate": 80e3}, "time_units": 10,
+                              "grid": [-100e3, 100e3], "sections": [[1, 2], [0, 0], [1, 1]]}},
+        "sequences": {"0": {"start": 0, "duration": 270000, "center": 0, "count": 0, "frames": [{"type": 1}]}}})
+    assert short.windows(0, 3*270000) == long.windows(0, 3*270000)
+    assert short.carriers() == long.carriers()
+
+def test_a_plan_in_time_alone_names_no_carrier():
+    p = rp._config.load_obj("plan", "test/tdma", {"base": "plan", "period": 0.004, "slot": 0.001,
+        "types": {"b": {}}, "grids": [{"symbol_rate": 18e3, "layout": ["b*4"]}]})
+    assert [(w.freq, w.start) for w in p.windows(0, 108000)] == [(0.0, 27000*k) for k in range(4)]
+
+@pytest.mark.parametrize("change, says", [({"grids": [{"symbol_rate": 1e3, "layout": ["nope"]}]}, "not one of"),
+                                          ({"grids": [{"layout": ["b"]}]}, "needs a symbol_rate"),
+                                          ({"frame_types": {}}, "not both")])
+def test_a_plan_by_its_axes_says_what_is_wrong(change, says):
+    obj = {"base": "plan", "period": 0.004, "slot": 0.001, "types": {"b": {}}, "grids": [{"symbol_rate": 1e3}], **change}
+    with pytest.raises(Exception, match=says):
+        rp._config.load_obj("plan", "test/bad", obj)

@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def _run(stage, soft, cut):
     st = stage.new_state(rp.Data(soft[:1]).meta)
     out = []

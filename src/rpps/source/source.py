@@ -20,18 +20,19 @@ import time
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pysdrlib import units
 
-from .. import _memory
-from .. import base
-from .. import events
-from ..base import Stream, Data
+from .. import _memory, _strings, base, events
+from ..base import Data, Stream
 from ..base.types import Rep
 from ..errors import StreamError
 from . import formats as fmts
 from . import settings
+
+_s = _strings.of(__name__)
 
 def _close(it):
     """Close a generator: its `finally` runs now (a radio stops, a thread exits)"""
@@ -290,21 +291,28 @@ class Source:
 
     def peek(self, count):
         """The first `count` samples as an array (not a block), without using them up: a File keeps its place"""
-        raise StreamError(f"{type(self).__name__} can't peek")
+        raise StreamError(_s.can_t_peek(type_name=type(self).__name__))
 
     def __add__(self, pipe):
-        raise StreamError("Give the source a block size first: source(4096) + stage")
+        raise StreamError(_s.give_the_source_a_block_size())
 
 class File(Source):
     """Samples from a file, in blocks (a short last block is delivered, flushing the stream)
 
-    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's extension (".cs16", ".cu8"...) or
-        SigMF metadata says
-    Fs, cf, sps: what the capture was recorded with
+    fmt: pysdrlib format name (see `rp.source.formats.ls()`); None: what the file's name (rp.source.formats.recorded), its extension
+        (".cs16", ".cu8"...) or SigMF metadata says. `File(path)` alone is that too
+    Fs, cf, sps: what the capture was recorded with; Fs and cf left out are what the file's name says
+        (rp.source.formats.recorded), else 1 and 0
     scale: integer formats become floats in [-1, 1), as a device's samples are
     context, correct: how it was received (a pysdrlib `RxContext`) and whether to undo an inverting chain (see Source)
     """
-    def __init__(self, fmt, path, Fs=1.0, cf=0.0, sps=0.0, scale=True, context=None, correct=True):
+    def __init__(self, fmt, path=None, Fs=None, cf=None, sps=0.0, scale=True, context=None, correct=True):
+        if path is None:
+            fmt, path = None, fmt
+        said = fmts.recorded(path) if None in (fmt, Fs, cf) else {}
+        fmt = said.get("fmt") if fmt is None else fmt
+        Fs = said.get("Fs", 1.0) if Fs is None else Fs
+        cf = said.get("cf", 0.0) if cf is None else cf
         super().__init__(Fs, cf, sps, context=context, correct=correct)
         self.fmt = None if fmt is None else fmts.get(fmt)
         self._f = fmts.pysdrlib().File(path, None if self.fmt is None else self.fmt.name, scale=scale)
@@ -387,6 +395,8 @@ class File(Source):
 class Memory(Source):
     """Samples held in memory, in blocks (a short last block flushes the stream): what was captured from a device, for
     analysis that runs slower than the device does (`Memory.capture`), or an array made some other way"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, samples, Fs=1.0, cf=0.0, sps=0.0, context=None, correct=True):
         super().__init__(Fs, cf, sps, context=context, correct=correct)
         self.samples = np.asarray(samples)
@@ -410,7 +420,7 @@ class Memory(Source):
     @classmethod
     def capture(cls, source, count, block=2**16, skip=0):
         """The next `count` samples of a source (a Device), held: blocks as they come, then nothing more is read. The
-        rate and centre are what the source settled on; dropped samples during the capture are in `.dropped`.
+        rate and center are what the source settled on; dropped samples during the capture are in `.dropped`.
         skip: samples to read and throw away first (a radio just tuned can still deliver the old frequency for a while)"""
         _memory.need(16*int(count), f"capturing {int(count)} samples", "record to a file instead (source(block) >> sink)")
         out, n, thrown = [], 0, 0
@@ -506,6 +516,7 @@ class Device(Source):
         self._said = collections.deque()   # what the radio reported, placed in the stream: (kind, what, sample)
         self._lost_at = collections.deque() # where samples were lost (the first of those a "dropped" event says)
         self._waiting = None               # asked as samples are waited for: True ends the blocks too
+        self._asked = collections.deque()  # to run on the reading thread (`between_blocks`)
         device, open_args, self._opened = open_device(device, open_args)
         self.sdr = device
         self.rx_gain = rx_gain
@@ -531,6 +542,11 @@ class Device(Source):
         got = next((at for at in self._lost_at if at is not None), None)
         self._lost_at.clear()
         return got
+
+    def between_blocks(self, what):
+        """Run `what()` on the thread that reads the blocks, before the next one: for what may only be done there, as a
+        change of the radio that reads it itself (a gain searched for, "auto"). From any thread; while blocks are read"""
+        self._asked.append(what)
 
     def _radio_said(self):
         said = self._said
@@ -630,6 +646,8 @@ class Device(Source):
                         if any(e.kind == "gain" for e in moved): # (tracking, or another program, moved it: from here)
                             self.set_context(sdr.get_rx_context())
                             s.gain_at = s.pos
+                        while self._asked:
+                            self._asked.popleft()()
                         yield self._block(x)
                 self._place(base, rx.heard) # (what no block carried)
                 rx = None
@@ -670,7 +688,7 @@ class Device(Source):
             rp.source.Device("hackrf", cf=433.92e6, Fs=2e6).record("cap.sigmf", seconds=2)
         """
         if not seconds > 0:
-            raise ValueError(f"record: seconds above 0, not {seconds}")
+            raise ValueError(_s.record_seconds_above_0_not(seconds=seconds))
         blocks, out, got, want = self(block), None, 0, None
         last = time.monotonic()
         def quiet():
@@ -707,7 +725,7 @@ class Sink:
 
     The file is opened when the sink is made. Use it as a context manager (or `close()`) to finish the file.
     fmt: a format name or SigMF datatype ("cf32", "ci16", "ci16_le"); None: what the extension names, else cf32.
-    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, centre frequency and
+    A SigMF recording (a path ending .sigmf, .sigmf-data or .sigmf-meta) takes its sample rate, center frequency and
     receive context from the blocks (or Fs, cf and context here, which win), with a capture where cf changes and an
     annotation where samples are missing; blocks of two sample rates are refused. `annotate` marks samples of your own.
     scale: samples in [-1, 1) are stored at the format's full scale (FileSink's `scale`, the inverse of File's)
@@ -723,7 +741,7 @@ class Sink:
                                        context=context, digital_gain=digital_gain, extra=extra,
                                        description=description)
         self.fmt = self._sink.fmt
-        from .sigmf import Followed # (sigmf builds on this module)
+        from .sigmf import Followed  # (sigmf builds on this module)
         self._followed = Followed() if self._sink.sigmf else None
         self._given_cf = cf is not None
         self._sent = events.Tally("sent", "Sink")

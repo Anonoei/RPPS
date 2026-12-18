@@ -3,8 +3,9 @@
 import numpy as np
 
 import rpps as rp
-from rpps.analysis.framing import fields as FM
 from rpps.analysis import burst
+from rpps.analysis.framing import fields as FM
+
 
 def bits(v, w, order="msb"):
     b = [(v >> i) & 1 for i in range(w)]

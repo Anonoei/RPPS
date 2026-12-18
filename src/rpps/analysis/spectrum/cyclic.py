@@ -25,13 +25,18 @@ mask), so the noise outside the signal does not dilute the lines.
 
 `scf` is the spectral correlation function (FFT accumulation method) for a picture of all cyclic frequencies at once.
 """
+from typing import Any
+
 import numpy as np
 
+from ... import _strings
 from ...math import spectral
+from ...math.fft import fft, ifft
+from ...math.spectral import bins_for, periodogram
 from .. import settings
 from .waveform import envelope
-from ...math.fft import fft, ifft
-from ...math.spectral import periodogram, bins_for
+
+_s = _strings.of(__name__)
 
 KINDS = ("|x|^2", "x", "x^2", "x^4", "x^8", "|d|^2")
 ORDER_NAMES = {1: "a residual carrier / pilot", 2: "BPSK / ASK (2-fold)", 4: "QPSK / QAM / APSK (4-fold)",
@@ -48,6 +53,8 @@ class Features:
     occupied band (Hz). lines: every line tested."""
     __slots__ = ("baud", "baud_line", "baud_from", "order", "cfo", "carrier", "confirmed", "envelope", "bandwidth",
                  "lines", "pfa")
+    baud: Any; baud_line: Any; baud_from: Any; order: Any; cfo: Any; carrier: Any; confirmed: Any; envelope: Any
+    bandwidth: Any; lines: Any; pfa: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -187,8 +194,8 @@ def symbol_instants(x, Fs, baud, beta=0.35, taps=8):
     """Matched-filtered samples at the symbol instants: an RRC at the baud (roll-off `beta`, a guess: a mismatch only
     leaves a little ISI), timing from the phase of the |y|^2 line (its cyclic component peaks at the instants).
     Returns (symbols, first instant in samples)"""
-    from ...signal.filters.shaping import rrc_pulse
     from ...signal.filters.convolve import convolve
+    from ...signal.filters.shaping import rrc_pulse
     sps = Fs/baud
     span = 8
     t = np.arange(-int(np.ceil(span*sps)), int(np.ceil(span*sps)) + 1)/sps
@@ -234,7 +241,7 @@ def features(x, Fs, lo=None, hi=None, pfa=1e-3, orders=(1, 2, 4, 8, 12), mask=Tr
     inf) are a ValueError that says so"""
     x = np.asarray(x, dtype=np.complex128)[:max_samples]
     if not np.all(np.isfinite(x)):
-        raise ValueError("features: the samples are not all finite (NaN or inf)")
+        raise ValueError(_s.features_the_samples_are_not_all())
     with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
         return _features(x, Fs, lo, hi, pfa, orders, mask)
 
@@ -296,7 +303,7 @@ def _features(x, Fs, lo, hi, pfa, orders, mask):
                 out["lines"].append(l)
                 if l.significant:
                     found[M] = l
-    # A line of x^M at f is a carrier at (f + k Fs)/M for some k: the one in the band, nearest its centre. A line whose
+    # A line of x^M at f is a carrier at (f + k Fs)/M for some k: the one in the band, nearest its center. A line whose
     # carrier would be outside the band is a spur or another signal's, not this one's
     centre, half = (edges[0] + edges[1])/2, (edges[1] - edges[0])/2 + 0.1*bw
     cfo = {}
@@ -324,7 +331,7 @@ def scf(x, Fs, nfft=64, frames=None, hop=None):
     P = (len(x) - nfft)//hop + 1 if frames is None else frames
     P = int(2**int(np.log2(max(P, 2))))
     if (P - 1)*hop + nfft > len(x):
-        raise ValueError("Too few samples for the frames asked")
+        raise ValueError(_s.too_few_samples_for_the_frames())
     idx = np.arange(nfft)[None, :] + hop*np.arange(P)[:, None]
     X = np.fft.fftshift(fft(x[idx]*np.hamming(nfft), axis=1), axes=1) # P x nfft channels
     k = np.arange(-nfft//2, nfft//2)

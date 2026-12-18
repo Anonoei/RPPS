@@ -11,6 +11,7 @@ import rpps as rp
 from rpps.link import lzs
 from support.packets import feed
 
+
 def text(rng, n):
     words = [b"link", b"packet", b"0123456789", b" ", b"\0\0\0\0", bytes(rng.integers(0, 256, 6).astype(np.uint8))]
     out = b""
@@ -92,7 +93,11 @@ def test_ppp_deflate_transmit_reads_back_as_the_standard_says(rng):
                 seq += 1
     assert seq > 40
 
-@pytest.mark.parametrize("name,compress", [("deflate_raw", lambda p: zlib.compress(p, 6, -15)),
+def raw_deflate(p):
+    c = zlib.compressobj(6, zlib.DEFLATED, -15) # (zlib.compress takes wbits from 3.11)
+    return c.compress(p) + c.flush()
+
+@pytest.mark.parametrize("name,compress", [("deflate_raw", raw_deflate),
                                            ("deflate_zlib", zlib.compress), ("deflate_gzip", gzip.compress)])
 def test_datagrams_alone(rng, name, compress):
     pk = [text(rng, n) for n in (1, 90, 4000, 300)]

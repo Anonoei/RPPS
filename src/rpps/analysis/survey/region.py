@@ -1,6 +1,6 @@
 """A box of a capture picked out: a band and a time of it, to keep the signals in it or to take it out of the samples
 
-    r = rp.analysis.Region(100e3, 300e3, 2.0, 3.5)     # Hz from the capture's centre, seconds from its start
+    r = rp.analysis.Region(100e3, 300e3, 2.0, 3.5)     # Hz from the capture's center, seconds from its start
     r.of(rp.analysis.survey(x, Fs))                    # the survey's signals in it
     start, count = r.span(Fs, len(x))                  # its samples of the capture
     steps, sps, rate = r.steps(Fs, sps=4)              # profile steps that take its band out
@@ -8,11 +8,14 @@
 from dataclasses import dataclass
 from fractions import Fraction
 
+from ... import _strings
 from .. import settings
+
+_s = _strings.of(__name__)
 
 @dataclass(frozen=True)
 class Region:
-    """low, high: the band [Hz from the centre]; t0, t1: the time [s from the start]; a None bound is open"""
+    """low, high: the band [Hz from the center]; t0, t1: the time [s from the start]; a None bound is open"""
     low: float = None
     high: float = None
     t0: float = None
@@ -21,11 +24,11 @@ class Region:
     def __post_init__(self):
         for a, b, what in ((self.low, self.high, "band"), (self.t0, self.t1, "time")):
             if a is not None and b is not None and not b > a:
-                raise ValueError(f"a region's {what} ends past where it starts")
+                raise ValueError(_s.a_region_s_ends_past_where(what=what))
 
     def holds(self, signal):
         """Whether a signal (a survey's Signal or Burst: `mid`, and `t0`, `t1` where it is not steady) is in it: its
-        centre in the band, and on for some of the time"""
+        center in the band, and on for some of the time"""
         if (self.low is not None and signal.mid < self.low) or (self.high is not None and signal.mid > self.high):
             return False
         on, off = getattr(signal, "t0", None), getattr(signal, "t1", None)
@@ -43,7 +46,7 @@ class Region:
         return start, end - start
 
     def steps(self, Fs, sps):
-        """The steps that take its band out of samples at Fs (`sps` a symbol): a shift to the centre and a resampling
+        """The steps that take its band out of samples at Fs (`sps` a symbol): a shift to the center and a resampling
         to settings.region.RATE times its width, whose own filter drops what is further off. No narrow low-pass: the
         searches read the noise floor beside a signal, which one takes away.
         -> (steps, sps to use of the input [as sps, or raised so the band is not left 1 sample a symbol], the new rate),

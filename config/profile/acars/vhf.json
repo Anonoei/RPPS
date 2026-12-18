@@ -7,19 +7,27 @@
     "the quarter turns taken off, the carrier phase (2nd power), BPSK;",
     "then the blocks by '+*' SYN SYN SOH (either sense: the phase is known only to 180 degrees) and each block's",
     "characters and CRC. Bits come directly: no differential decoding.",
-    "demod 'none' takes (and transmits) the complex MSK itself, centred on `centre`:",
+    "demod 'none' takes (and transmits) the complex MSK itself, centered on `center`:",
     "transmitting makes that, not the AM carrier or the pre-key:",
     "a call sends one block, its fields the header's characters, its data the text (STX first) to the suffix (ETX",
     "added)"
   ],
   "ref": "ARINC 618; ICAO Annex 10 Vol III; acarsdec (msk.c, acars.c) for the bit sense",
   "tags": ["acars"],
+  "link": {
+    "access": "csma",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "demod": {
       "default": "am",
       "choices": {
-        "am": {"centre": 1800.0},
-        "none": {"centre": 0.0}
+        "am": {"center": 1800.0},
+        "none": {"center": 0.0}
       },
       "comment": "am: the capture is the AM channel; none: complex MSK baseband"
     },
@@ -37,36 +45,28 @@
       "method": "oerder_meyr",
       "comment": "bursts of 0.1 to 1 s: 512-symbol windows, no gate, the phase alone, tracked",
       "min_symbols": 512,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     },
-    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window": 0, "gate": 0}
+    "carrier": {"method": "mpower", "order": 2, "min_symbols": 128, "window_s": 0, "gate": 0}
   },
   "loopback": {"params": {"demod": "none"}, "data": "text", "bytes": 40, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": 6000.0, "transition": 2000.0, "atten_db": 40, "when": "demod == 'am'"},
     {"wave": "am", "alpha": 0.01, "when": "demod == 'am'"},
-    {"signal": "shift", "freq": {"expr": "-demod.centre"}},
+    {"signal": "shift", "freq": {"expr": "-demod.center"}},
     {"wave": "shape", "pulse": "halfsine/msk_10sps", "sps": 10},
     {"sync": "timing"},
-    {"symbol": "scramble", "id": "turn_high", "sequence": "msk_turn_high", "step": 180, "length": 4},
-    {"symbol": "scramble", "id": "turn_low", "sequence": "msk_turn_low", "step": 90, "length": 4},
+    {"code": "scramble", "id": "turn_high", "sequence": "msk_turn_high", "step": 180, "length": 4},
+    {"code": "scramble", "id": "turn_low", "sequence": "msk_turn_low", "step": 90, "length": 4},
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
-    {
-      "sync": "delimit",
-      "id": "start",
-      "sequence": "acars_sync",
-      "errors": {"param": "block_errors"},
-      "keep": true,
-      "polarity": true
-    },
-    {"code": "marker", "id": "sync", "sequence": "acars_sync"},
+    {"sync": "find_word", "id": "start", "word": "acars_sync", "errors": {"param": "block_errors"}, "polarity": true},
     {"link": "header", "id": "block", "name": "acars"}
   ],
   "controls": {
-    "start": {"drive": {"sync": {"frame": "frame"}, "block": {"frame": "frame"}}},
+    "start": {"drive": {"block": {"frame": "frame"}}},
     "block": {
       "on": "tx",
       "drive": {
@@ -84,7 +84,7 @@
           "label1": "label1",
           "block_id": "block_id"
         },
-        "sync": {"frame": "frame_bits"}
+        "start": {"frame": "frame_bits"}
       }
     }
   }

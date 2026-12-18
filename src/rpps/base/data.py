@@ -13,10 +13,13 @@ Every block carries three tags (see rpps.base.types):
 
 import numpy as np
 
-from .types import Category, Rep, dtype, REP_OF
+from .. import _strings
+from ..errors import StreamError
 from .meta import Meta, forward, timed
 from .rpps import FLUSH
-from ..errors import StreamError
+from .types import REP_OF, Category, Rep, dtype
+
+_s = _strings.of(__name__)
 
 class DataBlock:
     __slots__ = (
@@ -68,7 +71,7 @@ class DataBlock:
     # --- signal information ---
     Fs = forward("meta", "Fs", "Sample rate [Hz]")
     sps = forward("meta", "sps", "Samples per symbol")
-    cf = forward("meta", "cf", "Centre frequency [Hz]")
+    cf = forward("meta", "cf", "Center frequency [Hz]")
     Ts = forward("meta", "Ts", "Sample period [s]")
     delay = forward("meta", "delay", "Group delay of the stages so far [s]")
     stream = forward("meta", "stream", "The Stream the data belongs to (stage states, estimates)")
@@ -87,7 +90,7 @@ class DataBlock:
         takes = stage.takes(True)
         if self._data is None or (takes is not None and self.REP not in takes):
             names = ", ".join(sorted(r.name for r in takes)) if takes else "nothing"
-            raise StreamError(f"{stage} processes {names}, not {self.REP} ({self.name}/{self.DT})")
+            raise StreamError(_s.processes_not(stage=stage, names=names, rep=self.REP, name=self.name, dt=self.DT))
         meta = self.meta.fork()
         meta.refresh()
         meta.flush = self.flush
@@ -121,7 +124,8 @@ class DataBlock:
             start = stream.out_pos.get(stage)
             out_meta.pos = meta.pos if start is None else start + gap
             out_meta.timed = True
-            stream.out_pos[stage] = out_meta.pos + len(out)
+            if start is not None or len(out) or len(self):
+                stream.out_pos[stage] = out_meta.pos + len(out)
             res = self.derive(out, cat, self.DT, ctx=dict(self.ctx), meta=out_meta, rep=self.REP)
             if masks: # (not derive's: as long as the input is not the same items)
                 res.failed = meta.failed
@@ -138,24 +142,26 @@ class DataBlock:
             rep = Rep.SYMBOLS if one_per_symbol else None
         out_meta = meta.fork()
         start = stream.out_pos.get(stage)
+        placed = start is not None
         if start is None: # First block this stage sees in the stream: its outputs start where its input is, at the new rate
             start = int(round(meta.pos * meta.op.Fs / meta.state.Fs)) if meta.state.Fs else 0
         elif gap: # A gap at the input's rate, at the output's
             start += int(round(gap * meta.op.Fs / meta.state.Fs)) if meta.state.Fs else gap
         out_meta.pos = start # Then it counts its own outputs: independent of how the blocks were cut
         out_meta.timed = True
-        stream.out_pos[stage] = start + len(out)
+        if placed or len(out) or len(self): # (nothing in yet, a step before still searching for where the stream starts:
+            stream.out_pos[stage] = start + len(out) # the first items say where this stage's outputs do)
         if gives in (Rep.CHANNEL, Rep.DATA): # Bits from samples or symbols: LLRs when real, else hard
             dt = dtype.LLR if out.dtype.kind == "f" else dtype.MAPPED_HARD
             return Mod(out, cat, dt, dict(self.ctx), out_meta, gives)
         res = Analog(out, cat, dt, dict(self.ctx), out_meta, gives or rep)
         if weighs and meta.weights is not None:
             if len(meta.weights) != len(out):
-                raise StreamError(f"{stage} gave {len(meta.weights)} weights for {len(out)} items")
+                raise StreamError(_s.gave_weights_for_items(stage=stage, len_meta_weights=len(meta.weights), len_out=len(out)))
             res.weights = meta.weights
         if knows and meta.csi is not None:
             if len(meta.csi) != len(out):
-                raise StreamError(f"{stage} gave {len(meta.csi)} channel estimates for {len(out)} items")
+                raise StreamError(_s.gave_channel_estimates_for_items(stage=stage, len_meta_csi=len(meta.csi), len_out=len(out)))
             res.csi = meta.csi
         return res
 
@@ -229,7 +235,7 @@ class Mod(DataBlock):
     def bits(self):
         """Hard decided bits, leaving this data as it is"""
         if self.REP not in (Rep.CHANNEL, Rep.DATA):
-            raise ValueError(f"Cannot get bits of Mod {self.REP}/{self.DT}!")
+            raise ValueError(_s.cannot_get_bits_of_mod(rep=self.REP, dt=self.DT))
         return self._data < 0 if self.DT == dtype.LLR else self._data.astype(bool)
 
     @property
@@ -249,14 +255,14 @@ class Mod(DataBlock):
         """Convert to Analog"""
         if self.REP == Rep.SYMBOLS:
             return Analog(self._data, self.CAT, self.DT, self.ctx, self.meta, self.REP)
-        raise ValueError(f"Cannot convert Mod {self.REP}/{self.DT} to Analog!")
+        raise ValueError(_s.cannot_convert_mod_to_analog(rep=self.REP, dt=self.DT))
 
     def to_digital(self):
         """Convert to Digital"""
         if self.REP in (Rep.CHANNEL, Rep.DATA):
             self.as_hard()
             return Digital(self._data, self.CAT, dtype.BITS, self.ctx, self.meta, self.REP)
-        raise ValueError(f"Cannot convert Mod {self.REP}/{self.DT} to Digital!")
+        raise ValueError(_s.cannot_convert_mod_to_digital(rep=self.REP, dt=self.DT))
 
     def as_hard(self):
         """Make hard decisions: bit 1 where the LLR is negative"""
@@ -280,14 +286,14 @@ class Digital(DataBlock):
         """Return binary representation"""
         if self.is_bit():
             return self._data.astype(int)
-        raise ValueError(f"({self.REP}/{self.DT}) {self._data.dtype} cannot be shown in binary")
+        raise ValueError(_s.cannot_be_shown_in_binary(rep=self.REP, dt=self.DT, data_dtype=self._data.dtype))
 
     @property
     def hex(self):
         """Return hexadecimal implementation"""
         if self.is_byte():
             return self._data.tobytes().hex()
-        raise ValueError(f"({self.REP}/{self.DT}) {self._data.dtype} cannot be shown in hex")
+        raise ValueError(_s.cannot_be_shown_in_hex(rep=self.REP, dt=self.DT, data_dtype=self._data.dtype))
 
     def is_bit(self, strict=True):
         """Check if data is bits"""
@@ -331,7 +337,7 @@ class Digital(DataBlock):
         elif self.is_byte(False):
             return self._data
         else:
-            raise ValueError(f"({self.REP}/{self.DT}) {self._data.dtype} cannot get bytes")
+            raise ValueError(_s.cannot_get_bytes(rep=self.REP, dt=self.DT, data_dtype=self._data.dtype))
 
     def get_bits(self):
         """Return self.data as bits"""
@@ -340,7 +346,7 @@ class Digital(DataBlock):
         elif self.is_byte(False):
             return np.unpackbits(self._data)
         else:
-            raise ValueError(f"({self.REP}/{self.DT}) {self._data.dtype} cannot get bits")
+            raise ValueError(_s.cannot_get_bits(rep=self.REP, dt=self.DT, data_dtype=self._data.dtype))
 
     @classmethod
     def from_bytes(cls, data, cat=Category.UNK, dt=dtype.BYTES, ctx=None, meta=None, rep=None):
@@ -350,8 +356,8 @@ class Digital(DataBlock):
         elif isinstance(data, np.ndarray):
             if data.dtype == dtype.BYTES.dtype:
                 return cls(data, cat, dt, ctx, meta, rep)
-            raise TypeError(f"Cannot convert {type(data)} {data.shape} {data.dtype} to {cls.__name__}")
-        raise TypeError(f"Cannot convert {type(data)} to {cls.__name__}")
+            raise TypeError(_s.cannot_convert_to(type_data=type(data), data_shape=data.shape, data_dtype=data.dtype, cls_name=cls.__name__))
+        raise TypeError(_s.data_cannot_convert_to(type_data=type(data), cls_name=cls.__name__))
 
     @classmethod
     def from_bits(cls, data, cat=Category.UNK, dt=dtype.BITS, ctx=None, meta=None, rep=None):
@@ -359,8 +365,8 @@ class Digital(DataBlock):
         if isinstance(data, np.ndarray):
             if data.dtype == dtype.BITS.dtype:
                 return cls(data, cat, dt, ctx, meta, rep)
-            raise TypeError(f"Cannot convert {type(data)} {data.shape} {data.dtype} to {cls.__name__}")
-        raise TypeError(f"Cannot convert {type(data)} to {cls.__name__}")
+            raise TypeError(_s.cannot_convert_to(type_data=type(data), data_shape=data.shape, data_dtype=data.dtype, cls_name=cls.__name__))
+        raise TypeError(_s.data_cannot_convert_to(type_data=type(data), cls_name=cls.__name__))
 
 def Data(data, ctx=None, flush=False, Fs=None, sps=None, cf=None, stream=None, delay=0.0, t0=None) -> Digital | Analog:
     """Wrapper to get correct Data type, and set PP and DT
@@ -368,7 +374,7 @@ def Data(data, ctx=None, flush=False, Fs=None, sps=None, cf=None, stream=None, d
     bool -> bits, uint8/bytes/str -> bytes, complex64 -> samples, float -> real samples
     ctx: the state of earlier data (`out.ctx`) to continue a stream of bits in chunks
     flush: this ends the stream. Otherwise a partial last block is held for the next data; flushed, it is padded (encode) or dropped (decode)
-    Fs, sps, cf: sample rate [Hz], samples per symbol and centre frequency [Hz] of a signal
+    Fs, sps, cf: sample rate [Hz], samples per symbol and center frequency [Hz] of a signal
     stream: the stream of earlier signal blocks (`out.stream`), which keeps the state of the stages across blocks
     t0: time [s] of the stream's first item, if known (a radio's timestamp): `meta.time_of` then gives any item's time
     Each block gets its absolute position in the stream (`meta.pos`): the items its stream produced before it
@@ -391,14 +397,14 @@ def Data(data, ctx=None, flush=False, Fs=None, sps=None, cf=None, stream=None, d
         elif data.dtype.kind == "f":
             d = Analog(data, dt=dtype.REAL, ctx=ctx, meta=meta)
         else:
-            raise TypeError(f"Cannot convert {type(data)} {data.shape} {data.dtype}")
+            raise TypeError(_s.cannot_convert(type_data=type(data), data_shape=data.shape, data_dtype=data.dtype))
     elif isinstance(data, str):
         d = Digital.from_bytes(data.encode("utf-8"), dt=dtype.BYTES, ctx=ctx, meta=meta)
     elif isinstance(data, bytes):
         d = Digital.from_bytes(data, dt=dtype.BYTES, ctx=ctx, meta=meta)
 
     if d is None:
-        raise TypeError(f"Cannot convert {type(data)}")
+        raise TypeError(_s.data_cannot_convert(type_data=type(data)))
     d.meta.pos = d.meta.stream.pos # The stream's source position: this block follows what it produced before
     d.meta.timed = True
     d.meta.stream.pos += len(d)
@@ -411,4 +417,4 @@ def expect(op, data, takes, encode):
         return
     if data.REP not in takes:
         names = ", ".join(sorted(r.name for r in takes))
-        raise StreamError(f"{op} {'encodes' if encode else 'decodes'} {names}, not {data.REP} ({data.name}/{data.DT})")
+        raise StreamError(_s.s_not(op=op, encodes_if_encode='encodes' if encode else 'decodes', names=names, data_rep=data.REP, data_name=data.name, data_dt=data.DT))

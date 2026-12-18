@@ -13,7 +13,9 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
         {"at": {"count": 8}, "chirp": 1},                          a linear chirp over the band in one unit (-1: down),
                                                                    "shift": samples advanced cyclically, "samples": cut
         {"at": {"count": 10}, "sequence": "gps_ca", "args": {"prn": 3}, "sps": 2},    a sequence's chips, `sps` samples
-                                                                   each; "secondary": [1, -1, ...] copies of it, signed,
+                                                                   each (a recurrence, which runs on for ever, with
+                                                                   "chips": how many, a 1 bit is -1);
+                                                                   "secondary": [1, -1, ...] copies of it, signed,
                                                                    as one segment (a secondary code: coherent over it);
                                                                    "subcarrier": c, a square wave of c cycles a chip
                                                                    (sine phase) on every chip: BOC(1,1) is 1 (`sps` 2 or more);
@@ -32,9 +34,13 @@ a segment a tone, a spreading code a segment a period, a preamble one segment. S
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
-from .waveforms import chirp, _sample
+from .recurrence import Recurrence
+from .waveforms import _sample, chirp
 from .word import Word
+
+_s = _strings.of(__name__)
 
 
 class Pattern:
@@ -50,13 +56,13 @@ class Pattern:
     """
     def __init__(self, segments, length=None, data=None, rate=None, period=None, present=1.0, guard=None, name="pattern"):
         if not segments:
-            raise ValueError(f"{name}: a pattern needs a segment")
+            raise ValueError(_s.a_pattern_needs_a_segment(name=name))
         waves, keys, out = [], {}, []
         for seg in segments:
             at, w = int(seg[0]), np.asarray(seg[1]).astype(np.complex128).reshape(-1)
             weight = float(seg[2]) if len(seg) > 2 else 1.0
             if at < 0 or not len(w) or not np.any(w) or weight <= 0:
-                raise ValueError(f"{name}: a segment is at 0 or later, has samples with energy and a weight above 0")
+                raise ValueError(_s.a_segment_is_at_0_or(name=name))
             key = w.tobytes()
             if key not in keys:
                 keys[key] = len(waves)
@@ -67,17 +73,17 @@ class Pattern:
         self.length = int(length) if length is not None else self.span
         self.data = None if data is None else sorted((int(a), int(n), float(s)) for a, n, s in data)
         if self.data is not None and any(a < 0 or n < 1 or a + n > self.length for a, n, _ in self.data):
-            raise ValueError(f"{name}: data spans lie in the frame's {self.length} samples")
+            raise ValueError(_s.data_spans_lie_in_the_frame(name=name, length=self.length))
         self.rate = None if rate is None else float(rate)
         self.period = None if period is None else int(period)
         if self.period is not None and self.period < 1:
-            raise ValueError(f"{name}: a period is a sample or more")
+            raise ValueError(_s.a_period_is_a_sample_or(name=name))
         self.present = float(present)
         if not 0 < self.present <= 1:
-            raise ValueError(f"{name}: present is a share, above 0 and at most 1")
+            raise ValueError(_s.present_is_a_share_above(name=name))
         self.guard = dict(guard or {})
         if set(self.guard) - {"time", "freq", "ratio"}:
-            raise ValueError(f"{name}: guard takes time, freq and ratio")
+            raise ValueError(_s.guard_takes_time_freq_and_ratio(name=name))
 
     @property
     def data_length(self):
@@ -112,7 +118,7 @@ class Pattern:
         and the segments added where no data span lies (a segment under one is part of that data)"""
         data = np.asarray(data).astype(np.complex128).reshape(-1)
         if len(data) != self.data_length:
-            raise ValueError(f"{self.name}: a frame carries {self.data_length} samples of data, not {len(data)}")
+            raise ValueError(_s.a_frame_carries_samples_of_data(name=self.name, data_length=self.data_length, len_data=len(data)))
         if self.data is None:
             return data
         out, covered = np.zeros(self.length, np.complex128), np.zeros(self.length, bool)
@@ -133,9 +139,9 @@ class Pattern:
         try:
             return _load(name, obj)
         except KeyError as e:
-            raise ConfigError(f"sequence {name}: a pattern needs {e.args[0]!r}") from None
+            raise ConfigError(_s.sequence_a_pattern_needs(name=name, e_args=e.args[0])) from None
         except (ValueError, TypeError) as e:
-            raise ConfigError(f"sequence {name}: {e}") from None
+            raise ConfigError(_s.sequence(name=name, e=e)) from None
 
 
 def _positions(at):
@@ -147,7 +153,7 @@ def _positions(at):
 def _wave(spec, unit):
     kinds = [k for k in ("tones", "chirp", "sequence", "waveform") if k in spec]
     if len(kinds) != 1:
-        raise ValueError(f"a segment is one of tones, chirp, sequence or waveform, not {kinds}")
+        raise ValueError(_s.a_segment_is_one_of_tones(kinds=kinds))
     kind = kinds[0]
     if kind == "tones":
         n = np.arange(unit)
@@ -155,7 +161,7 @@ def _wave(spec, unit):
         return np.concatenate([np.exp(2j*np.pi*t*spacing*n/unit) for t in spec["tones"]])
     if kind == "chirp":
         if spec["chirp"] not in (1, -1):
-            raise ValueError("chirp is 1 (up) or -1 (down)")
+            raise ValueError(_s.chirp_is_1_up_or())
         w = np.roll(chirp(unit), -int(spec.get("shift", 0)))
         if spec["chirp"] < 0:
             w = np.conj(w)
@@ -169,8 +175,12 @@ def _wave(spec, unit):
             w = s[spec.get("index", 0)]
         elif isinstance(s, Word):
             w = 1.0 - 2.0*s.bits
+        elif isinstance(s, Recurrence):
+            if int(spec.get("chips", 0)) < 1:
+                raise ValueError(_s.sequence_is_a_recurrence_chips_says(spec_sequence=spec['sequence']))
+            w = 1.0 - 2.0*s.bits(int(spec["chips"]), int(spec.get("from", 0)))
         else:
-            raise ValueError(f"sequence {spec['sequence']!r} has no samples (a code, a set, a word or symbols)")
+            raise ValueError(_s.sequence_has_no_samples_a_code(spec_sequence=spec['sequence']))
         sps = int(spec.get("sps", 1))
         w = np.repeat(np.asarray(w), sps)
         if "subcarrier" in spec:
@@ -178,7 +188,7 @@ def _wave(spec, unit):
             if isinstance(sub, dict):
                 bad = set(sub) - {"cycles", "alt", "period", "at"}
                 if bad or not {"cycles", "alt", "period", "at"} <= set(sub):
-                    raise ValueError(f"a time-multiplexed subcarrier is cycles, alt, period and at, not {sorted(sub)}")
+                    raise ValueError(_s.a_time_multiplexed_subcarrier_is_cycles(sorted_sub=sorted(sub)))
                 base, alt = float(sub["cycles"]), float(sub["alt"])
                 chips = np.arange(len(w)//sps)
                 use = np.isin(chips % int(sub["period"]), list(sub["at"]))
@@ -187,7 +197,7 @@ def _wave(spec, unit):
                 base = alt = None
                 cycles = np.full(len(w)//sps, float(sub))
             if cycles.min() <= 0 or sps < 2*cycles.max():
-                raise ValueError(f"a subcarrier of {cycles.max():g} cycles a chip takes {2*cycles.max():g} samples a chip or more, not sps {sps}")
+                raise ValueError(_s.a_subcarrier_of_cycles_a_chip(cycles_max=cycles.max(), cycles_max_2=2 * cycles.max(), sps=sps))
             phase = (np.arange(sps) + 0.5)/sps
             w = w*np.where(np.sin(2*np.pi*cycles[:, None]*phase[None, :]) >= 0, 1.0, -1.0).reshape(-1)
         if "secondary" in spec:
@@ -198,14 +208,14 @@ def _wave(spec, unit):
 def _load(name, obj):
     unit = int(obj.get("unit", 1))
     if unit < 1:
-        raise ValueError("unit is a sample or more")
+        raise ValueError(_s.unit_is_a_sample_or_more())
     pos = lambda v: int(round(v*unit))
     segments = []
     for spec in obj["segments"]:
         unknown = set(spec) - {"at", "tones", "spacing", "chirp", "shift", "samples", "sequence", "args", "sps", "index",
-                               "secondary", "subcarrier", "waveform", "weight"}
+                               "chips", "from", "secondary", "subcarrier", "waveform", "weight"}
         if unknown:
-            raise ValueError(f"a segment takes no {sorted(unknown)}")
+            raise ValueError(_s.a_segment_takes_no(sorted_unknown=sorted(unknown)))
         w = _wave(spec, unit)
         segments += [(pos(a), w, spec.get("weight", 1.0)) for a in _positions(spec.get("at", 0))]
     data = None

@@ -2,26 +2,27 @@
 (for generators g_a, g_b, (c_a * g_b) xor (c_b * g_a) = 0 on codewords), a configured code's fit, and the definition
 a found one is saved as (a child of the configured mother code with these generators, else the generators).
 Its punctured rates: rpps.analysis.code.conv.puncture"""
-import functools
 import itertools
 
 import numpy as np
 
-from ....math.prob import deviance_z
-from ....math import gf2
-from ....math.gf2 import pgcd
-from ....math.fft import fast_length, rfft
-from ....code.coding import puncture_period, mismatch, mismatch_batch, cached
-from ...result import Hypothesis, Guess
-from ... import settings
+from .... import _cache
 from ...._sentinel import SENTINEL
+from ....code.coding import cached, mismatch, mismatch_batch, puncture_period
+from ....math import gf2
+from ....math.fft import fast_length, rfft
+from ....math.gf2 import pgcd
+from ....math.prob import deviance_z
+from ... import settings
+from ...result import Guess, Hypothesis
 from .checks import annihilators, screen
+
 
 def _polys(K):
     """Generators of constraint length K: first and last tap set (otherwise it is a shorter code)"""
     return [np.array((1,) + m + (1,), dtype=np.uint8) for m in itertools.product((0, 1), repeat=K-2)]
 
-@functools.lru_cache(maxsize=None)
+@_cache.cached("TABLE")
 def _shared(K):
     """(P, P) bool of the generators `_polys(K)`, kept (not to be written to): pairs with a common factor. Such a pair is a catastrophic code, and its relation holds on
     whatever the factor leaves alike: equal generators test only c_a == c_b (BPSK read as QPSK, or fill), not a code"""
@@ -57,6 +58,7 @@ def _pair_z(conv, sums):
     dt = np.float32 if conv[0].shape[1] < 2**24 else np.float64
     sig = [1.0 - 2.0*c.astype(dt) for c in conv]
     out = {}
+    A = Q = None
     if sums is not None:
         E = [np.exp(r).astype(dt) for r in sums]
         A = [g*e for g, e in zip(sig, E)]
@@ -105,6 +107,7 @@ def scan_conv(bits, ks=range(3, 8), rates=(2, 3), periods=(), tag=None, llr=None
     rel = None
     if llr is not None:
         rel = _log_tanh(np.asarray(llr, dtype=np.float64)[:len(bits)])
+    s = None
     for n in rates:
         offsets = range(n) if n == 2 else (0,)
         for off in offsets:

@@ -11,6 +11,7 @@ from websockets.asyncio.client import connect
 from rpps.ui._log import refused
 from rpps.ui.server import Server
 
+
 def test_a_refusal_is_a_line_and_a_fault_has_its_traceback(caplog):
     from rpps.errors import ConfigError, StreamError
     with caplog.at_level(logging.INFO, logger="rpps"):

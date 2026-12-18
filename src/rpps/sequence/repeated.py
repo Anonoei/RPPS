@@ -1,9 +1,9 @@
-r"""A preamble made of a symbol and frequency-shifted copies of parts of it, its carriers carrying signalling
+r"""A preamble made of a symbol and frequency-shifted copies of parts of it, its carriers carrying signaling
 
 The symbol (n_fft samples, from `main` within the preamble) is sent whole; each copy repeats a stretch of it elsewhere in
 the preamble, moved up `shift` carriers, so it is found by correlating the copies against their sources whatever the
 channel (rpps.sync.RepeatedPreambleSync), which also gives the carrier offset's fraction of a carrier. Its carriers hold
-signalling: field by field a word of a codebook, the words' bits in carrier order, differentially modulated (a 1 turns
+signaling: field by field a word of a codebook, the words' bits in carrier order, differentially modulated (a 1 turns
 the sign over from the carrier before, from +1) and scrambled (a 1 of the scrambling sequence turns a carrier over).
 
     {"base": "sequence", "type": "repeated", "n_fft": 1024, "length": 2048, "main": 542,
@@ -17,26 +17,29 @@ the sign over from the carrier before, from +1) and scrambled (a 1 of the scramb
 """
 import numpy as np
 
+from .. import _strings
 from ..errors import ConfigError
 from ..math.fft import ifft
 
+_s = _strings.of(__name__)
+
 class Repeated:
-    """A definition's preamble (see the module): `waveform` makes it, `decode` reads its signalling"""
+    """A definition's preamble (see the module): `waveform` makes it, `decode` reads its signaling"""
     def __init__(self, n_fft, length, main, copies, carriers, fields, scramble=None, name="repeated"):
         self.name = name
         self.n_fft, self.length, self.main = int(n_fft), int(length), int(main)
         self.carriers = np.asarray(carriers, dtype=np.int64)
         N, L = self.n_fft, len(self.carriers)
         if not 0 <= self.main <= self.length - N:
-            raise ValueError(f"{name}: the symbol of {N} samples from {main} does not fit {length}")
+            raise ValueError(_s.the_symbol_of_samples_from_does(name=name, n=N, main=main, length=length))
         self.copies = []
         for c in copies:
             at, of, n, shift = int(c["at"]), int(c["of"]), int(c["length"]), int(c.get("shift", 0))
             if not (0 <= at <= self.length - n and 0 <= of <= N - n and n > 0):
-                raise ValueError(f"{name}: copy {c} runs past the preamble or the symbol")
+                raise ValueError(_s.copy_runs_past_the_preamble_or(name=name, c=c))
             self.copies.append((at, of, n, shift))
         if not self.copies or not L or len(np.unique(self.carriers % N)) != L:
-            raise ValueError(f"{name}: copies, and carriers each used once")
+            raise ValueError(_s.copies_and_carriers_each_used_once(name=name))
         self.scramble = np.zeros(L, np.int64) if scramble is None else np.asarray(scramble.bits(L), np.int64)
         self.fields = []
         covered = np.zeros(L, int)
@@ -44,16 +47,16 @@ class Repeated:
             words = [str(w) for w in f["words"]]
             n = 4*len(words[0])
             if any(4*len(w) != n for w in words):
-                raise ValueError(f"{name}: field {f['name']}: words of one length")
+                raise ValueError(_s.field_words_of_one_length(name=name, f_name=f['name']))
             bits = np.array([[int(b) for b in format(int(w, 16), f"0{n}b")] for w in words], np.int64)
             at = [int(a) for a in f["at"]]
             for a in at:
                 if not 0 <= a <= L - n:
-                    raise ValueError(f"{name}: field {f['name']} at {a} runs past the {L} carriers")
+                    raise ValueError(_s.field_at_runs_past_the_carriers(name=name, f_name=f['name'], a=a, l=L))
                 covered[a:a + n] += 1
             self.fields.append((str(f["name"]), at, bits))
         if np.any(covered != 1):
-            raise ValueError(f"{name}: the fields fill every carrier once")
+            raise ValueError(_s.the_fields_fill_every_carrier_once(name=name))
 
     def __repr__(self):
         return f"<Repeated {self.name}: {self.length} samples, {[f[0] for f in self.fields]}>"
@@ -63,7 +66,7 @@ class Repeated:
         from . import load
         missing = [k for k in ("n_fft", "length", "main", "copies", "carriers", "fields") if k not in obj]
         if missing:
-            raise ConfigError(f"sequence {name}: a repeated preamble needs {missing}")
+            raise ConfigError(_s.sequence_a_repeated_preamble_needs(name=name, missing=missing))
         scramble = obj.get("scramble")
         return cls(obj["n_fft"], obj["length"], obj["main"], obj["copies"], obj["carriers"], obj["fields"],
                    None if scramble is None else load(scramble), name)
@@ -73,12 +76,12 @@ class Repeated:
         values = dict(values or {})
         unknown = sorted(set(values) - {f[0] for f in self.fields})
         if unknown:
-            raise ValueError(f"{self.name}: no field {unknown}")
+            raise ValueError(_s.no_field(name=self.name, unknown=unknown))
         bits = np.zeros(len(self.carriers), np.int64)
         for name, at, words in self.fields:
             v = int(values.get(name, 0))
             if not 0 <= v < len(words):
-                raise ValueError(f"{self.name}: {name} is 0..{len(words) - 1}, not {v}")
+                raise ValueError(_s.is_0_not(name=self.name, name_2=name, len_words=len(words) - 1, v=v))
             for a in at:
                 bits[a:a + words.shape[1]] = words[v]
         return (1 - 2*((np.cumsum(bits) + self.scramble) % 2)).astype(np.float64)

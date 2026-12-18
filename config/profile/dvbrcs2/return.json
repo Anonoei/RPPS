@@ -11,6 +11,15 @@
   ],
   "ref": "ETSI EN 301 545-2 V1.5.1 7.3, 10 and annex A",
   "tags": ["dvb-rcs2"],
+  "link": {
+    "access": "mf-tdma",
+    "role": "return",
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": ["none", "per-packet"],
+    "pairs": ["dvbrcs2/forward"]
+  },
   "params": {
     "waveform": {
       "default": 3,
@@ -57,9 +66,14 @@
       "comment": "the burst time plan (\"\": none, the carriers' bursts detected, all of `waveform`)"
     },
     "carriers": {
+      "default": [],
+      "identify": false,
+      "comment": "the carriers [{freq, width, rate}]; []: the plan's, and with no plan one of 500 kBd at the centre"
+    },
+    "alone": {
       "default": [{"freq": 0, "width": 700000.0, "rate": 500000.0}],
       "identify": false,
-      "comment": "the carriers [{freq, width, rate}] when there is no plan"
+      "comment": "the carriers when neither they nor a plan are given"
     },
     "Fs": {"default": 2000000.0, "comment": "the capture's sample rate"}
   },
@@ -92,15 +106,19 @@
       "id": "burst",
       "plan": {"param": "plan"},
       "sps": {"param": "sps"},
-      "factor": 4,
-      "win": 16,
       "min_s": 0.0002,
       "lock": 6,
       "Fs": {"param": "Fs"},
-      "carriers": {"param": "carriers"}
+      "carriers": {"expr": "carriers if carriers or plan else alone"},
+      "tune": {"factor": 4, "window_samples": 16}
     },
     {"wave": "shape", "pulse": {"param": "rolloff.pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.05, "min_symbols": 96, "gate": 0, "clock": false},
+    {
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.05, "min_symbols": 96, "gate": 0}
+    },
     {
       "signal": "shift",
       "id": "derotate",
@@ -113,13 +131,11 @@
       "method": "mpower",
       "constellation": {"$use": "constellation"},
       "order": {"expr": "2 if modulation == 'pi2bpsk' else 8 if modulation == '8psk' else 4"},
-      "window": 0,
-      "min_symbols": 4096,
-      "gate": 0,
-      "when": "period == 0"
+      "when": "period == 0",
+      "tune": {"window_s": 0, "min_symbols": 4096, "gate": 0}
     },
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
       "layout": "dvbrcs2/burst",
       "args": {"$use": "burst_args"},
@@ -140,7 +156,7 @@
       }
     },
     {
-      "code": "block",
+      "code": "fec",
       "id": "fec",
       "name": "concat/dvbrcs2_burst",
       "args": {

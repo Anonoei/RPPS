@@ -6,6 +6,7 @@ from rpps.analysis.code.block import ldpc as L
 from rpps.analysis.code.block.linear import sparse_checks
 from rpps.code.types.ldpc import gallager
 
+
 def ira(rng, k, m, w=4):
     """An IRA code: A (m x k) with w ones a row, parity accumulated"""
     A = np.zeros((m, k), np.uint8)
@@ -96,6 +97,7 @@ def test_qc_staircase_small_table():
 def test_qc_staircase_dvbs2_normal_half():
     """DVB-S2 normal frame, rate 1/2 (64800, 32400): its address table from about 100 clean frames (k / 360 + 12)"""
     import json
+
     import rpps as rp
     path = rp._config.find("fec", "block/ldpc/dvbs2_64800_1_2")
     obj = json.load(open(path))

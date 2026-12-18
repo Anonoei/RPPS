@@ -4,6 +4,7 @@ import numpy as np
 from rpps.analysis.framing import marked
 from rpps.code.coding import Block, cached
 
+
 def test_an_arranged_reed_solomon_code_is_found():
     plain = cached("block/rs/204_188")
     code = Block.load("t", {"type": "rs", "n": 204, "k": 188, "xor": [1, 0]*816})

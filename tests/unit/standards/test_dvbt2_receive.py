@@ -1,5 +1,5 @@
 """profiles dvbt2/base and dvbt2/auto against a DVB-T2 transmitter written here from EN 302 755: input processing, bit-interleaved coding
-and modulation, L1 signalling, frame builder, pilots, OFDM and the P1 symbol. Shared with the receiver: the LDPC and BCH
+and modulation, L1 signaling, frame builder, pilots, OFDM and the P1 symbol. Shared with the receiver: the LDPC and BCH
 encoders (their tables checked in test_dvbt2), the continual pilot, reserved tone and P1 tables (checked against the
 text's cell counts and its P1 example)"""
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ import pytest
 import rpps as rp
 from rpps import _config
 from support.dvbt2 import FI, L1, l1_frame, sequence_h
+
 
 def params(ref):
     obj = _config.read(_config.find("ofdm", ref))
@@ -207,7 +208,7 @@ class Mode:
     sub_slices: int = 1
     plp: int = 5
     start: int = 37
-    others: int = 0 # further pipes signalled ahead of the one read (PLP_IDs from 100, none mapped)
+    others: int = 0 # further pipes signaled ahead of the one read (PLP_IDs from 100, none mapped)
     pi: int = 1 # T2 frames an Interleaving Frame is carried in (blocks then count Interleaving Frames)
 
 N = {"1k": 1024, "2k": 2048}

@@ -82,10 +82,10 @@ carrier drifting (`--drift`), the signal a fraction of a sample late (`--delay`;
 depend on where a signal starts or how the samples are cut. A profile says in `"loopback"` what a transmission of its own takes, which `check` then uses; yours should too:
 
 ```json
-"loopback": {"params": {"centre": 0}, "bytes": 20, "frames": 3}
+"loopback": {"params": {"center": 0}, "bytes": 20, "frames": 3}
 ```
 
-`params` are those its own output is received with (AX.25's audio `centre` is 0 for complex baseband), `bytes` (or
+`params` are those its own output is received with (AX.25's audio `center` is 0 for complex baseband), `bytes` (or
 `bits`) and `frames` how much a send and how many, `data` what it is (`"ts"`: transport packets; `"text"`), `fields`
 the header fields sent, and for frames of branches `branches` (each one's bits) and `rate`
 ([`rp.profile.check`](../api/profile.md)).
@@ -145,7 +145,7 @@ I into Q while Q is half a symbol late.
 
 - The `wave` steps (`shape`, `fm`, `cpm`, `vsb`) take the profile's `sps` param; a step says `"sps"` only to differ.
 - A step that loads a definition names its kind and reference as the loaders take them:
-  `{"code": "conv", "name": "k7_171_133/3_4"}`, `{"code": "interleave", "name": "forney/12_17"}`,
+  `{"code": "fec", "name": "k7_171_133/3_4"}`, `{"code": "interleave", "name": "forney/12_17"}`,
   `{"symbol": "constellation", "name": "psk/qpsk"}`.
 - Sync steps name **what** is estimated (`carrier`, `timing`, `equalize`, `frame`) and get the first-class method;
   another is chosen in `defaults`: `{"timing": {"method": "oerder_meyr", "min_symbols": 256, "gate": 0}}`.
@@ -194,7 +194,8 @@ from scratch in a directory of your own.
 ## What a profile needs
 
 `"requires"` says, as expressions over the params and `baud`, what a profile needs: `baud`, `Fs`, `bw`, `min_samples`,
-`input` (`"audio"` for an FM channel's audio), `from_cf` (params the carrier gives). `rp.profile.info(name, baud=...)`
+`input` (`"audio"` for an FM channel's audio), `fm` (of such a profile, the peak deviation in Hz an `Encoder` sends
+the audio with), `from_cf` (params the carrier gives). `rp.profile.info(name, baud=...)`
 and `rp.profile.catalogue()` evaluate them, for a program building a menu. `rp.profile.Decoder` uses them to bring a
 selected signal to the profile: shift and decimation, an FM demodulator for audio, a resampler to `Fs`, a rate measured
 when the standard leaves it open.

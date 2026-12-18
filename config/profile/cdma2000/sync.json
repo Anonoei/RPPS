@@ -16,6 +16,14 @@
   ],
   "ref": "3GPP2 C.S0002-E 3.1.3.3, 3GPP2 C.S0004-E 2.1.1.5, 3GPP2 C.S0005-E 3.7.2.3.2.26",
   "tags": ["cdma2000"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "type": "int", "comment": "samples a chip (4: 4.9152 MS/s, what the baseband filter is for)"}
   },
@@ -24,15 +32,21 @@
     "baud": "1.2288e6",
     "Fs": "baud*sps",
     "bw": "1.5e6",
+    "min_bw": "0.6e6",
     "min_samples": "Fs*0.12"
   },
   "steps": [
     {"wave": "shape", "id": "baseband", "filter": "fir/taps/cdma2000_baseband"},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
-      "sync": "frame",
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 2000, "gate": 0}
+    },
+    {
+      "sync": "find_word",
       "id": "frame",
-      "sequence": "cdma2000_pn",
+      "word": "cdma2000_pn",
       "length": 32768,
       "threshold": 0.1,
       "search": 0.006,
@@ -44,12 +58,12 @@
         "comment": "Walsh 0: the PN alone, 9 dB over the Sync Channel (pilot Ec/Ior -7 dB, sync -16 dB, typical)"
       }
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
+    {"code": "scramble", "id": "descramble", "sequence": "cdma2000_pn"},
     {"symbol": "spread", "id": "despread", "sequence": "cdma2000_sync_walsh"},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk", "mapping": "R000"},
     {"code": "interleave", "id": "deinterleave", "name": "block/cdma2000_sync"},
-    {"code": "block", "id": "halve", "name": "repeat/2"},
-    {"code": "conv", "id": "viterbi", "name": "k9_753_561/1_2"},
+    {"code": "fec", "id": "halve", "name": "repeat/2"},
+    {"code": "fec", "id": "viterbi", "name": "k9_753_561/1_2"},
     {"code": "take", "id": "som", "every": 32, "first": 1, "count": 31, "start": [1]},
     {"link": "header", "id": "capsule", "name": "cdma2000_sync", "pad_to": 93}
   ],

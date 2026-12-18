@@ -22,9 +22,11 @@ import copy
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from .. import _strings
 from ..base.rpps import FLUSH
 from ..errors import StreamError
 from ..profile import blocks
@@ -32,9 +34,11 @@ from ..profile.control import rate_of as _rate_of
 from ..profile.runner import Runner
 from ..profile.steps import STAGE
 from . import settings
-from .frame import Frame, DROPPED
+from .frame import DROPPED, Frame
 from .scheduler import Scheduler
 from .worker import PlanWorker
+
+_s = _strings.of(__name__)
 
 @dataclass
 class Parallel:
@@ -45,6 +49,8 @@ class Parallel:
     block: the samples the front takes at a time from a longer call (None: `settings.runner.BLOCK`, or `GPU_BLOCK`
     with a GPU; 0: all of it); the
     inline executor runs nothing beside the front, so takes all unless a block is given"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     executor: object = "inline"
     max_batch: int = 16
     kw: dict = None
@@ -55,14 +61,14 @@ class Parallel:
         self.executor, self.max_batch, self.kw, self.gpu = executor, max_batch, kw, bool(gpu)
         self.block = block
         if gpu and (executor == "process" or type(executor).__name__ == "ProcessExecutor"):
-            raise ValueError("a GPU runs in this process: use the inline or thread executor")
+            raise ValueError(_s.a_gpu_runs_in_this_process())
 
 class ParallelRunner(Runner):
     """A Runner whose slots from `region_slot` on run frame by frame on an executor. Same contract as Runner"""
     def __init__(self, slots, name, entries, direction, make_steps, region_first, parallel, profile=None):
         super().__init__(slots, name, entries, direction, profile)
         if direction != "rx":
-            raise ValueError("a parallel region is a receive-side thing")
+            raise ValueError(_s.a_parallel_region_is_a_receive())
         self.stop = next(i for i, s in enumerate(self.slots) if s.step.id == region_first)
         self.sched = Scheduler(parallel.executor, PlanWorker(make_steps, direction, parallel.gpu), parallel.max_batch, False,
                                **(parallel.kw or {}))
@@ -162,6 +168,8 @@ class ParallelRunner(Runner):
     def _rest(self, piece, data):
         self._calls += 1
         self._input = (piece.meta.Fs or 1.0, piece.meta.cf)
+        if self._delay0 is None:
+            self._delay0 = piece.meta.delay or 0.0
         if self.ctx is not None: # (what the pipes held back: the first slots are stages, which hold nothing there)
             data.ctx = {**self.ctx, FLUSH: piece.ctx.get(FLUSH, False)}
         for i in range(self.ahead, self.stop):
@@ -193,7 +201,7 @@ class ParallelRunner(Runner):
 
     def _finish(self, D):
         if D.weights is not None:
-            raise StreamError("a parallel region does not carry per-symbol weights (Data.weights): run it without parallel")
+            raise StreamError(_s.a_parallel_region_does_not_carry())
         b, start = self.stop, D.meta.pos
         end = start + len(D)
         if self._in_start is None:

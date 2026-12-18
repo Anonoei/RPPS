@@ -1,6 +1,6 @@
 {
   "extends": "apsk/16apsk",
-  "comment": "DVB-S2 16APSK: the outer radius (gamma) follows the code rate (`rate`), the labelling does not",
+  "comment": "DVB-S2 16APSK: the outer radius (gamma) follows the code rate (`rate`), the labeling does not",
   "ref": "EN 302 307-1 V1.2.1 5.4.3, table 9",
   "tags": ["dvb-s2"],
   "params": {

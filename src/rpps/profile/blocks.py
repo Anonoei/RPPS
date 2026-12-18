@@ -4,6 +4,7 @@ import numpy as np
 from ..base import dtype
 from ..base.rpps import FLUSH, failed_of, join_weights
 
+
 def _one_width(parts):
     """Channel estimates of differing port counts (a control changed it within a block), as wide as the widest to be one
     array: the ports a part has not got are NaN, and `_own_ports` takes them off where the block is cut again"""

@@ -10,6 +10,14 @@
   ],
   "ref": "EN 302 307-1",
   "tags": ["dvb-s2"],
+  "link": {
+    "access": ["tdm", "scpc"],
+    "role": "forward",
+    "topology": ["broadcast", "star", "point-to-point"],
+    "adaptation": ["fixed", "per-frame"],
+    "duplex": ["one-way", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "modcod": {"default": 4, "comment": "transmit: the MODCOD of a frame the caller gives none for (4: QPSK 1/2)"},
@@ -30,17 +38,17 @@
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}},
     {"sync": "timing"},
-    {"sync": "inversion", "header": "dvbs2_pl", "window": 33282},
+    {"sync": "inversion", "header": "dvbs2_pl", "window_symbols": 33282},
     {"sync": "carrier", "id": "carrier", "order": 8},
-    {"sync": "frame", "header": "dvbs2_pl", "max_length": 33282, "cfo": "track"},
+    {"sync": "find_word", "id": "frame", "header": "dvbs2_pl", "max_length": 33282, "cfo": "track"},
     {"symbol": "header", "id": "pls", "name": "dvbs2_pl"},
-    {"symbol": "scramble", "id": "plscram", "sequence": "dvbs2_pl", "offsets": [131072, 0], "step": 90},
+    {"code": "scramble", "id": "plscram", "sequence": "dvbs2_pl", "offsets": [131072, 0], "step": 90},
     {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbs2/pilots", "lead": -77.5},
     {"symbol": "pilots", "id": "pilots", "layout": "dvbs2/pilots"},
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "dvb-s2"},
     {"code": "interleave", "id": "bitil", "name": null},
-    {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2_64800_1_2"},
-    {"code": "block", "id": "bch", "name": "bch/dvbs2_1_2"},
+    {"code": "fec", "id": "ldpc", "name": "ldpc/dvbs2_64800_1_2"},
+    {"code": "fec", "id": "bch", "name": "bch/dvbs2_1_2"},
     {"code": "scramble", "id": "bbscram", "name": "additive/dvbs2_bb"},
     {"link": "header", "id": "bbheader", "name": "dvbs2_bb"}
   ],

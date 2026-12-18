@@ -13,8 +13,10 @@ that holds puts its "branch" in the frame, gives the "fields" of the steps it na
 an earlier's) and names with "data" the bits the branch carries, which the caller gives by that name. A branch without
 "data" sends what its headers make of none. A rule may give fields alone, without a "branch".
 """
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
+
+_s = _strings.of(__name__)
 
 _RULE_KEYS = {"branch", "only", "fields", "data", "comment"}
 
@@ -37,8 +39,7 @@ class PeriodicPlan:
         self.rules = [dict(r) for r in rules]
         for r in self.rules:
             if set(r) - _RULE_KEYS or ("data" in r and "branch" not in r):
-                raise ConfigError(f"plan {name}: a rule is {{\"branch\", \"only\", \"fields\", \"data\" (with a branch)}}, "
-                                  f"not {r!r}")
+                raise ConfigError(_s.plan_a_rule_is_not(name=name, r=r))
         self.branches = tuple(dict.fromkeys(r["branch"] for r in self.rules if "branch" in r))
         self.data = tuple(dict.fromkeys(r["data"] for r in self.rules if "data" in r))
 

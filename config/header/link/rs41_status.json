@@ -1,0 +1,17 @@
+{
+  "type": "link",
+  "comment": "Vaisala RS41, the status sub-block: its type and length, 40 octets of data and their CRC-16",
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "order": "lsb",
+  "payload_order": "lsb",
+  "fields": [{"name": "type", "bits": 8, "default": 121}, {"name": "size", "bits": 8, "default": 40}],
+  "valid": "type == 121 and size == 40",
+  "payload": "320",
+  "fcs": {"crc": "rs41", "over": "payload"},
+  "payload_fields": [
+    {"name": "frame", "bits": 16, "endian": "little"},
+    {"name": "serial", "type": "text", "bytes": 8},
+    {"name": "battery", "bits": 8, "scale": 0.1}
+  ]
+}

@@ -15,20 +15,22 @@ over, and the end of the publisher ending the blocks.
 """
 import numpy as np
 
-from .. import base
+from .. import _strings, base
+
+_s = _strings.of(__name__)
 
 class ShmSink:
     """Publish blocks to shared memory, for other processes: `block >> sink`, `blocks >> sink`
 
     name: the channel's name, or one per column of a channelized block (`Channelizer` output, (time, M)): column k is the
-    channel centred on cf + k Fs (above half the channels, the negative frequencies), at the block's rate. Each is
+    channel centered on cf + k Fs (above half the channels, the negative frequencies), at the block's rate. Each is
     published as `<namespace>.<name>` (namespace None: the bare name). capacity: samples a ring holds (None: pysdrlib's
     default, a second); a receiver more than that behind is moved on. labels: {name: text} for a view; profile: the
     profile that decodes these, if any; bw: a channel's usable width [Hz] (None: its rate; a critically sampled
     channelizer's flat passband is a little under it). directory: where the manifests go (pysdrlib's default:
     `$PYSDRLIB_SHM_DIR`). Close it (or use `with`) to end the streams.
 
-    A block's `meta.pos` is where it goes in its stream, so a gap upstream stays a gap. A change of rate or centre, or a
+    A block's `meta.pos` is where it goes in its stream, so a gap upstream stays a gap. A change of rate or center, or a
     stream that starts over, is a retune: a new generation, which receivers follow."""
     def __init__(self, name, namespace="rpps", capacity=None, labels=None, profile=None, bw=None, directory=None):
         self.names = [name] if isinstance(name, str) else list(name)
@@ -39,11 +41,11 @@ class ShmSink:
 
     def write(self, data):
         if not isinstance(data, base.data.DataBlock):
-            raise TypeError("ShmSink publishes blocks (rp.Data): their rate, frequency and position go with them")
+            raise TypeError(_s.shmsink_publishes_blocks_rp_data_their())
         x, m = np.asarray(data.data), data.meta
         cols = x.reshape(len(x), -1) if x.ndim > 1 else x[:, None]
         if cols.shape[1] != len(self.names):
-            raise ValueError(f"{cols.shape[1]} channel(s) in the block, {len(self.names)} name(s)")
+            raise ValueError(_s.channel_s_in_the_block_name(cols_shape=cols.shape[1], len_names=len(self.names)))
         M, Fs, cf = cols.shape[1], float(m.Fs), float(m.cf)
         parent = {"Fs": Fs*M, "cf": cf} if x.ndim > 1 else None
         for k, n in enumerate(self.names):
@@ -59,7 +61,7 @@ class ShmSink:
                 "profile": self.profile}
 
     def _publish(self, n, x, m, Fs, cf, parent):
-        from pysdrlib.shm import ShmStream
+        from pysdrlib.shm import ShmStream  # pyright: ignore[reportPrivateImportUsage]
         cur = self._out.get(n)
         if cur is None:
             info = {k: v for k, v in self._info(n, m, parent).items() if v is not None}

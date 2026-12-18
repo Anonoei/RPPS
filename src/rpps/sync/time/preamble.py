@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...base import Stage
 from ...base.control import anchor, publish
 from ...errors import ConfigError
 from .. import settings
+
+_s = _strings.of(__name__)
 
 # A pair's two symbols as a state: a 0 bit, a 1 bit, and silence (past a frame's end, and silent from there on)
 _PAIR = np.array([[0, 1], [1, 0], [0, 0]], np.float64)
@@ -57,7 +59,7 @@ class PreambleTiming(Stage):
 
     pairs: pulse position modulation. The symbols after the word come in pairs, one of each on. With the grid on the
     pulses a pair compared tells the bit, and the samples come out as they are. But a pulse as short as the receiver's
-    sample spreads into its neighbours, and half a sample off a run of equal bits reads flat, the bits told only where
+    sample spreads into its neighbors, and half a sample off a run of equal bits reads flat, the bits told only where
     they change: so the pulse as this frame's preamble received it (a symbol either side) is fitted, and where it spills
     into them (settings.preamble.SPILL, SPILL_NOISE) the frame's symbols come out decided (1 or 0), the bits the most
     likely sequence through the fit at two instants a symbol (a Viterbi whose states are a 0, a 1, and silence from there to the end, so a
@@ -78,7 +80,7 @@ class PreambleTiming(Stage):
     def __init__(self, word, sps=None, gate=None, hold=0, name="preamble", pairs=False, above=None):
         w = np.real(np.asarray(word)).astype(np.float64)
         if w.ndim != 1 or len(w) < 2 or not np.any(w - w.mean()):
-            raise ConfigError("PreambleTiming: a word of 2 or more symbols, not constant")
+            raise ConfigError(_s.preambletiming_a_word_of_2_or())
         self.mean, self.word = w.mean(), w - w.mean()
         self.high = np.flatnonzero(self.word > 0)
         beside = set(self.high - 1) | set(self.high) | set(self.high + 1)
@@ -90,7 +92,7 @@ class PreambleTiming(Stage):
         self.above = None if above is None else float(above)
         if self.pairs:
             if self.hold < len(w) + 2:
-                raise ConfigError("PreambleTiming: pairs needs hold, the word's symbols and the pairs after them")
+                raise ConfigError(_s.preambletiming_pairs_needs_hold_the_word())
             # Rows: the symbols 1 .. len - 2 (what is around the word aside), each a symbol either side and the level beneath
             self.rows = np.stack((w[:-2], w[1:-1], w[2:], np.ones(len(w) - 2)), axis=1)
             self.fit = np.linalg.pinv(self.rows)
@@ -117,7 +119,7 @@ class PreambleTiming(Stage):
 
     def _match(self, x, sps):
         """(index, coefficient, correlation) of the word with x[n], x[n + sps], ... at every n that passes the screen:
-        every high symbol's sample over every quiet one's (a symbol with no high neighbour). The screen is a few
+        every high symbol's sample over every quiet one's (a symbol with no high neighbor). The screen is a few
         comparisons a sample and leaves about a hundredth of noise, where the coefficient is worth working out"""
         L = len(self.word)
         n = len(x) - (L - 1)*sps
@@ -166,7 +168,7 @@ class PreambleTiming(Stage):
     def _peaks(at, corr, guard):
         """Which of the candidates match with the most energy of those within `guard` samples (the first of equals)"""
         peak = np.ones(len(at), bool)
-        for k in range(1, len(at)): # (neighbours k candidates apart; `at` ascends, so none further once none is this near)
+        for k in range(1, len(at)): # (neighbors k candidates apart; `at` ascends, so none further once none is this near)
             near = at[k:] - at[:-k] <= guard
             if not near.any():
                 break
@@ -224,7 +226,7 @@ class PreambleTiming(Stage):
         noise = np.sqrt((miss*miss).sum()/max(len(miss) - 4, 1))
         if max(abs(h[0]), abs(h[2])) < settings.preamble.SPILL*h[1] + settings.preamble.SPILL_NOISE*noise:
             return None
-        if sps > 1: # Half a symbol to the side away from the neighbour the grid leans to: three taps then hold it
+        if sps > 1: # Half a symbol to the side away from the neighbor the grid leans to: three taps then hold it
             x.append(taken(-(sps//2) if h[2] > h[0] else sps//2))
         x = np.stack(x)
         h = x[:, 3:L + 1] @ self.fit.T # (instants, 4): the taps a symbol before, on and after, and the level
@@ -255,7 +257,7 @@ class PreambleTiming(Stage):
         end = st.base + len(st.buf)
         if around:
             self._quiet(st, meta.flush)
-        # Candidates whose neighbourhood is all in: the finds before `limit` are final
+        # Candidates whose neighborhood is all in: the finds before `limit` are final
         limit = end if meta.flush else max(end - (L - 1)*sps - ahead, st.done)
         finds = []
         if limit > st.done:

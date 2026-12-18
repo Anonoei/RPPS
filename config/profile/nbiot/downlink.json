@@ -1,0 +1,211 @@
+{
+  "comment": [
+    "NB-IoT downlink to the master information block, by generic steps:",
+    "the cell search on the NPSS and NSSS (config/beacon/nbiot) cuts the samples into frames and gives the cell;",
+    "the OFDM demodulator takes off the half subcarrier and the port estimator gives each antenna port's channel from",
+    "the narrowband reference signals. The NPBCH of each frame's subframe 0 is read under each port count, each of the",
+    "eight blocks of its 640 ms and, for the symbol rotation the specification has had since a later version of",
+    "Release 13, each place of the frame in its eight and no rotation at all: a good CRC-16 is the MIB.",
+    "One frame decodes alone. The capture is the NB-IoT carrier at 1.92 MS/s.",
+    "SIB1-NB and the other channels are not read. Transmit: a cell of one antenna port from radio frame `sfn0`,",
+    "`tx(frames=n, rate=1792e3)`, a frame a subframe: the NPSS, the NSSS, the narrowband reference signals and the",
+    "NPBCH with its MIB counting on; no other channel"
+  ],
+  "ref": "3GPP TS 36.211 V13.13.0 10.2, 36.212 6.4.1, 36.331 6.7.2",
+  "tags": ["nb-iot"],
+  "link": {
+    "access": "ofdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-frame",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
+  "params": {
+    "offset": {"default": 0.0, "comment": "where the carrier is from the center of the samples [Hz]"},
+    "span": {"default": 12000.0, "reach": true, "comment": "carrier offsets searched about it [Hz]"},
+    "pci": {"default": -1, "comment": "the cell to receive (-1: the strongest)"},
+    "sfn0": {
+      "default": 0,
+      "identify": false,
+      "comment": "transmit: the radio frame number of the first frame (a multiple of 8)"
+    },
+    "rotate": {
+      "default": 1,
+      "identify": false,
+      "choices": [0, 1],
+      "comment": "transmit: the NPBCH's symbol rotation (0: the earlier versions of the specification)"
+    },
+    "hyper_sfn_lsb": {"default": 0, "identify": false, "comment": "transmit: this field of the MIB"},
+    "sib1_scheduling": {"default": 0, "identify": false, "comment": "transmit: this field of the MIB"},
+    "value_tag": {"default": 0, "identify": false, "comment": "transmit: this field of the MIB"},
+    "ab_enabled": {"default": 0, "identify": false, "comment": "transmit: this field of the MIB"},
+    "operation_mode": {"default": 2, "identify": false, "comment": "transmit: this field of the MIB"},
+    "operation_info": {"default": 0, "identify": false, "comment": "transmit: this field of the MIB"}
+  },
+  "requires": {
+    "baud": "15e3",
+    "Fs": "1.92e6",
+    "bw": "180e3",
+    "min_samples": "Fs*0.22",
+    "comment": "baud: the subcarrier spacing; the cell is acquired on 200 ms"
+  },
+  "steps": [
+    {
+      "sync": "beacon",
+      "name": "nbiot",
+      "id": "cell",
+      "offset_hz": {"expr": "offset + 7500"},
+      "span_hz": {"param": "span"},
+      "ident": {"param": "pci"}
+    },
+    {
+      "wave": "ofdm",
+      "id": "ofdm",
+      "map": "nbiot/subframe",
+      "back": 2,
+      "carrier": 7500.0,
+      "carrier_period": 38400,
+      "shift": 0.5
+    },
+    {
+      "sync": "ports",
+      "id": "est",
+      "map": "nbiot/subframe",
+      "ports": 2,
+      "args": {"pci": 0, "ports": 2},
+      "block": 14,
+      "interpolate": false
+    },
+    {
+      "branch": "channels",
+      "frame": 1792,
+      "select": {"npbch": {"step": "cell", "when": "sf % 10 == 0"}, "mib_tx": {"step": "cell", "when": "sf % 10 == 0"}},
+      "branches": {
+        "npbch": [
+          {"symbol": "carriers", "id": "npbch_cells", "map": "nbiot/npbch", "ports": 2, "args": {"pci": 0, "ports": 2}},
+          {
+            "code": "try",
+            "id": "mib",
+            "frame": 100,
+            "each": {"ports": [1, 2], "rotation": {"range": [0, 9, 1]}, "block": {"range": [0, 8, 1]}},
+            "calc": {
+              "mask": "0 if ports == 1 else 65535",
+              "diversity": "'single' if ports == 1 else 'alamouti_columns'",
+              "rotated": "min(rotation, 1)",
+              "place": "max(rotation - 1, 0)",
+              "offset": "200*block"
+            },
+            "params": ["pci"],
+            "steps": [
+              {"sync": "port_subset", "ports": {"hyp": "ports"}},
+              {"symbol": "spacetime", "name": {"hyp": "diversity"}},
+              {
+                "code": "scramble",
+                "sequence": "nbiot_npbch_rotation",
+                "args": {"pci": {"hcalc": "pci"}, "frame": {"hyp": "place"}, "rotated": {"hyp": "rotated"}}
+              },
+              {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+              {"code": "insert", "length": 1600, "offset": {"hyp": "offset"}},
+              {"code": "scramble", "name": "additive/nbiot_npbch", "args": {"pci": {"hcalc": "pci"}}},
+              {"code": "fec", "id": "block", "name": "ratematch/lte_conv", "args": {"D": 50, "E": 1600}},
+              {"code": "fec", "id": "conv", "name": "k7_133_171_165/1_3"},
+              {"link": "header", "name": "nbiot_mib", "args": {"mask": {"hyp": "mask"}}}
+            ]
+          }
+        ],
+        "mib_tx": [
+          {"symbol": "carriers", "id": "mib_cells", "map": "nbiot/npbch", "args": {"pci": {"expr": "max(pci, 0)"}}},
+          {
+            "code": "scramble",
+            "id": "rotation",
+            "sequence": "nbiot_npbch_rotation",
+            "args": {"pci": {"expr": "max(pci, 0)"}, "rotated": {"param": "rotate"}, "frame": 0}
+          },
+          {"symbol": "constellation", "name": "psk/qpsk", "mapping": "dvb-s2"},
+          {
+            "code": "insert",
+            "id": "part",
+            "length": 1600,
+            "part": 200,
+            "every": 8,
+            "offset": {"expr": "200*((sfn0 // 8) % 8)"}
+          },
+          {
+            "code": "scramble",
+            "id": "mib_scramble",
+            "name": "additive/nbiot_npbch",
+            "args": {"pci": {"expr": "max(pci, 0)"}}
+          },
+          {"code": "fec", "id": "mib_block", "name": "ratematch/lte_conv", "args": {"D": 50, "E": 1600}},
+          {"code": "fec", "id": "mib_conv", "name": "uep/nbiot_mib"},
+          {"link": "header", "id": "mib_header", "name": "nbiot_mib"}
+        ]
+      },
+      "transmit_only": ["mib_tx"],
+      "known": [
+        {
+          "range": [0, 1792],
+          "map": "nbiot/sync",
+          "args": {"cell": {"expr": "max(pci, 0)"}},
+          "symbols": "5",
+          "if": "sf == 5"
+        },
+        {
+          "range": [0, 1792],
+          "map": "nbiot/sync",
+          "args": {"cell": {"expr": "max(pci, 0)"}},
+          "symbols": "10*(sfn % 8) + 9",
+          "if": "sf == 9 and sfn % 2 == 0"
+        },
+        {
+          "range": [0, 1792],
+          "map": "nbiot/subframe",
+          "args": {"pci": {"expr": "max(pci, 0)"}},
+          "symbols": "sf",
+          "if": "not (sf == 5 or (sf == 9 and sfn % 2 == 0))"
+        }
+      ],
+      "tx": {
+        "frame": 1792,
+        "combine": "overlay",
+        "receive_only": ["npbch"],
+        "plan": {
+          "values": {
+            "sfn0": {"param": "sfn0"},
+            "hyper_sfn_lsb": {"param": "hyper_sfn_lsb"},
+            "sib1_scheduling": {"param": "sib1_scheduling"},
+            "value_tag": {"param": "value_tag"},
+            "ab_enabled": {"param": "ab_enabled"},
+            "operation_mode": {"param": "operation_mode"},
+            "operation_info": {"param": "operation_info"}
+          },
+          "counters": {"sf": "k % 10", "sfn": "(sfn0 + k//10) % 1024"},
+          "rules": [
+            {"fields": {"cell": {"sf": {"calc": "sf"}, "sfn": {"calc": "sfn"}}}},
+            {
+              "branch": "mib_tx",
+              "only": "sf == 0",
+              "fields": {
+                "mib_header": {
+                  "sfn_msb": {"calc": "(sfn // 64) % 16"},
+                  "hyper_sfn_lsb": {"calc": "hyper_sfn_lsb"},
+                  "sib1_scheduling": {"calc": "sib1_scheduling"},
+                  "value_tag": {"calc": "value_tag"},
+                  "ab_enabled": {"calc": "ab_enabled"},
+                  "operation_mode": {"calc": "operation_mode"},
+                  "operation_info": {"calc": "operation_info"}
+                },
+                "rotation": {"args.frame": {"calc": "sfn % 8"}}
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "controls": {
+    "cell": {"drive": {"est": {"args.pci": "pci"}, "npbch_cells": {"args.pci": "pci"}, "mib": {"pci": "pci"}}}
+  },
+  "loopback": {"plan": {}, "rate": 1792000, "frames": 400, "comment": "400 ms: the cell is acquired on 200"}
+}

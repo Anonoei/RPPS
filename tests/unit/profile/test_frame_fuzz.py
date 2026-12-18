@@ -8,6 +8,7 @@ import rpps as rp
 from rpps.cli import main
 from rpps.errors import ConfigError
 
+
 def encoder():
     return rp.profile.Encoder("zwave/r2", rate=40e3)
 

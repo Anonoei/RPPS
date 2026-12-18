@@ -22,7 +22,7 @@ def run(bank, x, cuts, active=None):
 
 @pytest.mark.parametrize("n_cut", [None, 777, 16384])
 def test_each_channel_is_its_signal_at_baseband_whatever_the_cut(n_cut):
-    """A tone at each channel's centre (off the FFT's bin grid) comes out as DC at its amplitude with no phase steps
+    """A tone at each channel's center (off the FFT's bin grid) comes out as DC at its amplitude with no phase steps
     between hops; a tone 400 kHz from a 200 kHz channel is gone; one sample out per D in, however the input is cut"""
     n = 1_500_000
     mids = [12.3456e6, -31.0001e6]
@@ -88,7 +88,7 @@ def test_hops_batched_or_one_at_a_time_give_the_same_channels(rng, monkeypatch):
         assert all(len(a) == len(b) and np.allclose(a, b, atol=1e-5) for a, b in zip(ref, got)), (batch, cut)
 
 def test_a_channels_samples_are_the_same_whatever_else_the_bank_holds_at_one_length():
-    """A narrow neighbour makes a bank longer (FFTBank.size): given that length, a bank without it cuts the same samples"""
+    """A narrow neighbor makes a bank longer (FFTBank.size): given that length, a bank without it cuts the same samples"""
     Fs, wide, narrow = 8e6, (1e6, 200e3), (-2e6, 10e3)
     r = np.random.default_rng(0).standard_normal((2, 2**17))
     x = (r[0] + 1j*r[1]).astype(np.complex64)

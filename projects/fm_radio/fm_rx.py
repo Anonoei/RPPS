@@ -147,7 +147,7 @@ def survey(sdr_args, cf, seconds=0.3):
 def scan(args):
     """Step across the FM band in 2 MHz hops (one capture is 2.4 MHz wide) and list what is on the air
 
-    With --rds, then tune to each station in turn and read its RDS: name, programme type, text, clock.
+    With --rds, then tune to each station in turn and read its RDS: name, program type, text, clock.
     """
     print("Scanning 88-108 MHz ...")
     found = []
@@ -179,7 +179,7 @@ def scan(args):
             return
         pi = f"{r.pi:04X}" if r.pi is not None else "----"
         twin = next((f for f, p in done if p == r.pi and r.pi is not None and abs(f - s.freq) < 300e3), None)
-        if twin: # The same programme within a channel or so: a leak from the stronger carrier, not a station
+        if twin: # The same program within a channel or so: a leak from the stronger carrier, not a station
             r.note = f"same as {twin/1e6:.3f}"
         done.append((s.freq, r.pi))
         print(f"  {s.freq/1e6:9.3f}  {s.snr:6.1f}  {r.audio:6s}  {pi}  {r.ps or '':8s}  {r.pty or '':14s} {r.note}")
@@ -247,7 +247,7 @@ def acquire(args):
         print(f"No station found near {args.freq} MHz; using the dial frequency")
         return freq
     sig = max(near, key=lambda s: s.snr)
-    # The survey's centre is the middle of its occupied band; FM is symmetric so that is the carrier
+    # The survey's center is the middle of its occupied band; FM is symmetric so that is the carrier
     print(f"Locked to {units.format(sig.freq, 'Hz', precision=4, prefix='M')} ({units.format(sig.width, 'Hz', precision=0, prefix='k')} wide, SNR {sig.snr:.1f} dB)")
     return sig.freq
 

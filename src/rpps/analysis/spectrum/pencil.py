@@ -11,6 +11,10 @@ FSK tones in a short burst, a pilot beside a carrier, cyclic lines of a short ca
 """
 import numpy as np
 
+from ... import _strings
+
+_s = _strings.of(__name__)
+
 def lines(x, Fs, K=None, L=None, floor=0.05, max_samples=4096):
     """Exponentials in x: [(frequency Hz, amplitude (complex), damping 1/s (0 for a steady line))], strongest first.
     K: how many (default: the singular values over `floor` of the largest). L: the pencil parameter (default n/3)"""
@@ -18,7 +22,7 @@ def lines(x, Fs, K=None, L=None, floor=0.05, max_samples=4096):
     n = len(x)
     L = n//3 if L is None else int(L)
     if n < 8 or not 1 <= L < n - 1:
-        raise ValueError("too few samples")
+        raise ValueError(_s.too_few_samples())
     Y = np.lib.stride_tricks.sliding_window_view(x, L + 1) # (n - L) x (L + 1) Hankel
     U, s, Vh = np.linalg.svd(Y, full_matrices=False)
     if K is None:

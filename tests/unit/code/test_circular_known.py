@@ -3,6 +3,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def test_known_bits_are_skipped_and_certain():
     plain = rp.code.load("block/ratematch/lte_turbo", K=40, E=132).encoder
     known = rp.code.load("block/ratematch/lte_turbo", K=40, E=132, F=6).encoder

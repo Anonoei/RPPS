@@ -1,0 +1,89 @@
+{
+  "comment": [
+    "GSM's random access burst, a mobile asking the cell for a channel:",
+    "88 symbols of GMSK (BT 0.3) at 1625/6 kBd, the extended tail, the 41-bit synchronization sequence TS0 and the",
+    "8-bit channel request under its code. Each burst is found by level, placed by the synchronization sequence's",
+    "waveform (the carrier offset measured on it), received on GMSK's linear approximation and equalized on the",
+    "channel the sequence measures. `ncc`, `bcc`: the cell's, from its SCH (gsm/downlink). Messages: rach, with `ra`.",
+    "The capture is the uplink carrier at `sps` samples a symbol"
+  ],
+  "ref": "3GPP TS 45.002 5.2.7, 45.003 4.6.1, 45.004; TS 44.018 9.1.8",
+  "tags": ["gsm"],
+  "link": {
+    "access": ["tdma", "random"],
+    "role": "return",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none",
+    "pairs": ["gsm/downlink", "gsm/tch_fs"]
+  },
+  "params": {
+    "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
+    "ncc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "the cell's network color code"
+    },
+    "bcc": {
+      "default": 0,
+      "choices": [0, 1, 2, 3, 4, 5, 6, 7],
+      "identify": false,
+      "comment": "the cell's base station color code"
+    }
+  },
+  "requires": {"baud": "1625e3/6", "Fs": "baud*sps", "bw": "200e3", "min_bw": "bw/4", "min_samples": "Fs*0.01"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.0002,
+      "max_s": 0.0008,
+      "gap_s": 0.0001,
+      "lead": {"expr": "16*sps"},
+      "tail": 8,
+      "tune": {"factor": 5.0, "window_samples": 8}
+    },
+    {
+      "sync": "find_word",
+      "id": "fs",
+      "word": "gsm_rach",
+      "cpm": "gmsk/gsm",
+      "sps": {"param": "sps"},
+      "trim": 2,
+      "before": {"expr": "(11*sps)//2"},
+      "length": {"expr": "88*sps"},
+      "threshold": 0.6,
+      "polarity": true,
+      "cfo": true
+    },
+    {"wave": "cpm", "name": "gmsk/gsm", "receive": "laurent"},
+    {
+      "branch": "burst",
+      "id": "ab",
+      "frame": 88,
+      "unit": {"param": "sps"},
+      "take": {"rach": [[0, 88]]},
+      "points": [1, -1],
+      "branches": {
+        "rach": [
+          {"sync": "timing", "id": "pick", "method": "fixed", "offset_samples": 0},
+          {
+            "sync": "equalize",
+            "id": "eq",
+            "method": "mlse",
+            "layout": "gsm/access_burst",
+            "constellation": "bpsk",
+            "channel": 5,
+            "pre": 2,
+            "alone": true
+          },
+          {"code": "fec", "id": "code", "name": "uep/gsm_rach"},
+          {"link": "header", "id": "rach", "name": "gsm_rach", "args": {"bsic": {"expr": "8*ncc + bcc"}}}
+        ]
+      }
+    }
+  ],
+  "loopback": {"branches": {"rach": 0}, "frames": 3, "rate": 270833.3333333333}
+}

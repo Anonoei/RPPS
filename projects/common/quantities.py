@@ -3,13 +3,13 @@
 
     ap.add_argument("--cf", type=mhz)     # --cf 420.6125M -> 420.6125
 
-Centre frequencies and sample rates (`mhz`) below 1 kHz are refused: "--fs 4" is a mistake, not 4 Hz."""
+Center frequencies and sample rates (`mhz`) below 1 kHz are refused: "--fs 4" is a mistake, not 4 Hz."""
 from pysdrlib import units
 
 _tuned = units.Quantity("a frequency or rate in Hz of at least 1k, such as 409M or 2.4M", "Hz", minimum=1e3)
 
 def mhz(text):
-    """A centre frequency or sample rate, in MHz"""
+    """A center frequency or sample rate, in MHz"""
     return _tuned(text)/1e6
 
 def mhz_span(text):

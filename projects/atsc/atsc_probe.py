@@ -4,7 +4,7 @@
 
 --lower is the channel's lower edge [Hz, as 500M] (US UHF channel n spans 470 + 6(n-14) to +6). What it does:
   1. finds the pilot (0.309 MHz above the lower edge) and measures the carrier offset
-  2. centres the channel, filters it to 6 MHz, and locks to the pilot, leaving the real VSB signal
+  2. centers the channel, filters it to 6 MHz, and locks to the pilot, leaving the real VSB signal
   3. resamples to 2 samples per symbol (10.762 MBd), RRC matched filter (roll-off 0.1152)
   4. finds the segment sync (+5 -5 -5 +5 every 832 symbols), which gives the symbol clock, and measures the clock error
   5. slices the data to the eight levels and reports the error vector (MER), unequalized
@@ -52,7 +52,7 @@ def to_symbol_rate_signal(x, Fs, cf, f_pilot):
     """Centre, filter and pilot-lock. Returns the real VSB signal at Fs, and the pilot lock stage's state"""
     center = f_pilot + (3e6 - PILOT_OFFSET)
     pre = rp.signal.filters.ShiftFreq(-(center - cf)) + rp.signal.filters.low_pass(201, 3.0e6, Fs) # The 6 MHz channel, centred
-    lock = rp.sync.ToneLock(-(3e6 - PILOT_OFFSET), win=16384, kp=0.4, ki=0.05) # The pilot is 2.69 MHz below the centre
+    lock = rp.sync.ToneLock(-(3e6 - PILOT_OFFSET), win=16384, kp=0.4, ki=0.05) # The pilot is 2.69 MHz below the center
     src = rp.source.File.__new__(rp.source.File) # unused: blocks come from the array below
     out = []
     state = None
@@ -263,13 +263,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("path")
     ap.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
-    ap.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap.add_argument("--cf", type=mhz, required=True, help="Capture center [Hz, as 409M]")
     ap.add_argument("--lower", type=mhz, required=True, help="Channel's lower edge [Hz, as 409M]")
     ap.add_argument("--plot", metavar="PNG", help="Save a figure")
     a = ap.parse_args()
     Fs, cf, lower = a.fs*1e6, a.cf*1e6, a.lower*1e6
     x = capture_file.load(a.path)
-    print(f"{a.path}: {len(x)/Fs:.2f} s at {units.format(Fs, 'S/s')}, centre {units.format(cf, 'Hz')}, channel {a.lower:g}-{a.lower + 6:g} MHz")
+    print(f"{a.path}: {len(x)/Fs:.2f} s at {units.format(Fs, 'S/s')}, center {units.format(cf, 'Hz')}, channel {a.lower:g}-{a.lower + 6:g} MHz")
     r = recover(x, Fs, cf, lower)
     if a.plot:
         import matplotlib

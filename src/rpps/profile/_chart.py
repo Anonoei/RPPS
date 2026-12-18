@@ -18,13 +18,15 @@ import types
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from ._chart_render import text, mermaid, html
 from . import settings
+from ._chart_render import html, mermaid, text
+
+_s = _strings.of(__name__)
 
 class Chart:
-    """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "parents", "children",
+    """A definition charted (see module). data: {"ref", "file", "comment", "standard", "tags", "link", "parents", "children",
     "named_by", "params", "requires", "steps", "left_out", "controls", "kinds", "capture", "detect", "uses",
     "definitions"}, and a profile's "parallel" and "memory" (bytes of the arrays its receiving steps hold as built). A step also says its operator, what it takes and gives, and its spec; keys a definition has nothing for are empty"""
     def __init__(self, data):
@@ -48,7 +50,7 @@ class Chart:
     def __repr__(self):
         return f"<Chart {self.data['ref']}>"
 
-def split(ref):
+def split_ref(ref):
     """(domain, name) of a reference: "<resource>/<name>", or a profile's name alone"""
     ref = str(ref).strip("/")
     domain, _, rest = ref.partition("/")
@@ -56,23 +58,23 @@ def split(ref):
         return domain, rest
     if _config.find("profile", ref) is not None:
         return "profile", ref
-    raise FileNotFoundError(f"{ref}: no definition (a profile's name, or <resource>/<name>: resource one of {_config.domains()})")
+    raise FileNotFoundError(_s.no_definition_a_profile_s_name(ref=ref, config_domains=_config.domains()))
 
 def chart(ref, **params):
     """The Chart of a definition: a profile by name ("dvbs2/normal"), any other by its path ("crc/crc32_ieee").
     params: values of its "params" """
     import rpps  # noqa: F401 (every domain registered)
-    domain, name = split(ref)
+    domain, name = split_ref(ref)
     file = _config.find(domain, name)
     obj = _config.expand(file)
     full = _ref(domain, name)
     declared = obj.get("params") or {}
     unknown = sorted(set(params) - set(declared))
     if unknown:
-        raise ConfigError(f"{full}: no params {unknown} (it takes {sorted(declared) or 'none'})")
+        raise ConfigError(_s.no_params_it_takes(full=full, unknown=unknown, sorted_declared_or=sorted(declared) or 'none'))
     values = {k: v for k, v in {**_config.examples(obj), **params}.items() if v is not None}
     data = {"ref": full, "file": _shown(file), "comment": obj.get("comment", ""), "standard": obj.get("ref", ""),
-            "tags": list(obj.get("tags") or []), "abstract": bool(obj.get("abstract")),
+            "tags": list(obj.get("tags") or []), "link": _config.check_link(obj.get("link"), "link"), "abstract": bool(obj.get("abstract")),
             "parents": _parents(file), "children": _children(domain, file), "named_by": _named_by(domain, name, full),
             "params": [_param(k, v, values) for k, v in declared.items()],
             "requires": {}, "steps": [], "left_out": [], "controls": [], "kinds": {}, "capture": {}, "detect": {},
@@ -104,7 +106,7 @@ def _shown(file):
             return "config" + f[len(str(root)):] if root == _config.PATH_CONFIG else f
     return f
 
-def _first(comment, most=160):
+def first_sentence(comment, most=160):
     """A comment's first sentence"""
     s = re.split(r"(?<=[a-z0-9)\]])[.:;] ", " ".join(str(comment or "").split()), maxsplit=1)[0].rstrip(".")
     return s if len(s) <= most else s[:most - 3].rsplit(" ", 1)[0] + "..."
@@ -187,7 +189,7 @@ def _follow(ref, definitions, depth):
     if file is None:
         return
     raw = _config.expand(file)
-    entry = definitions[ref] = {"comment": raw.get("comment", ""), "about": _first(raw.get("comment")),
+    entry = definitions[ref] = {"comment": raw.get("comment", ""), "about": first_sentence(raw.get("comment")),
                                 "standard": raw.get("ref", ""), "file": _shown(file), "uses": []}
     if depth <= 0 or domain == "table":
         return
@@ -204,8 +206,8 @@ def _follow(ref, definitions, depth):
 
 def _profile(data, name, obj, values):
     from . import steps as _steps
-    from .profile import load
     from .catalogue import info
+    from .profile import load
     try:
         p = load(name, **values)
         data["requires"] = {k: v for k, v in info(name, **values).requires.items() if v not in (None, {}, "")}
@@ -280,7 +282,7 @@ def _node(st, found, takes, gives):
     shown = {k: v for k, v in dict.items(st.spec)
                 if k not in (st.category, "id", "comment", "args", "message", "name", "method") and _short(v)}
     return {"category": st.category, "kind": st.kind, "id": st.id, "method": st.spec.get("method", ""),
-            "does": _first(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
+            "does": first_sentence(doc.strip().split("\n\n")[0], 120), "uses": list(found), "settings": shown,
             "operator": type(obj).__name__ if obj is not None else "", "about": " ".join(doc.strip().split("\n\n")[0].split()),
             "takes": getattr(takes, "name", ""), "gives": getattr(gives, "name", ""),
             "spec": {k: v for k, v in dict.items(st.spec) if k != "comment"}, "comment": str(st.spec.get("comment", "")),
@@ -304,9 +306,41 @@ def _branch(spec, rep, build):
     branches = []
     for b in order:
         branches.append({"name": b, "take": _take(take.get(b)), "select": _select(select.get(b)),
+                         "items": take.get(b), "when": _rules(select.get(b)),
                          "steps": build(list(spec["branches"][b]), rep)})
+    _hang(branches)
     return {"category": "branch", "kind": str(spec["branch"]), "id": str(spec.get("id", spec["branch"])),
             "frame": spec.get("frame"), "branches": branches, "uses": [], "settings": {}}
+
+def _ids(steps):
+    for s in steps:
+        if s["category"] == "branch":
+            for b in s["branches"]:
+                yield from _ids(b["steps"])
+        else:
+            yield s["id"]
+
+def _hang(branches):
+    """What each branch is under, and when it runs: "under" is the name of the branch whose steps its select reads (p25's
+    tsbk under nid, which reads the duid; "" for one that hangs from the split itself), "if" its select in words, a step
+    of the branch above left unnamed"""
+    owner: dict = {}
+    for b in branches:
+        for i in _ids(b["steps"]):
+            owner.setdefault(i, b["name"])
+    under: dict = {}
+    for b in branches:
+        read = (owner.get(r["step"]) for rule in b["when"] for r in rule)
+        up = next((n for n in read if n is not None and n != b["name"]), None)
+        at = up
+        while at is not None and at != b["name"]:
+            at = under.get(at)
+        if up is not None and at is None: # (of two that read each other, neither is under the other)
+            under[b["name"]] = up
+    for b in branches:
+        b["under"] = under.get(b["name"], "")
+        b["if"] = " or ".join(" and ".join(r["when"] if b["under"] and owner.get(r["step"]) == b["under"] else
+                                           f"{r['step']}: {r['when']}" for r in rule) for rule in b["when"])
 
 def _take(t):
     if t is None:
@@ -320,6 +354,14 @@ def _take(t):
 
 def _value(v):
     return v.get("calc", v) if isinstance(v, dict) else v
+
+def _rules(s):
+    """A branch's select as data: [[{"step", "when"}, ...], ...], any of the outer list with all of an inner one"""
+    def chain(r):
+        while r:
+            yield {"step": str(r["step"]), "when": str(r["when"])}
+            r = r.get("and")
+    return [] if s is None else [list(chain(r)) for r in (s if isinstance(s, list) else [s])]
 
 def _select(s):
     if s is None:

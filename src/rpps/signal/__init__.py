@@ -11,11 +11,8 @@
     Subcarrier  phase modulation by a sine subcarrier (PCM/PSK/PM), a `signal subcarrier` step's transmit side
     loops       second class: DCBlock and Deemphasis as per-sample loops (the same output; C++ kernels)
 """
-from . import filters
-from . import sample
-from . import channel
-from .channelize import channelize, baseband, Channelize
+from . import channel, filters, loops, sample
+from .channelize import Channelize, baseband, channelize
+from .condition import Conjugate, DCBlock, Deemphasis, Erase, Level, Subcarrier
 from .fftbank import FFTBank
 from .pfbank import PFBank
-from .condition import DCBlock, Deemphasis, Conjugate, Subcarrier, Level, Erase
-from . import loops

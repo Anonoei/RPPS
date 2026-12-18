@@ -24,8 +24,12 @@ Schell & Gardner 1990), need reference branches that are not shifts of the same 
 done here.)
 """
 import numpy as np
-from .. import settings
+
+from ... import _strings
 from ...math.fft import fft
+from .. import settings
+
+_s = _strings.of(__name__)
 
 def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     """Spectral coherence by the FFT accumulation method (as rpps.analysis.spectrum.cyclic.scf): (f Hz, alpha Hz, |coherence|) over
@@ -34,12 +38,12 @@ def coherence(x, Fs, nfft=64, frames=None, hop=None, conjugate=False):
     power) has coherence 0; samples that are not finite are a ValueError"""
     x = np.asarray(x, dtype=np.complex128)
     if not np.all(np.isfinite(x)):
-        raise ValueError("coherence: the samples are not all finite (NaN or inf)")
+        raise ValueError(_s.coherence_the_samples_are_not_all())
     hop = nfft//4 if hop is None else hop
     P = (len(x) - nfft)//hop + 1 if frames is None else frames
     P = int(2**int(np.log2(max(P, 2))))
     if (P - 1)*hop + nfft > len(x):
-        raise ValueError("too few samples for the frames asked")
+        raise ValueError(_s.scf_too_few_samples_for_the_frames())
     idx = np.arange(nfft)[None, :] + hop*np.arange(P)[:, None]
     X = np.fft.fftshift(fft(x[idx]*np.hamming(nfft), axis=1), axes=1)
     k = np.arange(-nfft//2, nfft//2)
@@ -71,7 +75,7 @@ def cycle_frequencies(x, Fs, nfft=64, conjugate=None, pfa=1e-3, merge=None):
     for conj in ((False, True) if conjugate is None else (conjugate,)):
         f, a, c = coherence(x, Fs, nfft, conjugate=conj)
         n = len(c)
-        merge_ = Fs/nfft if merge is None else merge # a feature shows in neighbouring channel pairs that far off
+        merge_ = Fs/nfft if merge is None else merge # a feature shows in neighboring channel pairs that far off
         # noise's coherence is Rayleigh: its scale from the median of all points; P(c > t) = exp(-t^2 / (2 s^2)), n points
         s = np.median(c)/np.sqrt(2*np.log(2))
         # (15% over Rayleigh's: measured on noise, the window over frames makes the tail heavier, and the points correlate)

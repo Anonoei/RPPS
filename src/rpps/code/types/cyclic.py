@@ -1,8 +1,11 @@
 import numpy as np
 
+from ... import _strings
+from ...math.gf2 import parity_to_gh, pmod
 from .code_type import register
 from .linear import linear
-from ...math.gf2 import parity_to_gh, pmod
+
+_s = _strings.of(__name__)
 
 @register("cyclic")
 class cyclic(linear):
@@ -23,11 +26,11 @@ class cyclic(linear):
     def __init__(self, log, n, k, poly, extend=False, shorten=0, t=None):
         r = n - k
         if poly.bit_length() - 1 != r:
-            raise ValueError(f"cyclic ({n},{k}): generator {poly:#x} has degree {poly.bit_length()-1}, need n-k={r}")
+            raise ValueError(_s.cyclic_generator_has_degree_need_n(n=n, k=k, poly=poly, poly_bit_length=poly.bit_length() - 1, r=r))
         if pmod(1 << n | 1, poly) != 0:
-            raise ValueError(f"cyclic ({n},{k}): {poly:#x} does not divide x^{n}+1")
+            raise ValueError(_s.cyclic_does_not_divide_x(n=n, k=k, poly=poly))
         if not 0 <= shorten < k:
-            raise ValueError(f"cyclic ({n},{k}): can't shorten by {shorten}")
+            raise ValueError(_s.cyclic_can_t_shorten_by(n=n, k=k, shorten=shorten))
         p = np.array([[(pmod(1 << (r + k - 1 - i), poly) >> (r - 1 - j)) & 1 for j in range(r)] for i in range(k)], dtype=np.uint8)
         if extend: # Overall parity: of the message bit and its parity row
             p = np.concatenate((p, ((1 + p.sum(axis=1)) % 2)[:, None]), axis=1)

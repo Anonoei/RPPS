@@ -6,10 +6,28 @@ Each is read where it is used, so a change takes effect at the next call. It hol
 workers read this file. What never changes (a standard's numbers, a value a C++ kernel holds) stays beside its code.
 """
 
+class product: # rpps.analysis.code.block.product
+    HOLD = 0.9 # Share of an axis's words that must check
+    NOISY = 0.7 # The share where nothing holds at HOLD: a bit error in 300 spoils a sixth of 64-bit words
+    MAX_AXIS = 256 # Longest row tried
+    MAX_PARITY = 16 # Longest axis taken for a single parity bit
+    MAX_BLOCKS = 16 # Most blocks a frame
+    SHIFT = 2 # Bits the code may start off the payloads' start, and fill them short or over
+    LINES = 2048 # Words of an axis tested
+    BLOCKS = 64 # Blocks looked at
+    MAX_GAP = 512 # Most bits of a repeated frame that are not its code (the unique word)
+    IDLE = 0.995 # Share of decoded bits that are one value when they are idle data, a scrambler taken off
+
 class linear: # rpps.analysis.code.block.linear
+    SYSTEMATIC_N = 256 # A known block length from which a code the rank search did not solve is tried as a systematic one
     EXTRA = 48 # Rows beyond the row length
     LOW_RATE = 4 # Codes of rate under 1/LOW_RATE get the looser fill tests
+    CHECKS_Z = 8.0 # A blind block code's checks: how far from chance they must hold over the stream's words
     THREADS = 4  # Ranks worked out at once (the lengths and offsets tried); 1: in turn
+    IDLE_DEGREE = 64 # A blind code gives way to a recurrence shorter than this in the differentially decoded bits
+
+class scrambler: # rpps.analysis.sequence.scrambler
+    RESTARTS = 24 # known_search: places a sequence may start again, of those that fit best, its seed is tried at
 
 class rs: # rpps.analysis.code.block.rs
     COMMON = (255, 204, 208, 207, 219, 225, 146, 126, 194, 160, 120) # DVB, ATSC, IESS-308/309/310, DSS, CCSDS (255), ...
@@ -49,10 +67,12 @@ class frames: # rpps.analysis.framing.frames
     MULTIPLE = 0.5 # bits.frame_length: a multiple of a shorter length this much as strong is dropped
     PLAIN_TOP = 8 # Lags `comb_lags` also takes by their own correlation alone
     FOLD_WIDTHS = (32, 64, 128, 256) # `fold`'s box widths: a short word stands out at the narrow, a long one at the wide
+    WORD_OVER = 0.15 # `find`: where the other positions are coherent too, a word is one only when this much more coherent than they are
     FOLD_OVER = 2.0 # `find` takes `fold`'s word over the per-position run's where its length x coherence over the floor is this much more
 
 class marked: # rpps.analysis.framing.marked
     MAX_ERRORS = 2 # Bit errors a marker may have and still be one
+    SHORT_CHANCE = 1e-3 # A marker seen twice says frames may be cut short only where two hits by chance are rarer
     MIN_MARKER = 16 # Markers shorter than this match random bits too often to frame anything
     WORDS = 16 # Codewords a code hypothesis is scored on (at most)
 
@@ -144,14 +164,17 @@ class fsk: # rpps.analysis.modulation.fsk
     ENVELOPE = 1.25 # E|x|^4/(E|x|^2)^2 in band over this: not constant envelope (8PSK RRC 0.35 is ~1.3-1.6)
     REPEAT = 0.2 # A tone the same as the one before this much more often than 1/M: sampled at twice the rate
     SPLIT = 2.5 # Width a cluster must shrink by when split for its halves to be two tones
-    ISI_GAUSSIAN = 0.06 # Neighbours pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
+    ISI_GAUSSIAN = 0.06 # Neighbors pulling a symbol this far (tone spacings) off its tone: a pulse longer than a symbol
 
 class signalfile: # rpps.analysis.signalfile (a stream followed)
     OVERLAP = 0.3  # A box is a signal's when the share of their two bands together that both cover is this much
     INSIDE = 0.8   # ... a piece of it when this much of the box is in its band
     STEADY = 0.8   # A piece found in this share of the last LOOKS surveys is a carrier of its own
     LOOKS = 30     # (3 s of them: settings.monitor.PERIOD)
-    EXTENT = 0.05  # How far a signal's offset and width move towards each box of it
+    EXTENT = 0.05  # How far a signal's offset and width move toward each box of it
+    TOGETHER = 0.2 # A steady piece is a carrier of its own when its signal was boxed whole in this share of the piece's looks (a tone
+                   # on a wide signal is there with it; an FM station's carrier while its audio is quiet is there instead of it),
+    ALONE = 150    # ... or when its signal has not been boxed whole for this many surveys (15 s)
 
 class monitor: # rpps.analysis.monitor
     SPECTRUM_EVERY = 0.1  # Seconds of the stream between the spectrum's rows (spectrum.jsonl)
@@ -170,8 +193,16 @@ class monitor: # rpps.analysis.monitor
     BLOCK = 0.02       # Seconds of samples a block of the stream holds, at least (a block of 65536 is 0.7 ms at 100 MS/s)
     QUEUE = 2.0        # Seconds of the stream the reader may be ahead of the processing (a radio is read whatever the processing does)
     PERIOD = 0.1       # Seconds of the stream between looks at the survey
+    BURST_SNR = 6.0    # A burst this strong [dB in its band]
+    BURST_LEAST = 0.002 # ... and this long [s] is identified from, though its signal is in too few looks to be there
+    BURSTS = 32        # A signal's newest stretches on kept, to tell one seen again from a new one
     CLOCK = 5.0        # Seconds of the stream between the "clock" lines of status.jsonl (the page's clock when nothing else changes)
-    HOLD = 2.0         # Seconds a signal not found again stays
+    HOLD = 2.0         # Seconds a signal not found again stays, until its profile says more (HOLD_BY)
+    HOLD_BY = {"continuous": 1.0, # ... and after: by the "emission" of its link's access (rp.links). One that is always on is gone when it is off,
+               "burst": 4.0,      # one of bursts is quiet between them,
+               "either": 5.0}     # and a push-to-talk channel between overs
+    FLAP = 15.0        # A signal back within this many seconds of being gone is at the threshold: its hold doubles each time,
+    FLAP_HOLD = 30.0   # ... up to this many seconds (not where `hold` is given). Away for longer, it has its usual hold again
     CAPTURE = 1.0      # Seconds of a signal before it is identified, and identified from
     STALE = 10.0       # Seconds a receiver may give nothing good before its signal is identified again (0: never)
     MARGIN = 0.5       # Seconds of samples held past CAPTURE (a file)
@@ -201,17 +232,24 @@ class monitor: # rpps.analysis.monitor
     BEHIND = 5         # Checks in a row with a receiver losing LOSS of the stream before a signal is pruned
     LOSS = 0.1         # ... that much of it: less, and receiving one signal fewer would lose more than it saves
     RESUME = 30.0      # Seconds keeping up before a pruned signal is let back (doubled when that proves too many)
-    SKIRT = 3.0        # A box holding one on its centre and at most this many times as wide is that one's skirt
+    STEADY = 0.95      # A signal on this share of the time, and found in this share of the looks, is not cut short of its quiet
+    TRIM_WINDOW = 2e-4 # A signal's channel is cut short of its quiet: power over windows this long [s],
+    TRIM_RISE = 2.0    # ... on where this many times the median window's (the noise: a signal is on less than half),
+    TRIM_LEAST = 16    # ... or this many samples if that is more,
+    TRIM_MARGIN = 2e-3 # ... with this much [s] of quiet kept each side of a burst, and no more between bursts than two of them
+    SIDE_DB = 15.0     # A box this far under a neighbor [dB of SNR] and on just when it is, is a line of its spectrum
+    SKIRT = 3.0        # A box holding one on its center and at most this many times as wide is that one's skirt
     CLICK_SPAN = 0.9   # Bursty boxes spanning this much of the sample rate, end to end,
     CLICK_FILL = 0.5   # ... this much of it theirs,
     CLICK_DB = 10.0    # ... each under this [dB, in its band]
     CLICK_ALIKE = 4.0  # ... and as strong as each other to this [dB], on at the same times: a click, not signals
     CLICK_RISE = 0.2   # or: where the whole band stands this much over its floor while a bursty box is on (power, as a share),
     CLICK_OVER = 4.0   # ... a box no more than this [dB] over that rise is part of it
-    CENTRED = 0.1      # Of the narrower's width: how far apart two centres are for that
+    CENTRED = 0.1      # Of the narrower's width: how far apart two centers are for that
     KEEP_SAMPLES = 1 << 22 # keep: the most of a signal's channel written for it, the newest (32 MB)
     KEEP_SIGNALS = 500 # ... and the signals written for, the first ones (a long run over Wi-Fi makes thousands)
     TRIAL_GOOD = 3     # Messages not failed, more than those failed, for a profile already received to take a new signal
+    HOP_GOOD = 1       # ... and for one that changes channel between packets: checks passed, none failed
     PRESENT = 0.7      # Share of the looks over CAPTURE that must find a signal (not held stale) before it is identified
 
 class pm: # rpps.analysis.modulation.pm
@@ -243,24 +281,37 @@ class run: # rpps.analysis.identify.capture._run
     SAMPLE_BYTES = 100    # ... a sample it reads
 
 class framed: # rpps.analysis.identify.capture._framed
+    KEYED_BIN = 1e3    # `_verify.keyed_band`: the spectra's bins [Hz], about,
+    KEYED_FRAMES = 8   # ... the fewest frames wholly on, and wholly off,
+    KEYED_FLOOR = 10   # ... the percentile of the bins taken for the floor where too few are wholly off,
+    KEYED_MOST = 2048  # ... the most read of either,
+    KEYED_SMOOTH = 4e3 # ... smoothed over this [Hz],
+    KEYED_DB = 2.0     # ... a bin switches with the box when it rises this much [dB] while it is on,
+    KEYED_GAP = 1.0    # ... a run this near (x the wider) is the signal's other tone,
+    KEYED_WIDER = 1.5  # ... and the box is asked about again when what switches is this many times its width
     EDGE = 0.002 # The width of a candidate channel's skirt, x its bandwidth (`shipped`)
     VERIFIED = 2 # Frames a step's check must pass (and pass a tenth of the time or more) for the step to count as verified
     NEAR_TRIES = 8 # Profiles holding more than the code found that are run to be proved (identify.near), those adding least first
+    CHANCE = 0.01 # A step that tries many hypotheses verifies only on passes noise would give less often than this
     REFUTED = 3 # Frames a step's check must fail, passing under a tenth as often, for the step to count against the profile
     SYNCS = 4     # Frames a profile's sync word must be found for, none of its checks saying either way, to be guessed
     SYNC_BITS = 32 # A shorter sync word is found in noise too often to say anything
     BUILT = 128 # Profiles identify keeps built from one search to the next (the last used), while their definitions are unchanged
     REACH = 500e3 # Hz: how far a profile's "reach" param (the carrier offsets it searches) is widened for a profile that found no sync in its channel
+    TONE = 0.25 # a band found under this x the box's width, the box within a profile's channel, is a tone of the box's signal
     WIDER = 2.0 # On a box a linear chain holds cleanly, no profile whose channel is more than this x the box is tried
 
 class measures: # rpps.analysis.identify.capture._measures
+    SUBSET = 0.85 # Symbols of a reading on as few of its points as a smaller constellation has, at or past this share: that
+                  # constellation on a larger grid, not the larger one (8QAM on 16QAM's: 0.95 at 13 dB; 16QAM's own: 0.5)
+    SMALLER = {"16qam": "8qam"} # {a constellation read: the one its symbols are read as where they sit on that few points}
     RATE_WIDTH = 0.85 # A signal narrower than this times its symbol rate wasn't timed at its rate
     STRONG = 0.1      # A code re-encoding under this times a wrong code's mismatch confirms the rate it was found at
     ESN0_GAP = 1.5 # dB: a linear carrier, locked, measures the Es/N0 its band's SNR gives to within about 1 dB (carriers on air
                    # that decode cleanly come in 0.5-1 dB under; this leaves the band estimate a little room). Further under it,
                    # the symbols don't sit on this constellation: not linear, a wrong rate, or carriers on top of each other
     NEAR = 2**20 # Channel samples kept for rpps.analysis.spectrum.waveform
-    PM_OFFSET = 0.25 # A residual carrier this far (of the signal's width) from its centre isn't one: PM is symmetric about it
+    PM_OFFSET = 0.25 # A residual carrier this far (of the signal's width) from its center isn't one: PM is symmetric about it
     CARRIER_SHARE = 0.01 # Power share of the strongest spectral bin (of 8192) worth a residual-carrier analysis
     SYMS = 2**18 # Tracked symbols kept for rpps.analysis.framing.frames
 
@@ -276,16 +327,40 @@ class tone: # rpps.analysis.identify.capture._tone
     PFA = 1e-9 # Chance of noise (or the signal's own spectrum, taken as noise) showing one that strong
     STRENGTH = 20.0 # A line's power over the floor around it, at least
 
+class broadcast: # rpps.analysis.identify.capture._broadcast
+    RATE = 240e3 # Sample rate a box is demodulated at [Hz], or the capture's where that is less
+    MIN_RATE = 100e3 # A capture under this rate is not looked at
+    SECONDS = 0.25 # Capture looked at, from its start
+    WIDEST = 300e3 # Wider boxes are not centers of a station [Hz]
+    NFFT = 8192 # Points of the discriminator's spectrum
+    PILOT = 19e3 # The stereo pilot [Hz]
+    PILOT_HZ = 50.0 # How far off it may read
+    GUARDS = ((16e3, 18.5e3), (19.5e3, 22e3)) # What the multiplex leaves empty beside it [Hz]
+    PILOT_DB = 20.0 # The pilot over the guard bands, at least (stations: 25-46 dB; other signals: 6 at most)
+    WIDTH = 200e3 # A station's width, as a signals file has it [Hz]
+    SAME = 25e3 # Centers this near are one station [Hz]
+    REACH = 125e3 # A station's half width [Hz]: HD Radio's sidebands start past it
+
 class result: # rpps.analysis.identify.capture._result
     CHANNEL = 1.3 # The channel `demod` gives a profile of open rate, x the signal's width (its pulse skirts reach past it)
     OFFSET = 1e-4 # `symbol_steps` shifts a signal further off than this, x its symbol rate
     SPS = 4 # and decimates down to this many samples a symbol, or the least above it
     OFDM_ROOM = 1.1 # OFDM's FFT is a power of two holding this much more than the occupied width
     OFDM_SIZE = 16 # and this many carriers at least
-    OFDM_OFFSET = 0.05 # A centre offset under this share of the carrier spacing is left
+    OFDM_OFFSET = 0.05 # A center offset under this share of the carrier spacing is left
     RATIO = 1000 # Largest denominator of a resampling
     PASSBAND = 0.9 # A filter that leaves less than this share of the rate has what is outside it left out of searches
     MIN_PAYLOAD = 64 # Payload symbols (frames together) under which a frame's content is not looked into
+
+class segments: # rpps.analysis.framing.segments
+    MAX_HEADER = 6 # Most bytes of header before a fragment's data
+    MIN_JOINED = 4 # IPv4 packets from several fragments each before it is taken
+    SHARE = 0.6    # Share of the joined messages that must be IPv4 packets
+
+class compression: # rpps.analysis.framing.compression
+    MAX_HEADER = 4 # Most bytes of link header before the compressed packet, where identify looks for one
+    MIN_PACKETS = 4 # Fewest packets rebuilt for a definition to be named
+    SHARE = 0.5 # ... and the fewest, of those given
 
 class checksum: # rpps.analysis.framing.checksum
     TAILS = 5 # Tail lengths tried: 0 .. TAILS - 1 bits after the field (a stop pulse)
@@ -363,7 +438,7 @@ class read: # rpps.analysis.survey.read
                        # of the smoothed spectrum deep or more (carriers side by side with a notch between; lower cuts
                        # more true carriers apart, and adds false boxes)
     CUT_NEAR_HZ = (3e3, 6e3, 12e3, 24e3) # the scales a thing's line is read at: its core is the mean of the spectrum eroded over
-                       # this half-width and over CUT_FAR times it (a notch between neighbours shows as a valley), the
+                       # this half-width and over CUT_FAR times it (a notch between neighbors shows as a valley), the
                        # spectrum smoothed over this and a bin (8 bins and 4 times it: a carrier of 150 kHz; 49 kHz
                        # carriers of a comb need the finer ones)
     CUT_HELD = (5, 0.1) # a thing others stand on is cut (where none stands) when it holds this many or fewer, covering this share
@@ -416,3 +491,28 @@ class region: # rpps.analysis.survey.region
     RATE = 8.0 # The rate a band taken out is brought to, in its widths (searches read 34 of 40 cuts at 4, 39 at 8)
     RATIO = 1000 # Largest denominator of the resampling
     SPS = 4 # Samples a symbol taken of a band taken out, where the capture's would leave under half that
+
+class figures: # rpps.analysis.figures
+    TRACES = 400      # Traces of an eye
+    FLOOR = 5         # The percentile of the smoothed power taken for the noise's level
+    OVER = 2.5        # Times that level, a sample of a signal's has at least
+    SILENT = 1e-6     # Of the high (95th percentile) smoothed power, under which samples are nothing at all
+    AT_ONCE = 1 << 18 # Distances worked out at once between symbols and a constellation's points
+    SMOOTH = 32       # Samples the power is smoothed over to tell signal from noise
+    QUIET = 0.25      # Of an eye's trace, the most that may be under ON
+    CONSTANT = 1.15   # E|x|^4/E|x|^2^2 under which an envelope is constant
+    PEAK = 3.0        # Standard deviations over the median a peak of an autocorrelation is
+    SETTLED = 32      # Lags in a row an autocorrelation is down for, before a peak may be a repeat
+    FRAMES = 4096     # Spectra of a persistence plot, at most
+    RANGE = 90.0      # dB a persistence plot spans, at most
+    LONGEST = 1 << 20 # Samples a spectrum of lines is made of, at most
+    NEAR_DC = 0.002   # Of the sample rate, from 0: not looked at for a symbol rate
+    LINE_DB = 15.0    # dB over the median level about it a line is
+    FLOORS = 128      # Stretches of a spectrum each given its own median level
+    SYMBOLS = 600     # OFDM symbols of a resource grid, at most
+    JOIN = 0.0005     # Seconds of silence inside one burst, at most
+    CHANNEL = 0.5     # Of a burst's width: bursts nearer than this are on one channel
+    BINS = 1 << 14    # Steps of time the bursts' repetition is read in
+    APART = 0.3       # The correlation a lag is under once it is past the bursts themselves
+    REPEATS = 0.35    # and the least a period's is
+    NEARLY = 0.85     # A shorter lag this near the best is the period

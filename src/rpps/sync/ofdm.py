@@ -7,10 +7,13 @@ from typing import NamedTuple
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
 from ..base.control import anchor
-from . import track
 from ..math.fft import fft, ifft
+from . import track
+
+_s = _strings.of(__name__)
 
 
 class CPSync(Stage):
@@ -131,12 +134,12 @@ def cp_modes(x, modes, symbols=32):
         est = stage._estimate(seg, 0) if len(seg) >= 2*(n_fft + n_cp) else None
         scores[(n_fft, n_cp)] = 0.0 if est is None else float(est[3])
     if not scores:
-        raise ValueError("cp_modes: no mode to try")
+        raise ValueError(_s.cp_modes_no_mode_to_try())
     return max(scores, key=scores.get), scores
 
 
 class SymbolHit(NamedTuple):
-    """`find_symbol`'s: params (the identities it was found with), offset (Hz: where the map's centre is, from the
+    """`find_symbol`'s: params (the identities it was found with), offset (Hz: where the map's center is, from the
     capture's), start (s: where the symbol's prefix starts, in the first `period` when folded), score (its correlation
     peak over the median one)"""
     params: dict
@@ -152,7 +155,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
                                    part="primary")
 
     x at Fs [Hz] (over the map's rate, n_fft x `spacing` [Hz]); map: a definition's name (rp.symbol.load_map), params
-    its parameters; ids: {parameter: values}, every combination tried; offsets [Hz]: where the map's centre may be,
+    its parameters; ids: {parameter: values}, every combination tried; offsets [Hz]: where the map's center may be,
     from x's (a grid finer than a subcarrier's quarter: a symbol's correlation falls off over a fraction of one).
     symbol: the symbol of the map looked for (default: `OFDMFrameSync`'s, the one with the most known cells).
     The capture is transformed once; at each offset its map-wide band is cut out at the map's rate, and the symbol's
@@ -161,6 +164,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
     whole capture at once. Returns [SymbolHit] best first, one for each (identities, offset). Noise gives a score of
     about 3 to 5 folded over a few periods (the peak of many draws over their median), more unfolded"""
     from itertools import product
+
     from ..symbol.resource import load_map
     x = np.asarray(x, np.complex128)
     n, Fs = len(x), float(Fs)
@@ -175,7 +179,7 @@ def find_symbol(x, Fs, map, spacing, offsets, ids=None, period=None, symbol=None
     N = load_map(map, **params, **combos[0]).n_fft
     rate = N*float(spacing)
     if rate > Fs:
-        raise ValueError(f"find_symbol: x at {Fs:g} S/s is under the map's {rate:g}")
+        raise ValueError(_s.find_symbol_x_at_s_s(fs=Fs, rate=rate))
     M = int(round(n*rate/Fs))
     F = M*Fs/n # (the rate cut to: the map's within a part in M)
     X = fft(x)
@@ -229,7 +233,7 @@ class PilotAlign(Stage):
         self.period = m.pattern_period()
         self.window = int(window) if window else max(2*self.period + 2, 8)
         if self.window <= self.period:
-            raise ValueError(f"PilotAlign: a window of more than the pattern's {self.period} symbols")
+            raise ValueError(_s.pilotalign_a_window_of_more_than(period=self.period))
         self.lags = sorted({1, self.period})
 
     def __str__(self):
@@ -298,7 +302,7 @@ class PilotAlign(Stage):
 
 
 class OFDMWordSync(Stage):
-    """OFDM frames found by a word sent differentially in time on some carriers (a signalling channel's synchronizing
+    """OFDM frames found by a word sent differentially in time on some carriers (a signaling channel's synchronizing
     word): carrier values, n_fft per OFDM symbol, in; the same out from the first symbol of a frame
 
         frames = grid + rp.sync.OFDMWordSync("isdbt/mode1", ["0011010111101110", "1100101000010001"], args=...)
@@ -311,7 +315,7 @@ class OFDMWordSync(Stage):
     in order (from any of them), accepted from `gate` (1: clean; about 0 on noise). Output starts there (`start`
     "any"), or at the first frame of words[0] at or after it ("first": a superframe), and the lock is held for the
     stream. `where`: an expression the first frame read must also satisfy, over `b`, the bits (0 / 1, b[i] the change into
-    symbol i) of `span` frames from it, and `values` (the frame number a signalling word carries, to start a longer
+    symbol i) of `span` frames from it, and `values` (the frame number a signaling word carries, to start a longer
     frame): from the start found, the next ones that begin with the same word are tried until it holds. Block cuts do not
     change the output.
     Estimates in stream.est[name]: found, start (symbols into the stream), metric."""
@@ -321,9 +325,9 @@ class OFDMWordSync(Stage):
                  values=None, **params):
         from ..symbol.resource import load_map
         if start not in ("any", "first"):
-            raise ValueError(f"OFDMWordSync: start is \"any\" or \"first\", not {start!r}")
+            raise ValueError(_s.one_of(what="OFDMWordSync: start", choices=('any', 'first'), got=start))
         if where is not None and start != "first":
-            raise ValueError("OFDMWordSync: `where` is tried on frames of words[0]: start \"first\"")
+            raise ValueError(_s.ofdmwordsync_where_is_tried_on_frames())
         self.start = start
         self.where, self.span, self.values = where, int(span), dict(values or {})
         m = self.map = load_map(map, **params)
@@ -334,7 +338,7 @@ class OFDMWordSync(Stage):
         self.bins = m.bins[np.unique(np.concatenate(used))]
         L = len(self.words[0]) if self.words else 0
         if not L or any(len(w) != L for w in self.words) or not len(self.bins) or self.at < 1 or self.frame < self.at + L:
-            raise ValueError("OFDMWordSync: words of one length, in a frame from symbol 1 on, and data cells to carry them")
+            raise ValueError(_s.ofdmwordsync_words_of_one_length_in())
 
     def __str__(self):
         return f"OFDMWordSync({self.map.name})"
@@ -427,11 +431,11 @@ class OFDMFrameSync(Stage):
         from ..symbol.resource import load_map
         m = self.map = load_map(map, **params)
         if not m.frame:
-            raise ValueError(f"OFDMFrameSync: {m.name} has no frames (a burst's preamble is rp.sync.Preamble's)")
+            raise ValueError(_s.ofdmframesync_has_no_frames_a_burst(m_name=m.name))
         if symbol is None:
             symbol = max(range(m.frame), key=lambda l: (len(m.symbol(l).training), len(m.symbol(l).pilots), -l))
         if not len(m.symbol(symbol).pilots):
-            raise ValueError(f"OFDMFrameSync: symbol {symbol} of {m.name} holds nothing known")
+            raise ValueError(_s.ofdmframesync_symbol_of_holds_nothing_known(symbol=symbol, m_name=m.name))
         self.symbol = int(symbol)
         self.ref = m.waveform(self.symbol).astype(np.complex128)
         self.at = m.offset(self.symbol)

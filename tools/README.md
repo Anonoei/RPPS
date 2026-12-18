@@ -50,6 +50,7 @@ one GPU can slow another.
 | Script | What it measures |
 |---|---|
 | `bench_fec.py` | BER and FER of the main codes; the Eb/N0 each needs |
+| `bench_snr.py` | each profile in noise and off frequency: frames received against Es/N0 and carrier offset, bit errors against theory, charts |
 | `bench_cpm.py` | the CPM receiver: bit errors against Eb/N0, and speed |
 | `bench_effort.py` | per effort level, the lowest Es/N0 each chain decodes at, and how fast |
 | `bench_modclass.py` | the lowest Es/N0 each modulation detector names each constellation at |

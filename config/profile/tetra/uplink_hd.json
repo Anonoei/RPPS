@@ -4,38 +4,54 @@
     "a mobile's 231-symbol burst of a traffic slot, pi/4-DQPSK at 18 ksym/s, root raised cosine 0.35:",
     "tail bits, 216 scrambled bits (block 1), the 22-bit normal training sequence, 216 scrambled bits (block 2), tail",
     "bits. Training sequence 2: each block is a half-slot SCH/HD (or STCH) block of 124 information bits ((216, 101)",
-    "interleaver). The MAC PDU's fields are not read, and a traffic channel (speech or circuit data, the same training",
-    "sequence 1) is not decoded: it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended colour",
-    "code (its synchronization burst gives them). The burst is found by its training sequence's waveform, so the",
-    "capture is one channel at `sps` samples per symbol"
+    "interleaver). A traffic channel (speech or circuit data, the same training sequence 1) is not decoded:",
+    "it fails the block code. `mcc`, `mnc` and `cc` are the base station's extended color code (its synchronization",
+    "burst gives them). The burst is found by its training sequence's waveform, so the capture is one channel at `sps`",
+    "samples per symbol"
   ],
   "ref": "ETSI EN 300 392-2 8.2, 8.3.1.4.3, 9.4.4.2.1",
   "tags": ["tetra"],
+  "link": {
+    "access": "tdma",
+    "role": "return",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none",
+    "pairs": ["tetra/downlink", "tetra/downlink_f", "tetra/downlink_hd", "tetra/downlink_sync"]
+  },
   "params": {
     "sps": {"default": 8, "type": "int", "comment": "samples per symbol (18 ksym/s at 144 kS/s: 8)"},
     "mcc": {"default": 0, "identify": false, "comment": "the base station's mobile country code (scrambling)"},
     "mnc": {"default": 0, "identify": false, "comment": "the base station's mobile network code (scrambling)"},
-    "cc": {"default": 0, "identify": false, "comment": "the base station's colour code (scrambling)"}
+    "cc": {"default": 0, "identify": false, "comment": "the base station's color code (scrambling)"}
   },
   "requires": {"baud": "18000", "Fs": "baud*sps", "bw": "25e3", "min_bw": "bw/4", "min_samples": "Fs*30e-3"},
   "steps": [
     {"signal": "lowpass", "cutoff": 20000.0, "transition": 8000.0, "atten_db": 40},
-    {"sync": "burst", "factor": 5.0, "win": 8, "min_s": 0.009, "max_s": 0.02, "gap_s": 0.002, "lead": 160, "tail": 4},
+    {
+      "sync": "burst",
+      "min_s": 0.009,
+      "max_s": 0.02,
+      "gap_s": 0.002,
+      "lead": 160,
+      "tail": 4,
+      "tune": {"factor": 5.0, "window_samples": 8}
+    },
     {
       "sync": "preamble",
       "id": "train_wave",
-      "name": "train_wave",
-      "sequence": "tetra_normal_training_2",
+      "word": "tetra_normal_training_2",
       "gate": 0.5,
       "correct": true,
-      "offset": {"expr": "-110*sps"}
+      "offset_samples": {"expr": "-110*sps"}
     },
     {"wave": "shape", "pulse": "rrc/0p35"},
     {"sync": "timing", "method": "known", "anchor": "train_wave"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequence": "tetra_normal_training_2",
+      "word": "tetra_normal_training_2",
       "before": 110,
       "length": 231,
       "threshold": 0.6
@@ -60,8 +76,8 @@
             "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 216}
           },
           {"code": "interleave", "id": "deinterleave_1", "name": "block/tetra", "args": {"n": 216, "a": 101}},
-          {"code": "conv", "id": "conv_1", "name": "tetra_rcpc/2_3"},
-          {"link": "header", "id": "mac_1", "name": "tetra_mac", "args": {"bits": 124}}
+          {"code": "fec", "id": "conv_1", "name": "tetra_rcpc/2_3"},
+          {"link": "header", "id": "mac_1", "name": "tetra_mac_ul", "args": {"bits": 124}}
         ],
         "sch_hd2": [
           {
@@ -71,8 +87,8 @@
             "args": {"mcc": {"param": "mcc"}, "mnc": {"param": "mnc"}, "cc": {"param": "cc"}, "period": 216}
           },
           {"code": "interleave", "id": "deinterleave_2", "name": "block/tetra", "args": {"n": 216, "a": 101}},
-          {"code": "conv", "id": "conv_2", "name": "tetra_rcpc/2_3"},
-          {"link": "header", "id": "mac_2", "name": "tetra_mac", "args": {"bits": 124}}
+          {"code": "fec", "id": "conv_2", "name": "tetra_rcpc/2_3"},
+          {"link": "header", "id": "mac_2", "name": "tetra_mac_ul", "args": {"bits": 124}}
         ]
       }
     }

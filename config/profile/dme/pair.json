@@ -13,6 +13,14 @@
   ],
   "ref": "ICAO Annex 10 Vol I 3.5.4.1; MIL-STD-291C (TACAN); pair timing as cited in public sources, the standard text not read",
   "tags": ["dme", "tacan"],
+  "link": {
+    "access": "random",
+    "role": ["return", "forward"],
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 1, "comment": "samples per chip (half-microsecond): 1 at 2 MS/s"},
     "pair": {
@@ -37,13 +45,12 @@
     {"wave": "shape", "pulse": "rect/symbol"},
     {"sync": "timing"},
     {"symbol": "constellation", "shape": "OOK"},
-    {"sync": "delimit", "id": "preamble", "sequence": {"param": "pair"}, "errors": 3, "keep": true},
-    {"code": "marker", "id": "marker", "sequence": {"param": "pair"}},
+    {"sync": "find_word", "id": "preamble", "word": {"param": "pair"}, "errors": 3},
     {"link": "header", "id": "frame", "name": "dme"}
   ],
   "controls": {
-    "preamble": {"drive": {"marker": {"frame": "frame"}, "frame": {"frame": "frame"}}},
-    "frame": {"on": "tx", "default": {}, "drive": {"marker": {"frame": "frame_bits"}}}
+    "preamble": {"drive": {"frame": {"frame": "frame"}}},
+    "frame": {"on": "tx", "default": {}, "drive": {"preamble": {"frame": "frame_bits"}}}
   },
   "variants": {
     "columns": ["name", "params.pair", "comment"],

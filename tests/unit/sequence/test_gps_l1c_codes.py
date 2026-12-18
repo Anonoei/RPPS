@@ -3,7 +3,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.gps_l1c import RANGING, OVERLAY
+from support.gps_l1c import OVERLAY, RANGING
+
 
 def _octal(bits):
     """Bits as octal digits, padded on the left to a whole number of digits"""

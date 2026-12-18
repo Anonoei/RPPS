@@ -3,9 +3,10 @@ import pytest
 
 import rpps as rp
 from rpps.math import GF
-from rpps.math.gf2 import nullspace, systematic
-from rpps.math.prob import logsumexp, deviance_z, z_critical
 from rpps.math.bits import reflect
+from rpps.math.gf2 import nullspace, systematic
+from rpps.math.prob import deviance_z, logsumexp, z_critical
+
 
 @pytest.mark.parametrize("m,poly", [(4, 0x13), (8, 0x11D), (16, 0x1002D)])
 def test_gf_field_axioms(m, poly, rng):
@@ -131,7 +132,7 @@ def test_rs_decoding_is_fast(rng):
     bad = inject(cw, 8, rng)
     t0 = time.time()
     rs.decode(bad.reshape(-1), symbols=True)
-    assert time.time() - t0 < 5 # The vectorised Chien search: about 0.3 s here, the scalar loop took 7 s
+    assert time.time() - t0 < 5 # The vectorized Chien search: about 0.3 s here, the scalar loop took 7 s
 
 def test_bits_base2_base10_round_trip():
     rows = rp.math.bits.to_base2(4)

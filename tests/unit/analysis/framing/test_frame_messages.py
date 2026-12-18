@@ -4,6 +4,7 @@ import pytest
 
 from rpps.analysis.framing import messages
 
+
 def bits(a):
     return np.unpackbits(np.asarray(a, np.uint8)).astype(bool)
 

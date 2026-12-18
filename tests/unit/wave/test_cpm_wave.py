@@ -294,8 +294,8 @@ def test_profiles(name):
 
 def test_a_step_read_on_its_laurent_approximation():
     """`"receive": "laurent"` turns the samples back pi h a symbol (GMSK: a quarter turn) and transmits the modulator"""
-    from rpps.profile.profile import Profile
     from rpps.errors import ConfigError
+    from rpps.profile.profile import Profile
     p = Profile("t", {"steps": [{"wave": "cpm", "name": "gmsk/gsm", "sps": 4, "receive": "laurent"}]})
     x = (np.ones(64)*np.exp(1j*np.pi/2*np.arange(64)/4)).astype(np.complex64)
     y = p.rx()(rp.Data(x, Fs=4.0, sps=4, flush=True))

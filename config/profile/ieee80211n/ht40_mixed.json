@@ -1,7 +1,7 @@
 {
   "extends": "ieee80211n/ht_mixed",
   "comment": [
-    "IEEE 802.11n HT mixed format, 40 MHz at 40 MS/s, centred between its two 20 MHz halves:",
+    "IEEE 802.11n HT mixed format, 40 MHz at 40 MS/s, centered between its two 20 MHz halves:",
     "ieee80211n/ht_mixed of width 40, on 108 data carriers. L-SIG and HT-SIG are read from the lower half.",
     "The convolutional code's MCS above 300 Mb/s (21-23, 28-31: two encoders) are not read, nor the 20 MHz PPDUs of",
     "one half. Transmitting, as ht_mixed's at rate=40e6"

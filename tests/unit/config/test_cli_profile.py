@@ -1,14 +1,14 @@
 """rpps identify on files that say less or more about themselves, its own definitions, and what it writes"""
 import json
 
-import pytest
 import numpy as np
+import pytest
 
 import rpps as rp
 from rpps import cli
 from rpps._terminal import ProfileTable, columns
-
 from support.signals import shaped
+
 
 def capture(path):
     x, _ = shaped(np.random.default_rng(0), [1, 1j, -1, -1j], 2**14, 4, snr_db=20.0)

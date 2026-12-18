@@ -1,4 +1,4 @@
-"""What a profile needs before it runs (rp.profile.info, catalogue), and rp.profile.Decoder: a selected signal's samples
+"""What a profile needs before it runs (rp.profile.info, catalog), and rp.profile.Decoder: a selected signal's samples
 to a profile's messages"""
 import json
 
@@ -8,6 +8,7 @@ import pytest
 import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
+
 
 def test_every_profile_says_what_it_needs():
     from rpps import _config
@@ -78,6 +79,7 @@ def test_candidates_are_the_variants_that_fit():
 
 from rpps.signal.sample.fractional import fractional_resample
 
+
 def adsb_capture(rng, frames=3):
     p = rp.profile.load("adsb/mode_s", sps=1)
     payloads = [rng.integers(0, 2, 83).astype(bool) for _ in range(frames)]
@@ -93,7 +95,7 @@ def adsb_capture(rng, frames=3):
     return x, payloads, np.array(starts)
 
 def foreign(x, Fs, ratio, shift):
-    """A capture at another rate (Fs*ratio), the signal `shift` Hz off centre, a little noise"""
+    """A capture at another rate (Fs*ratio), the signal `shift` Hz off center, a little noise"""
     y = fractional_resample(x, ratio, Fs)
     y = y*np.exp(2j*np.pi*shift/(Fs*ratio)*np.arange(len(y)))
     rng = np.random.default_rng(9)
@@ -278,7 +280,7 @@ def test_ax25_from_an_fm_channel():
     for i, f in enumerate(pk):
         d = rp.Data(f, Fs=1200.0, sps=1, stream=s, flush=i == len(pk) - 1)
         s = d.stream
-        o = tx(d) # The tones about 0 Hz (transmit leaves out `centre`)
+        o = tx(d) # The tones about 0 Hz (transmit leaves out `center`)
         audio.append(np.asarray(o.data))
     x = np.concatenate([np.zeros(4800, np.complex64)] + audio + [np.zeros(4800, np.complex64)])
     a = np.real(x*np.exp(2j*np.pi*1700/48e3*np.arange(len(x)))) # The audio: the tones at 1200 and 2200 Hz

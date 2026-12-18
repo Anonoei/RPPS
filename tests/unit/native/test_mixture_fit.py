@@ -5,6 +5,7 @@ import pytest
 from rpps.math.prob import mixture_fit
 from support.native import both
 
+
 def _points(M):
     if M == 4:
         return np.exp(1j*(np.pi/4 + np.pi/2*np.arange(4)))

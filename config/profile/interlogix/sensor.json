@@ -1,0 +1,77 @@
+{
+  "comment": [
+    "Interlogix, GE and UTC wireless security sensors, 319.5 MHz:",
+    "on-off keying in chips of 122 us, pulse-distance coded (a 0 is a pulse and one chip off, a 1 a pulse and two",
+    "off): a front pulse, eleven zeros, a start bit and 46 bits (link header `interlogix`), a long pulse before the",
+    "43rd of them and a stop pulse. Transmitting, a message is `id`, `type` and `state`;",
+    "the parity bits and the count of ones are made. The capture is the channel at `sps` samples a chip (65.6 kS/s: 8)"
+  ],
+  "ref": "US patent 5761206, rtl_433 (interlogix.c); checked on recordings",
+  "tags": ["interlogix"],
+  "link": {
+    "access": "random",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 8, "type": "int", "min": 4, "comment": "samples per chip"},
+    "rate": {"default": 8197.0, "type": "float", "comment": "chips a second"},
+    "bw": {"default": 48000.0, "type": "float", "comment": "channel width, Hz"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "bw", "min_samples": "Fs*25e-3"},
+  "loopback": {"bytes": 0, "frames": 3, "fields": {"id": 123456, "type": 10, "state": 513}},
+  "controls": {
+    "message": {
+      "on": "tx",
+      "default": {"id": 0, "type": 10, "state": 0},
+      "drive": {
+        "message": {
+          "id": "id",
+          "type": "type",
+          "state": "state",
+          "spare": {"calc": "0"},
+          "one": {"calc": "1"},
+          "parity_even": {"calc": "1 - popcount((id | type << 20 | state << 24) & 366503875925) % 2"},
+          "parity_odd": {"calc": "1 - popcount((id | type << 20 | state << 24) & 183251937962) % 2"},
+          "ones": {"calc": "bitrev((1 + popcount(id | type << 20 | state << 24)) % 8, 3)"}
+        }
+      }
+    }
+  },
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/4"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.012,
+      "max_s": 0.2,
+      "gap_s": 0.002,
+      "lead": 160,
+      "tune": {"factor": 6.0, "window_samples": 64}
+    },
+    {"wave": "am", "alpha": null},
+    {
+      "sync": "timing",
+      "method": "runs",
+      "unit": [{"expr": "0.88/rate"}, {"expr": "1.12/rate"}],
+      "on": [1, 4, 9],
+      "off": [1, 2, 8],
+      "tune": {"window_s": 0.05}
+    },
+    {"symbol": "constellation", "shape": "OOK"},
+    {"code": "insert", "id": "quiet", "lead": {"word": "0x0000"}, "tail": {"word": "0x0000"}},
+    {"code": "insert", "id": "stop", "tail": {"word": "0b1"}},
+    {"sync": "find_word", "id": "sync", "word": "interlogix_start", "errors": 1, "polarity": false},
+    {
+      "code": "line",
+      "id": "chips",
+      "name": "prefix",
+      "check": false,
+      "words": ["10", "100"],
+      "marks": {"every": 46, "at": 42, "chips": "111"}
+    },
+    {"link": "header", "id": "message", "name": "interlogix"}
+  ]
+}

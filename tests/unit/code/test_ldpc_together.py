@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps import _accel, _batcher
 
+
 def _words(c, rng, count, esn0):
     """`count` random codewords and their LLRs at Es/N0 [dB], BPSK"""
     bits = np.stack([c.encode(rng.integers(0, 2, len(c.info)).astype(bool)) for _ in range(count)])

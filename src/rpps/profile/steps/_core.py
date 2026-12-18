@@ -1,12 +1,14 @@
 """The registry of step kinds and sync methods, and building one step (rpps.profile.steps)"""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from operator import attrgetter
 
-from ... import _config
-from ... import _work
+from ... import _config, _strings, _work
 from ..._config import Key
 from ...base.types import Rep
 from ...errors import ConfigError
+from ...sequence.word import word_literal
+
+_s = _strings.of(__name__)
 
 STAGE, DECODE, ENCODE = "+", "/", "*" # How an operator is applied: data + op, data / op, data * op
 
@@ -46,10 +48,18 @@ class Step:
 
 def _need(spec, key, where):
     if key not in spec:
-        raise ConfigError(f"{where}: needs '{key}'")
+        raise ConfigError(_s.core_needs(where=where, v_key=key))
     return spec[key]
 
 # ---- the keys a step takes (rpps._config.Key)
+
+# The keys that are tuning, in every step that takes them: how the operator works, not what the signal is
+TUNING = frozenset("""gate blend iters blind_iters bw loop_bw misses group gpu min_symbols max_symbols delta grid
+    window_s window_symbols window_samples window_periods window_words window_bits
+    acquire_s acquire_symbols acquire_periods acquire_words acquire_samples
+    hold_symbols hold_samples hold_windows history_samples history_symbols history_runs track_samples
+    slack margin evidence settle quiet percentile tol oversample smooth snr neighbors match minimum ridge damping
+    alpha mu interp decay hysteresis_db shifts factor kp ki maxlog""".split())
 
 KEYS = {}         # (category, kind) -> {key: Key}; a kind not here is not checked
 METHOD_KEYS = {}  # (sync kind, method) -> {key: Key}
@@ -60,7 +70,7 @@ def declare(category, kind, keys, method=None):
     """The keys of a step kind, or of a method of a sync kind: {name: Key or "<type>[!] help"} (see `Key.of`). Checked
     when a profile loads: a missing required key or a value of the wrong type is a ConfigError"""
     table, at = (KEYS, (category, kind)) if method is None else (METHOD_KEYS, (kind, method))
-    table[at] = {k: Key.of(v) for k, v in keys.items()}
+    table[at] = {k: replace(Key.of(v), tune=k in TUNING) for k, v in keys.items()}
 
 def step_keys(category, kind, method=None):
     """{key: Key} a step takes, None when the kind is not declared. method: a sync kind's, whose keys are added; None
@@ -77,10 +87,10 @@ def step_keys(category, kind, method=None):
         for k, v in keys.items():
             have = out.get(k)
             if have is None:
-                out[k] = Key(v.type, v.help, False, v.choices)
+                out[k] = Key(v.type, v.help, False, v.choices, v.tune)
             elif k not in mine and have.type != v.type: # (methods that take a key as other types: all of them are allowed)
                 joined = "any" if "any" in (have.type + "|" + v.type).split("|") else "|".join(dict.fromkeys((have.type + "|" + v.type).split("|")))
-                out[k] = Key(joined, have.help, False, have.choices)
+                out[k] = Key(joined, have.help, False, have.choices, have.tune)
     return out
 
 def _allowed(keys):
@@ -105,10 +115,10 @@ def register_step(category, kind, loads=None, source=None, keys=None):
     keys: the keys the step takes ({"k": "float! the gain"}: `declare`), checked when a profile loads
     """
     if category not in REGISTRY:
-        raise ValueError(f"no step category {category!r} (have {sorted(REGISTRY)})")
+        raise ValueError(_s.no_step_category_have(category=category, sorted_registry=sorted(REGISTRY)))
     def deco(builder):
         if kind in REGISTRY[category]:
-            raise ValueError(f"{category} step {kind!r} is registered already")
+            raise ValueError(_s.step_is_registered_already(category=category, kind=kind))
         REGISTRY[category][kind] = builder
         if loads:
             LOADS[(category, kind)] = (loads, source)
@@ -123,7 +133,7 @@ def register_sync_method(kind, method, keys=None):
     def deco(builder):
         table = METHODS.setdefault(kind, {})
         if method in table:
-            raise ValueError(f"{kind} method {method!r} is registered already")
+            raise ValueError(_s.method_is_registered_already(kind=kind, method=method))
         table[method] = builder
         if keys is not None:
             declare("sync", kind, keys, method)
@@ -151,10 +161,12 @@ def _by_method(kind):
         method = m.get("method")
         table = METHODS.get(kind, {})
         if method not in table:
-            raise ConfigError(f"{kind}: no method {method!r}{_config.suggest(method, table)} (have {', '.join(sorted(table))})")
+            raise ConfigError(_s.no_method_have(kind=kind, method=method, config_suggest_method=_config.suggest(method, table), join_sorted_table=', '.join(sorted(table))))
         st = table[method](m, rep, ctx)
         if st is None: # (the method needs nothing here: "none")
             return [], [], rep
+        if isinstance(st, tuple): # (a method with a transmit side of its own gives the whole step)
+            return st
         from ...base import Stage
         if not isinstance(st, Stage): # A transform (equalize mlse: probes detected to bits, framed transmitting)
             return [(DECODE, st)], [(ENCODE, table[method](m, rep, ctx))], Rep.CHANNEL
@@ -199,6 +211,7 @@ def _class(path, base, cat):
     """The class a "class" step names by module path ("rpps.signal.DCBlock", "mypkg.dsp.Gain"): a subclass of `base`
     whose CATEGORY, when it says one, is the step's"""
     import importlib
+
     from ...base.types import Category
     mod, _, name = str(path).rpartition(".")
     try:
@@ -206,11 +219,10 @@ def _class(path, base, cat):
     except (ImportError, AttributeError):
         cls = None
     if not (isinstance(cls, type) and issubclass(cls, base)):
-        raise ConfigError(f"{cat} class step: {path!r} is not a {base.__name__} class (a module path, e.g. "
-                          f"{'rpps.signal.DCBlock' if base.__name__ == 'Stage' else 'mypkg.link.MyFrame'})")
+        raise ConfigError(_s.class_step_is_not_a_class(cat=cat, path=path, base_name=base.__name__, rpps_signal_dcblock='rpps.signal.DCBlock' if base.__name__ == 'Stage' else 'mypkg.link.MyFrame'))
     own = cls.CATEGORY
     if own is not None and own != Category[cat.upper()]:
-        raise ConfigError(f"{cat} class step: {path} does {own}, not {cat}: name it in a {str(own).lower()} step")
+        raise ConfigError(_s.class_step_does_not_name_it(cat=cat, path=path, own=own, str_own_lower=str(own).lower()))
     return cls
 
 _GIVES = {"symbol": Rep.CHANNEL, "code": Rep.DATA, "link": Rep.PACKETS} # What a transform of each category gives on receive
@@ -219,7 +231,7 @@ def _class_step(kind, spec, rep, ctx):
     """Your own operator, by its class's module path, in the category it does: {"<category>": "class", "class": "mypkg.X",
     "args": {...}}. signal and sync: a Stage, receive only. wave: a Stage on receive, "tx_class" (and "tx_args") the one
     on transmit. symbol, code, link: a Pipe, decoding on receive and encoding on transmit (one of each, from "args")"""
-    from ...base import Stage, Pipe
+    from ...base import Pipe, Stage
     cat = next(k for k in ("signal", "sync", "wave", "symbol", "code", "link") if spec.get(k) == "class")
     path, args = _need(spec, "class", f"{cat} class"), spec.get("args", {})
     if cat in ("signal", "sync", "wave"):
@@ -230,8 +242,7 @@ def _class_step(kind, spec, rep, ctx):
         return [(STAGE, st)], tx, st.GIVES or rep
     cls = _class(path, Pipe, cat)
     if issubclass(cls, Stage): # (a Stage is a Pipe too, but processes rather than encodes and decodes)
-        raise ConfigError(f"{cat} class step: {path} is a Stage, not a Pipe that encodes and decodes: name it in a signal, "
-                          "sync or wave step")
+        raise ConfigError(_s.class_step_is_a_stage_not(cat=cat, path=path))
     rx = cls(**args)
     return [(DECODE, rx)], [(ENCODE, cls(**args))], rx.DECODE_GIVES or _GIVES[cat]
 
@@ -260,48 +271,156 @@ def _sync_method(kind, spec, ctx):
 _SYNC_DEFAULTS = {
     "timing": {"method": "oerder_meyr"}, # first class: block estimation tracked across windows (rpps.sync)
     "carrier": {"method": "mpower"},     # first class likewise
-    "align": {"method": "align"},
-    "puncture": {"method": "reencode"},
-    "pilots": {"method": "ls"},
+    "find_period": {"method": "align"},
+    "puncture_phase": {"method": "reencode"},
     "agc": {"method": "agc"},
     "squelch": {"method": "power"},
-    "frame": {"method": "preamble"},
+    "find_word": {"method": "word"},
     "equalize": {"method": "ls"},        # first class: block least squares per window
-    "delimit": {"method": "word"},
     "ofdm": {"method": "cp"},            # symbol timing; "pilots" and "frame" from a resource map
 }
 
+def word_name(m):
+    """The definition a step's `word` names, None where the word is given inline (or not at all)"""
+    v = m.get("word")
+    return v if isinstance(v, str) and word_literal(v) is None else None
+
 def _word(m, where):
-    """(word, bits, order) a step gives: a `sequence` of type word, or `word` + `bits` (+ `order`) inline"""
-    if "sequence" in m:
+    """(word, bits, order) a step's `word` gives (+ `order`): "0x..." or "0b...", as long as its digits say (or `bits`); a
+    word definition's name; or a whole number, with `bits`"""
+    if name := word_name(m):
         from ... import sequence
-        w = sequence.load(m["sequence"])
+        w = sequence.load(name, **(m.get("args") or {}))
         if not hasattr(w, "bits") or not hasattr(w, "value"):
-            raise ConfigError(f"{where}: sequence {m['sequence']!r} is not a word")
+            raise ConfigError(_s.is_not_a_word(where=where, name=name))
         return w.bits, None, "msb"
-    return _need(m, "word", where), _need(m, "bits", where), m.get("order", "msb")
+    w = _need(m, "word", where)
+    if (n := word_literal(w)) is not None:
+        return w, m.get("bits", n), m.get("order", "msb")
+    if "bits" not in m:
+        raise ConfigError(_s.the_word_needs_bits_its_length(where=where, w=w))
+    return w, m["bits"], m.get("order", "msb")
 
 def _given(spec, keys, **convert):
     """The operator's arguments the step gives (the operator's defaults stand for the rest); convert: {key: function}"""
-    out = {k: spec[k] for k in keys if k in spec}
+    out = {}
+    for k in keys:
+        key, _, arg = k.partition(":") # ("window_s:window": the step's key, the argument it is)
+        if key in spec:
+            out[arg or key] = spec[key]
     out.update({k: f(spec[k]) for k, f in convert.items() if k in spec})
     return out
 
 def _complex(v):
     return complex(v[0], v[1]) if isinstance(v, (list, tuple)) else complex(v)
 
+def tuned(spec):
+    """A step with the settings under its "tune" put beside the others, which is how it is built. One given beside them
+    too stands (a child's change of it)"""
+    if "tune" not in dict.keys(spec):
+        return spec
+    inside = spec["tune"]
+    cat = next((k for k in dict.keys(spec) if k in REGISTRY), None)
+    if cat is None:
+        return spec
+    kind = dict.get(spec, cat)
+    if not isinstance(inside, dict):
+        raise ConfigError(_s.tune_is_the_step_s_tuning(cat=cat, kind=kind, inside=inside))
+    keys = step_keys(cat, kind) if kind in REGISTRY[cat] else None
+    for k in dict.keys(inside) if keys is not None else ():
+        if k not in keys or not keys[k].tune:
+            have = sorted(n for n, v in keys.items() if v.tune)
+            raise ConfigError(_s.not_a_tuning_setting_those_are(cat=cat, kind=kind, k=k, suggestion=_config.suggest(k, have), have=', '.join(have)) if have else _s.not_a_tuning_setting_it_has_none(cat=cat, kind=kind, k=k, suggestion=_config.suggest(k, have)))
+    out = {**dict(dict.items(inside)), **{k: v for k, v in dict.items(spec) if k != "tune"}}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
+# The steps that take the profile's resource map where they name none (`defaults.map`), by their methods (None: the kind
+# has none): those that cannot do without one, and those that take "n_fft" instead where they give that. A step a map
+# would change (sync preamble) names its own
+MAPPED = {("symbol", "carriers"): None, ("symbol", "frame_order"): None,
+          ("sync", "ports"): None, ("sync", "equalize"): frozenset(("pilots",)),
+          ("sync", "ofdm"): frozenset(("cp", "pilots", "frame", "preamble", "word")), ("wave", "ofdm"): None}
+
+def mapped(spec, defaults, overrides=None):
+    """`spec` with the profile's `defaults.map` ("<name>", or {"name", "args"}) as its "map" and "args", where the step is
+    one that takes it and names none; otherwise `spec` itself"""
+    given = defaults.get("map") if defaults else None
+    keys = dict.keys(spec)
+    if not given or "map" in keys or "args" in keys or "n_fft" in keys:
+        return spec
+    cat = next((k for k in keys if k in REGISTRY), None)
+    kind = dict.get(spec, cat) if cat else None
+    if not isinstance(kind, str) or (cat, kind) not in MAPPED:
+        return spec
+    methods = MAPPED[cat, kind]
+    if methods is not None:
+        method = dict.get(spec, "method")
+        for src in ((overrides or {}).get(kind, {}), defaults.get(kind, {}), _SYNC_DEFAULTS.get(kind, {})):
+            method = method or src.get("method")
+        if method not in methods:
+            return spec
+    named = {"map": given["name"], **({"args": given["args"]} if "args" in given else {})} if isinstance(given, dict) \
+        else {"map": given}
+    out = {**dict(dict.items(spec)), **named}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
+def timing_for(spec, after, ctx):
+    """`spec`, the step before `after`, as it is built: a timing step gives a fractionally spaced equalizer behind it
+    (its "sps") that many samples a symbol, where its method can and it doesn't say ("out") itself"""
+    if dict.get(spec, "sync") != "timing" or "out" in dict.keys(spec) or dict.get(after, "sync") != "equalize":
+        return spec
+    sps = dict.get(after, "sps")
+    if not isinstance(sps, int) or sps < 2:
+        return spec
+    method = dict.get(spec, "method")
+    for src in (ctx["overrides"].get("timing", {}), ctx["defaults"].get("timing", {}), _SYNC_DEFAULTS["timing"]):
+        method = method or src.get("method")
+    keys = step_keys("sync", "timing", method) if method in METHODS.get("timing", {}) else None
+    if not keys or "out" not in keys:
+        return spec
+    out = {**dict(dict.items(spec)), "out": sps}
+    return _config.Keys(out, read=spec.read) if isinstance(spec, _config.Keys) else out
+
+def code_kind(step):
+    """What a definition's code step is: "block", "conv" or "words" for a `code fec` by where its name is found ("fec"
+    where the name is not said yet), else its kind; None for a step of another category"""
+    kind = step.get("code")
+    if kind != "fec" or not isinstance(step.get("name"), str):
+        return kind
+    from ...code.coding import fec_folder
+    try:
+        return fec_folder(step["name"])
+    except (FileNotFoundError, ConfigError):
+        return kind
+
+# Step kinds that had another name until 0.12, for what to say to a definition that still has one (not read as aliases)
+RENAMED_KINDS = {
+    "sync": {"frame": "find_word", "delimit": "find_word", "align": "find_period", "search": "find_pattern",
+             "follow": "track_code", "puncture": "puncture_phase", "pilots": "equalize", "runs": "timing", "skip": "code take"},
+    "code": {"marker": "insert", "surround": "insert", "place": "insert", "drop": "take", "block": "fec", "conv": "fec",
+             "words": "fec"},
+    "symbol": {"marker": "code insert", "take": "code take", "interleave": "code interleave", "scramble": "code scramble",
+               "puncture": "code take", "turn": "code scramble", "rotate": "code scramble", "port_carriers": "carriers"},
+    "signal": {"decimate": "resample"},
+    "link": {"frame": "framing", "delimited": "split"},
+}
+
 def build(spec, rep, ctx):
     """Build one step that receives `rep`. ctx: params, defaults, overrides and objects built so far (see `context`)"""
+    spec = mapped(tuned(spec), ctx.get("defaults"), ctx.get("overrides"))
+    ctx["known"] = ctx.pop("known_next", rep) # (what it receives, None where a chain's input may be bits or symbols)
     cats = [k for k in dict.keys(spec) if k in REGISTRY] # (the keys as written: not every key read, see rpps._config.Keys)
     if len(cats) != 1:
         near = "".join(_config.suggest(k, REGISTRY) for k in dict.keys(spec)) if not cats else ""
-        raise ConfigError(f"a profile step names one category of {sorted(REGISTRY)}, got {dict(dict.items(spec))}{near}")
+        raise ConfigError(_s.a_profile_step_names_one_category(sorted_registry=sorted(REGISTRY), dict_dict_items=dict(dict.items(spec)), near=near))
     cat = cats[0]
     kind = spec[cat]
     _work.count("step_builds")
     if kind not in REGISTRY[cat]:
-        raise ConfigError(f"{cat} step: no kind {kind!r}{_config.suggest(kind, REGISTRY[cat])} "
-                          f"(have {', '.join(sorted(REGISTRY[cat]))})")
+        new = RENAMED_KINDS.get(cat, {}).get(kind) if isinstance(kind, str) else None
+        if new is not None:
+            raise ConfigError(_s.step_kind_was_renamed(cat=cat, kind=kind, new=new if " " in new else f"{cat} {new}"))
+        raise ConfigError(_s.step_no_kind_have(cat=cat, kind=kind, config_suggest_kind=_config.suggest(kind, REGISTRY[cat]), join_sorted_registry=', '.join(sorted(REGISTRY[cat]))))
     keys, given = KEYS.get((cat, kind)), spec
     if keys is not None and not (cat == "sync" and kind in MERGED): # (those are checked merged: `_sync_method`)
         if not ctx.get("cache"):
@@ -368,11 +487,10 @@ def declare_merged(**kinds):
         MERGED.add(kind)
 
 ARGS = "dict the definition's params"
-NAME = "str the name its estimates are published under (stream.est)"
 SPS = "float samples a symbol (the profile's `sps` by default)"
 MAP = {"map": "str|dict! the resource map (config/ofdm, or inline)", "args": ARGS}
 LAYOUT = {"layout": "str|dict! the known symbols (config/layout, or inline)", "args": "dict the layout's params"}
-WINDOW = {"window": "float seconds an estimate spans", "min_symbols": "int the fewest symbols a window holds"}
+WINDOW = {"window_s": "float seconds an estimate spans", "min_symbols": "int the fewest symbols a window holds"}
 BW = "float the tracker's bandwidth, of the window rate"
 GATE = "float how clear an estimate must be to move the track"
 BURST_TX = {"Fs": "float transmit: the output sample rate", "gap_s": "float transmit: seconds between bursts",

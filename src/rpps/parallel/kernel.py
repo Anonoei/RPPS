@@ -16,11 +16,14 @@ per-frame operator, through `Data`. That path is also the oracle every kernel is
 
 import numpy as np
 
-from ..base.meta import Meta, Stream
-from ..base.rpps import FLUSH, DROPPED
-from ..errors import RPPSError, StreamError
-from ..profile.steps import STAGE, DECODE
+from .. import _strings
 from ..base.kernel import Form, Kernel
+from ..base.meta import Meta, Stream
+from ..base.rpps import DROPPED, FLUSH
+from ..errors import RPPSError, StreamError
+from ..profile.steps import DECODE, STAGE
+
+_s = _strings.of(__name__)
 
 class LoopKernel(Kernel):
     """A step run one frame at a time through its operators (`Data`, a fresh stream per frame): correct for any operator, and
@@ -64,7 +67,7 @@ class LoopKernel(Kernel):
             return b
         arrs = [np.asarray(d.data) for d in ok]
         if len({len(a) for a in arrs}) != 1:
-            raise StreamError(f"{self.name}: frames of one batch gave different lengths {sorted({len(a) for a in arrs})}")
+            raise StreamError(_s.frames_of_one_batch_gave_different(name=self.name, sorted_len_a=sorted({len(a) for a in arrs})))
         y = np.zeros((n, len(arrs[0])), dtype=arrs[0].dtype)
         for d, a in zip(ok, arrs):
             y[outs.index(d)] = a

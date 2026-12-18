@@ -66,12 +66,12 @@ def analyse(z, fs, thresh=10.0, min_ms=6.0):
         bws.append(ff[np.searchsorted(c, 0.995)] - ff[np.searchsorted(c, 0.005)])
         tf, q = tone(core, fs)
         rows.append(dict(start=a*fr/fs, ms=len(core)/fs*1e3, tone=tf, q=q, peak=p[a:b].max() - np.median(p)))
-    return rows, dict(cv=np.median(cvs), centre=np.median(cen), dev=np.median(devs), bw=np.median(bws), fi=np.concatenate(fis) if fis else np.array([]))
+    return rows, dict(cv=np.median(cvs), center=np.median(cen), dev=np.median(devs), bw=np.median(bws), fi=np.concatenate(fis) if fis else np.array([]))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="capture centre [Hz, as 409M]")
+    ap.add_argument("file"); ap.add_argument("--fs", type=mhz, required=True, help="[samples/s, as 8M]"); ap.add_argument("--cf", type=mhz, required=True, help="capture center [Hz, as 409M]")
     ap.add_argument("--freq", type=mhz, required=True, help="channel [Hz, as 409M]")
     ap.add_argument("--thresh", type=db, default=10.0); ap.add_argument("--min-ms", type=milliseconds, default=6.0)
     ap.add_argument("--list", type=int, default=0, help="print the first N bursts"); ap.add_argument("--wav", help="write the demodulated bursts here")
@@ -83,7 +83,7 @@ def main(argv=None):
         print("no bursts"); return rows
     ms = np.array([r["ms"] for r in rows])
     print(f"{len(rows)} bursts >= {a.min_ms:g} ms in {len(x)/fs0:.0f} s; duration median {np.median(ms):.0f} ms, range {ms.min():.0f}-{ms.max():.0f}; median peak {np.median([r['peak'] for r in rows]):.1f} dB over the channel floor")
-    print(f"envelope cv {st['cv']:.2f}; carrier {units.format(a.freq + st['centre'], 'Hz', precision=5, prefix='M')} (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['centre']/1e6)/1.000015:.5f}); deviation sd {units.format(st['dev'], 'Hz', precision=2, prefix='k')}; 99% bw {units.format(st['bw'], 'Hz', precision=1, prefix='k')}")
+    print(f"envelope cv {st['cv']:.2f}; carrier {units.format(a.freq + st['center'], 'Hz', precision=5, prefix='M')} (measured; true ~ /1.000015 for the HackRF clock: {(a.freq + st['center']/1e6)/1.000015:.5f}); deviation sd {units.format(st['dev'], 'Hz', precision=2, prefix='k')}; 99% bw {units.format(st['bw'], 'Hz', precision=1, prefix='k')}")
     h, _ = np.histogram(st["fi"], bins=np.arange(-8e3, 8.1e3, 1e3)); print("instantaneous frequency histogram, 1 kHz bins -8..8 kHz:", h.tolist())
     tonal = [r for r in rows if r["q"] > 8]
     print(f"tonal bursts (peak/median > 8): {len(tonal)} of {len(rows)}")

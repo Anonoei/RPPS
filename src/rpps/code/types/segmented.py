@@ -23,8 +23,11 @@ payload: the words' corrected bits together, -1 where any of them failed.
 """
 import numpy as np
 
+from ... import _strings
 from .code_type import CodeType, register
 from .layout import arranged, message_positions
+
+_s = _strings.of(__name__)
 
 def _shares(total, words):
     """`total` spread over `words`, the first taking one more of what does not divide"""
@@ -41,13 +44,13 @@ class segmented(CodeType):
         from ..serial import load
         for k in ("code", "words", "length"):
             if k not in obj:
-                raise ValueError(f"segmented: needs {k!r}")
+                raise ValueError(_s.segmented_needs(k=k))
         ref, args = obj["code"], {}
         if isinstance(ref, dict):
             ref, args = ref["name"], ref.get("args") or {}
         mother = load(ref, **args)
         if getattr(mother, "folder", None) != "block":
-            raise ValueError(f"segmented: {ref} is not a block code")
+            raise ValueError(_s.segmented_is_not_a_block_code(ref=ref))
         return cls(log, mother.encoder, mother.decoder,
                    **{k: obj[k] for k in ("words", "length", "coded", "shorten", "puncture", "repeat") if k in obj})
 
@@ -56,15 +59,15 @@ class segmented(CodeType):
         k, n = inner.num*inner.unit, inner.den*inner.unit
         words, length = int(words), int(length)
         if words < 1 or not 0 < length <= words*k:
-            raise ValueError(f"segmented: {length} payload bits in {words} words of {k}")
+            raise ValueError(_s.segmented_payload_bits_in_words_of(length=length, words=words, k=k))
         cut = _shares(words*k - length, words)
         order = lambda spec, top, what: self._order(spec, top, what)
         shorten = order(shorten, k, "shorten")
         puncture, repeat = order(puncture, n, "puncture"), order(repeat, n, "repeat")
         if cut[0] >= k:
-            raise ValueError(f"segmented: {length} payload bits leave a word of {words} with none")
+            raise ValueError(_s.segmented_payload_bits_leave_a_word(length=length, words=words))
         if cut[0] > len(shorten):
-            raise ValueError(f"segmented: {cut[0]} bits to shorten, the \"shorten\" order lists {len(shorten)}")
+            raise ValueError(_s.segmented_bits_to_shorten_the_shorten(cut=cut[0], len_shorten=len(shorten)))
         left = words*n - sum(cut)
         coded = left if coded is None else int(coded)
         more = _shares(abs(coded - left), words)
@@ -77,11 +80,11 @@ class segmented(CodeType):
             if coded < left:
                 punct = [p for p in puncture if p not in known][:more[i]]
                 if len(punct) < more[i]:
-                    raise ValueError(f"segmented: {more[i]} bits to puncture, the \"puncture\" order gives {len(punct)}")
+                    raise ValueError(_s.segmented_bits_to_puncture_the_puncture(more_i=more[i], len_punct=len(punct)))
             elif more[i]:
                 usable = [p for p in repeat if p not in known]
                 if not usable:
-                    raise ValueError(f"segmented: {more[i]} bits to repeat, the \"repeat\" order gives none")
+                    raise ValueError(_s.segmented_bits_to_repeat_the_repeat(more_i=more[i]))
                 again = (usable*(more[i]//len(usable) + 1))[:more[i]]
             key = (s, len(punct), len(again)) # (the orders are the same for every word: the counts say it all)
             if key not in made:
@@ -105,7 +108,7 @@ class segmented(CodeType):
     def _order(spec, top, what):
         out = [int(v) for v in ([] if spec is None else spec)]
         if any(not 0 <= v < top for v in out) or len(set(out)) != len(out):
-            raise ValueError(f"segmented: \"{what}\" is an order of distinct positions 0..{top - 1}")
+            raise ValueError(_s.segmented_is_an_order_of_distinct(what=what, top=top - 1))
         return out
 
     def encode(self, bits):

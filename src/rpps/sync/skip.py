@@ -1,7 +1,10 @@
 """A known alignment on bits: the first ones left out"""
 from types import SimpleNamespace
 
+from .. import _strings
 from ..base.rpps import BitStage
+
+_s = _strings.of(__name__)
 
 class Skip(BitStage):
     """The first `count` bits of the stream left out: where a code's words start, when that is known (a blind find, a
@@ -10,7 +13,7 @@ class Skip(BitStage):
 
     def __init__(self, count):
         if int(count) < 0:
-            raise ValueError(f"skip: {count} bits is not a count")
+            raise ValueError(_s.skip_bits_is_not_a_count(count=count))
         self.count = int(count)
 
     def __str__(self):

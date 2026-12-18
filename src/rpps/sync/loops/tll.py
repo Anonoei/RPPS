@@ -3,11 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import _effort, _strings
 from ...base import Stage
+from ...math import interp
 from .pll import PILoop
 from .ted import DETECTORS
-from ... import _effort
-from ...math import interp
+
+_s = _strings.of(__name__)
 
 class TLL(Stage):
     """Symbol timing by a timing locked loop: samples at `sps` in (after their matched filter), one symbol each out
@@ -25,7 +27,7 @@ class TLL(Stage):
 
     def __init__(self, sps=None, bw=0.01, damping=0.7071, name="timing", ted="zx"):
         if ted not in DETECTORS:
-            raise ValueError(f"TLL: ted {ted!r}, one of {sorted(DETECTORS)}")
+            raise ValueError(_s.tll_ted_one_of(ted=ted, sorted_detectors=sorted(DETECTORS)))
         self.sps, self.bw, self.damping, self.name, self.ted = sps, bw, damping, name, ted
 
     def __str__(self):
@@ -39,13 +41,13 @@ class TLL(Stage):
     def step(self, x, st, meta):
         sps = float(self.sps or meta.sps)
         if sps <= 1:
-            raise ValueError(f"TLL needs more than 1 sample per symbol, got {sps}")
+            raise ValueError(_s.tll_needs_more_than_1_sample(sps=sps))
         st.buf = np.concatenate((st.buf, np.asarray(x, dtype=np.complex64)))
         end = st.base + len(st.buf)
         if st.t is None:
             st.t = float(st.base + 1 + sps/2) # (room for the half-symbol sample before it)
         out = []
-        # A symbol needs its instant and the half symbol before it, and the cubic its neighbours: up to t + 2
+        # A symbol needs its instant and the half symbol before it, and the cubic its neighbors: up to t + 2
         R, taps = interp.REACH, _effort.interp_taps(sps)
         ahead = sps/2 if self.ted == "el" else 0.0 # (early-late looks half a symbol past the instant)
         while st.t + ahead + (2 if meta.flush else R) < end: # (flushed: zeros after the end, as before the start)

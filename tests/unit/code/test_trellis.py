@@ -5,9 +5,10 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps.code.types import Trellis, siso, bit_llrs
+from rpps.code.types import Trellis, bit_llrs, siso
 from support.signals import bits
-from support.trellis import random_trellis, enumerate_paths
+from support.trellis import enumerate_paths, random_trellis
+
 
 @pytest.mark.parametrize("maxlog", [False, True])
 @pytest.mark.parametrize("S, M, P, regular, T", [(4, 2, 1, True, 6), (3, 2, 3, False, 6), (4, 4, 1, True, 4), (5, 3, 2, False, 5),

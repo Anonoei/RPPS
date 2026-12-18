@@ -4,13 +4,21 @@
     "chips at 3.84 Mchip/s, root-raised-cosine 0.22. The cell's frame is found by the primary CPICH (the known",
     "scrambling code, all ones spread by C(256, 0)), the carrier offset searched;",
     "the chips are descrambled, the primary CCPCH despread (C(256, 1), spreading factor 256, 9 of every 10 symbols:",
-    "the synchronisation channel takes the first 256 chips of a slot), QPSK, 2nd interleaved (30 columns), and the BCH",
+    "the synchronization channel takes the first 256 chips of a slot), QPSK, 2nd interleaved (30 columns), and the BCH",
     "decoded over its 20 ms TTI (1st interleaved in two columns, K=9 rate 1/2 code, 8 tail bits, CRC-16):",
     "the 246 bit transport block (the MIB, not parsed). One path, no transmit diversity.",
     "`primary` is the cell's primary scrambling code (0 to 511)"
   ],
   "ref": "3GPP TS 25.211 5.3.3.1, 25.212 4.2, 25.213 5.2.2",
   "tags": ["umts"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "the CPICH the frame is found by and the synchronisation channel are not sent (the frame step has no transmit side)",
   "params": {
     "primary": {"default": 0, "type": "int", "min": 0, "max": 511, "comment": "the cell's primary scrambling code"},
@@ -26,24 +34,30 @@
     "baud": "3.84e6",
     "Fs": "baud*sps",
     "bw": "4.7e6",
+    "min_bw": "2e6",
     "min_samples": "Fs*0.04"
   },
   "steps": [
     {"wave": "shape", "id": "rrc", "pulse": "rrc/0p22"},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0.5, "min_symbols": 2000, "gate": 0, "clock": false},
     {
-      "sync": "frame",
+      "sync": "timing",
+      "method": "oerder_meyr",
+      "clock": false,
+      "tune": {"window_s": 0.5, "min_symbols": 2000, "gate": 0}
+    },
+    {
+      "sync": "find_word",
       "id": "frame",
-      "sequence": "umts_cpich",
+      "word": "umts_cpich",
       "args": {"primary": {"param": "primary"}},
       "length": 38400,
       "threshold": 0.1,
       "search": 0.002,
       "segments": 128
     },
-    {"symbol": "scramble", "id": "descramble", "sequence": "umts_scramble", "args": {"primary": {"param": "primary"}}},
+    {"code": "scramble", "id": "descramble", "sequence": "umts_scramble", "args": {"primary": {"param": "primary"}}},
     {"symbol": "spread", "id": "despread", "sequence": "umts_ovsf", "args": {"sf": 256, "k": 1}},
-    {"symbol": "take", "id": "slot", "every": 10, "first": 1, "count": 9},
+    {"code": "take", "id": "slot", "every": 10, "first": 1, "count": 9},
     {"symbol": "constellation", "id": "map", "name": "psk/qpsk", "mapping": "DVB-S2"},
     {"code": "interleave", "id": "deint2", "name": "block/umts_2nd"},
     {
@@ -66,7 +80,7 @@
       "all": true,
       "steps": [
         {"code": "interleave", "name": "block/umts_1st"},
-        {"code": "conv", "name": "k9_561_753/1_2"},
+        {"code": "fec", "name": "k9_561_753/1_2"},
         {"link": "header", "name": "umts_bch"}
       ]
     }

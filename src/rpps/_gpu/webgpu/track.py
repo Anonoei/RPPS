@@ -1,6 +1,8 @@
 """Block timing's window sums (track.wgsl; the caller: rpps.sync.time.OerderMeyr). Windows of samples held
 (`Front.hold`), each with its own phase line: `start` the first sample's index, `count`, `phi0` and `rate` in turns (a
 turn: 1.0)"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import operation
@@ -13,6 +15,8 @@ def _turns(v):
 
 
 class Track:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     @operation
     def line_sums(self, held, start, count, phi0, rate):
         """Per window (first, second, energy): sum |x|^2 e^{-j 2 pi phase} over each half, and sum |x|^2"""

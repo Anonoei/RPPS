@@ -18,7 +18,7 @@ def result(name, mid, width=1e6, profile="dvbs/qpsk", merged=None):
     """What `_take` reads of a SignalID"""
     demod = None if profile is None else {"profile": profile, "params": {}, "offset": mid, "inverted_spectrum": False}
     unsolved = None if profile else SimpleNamespace(kind="fec", what="no code found")
-    return SimpleNamespace(name=name, demod=demod, solved=profile is not None, unsolved=unsolved,
+    return SimpleNamespace(name=name, demod=demod, solved=profile is not None, unsolved=unsolved, summary=None, analog=None,
                            signal=SimpleNamespace(mid=mid, width=width, merged=merged))
 
 def test_save_and_load(tmp_path):
@@ -30,11 +30,8 @@ def test_save_and_load(tmp_path):
 
 @pytest.mark.parametrize("change, said", [
     (lambda o: o.update(rpps_signals=2), "rpps_signals"),
-    (lambda o: o.update(extra=1), "unknown keys"),
     (lambda o: o["source"].update(device="hackrf"), "one of them"),
-    (lambda o: o["signals"][0].update(wdith=1), "unknown keys"),
     (lambda o: o["signals"].append(dict(o["signals"][0])), "id"),
-    (lambda o: o["signals"][0].update(demod={"profil": "x"}), "unknown keys"),
     (lambda o: o["signals"][0].update(demod={}), "profile"),
 ])
 def test_mistakes_are_said(tmp_path, change, said):
@@ -44,6 +41,22 @@ def test_mistakes_are_said(tmp_path, change, said):
     (tmp_path/"s.json").write_text(json.dumps(obj))
     with pytest.raises(ValueError, match=said):
         rp.analysis.SignalFile.load(tmp_path/"s.json")
+
+@pytest.mark.parametrize("change, said", [
+    (lambda o: o.update(extra=1), "'extra'"),
+    (lambda o: o["source"].update(colour="red"), "'colour'"),
+    (lambda o: o["signals"][0].update(wdith=1), "'wdith'; did you mean 'width'"),
+    (lambda o: o["signals"][0].update(received={"mesages": 1}), "'mesages'"),
+    (lambda o: o["signals"][0].update(demod={"profile": "dvbs/qpsk", "from_later": 1}), "'from_later'"),
+])
+def test_unknown_keys_are_warned_about_and_dropped(tmp_path, change, said):
+    obj = json.loads(json.dumps(rp.analysis.SignalFile(SOURCE, [{"id": 1, "offset": 1e6, "width": 1e5}]).to_dict()))
+    change(obj)
+    (tmp_path/"s.json").write_text(json.dumps(obj))
+    with pytest.warns(rp.errors.ConfigWarning, match=said):
+        f = rp.analysis.SignalFile.load(tmp_path/"s.json")
+    text = f.text()
+    assert not any(k in text for k in ("extra", "colour", "wdith", "mesages", "from_later"))
 
 def test_a_new_survey_keeps_ids_and_what_was_filled_in():
     f = rp.analysis.SignalFile(SOURCE).update([box(-2e6), box(2e6)])
@@ -132,7 +145,7 @@ def test_counts_a_channel():
     assert (b["profile"], b["ids"], b["received"]) == (None, [4], {})
     f.update([]) # (what was received stays with it)
     assert [s["id"] for s in f.signals] == [1, 2, 3, 4]
-    with pytest.raises(ValueError, match="unknown keys"):
+    with pytest.warns(rp.errors.ConfigWarning, match="mesages"):
         rp.analysis.SignalFile(SOURCE, [{"id": 1, "offset": 0.0, "width": 1.0, "received": {"mesages": 1}}])
 
 def test_a_stream_followed_gives_a_bursting_carrier_one_id():
@@ -147,3 +160,22 @@ def test_a_stream_followed_gives_a_steady_carrier_inside_another_its_own_id():
     for k in range(n):
         f.update([box(1e6, 1e6), box(1.2e6, 3e4)], near=True, keep={1})
     assert [s["id"] for s in f.signals] == [1, 2] and f.found == {1, 2}
+
+def test_a_stream_followed_keeps_one_id_for_a_signal_that_is_sometimes_narrow():
+    """An FM station is its carrier alone while its audio is quiet: steady, inside its band, and never there with it"""
+    s = rp.analysis.settings.signalfile
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 2e5)], near=True)
+    for _ in range(3):
+        for _ in range(s.LOOKS + 10):
+            f.update([box(1.01e6, 1e4)], near=True, keep={1})
+            assert [e["id"] for e in f.signals] == [1] and f.found == {1}
+        for _ in range(10):
+            f.update([box(1e6, 2e5)], near=True, keep={1})
+            assert [e["id"] for e in f.signals] == [1]
+
+def test_a_stream_followed_gives_a_carrier_left_behind_by_a_wider_signal_its_own_id():
+    s = rp.analysis.settings.signalfile
+    f = rp.analysis.SignalFile(SOURCE).update([box(1e6, 2e5)], near=True)
+    for _ in range(s.ALONE + s.LOOKS):
+        f.update([box(1.01e6, 1e4)], near=True, keep={1})
+    assert [e["id"] for e in f.signals] == [1, 2]

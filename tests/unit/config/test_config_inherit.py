@@ -8,6 +8,7 @@ import rpps as rp
 from rpps import _config
 from rpps.errors import ConfigError
 
+
 @pytest.fixture
 def layer(tmp_path, config_layer):
     """A user config layer: write(path, obj) puts a definition in it"""

@@ -133,7 +133,7 @@ void minsum_lanes(const Tables &t, const double *llr, long long B, int iters, do
 }
 #endif
 
-// Layered decoding (rpps/code/types/ldpc.py layered): the checks in `rows` order (a colouring's layers one after the
+// Layered decoding (rpps/code/types/ldpc.py layered): the checks in `rows` order (a coloring's layers one after the
 // other: within a layer no two checks share a variable, so going row by row gives what the numpy decoder's layer at a
 // time does). For each check: q = total - r (the variable's value without this check), the sign product, then
 //   min-sum (SP false): the two smallest |q|, r = alpha * sign * the smallest of the others

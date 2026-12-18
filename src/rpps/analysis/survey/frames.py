@@ -4,9 +4,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-
+from ... import _cache
 from ...math.mask import runs
 from .. import settings
+
 
 def _close(m, gap=3):
     """A mask with its holes of up to `gap` points filled (where widths' detections meet they can leave a bin out)"""
@@ -32,7 +33,7 @@ def _paint(n, starts, stops, values=None):
     return m, v
 
 def _run_min(v, w):
-    """Minimum over each window of 2w+1 centred on each point (the ends held at their value): van Herk / Gil-Werman, the
+    """Minimum over each window of 2w+1 centered on each point (the ends held at their value): van Herk / Gil-Werman, the
     minima of blocks of the window's length from each side, O(n) whatever the window"""
     n, W = len(v), 2*w + 1
     pad = np.concatenate((np.full(w, v[0]), v, np.full(w + (-(n + 2*w)) % W, v[-1])))
@@ -42,7 +43,7 @@ def _run_min(v, w):
     i = np.arange(n)
     return np.minimum(suf[i], pre[i + W - 1])
 
-@functools.lru_cache(maxsize=1)
+@_cache.cached("SMALL")
 def _smooth():
     """The 5-smooth sizes (2^a 3^b 5^c) up to 2^18, sorted: FFTs of these are fast"""
     out, p2 = [], 1

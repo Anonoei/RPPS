@@ -1,0 +1,11 @@
+{
+  "type": "block",
+  "comment": [
+    "Vaisala RS41, the two codewords' 132 message octets each back in the frame's order, octets least significant bit",
+    "first as sent"
+  ],
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "map": "to",
+  "perm": {"n": 2112, "each": "8*(132*((i//8) % 2) + 131 - (i//8)//2) + 7 - i % 8"}
+}

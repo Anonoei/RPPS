@@ -1,10 +1,10 @@
-"""Blind identification against a closed catalogue: which of a user's own profiles a signal is, with the shipped definitions off
+"""Blind identification against a closed catalog: which of a user's own profiles a signal is, with the shipped definitions off
 
     python tools/bench_catalogue.py                                 # every signal, Es/N0 15, 10 and 8 dB
     python tools/bench_catalogue.py --esn0 15 6 --closed --jobs 4   # only verify the profiles (blind off), harder noise
     python tools/bench_catalogue.py --update-baseline               # keep it in .benchmarks/ (--check compares)
 
-The catalogue is a user's: four profiles in a directory of their own with `RPPS_CONFIG_SHIPPED=0`, and only the shipped
+The catalog is a user's: four profiles in a directory of their own with `RPPS_CONFIG_SHIPPED=0`, and only the shipped
 definitions they use copied in (their parents too), so a blind search tries those and nothing else:
 
   blk_rs        Reed-Solomon (255,223) behind the CCSDS attached sync marker: a block code with a sync word
@@ -18,7 +18,7 @@ window AcquireFEC starts with; a signal shorter than that is not what this measu
 24 in all, sent through the profile's own transmitter, given a carrier offset, a phase and a timing offset, placed in a capture
 twice its rate with white noise over all of it at `--esn0` dB a symbol, and profiled by `rp.analysis.identify.signals` with no hint
 (the survey's box nearest where it was placed). A case scores `named` when it names the profile that sent it, and records
-the seconds the profile call took. The builds of the catalogue and the signals use the shipped config of this checkout
+the seconds the profile call took. The builds of the catalog and the signals use the shipped config of this checkout
 (a source checkout: `config/` next to `src/`).
 
 Results (`--save` etc., see tools/_bench.py): per Es/N0 the share named right, the median and the slowest seconds, and the
@@ -43,7 +43,7 @@ MODS = ("qpsk", "bpsk", "8psk", "16qam")
 ROLL = ("0p35", "0p20", "0p50")
 FAMILIES = ("blk_rs", "blk_dvbs2", "cv_hdlc_x25", "cv_hdlc_ccitt")
 
-# ---- the catalogue (built in a process of its own: it uses the shipped config, the benchmark runs without it)
+# ---- the catalog (built in a process of its own: it uses the shipped config, the benchmark runs without it)
 
 def build(dst, only=None):
     """Write the user's profiles (the four, or those of `only`) and the definitions they use below `dst`"""
@@ -70,7 +70,9 @@ def build(dst, only=None):
 
     want = lambda f: not only or f in only
     tm = json.loads((_config.PATH_CONFIG / "profile/ccsds/tm_rs.json").read_text())
-    tail = [s for s in tm["steps"] if s.get("sync") == "delimit" or s.get("code")]
+    # (what follows the symbols, whatever it is called: the word search and the codes, kept as the shipped profile has them)
+    mapped = max(i for i, s in enumerate(tm["steps"]) if s.get("symbol") == "constellation")
+    tail = tm["steps"][mapped + 1:]
     if want("blk_rs"):
         write("profile/mine/blk_rs", {"comment": "RS(255,223) behind the ASM", "params": {**params, "depth": tm["params"]["depth"], "rs": tm["params"]["rs"]},
                                   "requires": {**req, "min_samples": "4*sps*(32 + 8*255*depth)"}, "steps": front + tail})
@@ -85,8 +87,8 @@ def build(dst, only=None):
         write(f"frame/hdlc_{tag}", hdlc)
         write(f"profile/mine/cv_hdlc_{tag}", {"comment": f"K=7 1/2 convolutional code, HDLC with {crc}", "params": params,
               "loopback": {"bytes": 300, "frames": 40}, "requires": {**req, "min_samples": "sps*20000"},
-              "steps": front + [{"sync": "puncture", "conv": "k7_171_133/1_2"}, {"code": "conv", "name": "k7_171_133/1_2"},
-                                {"link": "frame", "name": f"hdlc_{tag}"}]})
+              "steps": front + [{"sync": "puncture_phase", "conv": "k7_171_133/1_2"}, {"code": "fec", "name": "k7_171_133/1_2"},
+                                {"link": "framing", "name": f"hdlc_{tag}"}]})
 
     # only what these use: select their directory (the shipped one still on) and copy what a blind search would try
     rp.add_config_path(work, "mine")
@@ -125,6 +127,7 @@ def cases(only, mods=MODS):
 
 def signal(name, params, seed):
     import numpy as np
+
     import rpps as rp
     from rpps.profile import _check
     if name == "mine/blk_dvbs2":
@@ -182,7 +185,7 @@ def main(argv=None):
     ap.add_argument("-v", "--verbose", action="store_true", help="every case and what it was named as")
     _bench.add_args(ap)
     a = ap.parse_args(argv)
-    if a.build:  # (the catalogue, in a process of its own)
+    if a.build:  # (the catalog, in a process of its own)
         print(build(a.build, a.only))
         return 0
     cfg = tempfile.mkdtemp(prefix="rpps_catalogue_")
@@ -190,6 +193,7 @@ def main(argv=None):
         n = int(subprocess.run([sys.executable, __file__, "--build", cfg, *(["--only", *a.only] if a.only else [])], check=True, capture_output=True, text=True).stdout.split()[-1])
         os.environ.update(RPPS_CONFIG=cfg, RPPS_CONFIG_SHIPPED="0", OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
         import numpy as np
+
         import rpps as rp
         rp.add_config_path(cfg)  # (rpps may be imported already, by _bench's job count: the environment is read at import)
         rp.use_shipped(False)
@@ -204,7 +208,8 @@ def main(argv=None):
                     rows.append(r.get(a.timeout))
                 except Exception as e:
                     if a.verbose:
-                        import traceback; traceback.print_exception(e)
+                        import traceback
+                        traceback.print_exception(e)
                     rows.append({"name": w[0][0], "params": w[0][1], "esn0": w[1], "got": f"{type(e).__name__}", "seconds": None, "named": False})
         rec = _bench.Record("catalogue")
         if a.verbose:

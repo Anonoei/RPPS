@@ -1,24 +1,25 @@
 """Constellations: a set of points and the bit maps that say which bits each point carries
 
-A constellation is data, not code: any point set with any labelling is one, from config/constellation (`rp.symbol.load("QPSK")`) or
+A constellation is data, not code: any point set with any labeling is one, from config/constellation (`rp.symbol.load("QPSK")`) or
 built from points (`rp.symbol.Constellation(points, maps)`). PSK, QAM, APSK and ASK are generators of such point sets.
 """
 import math
 
 import numpy as np
 
+from .. import _effort, _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
-from ..base.rpps import align, FRAME
+from ..base.device import SOFT, SYMBOLS, DeviceForm, DeviceIn
 from ..base.rows import Rows
-from ..base.device import DeviceForm, DeviceIn, SOFT, SYMBOLS
+from ..base.rpps import FRAME, align
+from ..base.types import Category, Rep
 from ..errors import ConfigError
 from ..math import demap
-from .. import _effort
-
-from .modulation import Modulation
-from .mapping import Mapping, expand_maps
 from . import shapes
+from .mapping import Mapping, expand_maps
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 _MIN_VAR = 1e-6 # Floor for noise variances: a noiseless input still gives finite LLRs
 
@@ -31,7 +32,7 @@ class Constellation(Modulation):
 
     points: complex points. They are scaled to unit mean power (what the noise estimate and the LLR scale assume) unless
         normalize is False. The number must be a power of two; a point carries log2(number) bits.
-    maps: the ways of labelling the points: Mapping objects, or (labels, comment), or just labels. labels[point] is the value
+    maps: the ways of labeling the points: Mapping objects, or (labels, comment), or just labels. labels[point] is the value
         (bits, first bit most significant) the point carries. The first map is the one used unless `mapping` picks another.
         A map with a `turn` (radians; "rotate" in degrees in a definition) uses the points turned by it: a standard that
         labels the same set turned (DVB-S2 8PSK at k*45 degrees on 8PSK at 22.5 + k*45) is a map, not another constellation.
@@ -50,7 +51,7 @@ class Constellation(Modulation):
         pts = np.asarray(points, dtype=np.complex128).reshape(-1)
         bps = int(round(math.log2(len(pts)))) if len(pts) else 0
         if len(pts) < 2 or 2**bps != len(pts):
-            raise ConfigError(f"A constellation needs a power of two points (2, 4, 8...), got {len(pts)}")
+            raise ConfigError(_s.a_constellation_needs_a_power_of(len_pts=len(pts)))
         if normalize:
             pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
         self._base = pts # The points as given; a map with a turn uses them turned (`points`)
@@ -62,7 +63,7 @@ class Constellation(Modulation):
         given = [self._as_mapping(m) for m in (maps if maps else [Mapping(np.arange(len(pts)), "natural")])]
         every = expand_maps(pts, given)
         self.maps = [m for m in every if not m.turn] # The maps on these points: what a receiver that does not know the phase tries
-        self.turned = [m for m in every if m.turn] # Maps that turn the points (a standard's labelling of the set turned): by name only
+        self.turned = [m for m in every if m.turn] # Maps that turn the points (a standard's labeling of the set turned): by name only
         self.blind_maps, self._family = list(self.maps), {} # (_family: id of a turn of a turned map -> that map's name)
         for t in self.turned:
             for m in self._turns_of(pts, t):
@@ -95,7 +96,7 @@ class Constellation(Modulation):
         use another of its maps, from here on: what a header that changes the modulation does. Nothing else carries over,
         so it applies between symbols"""
         if params is not None and name is None:
-            raise ValueError("control: params are the definition's, so they come with a name")
+            raise ValueError(_s.control_params_are_the_definition_s())
         if name is not None:
             from .serial import load
             new = load(name, **(params or {}))
@@ -123,6 +124,11 @@ class Constellation(Modulation):
     # ---- the map in use
 
     @property
+    def unturned(self):
+        """The points as they were given, before the turn of the map in use (`points` has it)"""
+        return self._base
+
+    @property
     def order(self):
         """Number of points"""
         return len(self.points)
@@ -141,7 +147,7 @@ class Constellation(Modulation):
     def mapping(self, mapping):
         m = self._as_mapping(mapping)
         if sorted(np.asarray(m.arr).tolist()) != list(range(self.order)):
-            raise ValueError(f"A map of {self.order} points holds each of 0..{self.order - 1} once, got {np.asarray(m.arr).tolist()}")
+            raise ValueError(_s.a_map_of_points_holds_each(order=self.order, order_2=self.order - 1, asarray_m_arr=np.asarray(m.arr).tolist()))
         self.points = self._base*np.exp(1j*m.turn) if m.turn else self._base
         self._mapping = m
         self._point_of = np.empty(self.order, dtype=np.int64) # Value -> the point that carries it
@@ -176,7 +182,7 @@ class Constellation(Modulation):
             if len(hits) > 1 and not {"normal", "inverted"} & set(words):
                 hits = [m for m in hits if not m.inverted] # Unless it says inverted, the normal sense is meant
             if len(hits) != 1:
-                raise ValueError(f"{len(hits)} maps match {mapping!r}, have {[m.comment for m in self.maps]}")
+                raise ValueError(_s.maps_match_have(len_hits=len(hits), mapping=mapping, m_comment_for=[m.comment for m in self.maps]))
             return hits[0]
         return Mapping(mapping)
 
@@ -295,7 +301,7 @@ class Constellation(Modulation):
                 return complex(p[0], p[1])
             return complex(p)
         if ("points" in obj) == ("rings" in obj):
-            raise ConfigError(f"{name}: a constellation has 'points' or 'rings' (one of them)")
+            raise ConfigError(_s.a_constellation_has_points_or_rings(name=name))
         if "rings" in obj:
             pts = []
             for r in obj["rings"]:

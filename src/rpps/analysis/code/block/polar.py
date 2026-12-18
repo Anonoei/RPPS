@@ -18,7 +18,7 @@ by polarization weight is not found at +2 dB.
 `recognize` (blind successive cancellation): the SC decoder runs over every frame at once, and at each position, in
 decoding order, every frame's SC LLR of u_i given the u before it (frozen ones 0, information ones as decided) is a
 much stronger statistic than the bare column, because the positions before it are taken out. Per position the
-generalised likelihood ratio of "u_i = 0 always" against "u_i uniform", sum over frames of log2(2 / (1 + e^-L)), is
+generalized likelihood ratio of "u_i = 0 always" against "u_i uniform", sum over frames of log2(2 / (1 + e^-L)), is
 W times the synthetic channel's capacity when frozen and at most 0 when not; a position is information only when it is
 significantly negative (a channel too poor to tell is frozen, as every construction does), and the partial order every
 construction keeps (i at least as reliable as each j whose bits are a subset of its own) carries an information
@@ -31,14 +31,18 @@ the blind set; within a few positions, the construction's set is returned (which
 Measured, rate 1/2 built by polarization weight, 200 frames: (128, 64), (256, 128), (512, 256) found exactly down to
 Es/N0 -2 dB by `recognize`; `search` exact at -3 dB and within a few positions at -4 dB; `frozen` fails at +2 dB.
 """
+from typing import Any
+
 import numpy as np
 
-from ....code.types.polar import transform, sc, pw_order, bhattacharyya_order
+from ....code.types.polar import bhattacharyya_order, pw_order, sc, transform
+
 
 class Frozen:
     """Result of `frozen`: frozen (positions), k (information bits), score (each position's mean tanh(L/2) of u_i: 1 for
     a frozen position on clean frames, 0 for information), threshold"""
     __slots__ = ("frozen", "k", "score", "threshold")
+    frozen: Any; k: Any; score: Any; threshold: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -72,7 +76,7 @@ def frozen(llr, threshold=None):
 def evidence(L):
     """Per frame, log2 of how much likelier an SC LLR L is with u = 0 than with u uniform: log2(2 / (1 + e^-L)). Its sum
     over frames is positive (W times the synthetic channel's capacity) at a frozen position, at most 0 at an information
-    one: the generalised likelihood ratio of the two"""
+    one: the generalized likelihood ratio of the two"""
     L = np.asarray(L, dtype=np.float64)
     return 1.0 - np.logaddexp(0.0, -L)/np.log(2)
 
@@ -80,6 +84,7 @@ class Recognition:
     """Result of `recognize`: frozen (positions), k, evidence (N,): each position's summed evidence (bits; > 0 frozen),
     construction (the reliability order it fits, with `search`), score"""
     __slots__ = ("frozen", "k", "evidence", "construction", "score")
+    frozen: Any; k: Any; evidence: Any; construction: Any; score: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

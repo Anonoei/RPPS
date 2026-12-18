@@ -5,6 +5,7 @@ loop over its bits. A register of shape (rows, length) is many registers, one a 
 bits (rows, n), or (n,) for every row. The bit forms take one register.
 """
 import copy
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -44,6 +45,8 @@ class _Tables:
             self.hold.append((self.hold[-1] @ shift) & 1)
 
 class LFSR:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     __slots__ = ("_seed", "lfsr")
     def __init__(self, seed):
         self._seed = np.array(seed, copy=True)
@@ -187,7 +190,7 @@ class galois_left(Galois):
     name = "Galois Left"
     def get_bit(self):
         lsb = self.lfsr[0]
-        self.lfsr[:-1] = self.lfsr[1:]  # clock LFSR towards the output end
+        self.lfsr[:-1] = self.lfsr[1:]  # clock LFSR toward the output end
         self.lfsr[-1] = 0
 
         if lsb:
@@ -208,7 +211,7 @@ class galois_right(Galois):
     name = "Galois Right"
     def get_bit(self):
         msb = self.lfsr[-1]
-        self.lfsr[1:] = self.lfsr[:-1]  # clock LFSR towards the output end
+        self.lfsr[1:] = self.lfsr[:-1]  # clock LFSR toward the output end
         self.lfsr[0] = 0
 
         if msb:

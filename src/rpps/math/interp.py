@@ -1,6 +1,10 @@
 """Interpolation"""
 import numpy as np
 
+from .. import _strings
+
+_s = _strings.of(__name__)
+
 def parabolic_offset(a, b, c, peak_only=False, clip=None):
     """Vertex offset of the parabola through three equally spaced samples a, b, c (b in the middle), in their spacing:
     -0.5..0.5 when b is the largest
@@ -14,10 +18,10 @@ def parabolic_offset(a, b, c, peak_only=False, clip=None):
     return offset if clip is None else min(max(offset, -clip), clip)
 
 def peak(spec, circular=False, log=True):
-    """Index of the largest value of a spectrum, and the sub-bin offset from a parabola through its neighbours
+    """Index of the largest value of a spectrum, and the sub-bin offset from a parabola through its neighbors
 
     log: fit the parabola to log(spec), the right model for a spectral line
-    circular: the spectrum wraps around (an FFT), so the neighbours of the end bins are the other end
+    circular: the spectrum wraps around (an FFT), so the neighbors of the end bins are the other end
     Returns (k, offset), the peak is at k + offset. A peak on the end bin of a non-circular spectrum gets offset 0.
     """
     spec = np.asarray(spec)
@@ -52,7 +56,7 @@ def upsampled(x, a, b, base=0, u=2):
     (the 12-tap windowed sinc at each k/u of a sample: fixed FIRs, one a phase). u divides _PHASES (2, 4, 8...). Before
     x's start it reads zeros"""
     if u < 1 or _PHASES % u:
-        raise ValueError(f"upsampled: u {u} must divide {_PHASES}")
+        raise ValueError(_s.upsampled_u_must_divide(u=u, phases=_PHASES))
     tab, n = _sinc_table(2*REACH)
     lo = a + n[0]
     x = np.asarray(x)
@@ -103,7 +107,7 @@ def fractional(x, t, taps=4):
         c = (-u*(u - 1)*(u - 2)/6, (u + 1)*(u - 1)*(u - 2)/2, -(u + 1)*u*(u - 2)/2, (u + 1)*u*(u - 1)/6)
         return c[0]*x[i - 1] + c[1]*x[i] + c[2]*x[i + 1] + c[3]*x[i + 2]
     if taps//2 > REACH or taps % 2:
-        raise ValueError(f"taps is 4 or an even number up to {2*REACH}, not {taps}")
+        raise ValueError(_s.taps_is_4_or_an_even(reach=2 * REACH, taps=taps))
     tab, n = _sinc_table(taps)
     from .. import _accel
     if _accel.native is not None and np.asarray(x).dtype == np.complex64: # Two short dot products a position, in C++

@@ -18,6 +18,14 @@
   ],
   "ref": "Bluetooth Core 4.0 Vol 2 Part B 6.3, 6.4, 7.1.1, 7.2, 7.4",
   "tags": ["bluetooth-classic"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return"],
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "tdd",
+    "hopping": "per-packet"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per bit (4 MS/s: 4)"},
     "lap": {
@@ -64,23 +72,22 @@
   },
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "lead": 32, "min_s": 6e-05, "max_s": 0.0035, "gap_s": 0.0003},
-    {"wave": "fm", "h": 0.32},
     {
-      "sync": "preamble",
-      "id": "ac_wave",
-      "name": "ac_wave",
-      "gate": 0.3,
-      "correct": true,
-      "word": {"expr": "access"},
-      "bits": 72
+      "sync": "burst",
+      "lead": 32,
+      "min_s": 6e-05,
+      "max_s": 0.0035,
+      "gap_s": 0.0003,
+      "tune": {"factor": 6.0, "window_samples": 8}
     },
+    {"wave": "fm", "h": 0.32},
+    {"sync": "preamble", "id": "ac_wave", "gate": 0.3, "correct": true, "word": {"expr": "access"}, "bits": 72},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {"sync": "delimit", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
-    {"code": "marker", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
-    {"code": "block", "id": "fec", "name": "repeat/3"},
+    {"sync": "find_word", "id": "ac", "errors": 6, "keep": true, "word": {"expr": "tail"}, "bits": 68},
+    {"code": "insert", "id": "sync", "word": {"expr": "tail"}, "bits": 68},
+    {"code": "fec", "id": "fec", "name": "repeat/3"},
     {
       "code": "try",
       "id": "whiten",

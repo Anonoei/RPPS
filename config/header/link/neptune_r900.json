@@ -1,0 +1,24 @@
+{
+  "type": "link",
+  "comment": [
+    "Neptune R900 water meter message after its Reed-Solomon code:",
+    "the meter's number, its type, days without use, backflow, the reading's low 24 bits and high 3 (in tenths of the",
+    "meter's unit) and the leak flags"
+  ],
+  "ref": "rtl_433 (neptune_r900.c), rtlamr; checked on recordings",
+  "tags": ["neptune-r900"],
+  "order": "msb",
+  "fields": [
+    {"name": "id", "bits": 32},
+    {"name": "unknown", "bits": 4},
+    {"name": "type", "bits": 4},
+    {"name": "unknown2", "bits": 3},
+    {"name": "no_use", "bits": 3},
+    {"name": "backflow", "bits": 2},
+    {"name": "consumption", "bits": 24},
+    {"name": "wrap", "bits": 3},
+    {"name": "leak", "bits": 3},
+    {"name": "leak_now", "bits": 2}
+  ],
+  "payload": "0"
+}

@@ -12,6 +12,14 @@
   ],
   "ref": "gr-lora_sdr (J. Tapparel, EPFL): modulate, interleaver, gray_demap, hamming_enc, whitening; Semtech AN1200.22 (LoRa modulation basics)",
   "tags": ["lora"],
+  "link": {
+    "access": "random",
+    "role": ["return", "forward", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": ["none", "per-packet"]
+  },
   "receive_only": "not worked out: a frame's data symbols are a fixed count in the search pattern, and the header changes the code mid-frame",
   "params": {
     "sf": {"default": 7, "type": "int", "min": 7, "max": 12, "comment": "spreading factor"},
@@ -44,7 +52,8 @@
   "requires": {"baud": "bw/2**sf", "Fs": "bw", "bw": "bw", "min_bw": "bw/4", "min_samples": "20*2**sf"},
   "steps": [
     {
-      "sync": "search",
+      "sync": "find_pattern",
+      "id": "search",
       "sequence": "pattern/lora",
       "args": {
         "sf": {"param": "sf"},
@@ -70,7 +79,7 @@
       "name": "block/lora",
       "args": {"sf": {"param": "sf"}, "cr": 4, "reduced": 1}
     },
-    {"code": "block", "id": "hamming", "name": "hamming/lora_8_4"},
+    {"code": "fec", "id": "hamming", "name": "hamming/lora_8_4"},
     {"link": "header", "id": "hdr", "name": "lora_phdr"}
   ],
   "controls": {

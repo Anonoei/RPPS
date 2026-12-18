@@ -1,11 +1,12 @@
 """FIRDecimate: a filter and then Decimate, working out only the samples kept"""
 import numpy as np
 import pytest
+from tests.support.blocks import run
 
 import rpps as rp
 from rpps.signal.filters import FIRDecimate, ShiftDecimate, ShiftFreq, low_pass
 from rpps.signal.sample.down import Decimate
-from tests.support.blocks import run
+
 
 @pytest.mark.parametrize("ntaps,ratio", [(11, 2), (101, 10), (401, 7), (401, 1)])
 @pytest.mark.parametrize("complex_", [True, False])

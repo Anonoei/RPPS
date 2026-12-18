@@ -17,19 +17,21 @@ Each test is cheap and says why it holds:
   envelope: E|x|^4/E|x|^2^2: 1 for a constant envelope (FM, FSK, CPM, a carrier), 1.3-1.7 for filtered PSK, 2 for noise
       or OFDM
 """
-import functools
+from typing import Any
 
 import numpy as np
-from .. import settings
-from ... import _config
+
+from ... import _cache, _config
 from ...math.fft import fft, ifft, padded_length, zoom
 from ...math.interp import parabolic_offset
+from .. import settings
+
 
 def numerologies():
     """(name, useful symbol us, cyclic prefix us), one a prefix length of a system (config/table/analysis/ofdm_numerologies)"""
     return _numerologies(_config.state())
 
-@functools.lru_cache(maxsize=8)
+@_cache.cached("SMALL")
 def _numerologies(state):
     return [(name, tu, cp) for name, tu, cp in _config.table_rows("analysis/ofdm_numerologies")]
 
@@ -49,7 +51,7 @@ def autocorr(x):
     return np.abs(r)/np.real(r[0])
 
 class Tones:
-    """`tones`: lines [(Hz from the centre, share of the power)], strongest first; share: of all of it, in them"""
+    """`tones`: lines [(Hz from the center, share of the power)], strongest first; share: of all of it, in them"""
     __slots__ = ("lines", "share", "resolution")
     def __init__(self, lines, share, resolution):
         self.lines, self.share, self.resolution = lines, share, resolution
@@ -95,6 +97,7 @@ class OFDM:
     lag found repeats (correlating at 2x and 3x it too), it isn't the symbol but a pilot comb's period inside symbols:
     every comb-th subcarrier used, so the symbol is comb x tu (systems then fit that); None for plain OFDM"""
     __slots__ = ("tu", "tcp", "strength", "ratio", "line", "envelope", "systems", "comb")
+    tu: Any; tcp: Any; strength: Any; ratio: Any; line: Any; envelope: Any; systems: Any; comb: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))

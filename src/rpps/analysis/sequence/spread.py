@@ -19,18 +19,24 @@ the period is known, still a few dB short: a 127-chip code over 600k samples is 
 over part of the window and zero elsewhere: the leading one's support gives the misalignment, and windows from there give
 the code.
 """
+from typing import Any
+
 import numpy as np
 
+from ... import _strings
 from ...math import spectral
-from ..spectrum import cyclic
 from ...math.fft import fft, ifft, rfft
 from ...math.interp import parabolic_offset
+from ..spectrum import cyclic
+
+_s = _strings.of(__name__)
 
 class Period:
     """Result of `period`: lag (samples), fine (the lag between samples, from the peak's shape), seconds, chips (when
     chip_rate is given), contrast (the peak over the
     fluctuations' median at other lags: noise alone stays near 1 + a few sigma), significant"""
     __slots__ = ("lag", "fine", "seconds", "chips", "contrast", "significant", "fluct", "z")
+    lag: Any; fine: Any; seconds: Any; chips: Any; contrast: Any; significant: Any; fluct: Any; z: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -105,6 +111,7 @@ class Code:
     """Result of `code`: code (+-1 chips, one period), offset (chips: where a symbol starts in the chip stream),
     chips_rx (the chip-rate samples, from `offset`), gain (leading eigenvalue over the next: how clear)"""
     __slots__ = ("code", "offset", "chips_rx", "gain")
+    code: Any; offset: Any; chips_rx: Any; gain: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -128,7 +135,7 @@ def code(x, Fs, chip_rate, chips, beta=0.35):
     P = int(chips)
     n = len(s)//P
     if n < 32:
-        raise ValueError(f"{n} periods: need 32 or more")
+        raise ValueError(_s.periods_need_32_or_more(n=n))
     V = s[:n*P].reshape(n, P)
     w, U = _eig(V)
     e = np.abs(U[:, 0])
@@ -174,7 +181,7 @@ def chip_rate(x, Fs, lag, min_sps=2.0, pfa=1e-3, fluct=None, fine=None):
             break
     if best is None:
         if fluct is None:
-            raise ValueError("no |x|^2 line at a multiple of the code rate (pass the fluctuations for the peak's width)")
+            raise ValueError(_s.no_x_2_line_at_a())
         # Under the noise the line goes first: the fluctuation peak at the period is a chip wide (the code's
         # correlation moved by a chip is gone), so its half-height width is a chip
         F = np.asarray(fluct, dtype=float)

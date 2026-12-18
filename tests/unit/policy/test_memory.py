@@ -9,6 +9,7 @@ import rpps as rp
 from rpps import _memory
 from rpps.errors import OutOfMemory
 
+
 @pytest.fixture
 def budget(monkeypatch):
     monkeypatch.setattr(rp.base.settings.memory, "FLOOR", 0)

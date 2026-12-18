@@ -4,7 +4,7 @@
     "superframes. Each superframe is found by the voice sync of its burst A (base station, mobile, direct mode slot 1",
     "or 2; matched in phase) and read as the six bursts A to F of that slot, 288 symbols apart;",
     "the other slot's syncs start superframes of their own (the frames overlap).",
-    "Every burst's vocoder bits come out (`voice`, A to F), the embedded signalling of bursts B to F is QR (16,7)",
+    "Every burst's vocoder bits come out (`voice`, A to F), the embedded signaling of bursts B to F is QR (16,7)",
     "decoded (`emb`), and the link control embedded in B to E is deinterleaved, BPTC decoded (Hamming (16,11) rows, a",
     "parity row) and checked by its 5-bit checksum (`lc`). A superframe cut short by the end of the capture is not",
     "read. Reverse channel and the CACH are not read. The capture is the channel at `sps` samples a symbol, its",
@@ -13,11 +13,19 @@
     "A mobile's word (`ms_voice`, `ts1_voice`, `ts2_voice`) keys each burst on alone, ramping in its guard time",
     "(10.2.3.1); a base station (`bs_voice`) sends in slot `slot` and fills the gaps:",
     "each CACH's TACT (the inbound slot of the channel after it busy, that channel, LCSS) and short LCs (`slc`:",
-    "three a superframe, null unless given), and the other slot's idle bursts (table D.2's message, the colour code's",
+    "three a superframe, null unless given), and the other slot's idle bursts (table D.2's message, the color code's",
     "slot type)"
   ],
   "ref": "ETSI TS 102 361-1 V2.6.1 5.1.2, 6.1, 7.1, 9.1, B.2.1, B.3",
   "tags": ["dmr"],
+  "link": {
+    "access": "tdma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 10, "type": "int", "min": 2, "comment": "samples a symbol (48 kS/s: 10)"},
     "slot": {
@@ -29,17 +37,23 @@
     }
   },
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "12.5e3", "min_samples": "Fs*0.4"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 1024, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 1024, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [
-    {"sync": "squelch", "method": "power", "threshold_db": -6.0, "hysteresis_db": 0.5, "relative": true, "window": 7},
+    {
+      "sync": "squelch",
+      "method": "power",
+      "threshold_db": -6.0,
+      "relative": true,
+      "tune": {"hysteresis_db": 0.5, "window_samples": 7}
+    },
     {"signal": "lowpass", "cutoff": 5500.0, "transition": 3000.0, "atten_db": 40},
     {"wave": "fm", "h": 0.27, "step": 0.894427191, "squelch": true},
     {"wave": "shape", "pulse": "rc/0p20_frequency"},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "bs_voice": "dmr_bs_voice",
         "ms_voice": "dmr_ms_voice",
         "ts1_voice": "dmr_ts1_voice",
@@ -49,6 +63,7 @@
       "length": 1572,
       "overlap": true,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.85
     },
@@ -113,29 +128,29 @@
       },
       "branches": {
         "voice": [{"code": "uncoded", "id": "raw"}, {"link": "header", "id": "voice", "name": "dmr_voice"}],
-        "emb": [{"code": "block", "id": "qr", "name": "qr/16_7"}, {"link": "header", "id": "emb", "name": "dmr_emb"}],
+        "emb": [{"code": "fec", "id": "qr", "name": "qr/16_7"}, {"link": "header", "id": "emb", "name": "dmr_emb"}],
         "lc": [
           {"code": "interleave", "id": "deinterleave", "name": "block/dmr_emb_lc"},
-          {"code": "block", "id": "bptc", "name": "product/dmr_emb_lc"},
+          {"code": "fec", "id": "bptc", "name": "product/dmr_emb_lc"},
           {"code": "interleave", "id": "order", "name": "block/dmr_emb_lc_order"},
           {"link": "header", "id": "lc", "name": "dmr_embedded_lc"}
         ],
         "tact": [
-          {"code": "block", "id": "tact_code", "name": "hamming/dmr_7_4"},
+          {"code": "fec", "id": "tact_code", "name": "hamming/dmr_7_4"},
           {"link": "header", "id": "tact", "name": "dmr_tact"}
         ],
         "slc": [
           {"code": "interleave", "id": "slc_interleave", "name": "block/dmr_short_lc"},
-          {"code": "block", "id": "slc_bptc", "name": "product/dmr_short_lc"},
+          {"code": "fec", "id": "slc_bptc", "name": "product/dmr_short_lc"},
           {"link": "header", "id": "slc", "name": "dmr_short_lc"}
         ],
         "idle_slot": [
-          {"code": "block", "id": "idle_golay", "name": "golay/20_8"},
+          {"code": "fec", "id": "idle_golay", "name": "golay/20_8"},
           {"link": "header", "id": "idle_slot", "name": "dmr_slot_type"}
         ],
         "idle_info": [
           {"code": "interleave", "id": "idle_interleave", "name": "block/dmr_bptc"},
-          {"code": "block", "id": "idle_bptc", "name": "product/dmr_bptc"},
+          {"code": "fec", "id": "idle_bptc", "name": "product/dmr_bptc"},
           {"link": "header", "id": "idle_info", "name": "dmr_bptc"}
         ]
       },

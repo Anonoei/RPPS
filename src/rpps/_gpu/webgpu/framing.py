@@ -2,20 +2,27 @@
 a row's leftovers and state there, so a stream of any block sizes gives what one call does. push(bits as Rows_ of a u32 a
 bit, or None, flush) gives Rows_ of the same. The host stages are the reference: rpps.sync.Align and the forney,
 Reed-Solomon and additive scrambler codes"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+from ... import _strings
 from .. import settings
 from .core import operation
 from .stage import RowStage
 
+_s = _strings.of(__name__)
+
 
 class _BitRows(RowStage):
     """A row's bits waiting in a buffer of F, a state of 8 words a row, and what comes out [rows, cap]"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def __init__(self, core, rows, incap, F, cap, history=0):
         super().__init__(core, rows)
         self.incap, self.F, self.cap = int(incap), int(F), int(cap)
         if 4*self.rows*max(self.F, self.cap) > core.max_binding:
-            raise ValueError(f"{type(self).__name__}: {rows} rows of {incap} bits are more than this device binds")
+            raise ValueError(_s.rows_of_bits_are_more_than(type_name=type(self).__name__, rows=rows, incap=incap))
         start = np.zeros(8, np.uint32)
         start[0] = history # (zeros before the stream)
         self.fifo, self.state = self.state_of(4*self.F, pair=True), self.state_of(32, start)
@@ -54,7 +61,7 @@ class AlignRows(_BitRows):
         self.L, self.misses, self.flips = len(allowed), int(misses), 2 if polarity else 1
         self.to_pattern = bool(to_pattern)
         if not (0 < self.J <= 64 and 0 < self.L <= 16 and allowed.shape[1] == 1 << unit and self.misses <= self.J):
-            raise ValueError(f"align_rows: {acquire} periods of {self.L} pattern positions are not for this kernel")
+            raise ValueError(_s.align_rows_periods_of_pattern_positions(acquire=acquire, l=self.L))
         self.need = int(np.ceil(float(threshold)*self.J - 1e-9))
         F = (self.J + 2 + self.misses)*self.P + int(incap) + self.L*self.P
         super().__init__(core, rows, incap, F, F + int(incap))
@@ -129,7 +136,7 @@ class RsRows(_BitRows):
     def __init__(self, core, rows, exp, log, n, k, fcr, prim, incap, from_dual=None, to_dual=None):
         self.n, self.k, self.fcr, self.prim = int(n), int(k), int(fcr), int(prim)
         if not (0 < self.n - self.k <= 64 and self.k < self.n <= 255):
-            raise ValueError(f"rs_rows: words of {n} symbols with {n - k} parity are not for this kernel")
+            raise ValueError(_s.rs_rows_words_of_symbols_with(n=n, n_k=n - k))
         F = 8*self.n + int(incap)
         self.K = F//(8*self.n)
         super().__init__(core, rows, incap, F, self.K*8*self.k)
@@ -177,7 +184,7 @@ class GatherRows(_BitRows):
         index = np.ascontiguousarray(index, np.uint32)
         self.block, self.out_block = int(block), len(index)
         if not 0 < self.out_block or not len(index) or index.max() >= self.block:
-            raise ValueError(f"gather_rows: places of a block of {block}")
+            raise ValueError(_s.gather_rows_places_of_a_block(block=block))
         F = self.block + int(incap)
         super().__init__(core, rows, incap, F, max(F//self.block*self.out_block, 1))
         self.index = self.buffer(index.nbytes)
@@ -198,7 +205,7 @@ class DelimitRows(_BitRows):
         self.n, self.total = len(word), int(length) + (len(word) if keep else 0)
         self.errors, self.polarity, self.keep = int(errors), bool(polarity), bool(keep)
         if not (0 < self.n <= 64 and self.total >= self.n):
-            raise ValueError(f"delimit_rows: a word of up to 64 bits and frames no shorter, not {self.n} and {self.total}")
+            raise ValueError(_s.delimit_rows_a_word_of_up(n=self.n, total=self.total))
         F = int(incap) + self.n + 64
         super().__init__(core, rows, incap, F, F)
         self.segments_a_row = self.F//self.total + 3

@@ -1,7 +1,12 @@
 """FFTs of rows on the device (fft.wgsl), in float32: a step of other operations (carrier acquisition, loops.py)"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
+
 class FFT:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def fft_rows(self, x, inverse=False):
         """The FFT (or inverse, divided by n) of each row of complex64 x (rows, n), n a power of 2: np.fft's values in
         float32. None where the device can't hold it"""

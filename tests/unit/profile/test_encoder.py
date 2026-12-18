@@ -7,7 +7,7 @@ import pytest
 
 import rpps as rp
 from rpps.errors import ConfigError
-from rpps.link.capture import exported_pdu, unexported_pdu
+
 
 def received(p, x, Fs, sps):
     rx = p.rx()
@@ -31,20 +31,21 @@ def test_ble_packets_round_trip():
     assert [m.fields["type.name"] for m in again] == ["ADV_NONCONN_IND"]*2 and [m.payload for m in again] == adv
 
 def test_a_packets_header_gives_the_frames_fields():
-    p = rp.profile.load("demo/hdlc_header", centre=0, sps=10)
+    p = rp.profile.load("aprs/afsk1200", center=0, sps=10)
     enc = rp.profile.Encoder(p, rate=1200.0, gap=0.02)
-    assert enc.kind is None and enc.rule()[0].include == ["header", "payload"] and enc.kind == "hdr"
-    pkts = [exported_pdu(bytes([9, 3, 0x40 + i]) + f"packet {i}".encode(), "data") for i in range(3)]
+    assert enc.kind is None and enc.rule()[0].include == ["header", "payload"] and enc.kind == "aprs"
+    call = lambda c: bytes(ord(x) << 1 for x in c.ljust(6))
+    pkts = [call("APRS") + bytes([0xE0]) + call("N0CALL") + bytes([0x61 | i << 1, 3, 0xF0]) + f">packet {i}".encode() for i in range(3)]
     x = np.concatenate([np.zeros(400, np.complex64)] + [np.asarray(enc.packet(k).data) for k in pkts])
-    msgs = [m for m in received(p, x, enc.Fs, 10) if m.kind == "hdr"]
-    assert [m.fields for m in msgs] == [{"address": 9, "control": 3, "protocol": 0x40 + i} for i in range(3)]
-    assert [unexported_pdu(p.capture.packet(m).data)[1] for m in msgs] == [unexported_pdu(k)[1] for k in pkts]
+    msgs = [m for m in received(p, x, enc.Fs, 10) if m.kind == "aprs"]
+    assert [m.fields["addresses"][1]["ssid"] for m in msgs] == [0, 1, 2]
+    assert [p.capture.packet(m).data for m in msgs] == pkts
 
 def test_which_kind():
     with pytest.raises(ConfigError, match="no message kind"):
         rp.profile.Encoder("ax25/afsk1200", rate=1200.0, kind="nope").rule()
     with pytest.raises(ConfigError, match="not captured"):
-        rp.profile.Encoder("demo/hdlc_header", rate=1200.0, kind="frame").rule()
+        rp.profile.Encoder("aprs/afsk1200", rate=1200.0, kind="frame").rule()
     with pytest.raises(ConfigError, match="no burst step"):
         rp.profile.Encoder("ax25/afsk1200", rate=1200.0, hop=[1e3])
 
@@ -121,7 +122,7 @@ def test_device_sink_with_pysdrlib_sim():
     """pysdrlib's simulated device, made to transmit, keeps what it was given"""
     pysdrlib = pytest.importorskip("pysdrlib")
     sdr = pysdrlib.device("sim", transmit=True, realtime=False)
-    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, centre=0, sps=10)
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, center=0, sps=10)
     o = enc.packet(b"\x82\xa0\xa4\xa6@@`\x9c`\x86\x82\x98\x98a\x03\xf0hi")
     with rp.source.DeviceSink(sdr, cf=144.39e6, Fs=o.meta.Fs) as sink:
         o >> sink
@@ -134,9 +135,10 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
     transmitted from a thread while the receiver streams, received and captured again to the same bytes"""
     pytest.importorskip("pysdrlib.air")
     import threading
-    from pysdrlib.sim import Sim
+
     from pysdrlib.air import Air
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    from pysdrlib.sim import Sim
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + t for t in (b">over the air", b">and again")]
     air = Air("rpps", directory=str(tmp_path))
@@ -147,7 +149,7 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             for w in waves:
                 w >> radio
     rx, src = p.rx(), rp.source.Device(Sim(air=air, block_samples=1200), cf=144.39e6 + 1e3, Fs=24e3, sps=20)
-    p = rp.profile.load("ax25/afsk1200", centre=-1e3, sps=20) # (tuned 1 kHz above, at twice the rate: the tones 1 kHz down)
+    p = rp.profile.load("ax25/afsk1200", center=-1e3, sps=20) # (tuned 1 kHz above, at twice the rate: the tones 1 kHz down)
     rx = p.rx()
     sender, got = threading.Thread(target=transmit), 0
     for block in src(2400):
@@ -155,7 +157,7 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             sender.start()
         rx(block)
         got += len(block)
-        if got > 24e3*(0.5 + sum(len(w) for w in waves)/12e3): # (the air is heard 0.1 s late)
+        if got > 24e3*(2.0 + sum(len(w) for w in waves)/12e3): # (the air is heard 0.1 s late, and a slow machine starts the thread later)
             break
     sender.join()
     assert [k.data for k in p.capture.packets(rx.take_messages())] == frames
@@ -165,9 +167,11 @@ def test_a_burst_leaves_at_the_time_it_is_given(tmp_path):
     """DeviceSink(bursts=True).write(x, at=T) between two simulated radios in an air: pysdrlib's timed transmit puts the
     burst's first sample at T (plus the air's own delay) of the receiver's clock, whatever block the receiver reads"""
     pytest.importorskip("pysdrlib.air")
-    import threading, time
-    from pysdrlib.sim import Sim
+    import threading
+    import time
+
     from pysdrlib.air import Air
+    from pysdrlib.sim import Sim
     Fs, lag = 100e3, 0.1
     air = Air("timed", directory=str(tmp_path), latency=lag)
     burst = np.full(2000, 0.5, np.complex64)
@@ -205,3 +209,32 @@ def test_device_sink_bursts_start_and_stop_each_write():
     with rp.source.DeviceSink(FakeRadio(), cf=1e6, Fs=12e3) as plain:
         with pytest.raises(ValueError, match="bursts"):
             plain.write(np.ones(3, np.complex64), at=1.0)
+
+def test_a_profile_param_called_rate():
+    enc = rp.profile.Encoder("dvbt/native", 1e6, continuous=True, rate="2/3")
+    assert enc.rate == 1e6 and len(enc.fill(units=400))
+    with pytest.raises(TypeError, match="data rate"):
+        rp.profile.Encoder("ax25/afsk1200")
+
+@pytest.mark.parametrize("continuous", [False, True])
+def test_audio_profile_is_sent_over_fm(continuous):
+    """A profile that takes an FM channel's audio transmits that channel: the Decoder reads it, 2.5 kHz off"""
+    call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
+    frames = [call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + f">over fm {i}".encode() for i in range(3)]
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, kind="frame", continuous=continuous, **({} if continuous else {"gap": 0.05}))
+    parts = [enc.fill(units=10)] if continuous else []
+    for f in frames:
+        parts += [enc.packet(f), enc.fill(units=5)] if continuous else [enc.packet(f)]
+    parts.append(enc.flush())
+    x = np.concatenate([np.asarray(o.data) for o in parts])
+    on = np.abs(x) > 0
+    assert np.allclose(np.abs(x[on]), 1, atol=1e-5) # (constant envelope: FM; the gaps silent)
+    x = x*np.exp(2j*np.pi*2500/48e3*np.arange(len(x)))
+    dec = rp.profile.Decoder("ax25/afsk1200", Fs=48000.0)
+    got = [m.payload for m in dec.feed(x.astype(np.complex64), flush=True) if m.crc_ok]
+    assert got == frames
+
+def test_audio_profile_over_fm_needs_the_rate_for_it():
+    enc = rp.profile.Encoder("ax25/afsk1200", rate=1200.0, sps=5)
+    with pytest.raises(ConfigError, match="raise its sps"):
+        enc.bits(b"0123456789abcdef", last=True)

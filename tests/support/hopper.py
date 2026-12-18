@@ -4,7 +4,7 @@ import numpy as np
 FS, CHANNELS = 1e6, 8
 
 def hopper(path):
-    """A 2 ms burst every 10 ms, hopping over 8 channels 45 kHz apart from +100 kHz (away from the centre, where a radio
+    """A 2 ms burst every 10 ms, hopping over 8 channels 45 kHz apart from +100 kHz (away from the center, where a radio
     leaks) in the order 3k mod 8, for 1 s"""
     rng = np.random.default_rng(1)
     x = (rng.standard_normal(int(FS)) + 1j*rng.standard_normal(int(FS)))*np.sqrt(0.5)*0.01

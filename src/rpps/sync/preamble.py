@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base.control import anchor
 from ..base.data import Data
 from ..base.device import DeviceForm
@@ -19,6 +20,8 @@ from ..base.rows import Rows
 from ..base.rpps import Stage
 from ..math.fft import fft, ifft, padded_length
 from ..signal.filters.convolve import correlate, fft_pays
+
+_s = _strings.of(__name__)
 
 
 class Preamble(Stage):
@@ -33,7 +36,9 @@ class Preamble(Stage):
         |C|/P alone rises before the window is all in the preamble)
     repeat: the preamble repeats after this many samples (802.11 STF 16, LTF 64): the carrier offset is the angle of the
         repetition, -angle(sum x[n] x*[n + repeat]) Fs / (2 pi repeat), over `window` samples from the start found
-        (default: the template's length). correct: take that offset off the output
+        (default: the template's length). correct: take that offset off the output. unwrap: the repetition gives the offset only to
+        within Fs/repeat; which of those it is comes from the samples' mean frequency over the window (an FM or FSK preamble
+        whose own mean frequency is 0: AIS's training sequence)
     search: candidate starts examined (None: the whole stream, which then waits for its end). offset: the output starts
         this many samples after the preamble's start (negative: before it; 802.11 STF before the LTF)
     A block of several channels (n, C) (receive antennas, one oscillator and clock) gives one start and carrier offset: the
@@ -50,9 +55,10 @@ class Preamble(Stage):
     CONTROLS = {}
 
     def __init__(self, template=None, repeat=None, window=None, search=None, gate=0.5, offset=0, correct=False, name="preamble",
-                 first=0, pending=False, span=None):
+                 first=0, pending=False, span=None, unwrap=False):
+        self.unwrap = bool(unwrap)
         if template is None and not pending and (repeat is None or window is None):
-            raise ValueError("Preamble: a template, or a repetition (repeat=lag, window=samples) to find")
+            raise ValueError(_s.preamble_a_template_or_a_repetition())
         self.repeat, self.search, self.gate, self.offset = repeat, search, float(gate), int(offset)
         self._window = window
         self.correct, self.name = correct, name
@@ -71,7 +77,7 @@ class Preamble(Stage):
         self.first = int(first)
         self.span = len(self.template) if span is None else int(span)
         if not 0 <= self.span <= len(self.template):
-            raise ValueError("Preamble: span is within the template")
+            raise ValueError(_s.preamble_span_is_within_the_template())
         self.window = int(self._window) if self._window is not None else len(self.template)
 
     def attach_tx(self):
@@ -102,7 +108,7 @@ class Preamble(Stage):
     def _locate(self, x):
         """(index, metric) of the preamble in x, or None"""
         if self.template is None and self.repeat is None:
-            raise ValueError(f"{self}: no template yet (a profile makes it: set_template)")
+            raise ValueError(_s.no_template_yet_a_profile_makes(value=self))
         real, x, before = self._prepared(x)
         if self.template is not None:
             t = self.template
@@ -203,7 +209,11 @@ class Preamble(Stage):
         if len(seg) < lag + 1:
             return 0.0
         acc = np.sum(seg[:-lag]*np.conj(seg[lag:]))
-        return float(-np.angle(acc)*Fs/(2*np.pi*lag))
+        f = float(-np.angle(acc)*Fs/(2*np.pi*lag))
+        if self.unwrap: # The alias nearest the mean frequency
+            coarse = np.angle(np.sum(seg[1:]*np.conj(seg[:-1])))*Fs/(2*np.pi)
+            f += round((coarse - f)*lag/Fs)*Fs/lag
+        return float(f)
 
     def _due(self, held, flush):
         """Whether the search is made now, with `held` samples"""
@@ -326,7 +336,7 @@ class PreambleTx(Stage):
     def step(self, x, st, meta):
         t, span = self.preamble.template, self.preamble.span
         if t is None:
-            raise ValueError(f"{self}: its Preamble has no template yet (a profile makes it)")
+            raise ValueError(_s.its_preamble_has_no_template_yet(value=self))
         x = np.asarray(x)
         dt = np.result_type(x.dtype, t.dtype)
         if st.rest is None: # The stream's first block: the preamble before it

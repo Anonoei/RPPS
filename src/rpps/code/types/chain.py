@@ -11,7 +11,10 @@ must take that word's size exactly.
 """
 import numpy as np
 
+from ... import _strings
 from .code_type import CodeType, register
+
+_s = _strings.of(__name__)
 
 
 @register("chain")
@@ -24,19 +27,19 @@ class chain(CodeType):
         parts = []
         for p in obj["parts"]:
             if not isinstance(p, dict) or set(p) - {"code", "args", "comment"} or "code" not in p:
-                raise ValueError(f"chain: a part is {{\"code\": <block definition>, \"args\": {{...}}}}, not {p}")
+                raise ValueError(_s.chain_a_part_is_code_block(p=p))
             parts.append(load(p["code"], **p.get("args", {})))
         return cls(log, parts, int(obj.get("filler", 0)))
 
     def __init__(self, log, parts, filler=0):
         if not parts:
-            raise ValueError("chain: no parts")
+            raise ValueError(_s.chain_no_parts())
         sizes = [(p.encoder.num*p.encoder.unit, p.encoder.den*p.encoder.unit) for p in parts]
         for (_, n), (k, _) in zip(sizes, sizes[1:]):
             if n != k:
-                raise ValueError(f"chain: a part sends {n} bits and the next takes {k}")
+                raise ValueError(_s.chain_a_part_sends_bits_and(n=n, k=k))
         if not 0 <= filler < sizes[0][0]:
-            raise ValueError(f"chain: {filler} filler bits of a {sizes[0][0]}-bit word")
+            raise ValueError(_s.chain_filler_bits_of_a_bit(filler=filler, sizes=sizes[0][0]))
         super().__init__(log, None, sizes[0][0] - filler, sizes[-1][1])
         self.parts, self.filler, self.first = list(parts), filler, sizes[0][0]
         self.soft = all(p.decoder.soft for p in parts[1:]) and parts[0].decoder.soft

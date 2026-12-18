@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from rpps import _accel, code as coding
+from rpps import _accel
+from rpps import code as coding
 from rpps.code.types.viterbi import viterbi
 from rpps.logger import Logger
 

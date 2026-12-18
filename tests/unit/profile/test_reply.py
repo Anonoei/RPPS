@@ -79,3 +79,24 @@ def test_command_line(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out.splitlines()[0])["rule"] == "ack"
     (r,) = air(rp.Data(np.fromfile(out, np.complex64), Fs=320e3))
     assert r.fields["header_type"] == 3
+
+def test_a_reply_on_another_profile_at_a_time():
+    """A mobile hears one link and answers on another, in a slot: the rule names the profile and when it belongs"""
+    cell = {"mcc": 1, "mnc": 2, "cc": 3}
+    rules = [{"name": "ask", "send": {"profile": "tetra/uplink", "params": {**cell, "cc": "seq + 1"}, "rate": 18000,
+              "at": "0.5 + seq/100", "bits": 62, "payload": "c0ffee",
+              "fields": {"mac": {"pdu_type": 0, "ssi": "src*1000"}}}}]
+    answer = rp.profile.Responder(None, rules)
+    m = request()
+    m.time = 2.0
+    out = answer(m)
+    assert answer.at == pytest.approx(2.52)
+    x = np.concatenate((np.zeros(8000, np.complex64), np.asarray(out.data), np.zeros(8000, np.complex64)))
+    g = np.random.default_rng(3) # (a recording has a floor of noise everywhere: the burst search takes its threshold from it)
+    x = x + (1e-3*(g.standard_normal(len(x)) + 1j*g.standard_normal(len(x)))).astype(np.complex64)
+    (r,) = rp.profile.Decoder("tetra/uplink", Fs=144000, **cell).feed(x, flush=True)
+    assert r.crc_ok and r.fields["ssi"] == 4000 and r.payload[:3] == b"\xc0\xff\xee"
+
+def test_a_rule_without_a_profile_needs_an_encoder():
+    with pytest.raises(ConfigError, match="no profile to send with"):
+        rp.profile.Responder(None, [{"send": {"payload": ""}}])(request())

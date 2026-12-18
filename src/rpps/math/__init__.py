@@ -2,19 +2,8 @@
 
 Numpy only, no knowledge of the rest of rpps: anything two modules both need and that isn't about signals goes here.
 """
-from . import bits
-from . import aes
-from . import gf
-from . import gf2
-from . import cyclic
-from . import interp
-from . import prob
-from . import spectral
-from . import fft
-from . import rolling
-from . import mask
-from . import optimize
-from .rolling import percentile_filter
-from .mask import runs, runs_2d, held_runs, clusters
-from .optimize import least_squares
+from . import aes, bits, cyclic, fft, gf, gf2, interp, mask, optimize, prob, rolling, spectral
 from .gf import GF
+from .mask import clusters, held_runs, runs, runs_2d
+from .optimize import least_squares
+from .rolling import percentile_filter

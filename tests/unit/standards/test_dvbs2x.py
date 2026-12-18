@@ -202,7 +202,7 @@ def test_dvbs2x_vlsnr_set1_qpsk_frame(rng):
     llr = qpsk.llr(np.asarray(z.data), noise_var=10**(0.15))
     assert np.array_equal(np.asarray(bch.decode(ldpc.decode(llr))).astype(bool), u)
 
-# Es/N0 [dB] by table 18b index, with ideal synchronisation: 0.5 dB above the lowest at which 10 of 10 seeds decoded
+# Es/N0 [dB] by table 18b index, with ideal synchronization: 0.5 dB above the lowest at which 10 of 10 seeds decoded
 # (0.4 to 1.9 dB above the standard's ideal figures, tables 20a-20c)
 VLSNR_NOISE = {0: -0.5, 1: -4.5, 2: -4.0, 3: -2.5, 4: -8.0, 5: -7.0, 9: -4.5, 10: -4.0, 11: -2.5}
 

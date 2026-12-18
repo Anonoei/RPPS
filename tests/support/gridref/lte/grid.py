@@ -17,6 +17,7 @@ import numpy as np
 
 from rpps.base import Stage
 from rpps.base.types import Category, Rep
+
 from . import phy
 
 HEAD = 8

@@ -27,6 +27,7 @@ def frames(rng, name, count, channels, snr_db, x):
         out.append(np.concatenate([np.asarray(p.data).ravel() for p in (o, tx.flush()) if p is not None and len(p)])
                    .astype(np.complex64))
     from fractions import Fraction
+
     from rpps.signal.sample import resample_poly
     q = Fraction(Fs/req["Fs"]).limit_denominator(1000)
     t = 0.002

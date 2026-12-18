@@ -3,9 +3,10 @@ compared with. `load` reads one with their directory on the config path for that
 what other tests list)"""
 import rpps as rp
 from rpps import _config
-
-from support.gridref import steps  # noqa: F401 (registers the reference's steps)
-from support.gridref import ROOT
+from support.gridref import (
+    ROOT,
+    steps,  # noqa: F401 (registers the reference's steps)
+)
 
 
 def load(name, **params):

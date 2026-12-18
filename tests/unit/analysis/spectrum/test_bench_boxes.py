@@ -9,7 +9,7 @@ import bench_boxes as bb  # noqa: E402
 
 
 def test_a_truth_is_found_by_a_box_centred_on_it_of_about_its_width():
-    truth = [dict(centre=0.0, lo=-500.0, hi=500.0, what="a")]
+    truth = [dict(center=0.0, lo=-500.0, hi=500.0, what="a")]
     box = lambda lo, hi: dict(lo=lo, hi=hi)
     assert bb.score([box(-480, 520)], truth) == (["found"], ["proven"])
     assert bb.score([box(-500, -100)], truth) == (["partial"], ["partial"]) # (a piece of it)
@@ -26,4 +26,4 @@ def test_a_scene_has_its_truths_at_the_bands_it_was_made_with():
     floor = np.median(p)
     for t in truth: # (every transmission stands over the floor, at the in-band SNR of its draw or near the passband's edge)
         inside = (f > t["lo"]) & (f < t["hi"])
-        assert inside.any() and (p[inside].max() > floor or abs(t["centre"]) > 0.35*Fs)
+        assert inside.any() and (p[inside].max() > floor or abs(t["center"]) > 0.35*Fs)

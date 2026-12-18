@@ -3,7 +3,7 @@
     python projects/wifi/wifi_scan.py                       # channels 1-13 of 2.4 GHz, 2 s each
     python projects/wifi/wifi_scan.py --channels 1 6 11 --seconds 5
     python projects/wifi/wifi_scan.py --band5 --channels 36 40 44 48   # 5 GHz (OFDM only)
-    python projects/wifi/wifi_scan.py --files data/wifi_ch{}.cf32      # analyse saved captures (channel number substituted)
+    python projects/wifi/wifi_scan.py --files data/wifi_ch{}.cf32      # analyze saved captures (channel number substituted)
 
 For each channel: the highest gain that does not clip over 0.3 s (bursty traffic: the SNR-against-an-empty-band search of gain_search.py has nothing to
 measure), a 2 s capture at 20 MS/s, burst detection, then both receivers: 802.11b DSSS (wifi_dsss.py: 1 and 2 Mbit/s, beacons are sent at 1 Mbit/s by most

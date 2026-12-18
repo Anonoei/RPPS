@@ -26,8 +26,11 @@ signal's, written in its definition (`"derive"` works out rows and buffer sizes 
 """
 import numpy as np
 
-from .code_type import CodeType, register, as_llr
+from ... import _strings
+from .code_type import CodeType, as_llr, register
 from .layout import KNOWN
+
+_s = _strings.of(__name__)
 
 
 def select(buffer, start, count, size=None, qm=1):
@@ -42,11 +45,11 @@ def select(buffer, start, count, size=None, qm=1):
     ring = np.roll(ring, -(int(start) % len(ring))) if len(ring) else ring
     usable = ring[ring >= 0]
     if not len(usable):
-        raise ValueError("Nothing to send in the circular buffer")
+        raise ValueError(_s.nothing_to_send_in_the_circular())
     out = usable[np.arange(count) % len(usable)]
     if qm > 1:
         if count % qm:
-            raise ValueError(f"{count} bits are not a multiple of qm {qm}")
+            raise ValueError(_s.bits_are_not_a_multiple_of(count=count, qm=qm))
         out = out.reshape(qm, count//qm).T.reshape(-1)
     return out
 
@@ -61,7 +64,7 @@ def sub_block(length, columns, order, offset=0):
     y[total - length:] = np.arange(length)
     order = np.arange(columns) if order is None else np.asarray(order, np.int64)
     if sorted(order.tolist()) != list(range(columns)):
-        raise ValueError(f"A column order is a permutation of 0..{columns - 1}")
+        raise ValueError(_s.a_column_order_is_a_permutation(columns=columns - 1))
     k = np.arange(total)
     return y[(order[k//rows] + columns*(k % rows) + int(offset)) % total]
 
@@ -80,12 +83,12 @@ class circular_buffer(CodeType):
                  collect=None, start=0, size=None, qm=1, known=None):
         D, E, S = int(length), int(out), int(streams)
         if input not in ("interleaved", "serial"):
-            raise ValueError(f"circular_buffer: input is \"interleaved\" or \"serial\", not {input!r}")
+            raise ValueError(_s.one_of(what="circular_buffer: input", choices=('interleaved', 'serial'), got=input))
         super().__init__(log, None, S*D, E)
         orders = [None]*S if orders is None else list(orders)*(S if len(orders) == 1 else 1)
         offsets = [0]*S if offsets is None else list(offsets)
         if len(orders) != S or len(offsets) != S:
-            raise ValueError(f"circular_buffer: \"orders\" and \"offsets\" are one a stream ({S})")
+            raise ValueError(_s.circular_buffer_orders_and_offsets_are(s=S))
         parts, self.certain = [], [] # (the input positions known to be zero)
         for s in range(S):
             p = np.arange(D) if columns is None else sub_block(D, columns, orders[s], offsets[s])

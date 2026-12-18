@@ -1,11 +1,13 @@
 """A residual carrier or a waveform the linear chain does not take: telemetry, bursts, FSK (rpps.analysis.identify.capture)"""
 import numpy as np
 from pysdrlib import units
-from ._measures import _waveform_detail, carrier_share
-from ._result import FOUND, GUESS, SignalID, Step, UNSOLVED
+
 from .... import events
 from ... import settings
 from ...spectrum.waveform import numerologies
+from ._measures import _waveform_detail, carrier_share
+from ._result import FOUND, GUESS, UNSOLVED, SignalID, Step
+
 
 def telemetry_steps(chain, p):
     """A residual carrier under the signal: PM telemetry (rpps.analysis.framing.telemetry), its subcarriers demodulated; or
@@ -83,7 +85,8 @@ def waveform_steps(chain, p):
         q.steps.append(p.steps[0])
         q.add("waveform", str(w), FOUND, detail=_waveform_detail(w),
               note=f"the linear chain's reading, not used: {p.steps[1].what}" if len(p.steps) > 1 else None)
-        burst_steps(chain, q, np.concatenate(chain.near))
+        if not _verifies(chain): # (a shipped profile that does names it: the blind search has nothing to add, and is slow)
+            burst_steps(chain, q, np.concatenate(chain.near))
         return q
     if kind is None or kind == "constant envelope" and not lost:
         # Only bursts, or a constant envelope the PSK chain locked onto anyway (a carrier is one PSK point): noted
@@ -108,7 +111,7 @@ def waveform_steps(chain, p):
                     f"{w.ofdm.tcp*chain.ch.Fs:.0f} samples" + (f"; {sy}" if sy else ""))
         prof = _ofdm_profile(sy)
         if prof:
-            note += f"; the catalogue's profile for it: {prof} (at that profile's own sample rate)"
+            note += f"; the catalog's profile for it: {prof} (at that profile's own sample rate)"
             q.add("demodulate", f"OFDM: {sy}", GUESS, detail={"profile": prof}, note=note)
         else:
             q.add("demodulate", "OFDM receiver", UNSOLVED, note=note)
@@ -116,17 +119,24 @@ def waveform_steps(chain, p):
         fsk_steps(chain, q, np.concatenate(chain.near))
     return q
 
+def _verifies(chain):
+    """Whether a shipped profile of a fixed rate verifies on the chain's signal"""
+    try:
+        return chain.named is not None and bool(chain.named())
+    except Exception: # (a try that fails proves nothing)
+        return False
+
 def burst_steps(chain, q, x):
     """TDMA bursts (rpps.analysis.burst.demodulate: each acquired on its kind's preamble) into q, and for each
     kind the code laid out from where its payload starts (linear.frame_units on every bit map: one rotation is
     common to all bursts and unknown), else what the payload bits are like"""
     q.bursts = True
     events.emit("trying", "bursts, each on its preamble")
+    from .... import symbol
     from ... import burst
     from ...code.block.linear import frame_units, solve_block
     from ...framing.payload import verdict
-    from .. import bit_streams, _distinct
-    from .... import symbol
+    from .. import _distinct, bit_streams
     try:
         r = burst.demodulate(x, chain.ch.Fs)
     except Exception as e:
@@ -139,6 +149,7 @@ def burst_steps(chain, q, x):
     c = symbol.load_or_generate(r.mod)
     kinds = r.preambles or [r.preamble]
     looked = False
+    rows = None
     for kind, pre in enumerate(kinds):
         group = [b for b in ok if (b.kind or 0) == kind and len(b.payload)]
         if len(group) < 4:
@@ -186,7 +197,7 @@ def burst_steps(chain, q, x):
               note=f"{len(ok)} of {len(r.bursts)} bursts demodulated, under 4 of any one kind: too few to look for a code in")
 
 def _ofdm_profile(name):
-    """The profile of the catalogue system whose name starts the OFDM table's `name` (or None)"""
+    """The profile of the catalog system whose name starts the OFDM table's `name` (or None)"""
     if not name:
         return None
     from ...catalogue import systems
@@ -216,6 +227,7 @@ def frame_checks(q, label, maps, min_frames=6):
               detail={"width": fit.width, "poly": fit.poly, "init": fit.init, "xorout": fit.xorout, "names": list(fit.names or []),
                       "hits": fit.hits, "frames": fit.frames, "profiles": named},
               note=f"rpps.analysis.framing.crc.search: {fit}" + (f"; headers using it are in {', '.join(named)}" if named else ""))
+        _compression(q, label, rows, fit.width)
         longest = {}
         for r in rows:
             longest.setdefault(len(r), []).append(r)
@@ -245,9 +257,33 @@ def _checksum(q, label, rows, min_frames):
           detail={"algorithm": fit.algorithm, "width": fit.width, "start": fit.start, "hits": fit.hits,
                   "frames": fit.frames}, note=f"rpps.analysis.framing.checksum.search: {fit}")
 
+def _compression(q, label, rows, width):
+    """Header compression the bursts' packets are under (framing.compression.search), noted: the bytes before the CRC, in
+    either bit order, from the burst's start or past a short link header"""
+    from ...framing import compression, segments
+    for order in ("big", "little"):
+        whole = [np.packbits(r[:len(r) - width], bitorder=order).tobytes() for r in rows if len(r) > width and (len(r) - width) % 8 == 0]
+        if len(whole) < settings.compression.MIN_PACKETS:
+            return
+        cut = segments.search(whole)
+        if cut is not None:
+            q.add("payload", f"IP packets in fragments across {label}", GUESS,
+                  detail={"header": cut.header, "bit": cut.bit, "last": cut.last, "joined": cut.joined},
+                  note=f"rpps.analysis.framing.segments.search: {cut}")
+            return
+        for skip in range(settings.compression.MAX_HEADER + 1):
+            fits = compression.search([p[skip:] for p in whole])
+            if fits:
+                after = f", after {skip} byte{'s'*(skip > 1)}" if skip else ""
+                q.add("payload", f"header compression in {label}: {fits[0].name}{after}", GUESS,
+                      detail={"compression": fits[0].name, "skip": skip, "rebuilt": fits[0].rebuilt, "packets": fits[0].packets},
+                      note=f"rpps.analysis.framing.compression.search: {fits[0]}")
+                return
+
 def _profiles_with_crc(names):
     """The profiles whose headers check one of these crc definitions"""
     import json
+
     from .... import _config
     out = set()
     if not names:
@@ -317,6 +353,6 @@ def fsk_steps(chain, q, x):
         return
     q.add("demodulate", str(r), GUESS,
           detail={"M": r.M, "baud": r.baud, "h": r.h, "spacing": r.spacing, "deviation": r.deviation,
-                  "centre": r.centre, "isi": r.isi, "name": r.name},
+                  "center": r.center, "isi": r.isi, "name": r.name},
           note="blind (rpps.analysis.modulation.fsk): fsk.demodulate gives the symbols")
     q.add("fec", "the code on the FSK symbols", UNSOLVED, note="not searched: the FEC tools take PSK symbols or bits")

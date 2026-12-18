@@ -9,12 +9,14 @@ A definition (config/layers/<name>.json, `rp.symbol.load_layers("round_robin", l
 """
 import numpy as np
 
-from .. import _config
-from ..errors import ConfigError, StreamError
+from .. import _config, _strings
 from ..base import Mod, dtype
-from ..base.types import Category, Rep
 from ..base.rpps import align_weighted
+from ..base.types import Category, Rep
+from ..errors import ConfigError, StreamError
 from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 class LayerMap:
     """Which layer each item of a stream goes to (module docstring). `period` items fill `rows` rows of the layers;
@@ -24,7 +26,7 @@ class LayerMap:
         pattern = list(range(self.layers)) if pattern is None else [int(p) for p in pattern]
         count = [pattern.count(l) for l in range(self.layers)]
         if self.layers < 1 or self.group < 1 or len(set(count)) != 1 or not count[0] or sum(count) != len(pattern):
-            raise ConfigError(f"{name}: layers and group are positive; the pattern names each layer 0..{layers}-1 equally often")
+            raise ConfigError(_s.layers_and_group_are_positive_the(name=name, layers=layers))
         self.pattern = tuple(pattern)
         self.period = len(pattern)*self.group
         self.rows = self.period//self.layers
@@ -53,7 +55,7 @@ DOMAIN = _config.register_domain("layers", {"layers": lambda name, obj: _load(na
 
 def _load(name, obj):
     if "layers" not in obj:
-        raise ConfigError(f"layers {name}: needs 'layers'")
+        raise ConfigError(_s.layers_needs_layers(name=name))
     return LayerMap(obj["layers"], obj.get("group", 1), obj.get("pattern"), name)
 
 def load_layers(ref, **params):
@@ -89,7 +91,7 @@ class Layers(Modulation):
         ctx = dict(data.ctx)
         x = np.asarray(data.data)
         if x.ndim != 1:
-            raise StreamError(f"{self} encodes one stream of symbols, not {x.shape}")
+            raise StreamError(_s.encodes_one_stream_of_symbols_not(value=self, x_shape=x.shape))
         x, w = align_weighted(ctx, (self, True), data, m.period, pad=True)
         y = m.split(x)
         res = data.derive(y[:, 0] if m.layers == 1 else y, Category.SYMBOL, dtype.SYMBOLS, Mod, ctx, rep=Rep.SYMBOLS)
@@ -102,7 +104,7 @@ class Layers(Modulation):
         ctx = dict(data.ctx)
         x = np.asarray(data.data)
         if not (x.ndim == 2 and x.shape[1] == m.layers) and not (x.ndim == 1 and m.layers == 1):
-            raise StreamError(f"{self} decodes a block (n, {m.layers}), not {x.shape}")
+            raise StreamError(_s.decodes_a_block_n_not(value=self, m_layers=m.layers, x_shape=x.shape))
         x, w = align_weighted(ctx, (self, False), data, m.rows, pad=False, log=self.log)
         join = lambda a: m.join(a.reshape(len(a), m.layers))
         res = data.derive(join(x), Category.SYMBOL, dtype.SYMBOLS, Mod, ctx, rep=Rep.SYMBOLS)

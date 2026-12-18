@@ -1,8 +1,9 @@
 """Equalizers: CMA, LMS with training, fractionally spaced"""
-import pytest
 import numpy as np
+import pytest
 
 import rpps as rp
+
 
 def qpsk_symbols(rng, n):
     return (np.exp(1j*(np.pi/4 + np.pi/2*rng.integers(0, 4, n)))).astype(np.complex64)

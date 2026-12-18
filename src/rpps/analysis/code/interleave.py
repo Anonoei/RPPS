@@ -28,14 +28,18 @@ column_delays: bits are rows of `cols` bits, `rows` to a frame, and each column 
 (a product code). A column sent d rows late is not; its checks hold again when it is read d rows back. The column code's
 checks are found from all the columns (most are right), then each column's shift is the one they hold best at.
 """
+from typing import Any
+
 import numpy as np
 
-from .block.linear import find_length, sparse_checks, deficiency
-from ..sequence import recurrence
+from ... import _config, _strings
 from ...code.types.interleave import rowcol
 from ...code.types.permutation import permutation
 from .. import settings
-from ... import _config
+from ..sequence import recurrence
+from .block.linear import deficiency, find_length, sparse_checks
+
+_s = _strings.of(__name__)
 
 def recurrence_z(bits, max_degree=14, n=200000):
     """How much linear code structure bits have: the z of their strongest recurrence of degree up to max_degree (0: none)"""
@@ -47,6 +51,7 @@ class Shape:
     order the bits came in was cols x rows), code (the code length seen once read back), deficiency, rule (a matrix rule
     instead of rows x cols: a block interleaver's "perm", None for row-column)"""
     __slots__ = ("size", "offset", "rows", "cols", "code", "deficiency", "rule")
+    size: Any; offset: Any; rows: Any; cols: Any; code: Any; deficiency: Any; rule: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -167,12 +172,12 @@ def column_delays(bits, rows, cols, max_delay=2, offset=0, **kw):
     kw.setdefault("w_max", rows) # a short column code's checks can be heavy (Hamming (15, 11): all weight 8)
     H, _ = sparse_checks(vecs, **kw)
     if not len(H):
-        raise ValueError("no checks over the columns: not a column code at this rows x cols")
+        raise ValueError(_s.no_checks_over_the_columns_not())
     delays = np.zeros(cols, dtype=int)
     held = np.zeros(cols)
     fs = np.arange(1, F - 1) # frames whose rows +- max_delay are all held
     if len(fs) < 4:
-        raise ValueError("too few frames")
+        raise ValueError(_s.too_few_frames())
     for c in range(cols):
         best = (-1.0, 0)
         for d in range(-max_delay, max_delay + 1):

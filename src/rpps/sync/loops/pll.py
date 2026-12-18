@@ -14,7 +14,7 @@ is the filter.
 def loop_gains(bw, damping=0.7071, Kd=1.0, K0=1.0):
     """Proportional and integral gains (alpha, beta) of a second order loop
 
-    bw: loop noise bandwidth, normalised to the rate the loop runs at (0.01-0.05 is typical: 1-5 % of the rate)
+    bw: loop noise bandwidth, normalized to the rate the loop runs at (0.01-0.05 is typical: 1-5 % of the rate)
     damping: damping factor (1/sqrt(2); 0.5-2.0)
     Kd: detector gain, K0: generator gain
     """

@@ -3,17 +3,17 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from rpps import _accel
-from support.native import kernels
-from rpps import _config
+from rpps import _accel, _config
 from rpps.analysis import identify as F
+from rpps.analysis.code.block import linear as BK
 from rpps.analysis.code.block import rs as B
 from rpps.analysis.sequence import scrambler as SC
-from rpps.logger import Logger
-from rpps.analysis.code.block import linear as BK
 from rpps.code.types.bchgf import bchgf
 from rpps.code.types.conv import conv
-from support.blind import _feedthrough, scramble, rs_bits, _qpsk
+from rpps.logger import Logger
+from support.blind import _feedthrough, _qpsk, rs_bits, scramble
+from support.native import kernels
+
 
 def test_guesses_save_as_definitions_that_load(tmp_path, monkeypatch, hdlc):
     monkeypatch.setattr(_config.current, "_EXTRA", [tmp_path])

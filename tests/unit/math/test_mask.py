@@ -1,5 +1,7 @@
 import numpy as np
-from rpps.math.mask import runs, runs_2d, held_runs
+
+from rpps.math.mask import held_runs, runs, runs_2d
+
 
 def test_runs_2d_is_runs_row_by_row():
     m = np.random.default_rng(0).random((5, 40)) > 0.5

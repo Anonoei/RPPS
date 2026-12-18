@@ -25,7 +25,7 @@ kinds and methods, `python -m rpps steps sync timing` what one takes, the refere
 The kinds:
 
     signal   filter (a definition), lowpass / highpass / bandpass / bandstop (designed in Hz: cutoff + taps, or transition +
-             atten_db), decimate, resample (up/down), channelize (freq, width), shift (freq), conjugate (spectral inversion),
+             atten_db), resample (up/down; taps 0: no filter), channelize (freq, width), shift (freq), conjugate (spectral inversion),
              dc_block, deemphasis, level (a threshold made zero, a gain), erase (spans muted or deleted)
     every    class: your own operator by module path, in the category it does ("class", "args"; wave: "tx_class")
     sync     timing, carrier, equalize, agc (methods), frame (a physical header's preamble, a word or a complex
@@ -47,10 +47,10 @@ The kinds:
              interleave: a block starts here), multilevel (name: config/multilevel,
              args: data bits a frame of symbols; "name" controlled restarts it); carriers (map, args: a header may set
              "map" and "args.<key>"),
-             marker (known symbols before each frame: a `sequence` with symbols, or `zc` {length, root, shift}; root,
-             shift, sequence controlled per frame), puncture (symbols at `at` of every `every` from the frame start,
+             marker (known symbols before each frame: a `word` naming symbols, or `zc` {length, root, shift}; root,
+             shift, word controlled per frame), take (all but the symbols at `drop` of every `every` from the frame start,
              dropped; `value` inserted on transmit: P25's status symbols)
-    code     fec (type block / conv / interleave, name, args), scramble (name, args; length: frames of that many bits from
+    code     fec (name, args: a block code, a convolutional code or check words), interleave, scramble (name, args; length: frames of that many bits from
              the first), line (invert, nrzi, nrzm, manchester, thomas), marker (a word before each frame: length, or frames by
              control), words (config/fec/words: check words with offsets or chained parity), diversity
              (unit, step, copies: copies sent apart combined), commutator (name, ways, period, advance, unit: trellis encoders
@@ -64,14 +64,31 @@ The kinds:
              packets decompressed: headers against contexts, payloads), text (name: config/alphabet; end, max, unshift:
              characters as text)
     antennas sync ports (map, ports), port_training (layouts), spatial (method mrc/zf/mmse, noise); symbol spacetime
-             (name, step), layers (name, args), spatial_demap (constellation, layers, noise), port_carriers (map, ports);
+             (name, step), layers (name, args), spatial_demap (constellation, layers, noise), carriers (map, ports);
              "per_channel": true on any step runs its single-channel operators on each channel (receive antennas, ports)
 """
-from . import _core
-from ._core import (STAGE, DECODE, ENCODE, Step, REGISTRY, METHODS, register_step, register_sync_method, kinds, methods,
-                    context, build, Key, declare, step_keys)
-from . import _signal, _sync, _transform, _cpm, _search, _vestigial, _spatial, _try # (each registers its kinds on import)
+from . import _core, _cpm, _search, _signal, _spatial, _sync, _transform, _try, _vestigial  # (each registers its kinds on import)
+from ._core import (
+                    DECODE,
+                    ENCODE,
+                    METHODS,
+                    REGISTRY,
+                    STAGE,
+                    Key,
+                    Step,
+                    build,
+                    context,
+                    declare,
+                    kinds,
+                    methods,
+                    register_step,
+                    register_sync_method,
+                    step_keys,
+)
+
 _core.MERGED.update(METHODS) # (a kind with methods takes its settings from defaults and overrides too)
-from ._describe import text as describe, markdown as reference
-from ._sync import frame_words
+from ._core import code_kind, timing_for, tuned, word_name
+from ._describe import markdown as reference
+from ._describe import text as describe
+from ._sync import frame_words, split_word
 from ._transform import constellation

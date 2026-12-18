@@ -5,7 +5,7 @@ import pytest
 import rpps as rp
 from rpps.analysis import identify as F
 from rpps.signal import channel as ch
-from rpps.sync.inversion import sense, handed
+from rpps.sync.inversion import handed, sense
 
 SOF = rp.symbol.load_header("dvbs2_pl").preamble
 

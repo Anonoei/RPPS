@@ -1,9 +1,12 @@
 """FFT convolution for long filters"""
 import numpy as np
 
-from .. import settings
+from ... import _strings
 from ..._sentinel import SENTINEL
 from ...math.fft import fft, ifft, rfft
+from .. import settings
+
+_s = _strings.of(__name__)
 
 def fft_pays(nx, nh):
     """Is convolving nx samples with nh taps cheaper by FFT blocks than directly"""
@@ -12,14 +15,14 @@ def fft_pays(nx, nh):
 def convolve(x, h, mode="full"):
     """Convolution of the signal `x` with the filter `h` by overlap-add FFT blocks when that is cheaper than `np.convolve`
 
-    mode: "full" (len(x) + len(h) - 1 samples), "same" (len(x), centred on the full output) or "valid" (len(x) - len(h) + 1, no edges)
+    mode: "full" (len(x) + len(h) - 1 samples), "same" (len(x), centered on the full output) or "valid" (len(x) - len(h) + 1, no edges)
     Real and complex inputs; the result is float32 / complex64 when both inputs are single precision, else double.
     """
     if mode not in ("full", "same", "valid"):
-        raise ValueError(f"mode must be full, same or valid, not {mode!r}")
+        raise ValueError(_s.one_of(what="mode", choices=('full', 'same', 'valid'), got=mode))
     x = np.asarray(x); h = np.asarray(h)
     if x.ndim != 1 or h.ndim != 1:
-        raise ValueError("convolve takes 1-D signals")
+        raise ValueError(_s.convolve_takes_1_d_signals())
     if len(x) < len(h) and mode == "valid": # Same as np.convolve: the shorter one is the filter
         x, h = h, x
     nx, nh = len(x), len(h)
@@ -42,6 +45,7 @@ def convolve(x, h, mode="full"):
         win = np.lib.stride_tricks.sliding_window_view(xp, n)[::step][:nb]
         out = np.empty(nb*step, dtype=dt)
         group = max(1, settings.convolve.GROUP//n) # rows per FFT call: bounded memory
+        a = b = None
         if cplx: # (two arrays for every group: the blocks and their result in one, their transforms in the other)
             a, b = (np.empty((min(group, nb), n), dt) for _ in range(2))
         for g in range(0, nb, group):
@@ -85,10 +89,10 @@ class CorrelationBank:
     def __init__(self, templates, offsets=None, block=SENTINEL):
         temps = [np.asarray(t).reshape(-1) for t in templates]
         if not temps or min(len(t) for t in temps) == 0:
-            raise ValueError("CorrelationBank: one template at least, none empty")
+            raise ValueError(_s.correlationbank_one_template_at_least_none())
         off = np.zeros(len(temps), int) if offsets is None else np.asarray(offsets, int).reshape(-1)
         if len(off) != len(temps) or (off < 0).any():
-            raise ValueError("CorrelationBank: an offset >= 0 for each template")
+            raise ValueError(_s.correlationbank_an_offset_0_for_each())
         block = settings.convolve.BANK_BLOCK if block is SENTINEL else block
         self.l = l = max(len(t) for t in temps)
         self.n = n = 1 << int(np.ceil(np.log2(max(2, block*l))))

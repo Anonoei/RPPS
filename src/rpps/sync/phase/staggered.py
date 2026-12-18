@@ -2,8 +2,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from ... import _strings
 from ...base import Stage
 from .. import settings, track
+
+_s = _strings.of(__name__)
 
 class StaggeredCarrier(Stage):
     """Carrier phase of half-sine offset QPSK (MSK) from its staggered samples, taken off before the rails are realigned
@@ -36,7 +39,7 @@ class StaggeredCarrier(Stage):
         if not np.iscomplexobj(c):
             c = np.asarray(c, float)
             if len(c) % 2:
-                raise ValueError("StaggeredCarrier: chips are pairs, an even number")
+                raise ValueError(_s.staggeredcarrier_chips_are_pairs_an_even())
             c = c[0::2] + 1j*c[1::2]
         self.chips, self.sps, self.name = c.astype(np.complex128), sps, name
         self.gate = float(settings.staggered.GATE if gate is None else gate)
@@ -47,7 +50,7 @@ class StaggeredCarrier(Stage):
     def _sps(self, meta):
         sps = int(round(meta.sps if self.sps is None else self.sps))
         if sps < 2 or sps % 2:
-            raise ValueError(f"StaggeredCarrier needs an even number of samples a chip pair: {sps}")
+            raise ValueError(_s.staggeredcarrier_needs_an_even_number_of(sps=sps))
         return sps
 
     def _template(self, sps):
@@ -151,4 +154,136 @@ class StaggeredCarrier(Stage):
             st.Y, st.a, st.sl, st.best, st.sure, st.lo, st.hi = st.Y[n:], st.a[n:], st.sl[n:], st.best[n:], st.sure[n:], st.lo[n:], st.hi[n:]
         track.keep(st, st.k*st.W)
         meta.stream.est[self.name] = dict(phase=st.theta % np.pi, turn=st.turn, shown=st.shown, latency=(self.LOOK + 1)*L/meta.Fs)
+        return out
+
+class StaggeredWordCarrier(Stage):
+    """Carrier of offset QPSK with no preamble of its own, from its matched-filtered samples, taken off before the rails
+    are realigned
+
+        samples + matched filter + rp.sync.phase.StaggeredWordCarrier(word) + rp.wave.Stagger(rail="i") + ...
+
+    The square of an offset QPSK signal has two lines, the symbol rate either side of twice the carrier: found once for
+    the frequency, and then multiplied window by window for four times the phase, whatever the sampling instants. The
+    phase is followed across windows. The quarter turn left over swaps the rails, and `word` settles it: a unique word
+    sent on both rails at once (one value a symbol, +-1) correlates on both with one sign under the right turn and with
+    opposite signs under the other (`opposite`: the signal carries Q inverted, so it is the other way about). The output waits for the first word (at most settings `HOLD` symbols) and keeps the
+    turn of the last word seen. A half turn (both rails inverted) is left for the frame's sync.
+
+    Estimates in stream.est[name]: frequency (Hz), phase (rad, mod pi), turn, shown (the last word's correlation, 1 clean).
+    """
+    CONTROLS = {}
+
+    def __init__(self, word, sps=None, name="staggered", gate=None, opposite=False):
+        self.q = -1.0 if opposite else 1.0
+        self.word = np.asarray(word, float)
+        self.sps, self.name = sps, name
+        self.gate = float(settings.staggered_word.GATE if gate is None else gate)
+
+    def __str__(self):
+        return "StaggeredWordCarrier"
+
+    def new_state(self, meta):
+        sps = int(round(meta.sps if self.sps is None else self.sps))
+        if sps < 4 or sps % 2:
+            raise ValueError(_s.staggeredwordcarrier_needs_an_even_number_of(sps=sps))
+        t = np.zeros((len(self.word) - 1)*sps + 1)
+        t[::sps] = self.word
+        z = np.zeros(0, np.complex64)
+        return SimpleNamespace(sps=sps, t=t, f=None, raw=z, pos=0, rot=z, ang=None, rate=0.0, theta=0.0,
+                               seen=0, turn=None, ready=z, shown=0.0)
+
+    def pos_rate(self, decode):
+        return 1.0
+
+    def _frequency(self, x, sps):
+        """Cycles a sample of the carrier, by the pair of lines in the square"""
+        n = 1 << int(np.ceil(np.log2(max(len(x), 1024))) + 1)
+        S = np.fft.fftshift(np.abs(np.fft.fft(x.astype(np.complex128)**2, n)))
+        d = int(round(n/sps))
+        pair = np.minimum(S[:-d], S[d:]) # (both, or a lone tone would pass)
+        k = int(pair.argmax())
+        fine = 0.0
+        if 0 < k < len(pair) - 1:
+            a, b, c = pair[k - 1:k + 2]
+            fine = 0.5*(a - c)/(a - 2*b + c) if a - 2*b + c else 0.0
+        return ((k + fine - n/2)/n + 0.5/sps)/2
+
+    def _track(self, st, final):
+        """Derotate what a whole window and the next one's estimate allow"""
+        L = settings.staggered_word.WINDOW*st.sps
+        out = []
+        line = np.exp(-2j*np.pi*(st.pos + np.arange(len(st.raw)))/st.sps)
+        nw = len(st.raw)//L
+        take = nw*L if not final else len(st.raw)
+        if not take:
+            return np.zeros(0, np.complex64)
+        n = st.pos + np.arange(take)
+        y = st.raw[:take].astype(np.complex128)*np.exp(-2j*np.pi*((st.f*n) % 1))
+        edges = np.arange(0, take, L)
+        sq = y**2
+        z = np.add.reduceat(sq*line[:take], edges)*np.add.reduceat(sq*np.conj(line[:take]), edges)
+        theta = np.empty(len(edges))
+        for i, v in enumerate(z): # (four times the phase, unwrapped along the windows)
+            a = float(np.angle(v))
+            if st.ang is None:
+                st.ang = a
+            else:
+                pred = st.ang + st.rate
+                e = (a - pred + np.pi) % (2*np.pi) - np.pi if np.abs(v) > 0 else 0.0
+                st.rate += settings.staggered_word.RATE*e
+                st.ang = pred + settings.staggered_word.PHASE*e
+            theta[i] = st.ang/4
+        centres = edges + L/2
+        ph = np.interp(np.arange(take), np.r_[centres[0] - L, centres], np.r_[theta[0] - (theta[1] - theta[0] if len(theta) > 1 else 0), theta])
+        st.theta = float(theta[-1])
+        st.raw, st.pos = st.raw[take:], st.pos + take
+        return (y*np.exp(-1j*ph)).astype(np.complex64)
+
+    @staticmethod
+    def _correlate(x, k):
+        """Sum of x[n + i] k[i] at every n the word fits, by FFT"""
+        n = 1 << int(np.ceil(np.log2(len(x))))
+        c = np.fft.irfft(np.fft.rfft(x, n)*np.conj(np.fft.rfft(k, n)), n)
+        return c[:len(x) - len(k) + 1]
+
+    def _turn(self, st, y):
+        """The quarter turn the word says, if it shows in `y`"""
+        h, k = st.sps//2, st.t
+        m = len(y) - len(k) - h + 1
+        if m <= 0:
+            return
+        best = None
+        for turn in (0, 1):
+            r = y.astype(np.complex128)*np.exp(-1j*turn*np.pi/2)
+            ci = self._correlate(r.real, k)[:m]
+            cq = self._correlate(r.imag, k)[h:h + m]
+            size = self._correlate(np.abs(r.real) + np.abs(np.roll(r.imag, -h)), np.abs(k))[:m]
+            c = np.abs(ci + self.q*cq)/np.maximum(size, 1e-30)
+            c[size < 0.1*size.max()] = 0.0
+            i = int(c.argmax())
+            if best is None or c[i] > best[0]:
+                best = (float(c[i]), turn)
+        st.shown = best[0]
+        if best[0] >= self.gate:
+            st.turn = best[1]
+
+    def step(self, x, st, meta):
+        S = settings.staggered_word
+        st.raw = np.concatenate((st.raw, np.asarray(x, np.complex64)))
+        out = np.zeros(0, np.complex64)
+        if st.f is None and (len(st.raw) >= S.ACQUIRE*st.sps or meta.flush) and len(st.raw):
+            st.f = self._frequency(st.raw[:S.ACQUIRE*st.sps], st.sps)
+        if st.f is not None:
+            new = self._track(st, meta.flush)
+            if len(new):
+                span = len(st.t) + st.sps
+                look = np.concatenate((st.rot[-span:], new))
+                self._turn(st, look)
+                st.rot = look[-span:]
+                st.ready = np.concatenate((st.ready, new))
+        if st.turn is not None or meta.flush or len(st.ready) > S.HOLD*st.sps:
+            out = (st.ready*np.exp(-1j*(st.turn or 0)*np.pi/2)).astype(np.complex64)
+            st.ready = np.zeros(0, np.complex64)
+        meta.stream.est[self.name] = dict(frequency=(st.f or 0.0)*meta.Fs, phase=st.theta % np.pi, turn=st.turn or 0,
+                                          shown=st.shown)
         return out

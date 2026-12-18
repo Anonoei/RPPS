@@ -25,6 +25,14 @@ class staggered: # rpps.sync.phase.StaggeredCarrier
     PERIODIC = 0.8 # A window's correlation with the one before (1: the same), at least, to take the drift between them (data symbols reach 0.5)
     GATE = 0.6 # A window's correlation with the preamble (1: clean), at least, to say which rail is which
 
+class staggered_word: # rpps.sync.phase.StaggeredWordCarrier
+    WINDOW = 32 # Symbols a phase estimate spans: it follows a frequency error to 1/8 of one over it
+    ACQUIRE = 8192 # Symbols the frequency is found on
+    PHASE = 0.25 # Of a window's phase error taken off the track
+    RATE = 0.02 # Of it taken into the track's drift a window
+    GATE = 0.75 # The word's correlation on both rails (1: clean), at least, to set the turn
+    HOLD = 65536 # Symbols waited for a first word
+
 class acquire: # rpps.sync.acquire
     FIT_MIN = 12.5     # dB: the fit's winner reading over this is scored by the fit, else by M2M4 (measured: 12 dips at
                        # 8 dB, where the leaning fit over-reads, 14 at 14-16 dB, where M2M4 fades)
@@ -49,10 +57,14 @@ class acquire_fec: # rpps.sync.acquire_fec
 
 class equalize: # rpps.sync.equalize
     PHASE_LINE = 3.0 # BlockLS blind: the M-th power's mean this many of its standard errors, or the phase is not read
+    LOADING = 0.01 # BlockLS fractionally spaced: added to the normal equations' diagonal, of its mean
 
 class follow: # rpps.sync.follow
     PULL_IN = 30 # Windows whose period-to-period turns give the frequency before it is measured from window to window
     PILOT_PIECE = 1 << 22 # Samples a transmitted pilot is added to at a time (its chip indices held for a piece only)
+
+class solve: # rpps.sync.solve
+    JOINT_BITS = 128 # the longest word solve_word solves an error count and a run together for (the work grows as bits^3)
 
 class frame: # rpps.sync.frame
     GPU_MIN = 32768 # Positions searched from which "gpu" correlates on the GPU, where the host would go through the FFT (a
@@ -62,12 +74,19 @@ class frame: # rpps.sync.frame
     DUST = 1e-6 # FrameSync: a preamble-long stretch with less than this share of the loudest one's energy (60 dB down) holds
                 # no frame: what an FFT filter's rounding leaves in a squelch's zeros matches, scale-free, as well as a signal
 
+class plan: # rpps.sync.plan
+    BANK = 40        # Carriers from which they are read from one filter bank; fewer: each is channelized on its own (which
+                     # spreads over the cores, where the bank runs on one: under this it is slower on busy carriers)
+    CHANNELS = 4096  # The bank's channels, at most
+    OVERSAMPLE = 1.5 # A carrier's samples out of the bank, times its width, at least (its own channelizer follows)
+    MARGIN = 1       # Prototype lengths of cells on each side of a burst it is made with
+
 class preamble: # rpps.sync.time.preamble
     GATE = 0.8 # the correlation coefficient of the word and the samples a find needs
     CAPTURE = 1.4 # within a find's `hold`, another takes the grid only with this many times its correlation (3 dB)
     PLATEAU = 0.995 # offsets within a symbol reaching this share of a find's correlation: it is placed at their middle
     FADE = 0.25 # pulse position pairs: a pair summing under this share of a pulse (as the word had them) ends the frame
-    SPILL = 0.1 # pairs are sequence detected when the fitted pulse's larger neighbour passes this share of its middle
+    SPILL = 0.1 # pairs are sequence detected when the fitted pulse's larger neighbor passes this share of its middle
     SPILL_NOISE = 1.0 # plus this many times the fit's residual (a noisy fit shows spill that is not there)
     TOUCH = 0.25 # a find starting before the frame before is silent: its weakest pulse at least this share of that one's
     AROUND = 64 # Symbols of a stretch whose quiet level is taken (PreambleTiming `above`)
@@ -90,6 +109,10 @@ class squelch: # rpps.sync.squelch
                  # and under -6 dB, where it opens, at most once in 2500 spans)
     SPAN = 8 # NoiseSquelch: symbols the level is averaged over
     TAPS = 121 # NoiseSquelch: the highpass's length
+    CLICK = 3.5 # NoiseSquelch: a sample at or over this many deviations is a click, silenced (a carrier coming up or dropping
+                # gets past the level, and outweighs a window of signal in a timing estimate),
+    EDGE = 0.65  # where under this share of the symbols to one side of it are a signal's: by the carrier's edges. Silenced
+                # everywhere, it costs a 4FSK receiver up to 4 dB
 
 class om: # rpps.sync.time.om
     HALVES = 0.5 # The first window's halves give the clock's starting rate when the weaker line is this share of the stronger;

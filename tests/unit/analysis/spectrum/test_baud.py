@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def qpsk_baseband(rng, nsym, sps, Fs, cfo=0.0, snr_db=20.0):
     """Half-sine shaped QPSK at Fs/sps baud, with a carrier offset and white noise"""
     sym = (rng.choice([-1, 1], nsym) + 1j*rng.choice([-1, 1], nsym))/np.sqrt(2)

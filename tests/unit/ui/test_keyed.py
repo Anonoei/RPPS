@@ -54,7 +54,7 @@ def test_search_all_lines_the_bursts_up_and_stops(tmp_path, rng):
     path = _capture(tmp_path/"b.cf32", rng, [_ook(b) for b in _frames(rng, 40)], 3000)
     with Workbench(path, fs=FS) as w:
         assert "bursts" in w.build()
-        assert w.steps[-1]["sync"] == "delimit"
+        assert w.steps[-1]["sync"] == "find_word"
 
 def test_a_signal_that_stays_on(tmp_path, rng):
     path = _capture(tmp_path/"c.cf32", rng, [_fsk(np.concatenate(_frames(rng, 150)))], 0)

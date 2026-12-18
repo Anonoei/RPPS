@@ -6,10 +6,10 @@ import zlib
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
 from rpps import _config
+from support.paths import ROOT
 
 LINKS = runpy.run_path(str(ROOT/"examples"/"ofdm_links.py"), run_name="ofdm_links")
 
@@ -138,14 +138,14 @@ def test_weights_reach_a_branch():
             if len(x):
                 seen["weights"] = meta.weights
             return x
-    from rpps.profile.steps import register_step, REGISTRY, STAGE
+    from rpps.profile.steps import REGISTRY, STAGE, register_step
     if "look" not in REGISTRY["sync"]:
         register_step("sync", "look")(lambda kind, spec, rep, ctx: ([(STAGE, Look())], [], rep))
     try:
         m = {"n_fft": 64, "cp": 16, "carriers": {"from": -26, "to": 26},
              "cells": [{"role": "pilot", "carriers": [-21, -7, 7, 21], "value": 1}]}
         p = _config.load_obj("profile", "test", {"base": "profile", "steps": [
-            {"wave": "ofdm", "n_fft": 64, "n_cp": 16}, {"sync": "pilots", "map": m}, {"symbol": "carriers", "map": m},
+            {"wave": "ofdm", "n_fft": 64, "n_cp": 16}, {"sync": "equalize", "method": "pilots", "map": m}, {"symbol": "carriers", "map": m},
             {"branch": "b", "frame": 49, "take": {"one": [[0, 10]]}, "branches": {"one": [{"sync": "look"}]}}]})
         x = rp.Data(np.random.default_rng(0).standard_normal(800).astype(np.complex64), Fs=1e6, flush=True)
         p.rx()(x)

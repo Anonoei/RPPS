@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.profile import blocks
 
+
 def _both(name, bits, limit, **params):
     x = np.random.default_rng(3).integers(0, 2, bits).astype(bool)
     whole = rp.profile.load(name, **params).tx()(rp.Data(x, Fs=50.0, sps=1, flush=True))

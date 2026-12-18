@@ -4,19 +4,19 @@ import functools
 
 import numpy as np
 
+from ... import _accel, _cache, _work
+from ...code.coding import cached, mismatch, puncture_period
 from ...events import checkpoint
 from ...math.fft import autocorrelation
-from ... import _accel
-from ... import _work
 from ...math.gf2 import systematic
 from ...math.prob import deviance_z
-from ...code.coding import puncture_period, mismatch, cached
-from ..result import Hypothesis, Report, Guess
-from ..code.conv.mother import scan_conv
-from ..code.block.linear import recover_dual
-from ..framing.bits import frame_length
-from ..sequence.scrambler import descramblers
+from ...profile.steps import code_kind
 from .. import settings
+from ..code.block.linear import recover_dual
+from ..code.conv.mother import scan_conv
+from ..framing.bits import frame_length
+from ..result import Guess, Hypothesis, Report
+from ..sequence.scrambler import descramblers
 
 # --- Block / LDPC ---------------------------------------------------------------------------------
 
@@ -186,7 +186,7 @@ def config_blocks(max_n=None):
     return out
 
 
-@functools.lru_cache(maxsize=4)
+@_cache.cached("SMALL")
 def _block_names(state):
     from ... import code as coding
     return tuple(coding.names("block", blind=True))
@@ -196,7 +196,8 @@ def _block_names(state):
 def _length_hint(name, state):
     """At most the bits a word of block code `name` has, when its definition says so without building it (an "n" or a
     "length" that is a number, or a quasi-cyclic matrix of "shifts" lifted by "z"), else None"""
-    from ... import _config, code as coding
+    from ... import _config
+    from ... import code as coding
     try:
         obj = _config.expand(coding.serial.find(f"block/{name}")) # (a child takes its parent's length)
     except Exception:
@@ -435,15 +436,15 @@ def _decode_tail(bits, code, fraction, probe, settle):
     return code.decoder.decode(tail[:len(tail)//nb*nb]).astype(np.uint8)
 
 
-@functools.lru_cache(maxsize=1)
+@_cache.cached("SMALL")
 def _behind(state):
     """{(interleaver, block code)} the shipped profiles decode together (definition names), for config state `state`"""
     from .._shipped import _profiles
     out = set()
     def steps(node, found):
         if isinstance(node, dict):
-            if node.get("code") in found and isinstance(node.get("name"), str):
-                found[node["code"]].add(node["name"])
+            if code_kind(node) in found and isinstance(node.get("name"), str):
+                found[code_kind(node)].add(node["name"])
             node = node.values()
         if not isinstance(node, str) and hasattr(node, "__iter__"):
             for v in node:
@@ -486,8 +487,8 @@ def scan_rs(bits, names=None, interleavers=True):
 def _scan(bits, names, interleavers):
     """`scan_rs` itself"""
     _work.count("scan_rs_runs")
-    from ..framing.marked import chance
     from ...math.prob import z_critical
+    from ..framing.marked import chance
     streams = {} # The bytes behind each deinterleaver, made once for both passes
     hyps, trials, short = _scan_rs(bits, names, interleavers, _rs_zero, lambda code: 256.0**-code.nroots, False,
                                   settings.scans.RS_PROBE, streams)

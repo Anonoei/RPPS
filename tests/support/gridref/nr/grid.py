@@ -6,7 +6,7 @@
                      channels' grid, mu of the block's
     4 x 240          the block's own grid B[l, k] (its spacing: NR's may differ from the channels'), where held
     14 2^mu x nfft   the grid G[slot, l, bin] of each of the subframe's slots at the channels' spacing (the MIB's):
-                     every FFT bin, lowest frequency first, the block's centre at nfft/2
+                     every FFT bin, lowest frequency first, the block's center at nfft/2
 
 NR has no reference signal over the whole band: each channel after it (a branch of the profile) estimates its channel from
 its own DM-RS. A frame's length depends on the sample rate alone, 16 + 960 + 14 x Fs / 15 kHz. `unpack(frame)` gives the
@@ -18,6 +18,7 @@ import numpy as np
 
 from rpps.base import Stage
 from rpps.base.types import Category, Rep
+
 from . import phy
 
 HEAD = 16

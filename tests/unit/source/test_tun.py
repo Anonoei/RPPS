@@ -10,6 +10,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError
 
+
 def _namespace():
     if not sys.platform.startswith("linux") or shutil.which("unshare") is None:
         return False

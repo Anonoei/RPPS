@@ -9,6 +9,7 @@ import pytest
 import rpps as rp
 from rpps.base.meta import Stream, timed
 
+
 class Slow(rp.base.Pipe):
     """A pipe that takes `t` seconds to decode, then decodes through `inner`"""
     def __init__(self, t, inner=None):

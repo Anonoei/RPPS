@@ -1,7 +1,8 @@
+import matplotlib.pyplot as plt
+import numpy as np
+
 import rpps as rp
 import rpps.viz
-import numpy as np
-import matplotlib.pyplot as plt
 
 # From https://pysdr.org/content/rds.html
 
@@ -41,7 +42,7 @@ def main():
         ax_t = rp.viz.freq.psd(ax_t, pre_out.data, pre_out.Fs, pre_out.cf)
         out = pre_out + post
         if len(pre_out) >= 4*round(pre_out.sps):
-            # Centre the eye on where the sync samples
+            # Center the eye on where the sync samples
             phase = rp.viz.eye.sync_phase(out.state(sym_sync), len(pre_out), pre_out.meta.pos, pre_out.sps)
             rp.viz.eye.IQ(ax_e, pre_out.data, pre_out.sps, phase, width=0.5, derotate=2) # BPSK, one lobe wide
 

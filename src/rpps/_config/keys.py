@@ -1,13 +1,15 @@
 """The keys a definition or a step takes, declared and checked (rpps._config)"""
 from dataclasses import dataclass
-from ..errors import ConfigError
-from .. import _work
-from ..errors import ConfigWarning
+
+from .. import _strings, _work
+from ..errors import ConfigError, ConfigWarning
 from . import current
-from .common import suggest, close
-from .registry import _ensure
+from .common import close, suggest
 from .definitions import join_comments
 from .params import resolve
+from .registry import _ensure
+
+_s = _strings.of(__name__)
 
 class Keys(dict):
     """A dict that records which keys were asked for (`read`), so the keys nothing used can be reported. Going over it
@@ -22,7 +24,7 @@ class Keys(dict):
 
     def _note(self, k):
         if self.allowed is not None and k not in self.allowed:
-            raise AssertionError(f"a step builder reads the key {k!r}, which its declaration lacks (rpps.profile.steps)")
+            raise AssertionError(_s.a_step_builder_reads_the_key(k=k))
         self.read.add(k)
 
     def __getitem__(self, k):
@@ -80,7 +82,7 @@ def warn_unused(obj, where, exempt=(), stacklevel=3, known=()):
     keys = unused(obj, exempt)
     if keys:
         near = "".join(suggest(k, known) for k in keys if k not in known)
-        warnings.warn(f"{where}: {', '.join(repr(k) for k in keys)} not used (misspelt, or not a setting of what it names){near}",
+        warnings.warn(_s.not_used_misspelled_or_not_a(where=where, join_repr_k=', '.join((repr(k) for k in keys)), near=near),
                       ConfigWarning, stacklevel=stacklevel)
     return keys
 # What a definition carries for the loaders around it, never read by its own loader ("guess": what a blind tool that
@@ -98,7 +100,7 @@ def load_obj(domain, name, obj, params=None, resolved=False):
     d = current._DOMAINS.get(domain)
     base = str(obj.get("base", "")).lower()
     if d is None or base not in d.loaders:
-        raise ConfigError(f"No {domain} loader for base {obj.get('base')!r} in {name}, have {sorted(d.loaders) if d else []}")
+        raise ConfigError(_s.no_loader_for_base_in_have(domain=domain, obj_get_base=obj.get('base'), name=name, sorted_d_loaders=sorted(d.loaders) if d else []))
     if domain == "profile": # (a profile checks its own keys and its steps': rpps.profile.Profile)
         return d.loaders[base](name, obj)
     obj = Keys(obj)
@@ -139,11 +141,13 @@ TYPES = {"int": "a whole number", "float": "a number", "str": "a string", "bool"
 @dataclass(frozen=True)
 class Key:
     """A key a step kind or sync method takes. type: of `TYPES`, alternatives joined by "|" ("float|list"); null is
-    always accepted (the operator's default). choices: the values it takes, when only some"""
+    always accepted (the operator's default). choices: the values it takes, when only some. tune: how the operator works
+    at it rather than what the signal is (a gate, a window, iterations), which a step may group under "tune" """
     type: str = "any"
     help: str = ""
     required: bool = False
     choices: tuple = ()
+    tune: bool = False
 
     @classmethod
     def of(cls, v):
@@ -154,7 +158,7 @@ class Key:
         head, brace, choices = head.partition("{")
         out = cls(head.rstrip("!"), text.strip(), head.endswith("!"), tuple(choices.rstrip("}").split(",")) if brace else ())
         if bad := [t for t in out.type.split("|") if t not in TYPES]:
-            raise ValueError(f"key {v!r}: no type {bad[0]!r} (have {sorted(TYPES)})")
+            raise ValueError(_s.key_no_type_have(v=v, bad=bad[0], sorted_types=sorted(TYPES)))
         return out
 
     def wrong(self, value):

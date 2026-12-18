@@ -3,6 +3,7 @@ import pytest
 
 import rpps as rp
 
+
 def test_definitions_ship_with_the_package():
     root = rp._config.PATH_CONFIG
     for kind in ("constellation", "pulse", "filter", "sequence", "scramble", "fec", "interleave", "crc", "frame", "header", "layout", "ofdm", "table", "profile"):
@@ -35,6 +36,7 @@ def test_logging_is_opt_in(level, capsys):
 
 def test_a_native_build_from_other_sources_is_stale(tmp_path):
     from types import SimpleNamespace
+
     from rpps._accel import stale
     from rpps._srchash import source_hash
     (tmp_path / "k.cpp").write_text("int f() { return 1; }\n")

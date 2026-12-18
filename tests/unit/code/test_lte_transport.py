@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 def blocks(B, G=None):
     return rp.code.load("block/segmented/lte_transport", B=B, G=G or 3*B)
 

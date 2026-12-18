@@ -119,8 +119,8 @@ def test_mpower_acquires_from_several_windows_when_one_shows_nothing(seed):
 def test_oerder_meyr_times_under_two_samples_a_symbol(down):
     """Matched-filtered QPSK at 10 samples a symbol taken down to 10/down: the timing and the symbols as good as at 3.33
     (EVM -37 dB at 40 dB SNR, asserted at -30), however the stream is cut"""
-    from rpps.signal.sample import resample_poly
     from rpps.signal.filters.shaping import rrc_pulse
+    from rpps.signal.sample import resample_poly
     rng = np.random.default_rng(4)
     n = 20000
     sym = (rng.choice([-1, 1], n) + 1j*rng.choice([-1, 1], n))/np.sqrt(2)

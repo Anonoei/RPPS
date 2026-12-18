@@ -5,6 +5,7 @@ import pytest
 
 import rpps as rp
 
+
 def test_energy_dispersal_is_the_tables_sequence():
     """Table 26: the first 16 bits of the PRBS"""
     s = rp.code.scram.load("drm_energy")

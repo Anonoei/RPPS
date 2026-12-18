@@ -4,6 +4,7 @@ import pytest
 
 from rpps.sync.frame import FrameSync
 
+
 @pytest.mark.parametrize("L, segments, search, alts, polarity", [
     (4096, 48, 0.006, 1, True),
     (256, 8, None, 4, True),

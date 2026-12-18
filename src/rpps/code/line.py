@@ -10,29 +10,36 @@
 
     bits * rp.code.Line("prefix", ["10", "1000"])   # pulse distance: a 0 sends "10", a 1 "1000"
 
+    bits * rp.code.Line("prefix", ["10", "100"], marks={"every": 46, "at": 42, "chips": "111"})   # a marker pulse in each frame
+
 "prefix" is a code of unequal words (`words`: the channel bits of a 0 and of a 1), for pulse-distance and pulse-width
 keying (infrared remotes, many 433 MHz sensors, RFID's pulse-interval encoding). Decoding reads the longest word that
 matches, so where one word begins the other the bit after it must start with what the shorter one does not continue
 with (a stop pulse ends the last: without one, trailing silence reads as the longer word). A bit that follows a stray
-1 no word explains is marked failed; stray 0s (idle) are dropped. An LLR out has the weakest of its word's chips'
+1 no word explains is marked failed; stray 0s (idle) are dropped. `marks` are chips a transmitter puts before the word of
+bit `at` in every `every` bits (a sensor's long pulse inside its message); receiving they are stray 1s, so such a code
+is given `check=False`, which leaves stray 1s unmarked. An LLR out has the weakest of its word's chips'
 magnitudes.
 
 Bi-phase-M/S and Miller are 2 channel bits a data bit and decode from the two halves alone (a mid-bit transition or not),
 so they need no reference level and ignore an inverted signal.
 
-Decoding keeps soft values soft: an inversion negates LLRs, a differential code takes the box-plus of neighbours
+Decoding keeps soft values soft: an inversion negates LLRs, a differential code takes the box-plus of neighbors
 (sign times the smaller magnitude), Manchester the difference of the two halves. A pair of two equal halves, both
 clear, marks its bit failed (silence or a collision); `check=False` leaves that to the frame's check, where noise on
 one half is ordinary (pulse position keying). In a profile: {"code": "line", "name": "nrzi"}.
 Manchester as a pulse (first half +1, second -1, at the sample level) is `rp.signal.filters.ShapingBiphase` instead
-(rpps.base, Grey areas): this is the bit-level form, 2 channel bits per data bit.
+(rpps.base, Gray areas): this is the bit-level form, 2 channel bits per data bit.
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
-from ..base.rpps import Pipe, align, frame_pieces, FLUSH
-from ..base.types import Category, Rep
+from .. import _strings
+from ..base import Digital, Mod, dtype
 from ..base.control import anchor
+from ..base.rpps import FLUSH, Pipe, align, frame_pieces
+from ..base.types import Category, Rep
+
+_s = _strings.of(__name__)
 
 NAMES = ("invert", "nrzi", "nrzm", "manchester", "thomas", "biphase_m", "biphase_s", "miller")
 MID = {"biphase_m": True, "biphase_s": False, "miller": True} # the bit a mid-bit transition sends
@@ -42,15 +49,22 @@ class Line(Pipe):
     CONTROLS = {"frame": "live"} # A frame starts here: Manchester pairs align to it, a differential code starts from a 0
     _restart = False
 
-    def __init__(self, name="nrzi", words=None, check=True):
+    def __init__(self, name="nrzi", words=None, check=True, marks=None):
+        if marks is not None:
+            every, at, chips = (marks.get(k) for k in ("every", "at", "chips"))
+            if name != "prefix" or set(marks) != {"every", "at", "chips"} or not 0 <= int(at) < int(every) \
+                    or not chips or set(str(chips)) - {"0", "1"}:
+                raise ValueError(_s.line_marks_are_of_the_prefix(marks=marks))
+            marks = (int(every), int(at), np.array([c == "1" for c in str(chips)]))
+        self.marks = marks
         if name not in NAMES and name != "prefix":
-            raise ValueError(f"line code is one of {NAMES + ('prefix',)}, not {name!r}")
+            raise ValueError(_s.one_of(what="line code", choices=NAMES + ('prefix',), got=name))
         if (name == "prefix") != (words is not None):
-            raise ValueError("line: words go with the prefix code, and only with it")
+            raise ValueError(_s.line_words_go_with_the_prefix())
         if words is not None:
             words = tuple(str(w) for w in words)
             if len(words) != 2 or words[0] == words[1] or any(not w or set(w) - {"0", "1"} for w in words):
-                raise ValueError(f"line: words are the channel bits of a 0 and of a 1, two strings that differ, not {words}")
+                raise ValueError(_s.line_words_are_the_channel_bits(words=words))
             words = tuple(np.array([c == "1" for c in w]) for w in words)
         self.name, self.words, self.check = name, words, bool(check)
         self.pairs = name in ("manchester", "thomas") or name in MID
@@ -89,7 +103,14 @@ class Line(Pipe):
         key = (self, "tx")
         self._frame_start(data, ctx, key)
         if self.words is not None:
-            y = np.concatenate([self.words[int(b)] for b in x]) if len(x) else x
+            parts = [self.words[int(b)] for b in x]
+            if self.marks is not None:
+                every, at, chips = self.marks
+                done = ctx.get(key, 0) # bits of the frame sent so far
+                for i in range((at - done) % every, len(parts), every):
+                    parts[i] = np.concatenate((chips, parts[i]))
+                ctx[key] = (done + len(x)) % every
+            y = np.concatenate(parts) if len(x) else x
         elif self.name == "invert":
             y = ~x
         elif self.name in ("nrzi", "nrzm"):
@@ -181,7 +202,7 @@ class Line(Pipe):
             if len(x):
                 ctx[key] = x[-1]
             if soft:
-                y = np.sign(x)*np.sign(p)*np.minimum(np.abs(x), np.abs(p)) # box-plus of neighbours: the LLR of their XOR
+                y = np.sign(x)*np.sign(p)*np.minimum(np.abs(x), np.abs(p)) # box-plus of neighbors: the LLR of their XOR
                 if self.name == "nrzi":
                     y = -y
             else:
@@ -242,7 +263,7 @@ class Line(Pipe):
                         y.append(-weakest if b else weakest)
                     else:
                         y.append(bool(b))
-                    failed.append(bad)
+                    failed.append(bad and self.check)
                     bad = False
                     i += len(w)
                     break

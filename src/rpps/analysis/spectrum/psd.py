@@ -1,6 +1,8 @@
 import numpy as np
-from ...signal.filters.impl import gaussian
+
 from ...math.fft import fft
+from ...signal.filters.impl import gaussian
+
 
 def psd(samps, Fs: float = 1, vbw_hz=None):
     """Perform Power Spectral Density"""

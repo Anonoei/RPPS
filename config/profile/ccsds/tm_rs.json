@@ -9,6 +9,14 @@
   ],
   "ref": "CCSDS 131.0-B-4 4, 8, 10",
   "tags": ["ccsds"],
+  "link": {
+    "access": "tdm",
+    "role": "return",
+    "topology": "point-to-point",
+    "adaptation": "fixed",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "depth": {"default": 5, "comment": "Reed-Solomon interleaving depth I (1 to 8)"},
@@ -32,19 +40,18 @@
     {"sync": "carrier", "order": 2, "constellation": "bpsk"},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "delimit",
+      "sync": "find_word",
       "id": "asm",
-      "sequence": "ccsds_asm",
+      "word": "ccsds_asm",
       "length": {"expr": "8*255*depth"},
-      "keep": true,
       "polarity": true,
       "errors": 2
     },
-    {"code": "marker", "sequence": "ccsds_asm", "length": {"expr": "8*255*depth"}},
     {"code": "scramble", "name": "additive/ccsds", "length": {"expr": "8*255*depth"}},
     {"code": "interleave", "name": "block/ccsds_rs", "args": {"depth": {"param": "depth"}}},
     {
-      "code": "block",
+      "code": "fec",
+      "id": "block",
       "name": {"param": "rs"},
       "message": {
         "kind": "frame",

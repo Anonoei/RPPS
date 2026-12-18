@@ -1,6 +1,6 @@
 """A profile around a `{"sync": "burst"}` step: per-burst demodulation (BurstRunner), and burst transmission (BurstTxRunner)
 
-A `{"sync": "search"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
+A `{"sync": "find_pattern"}` step (rpps.sync.PatternSearch) cuts the stream the same way, a block per detection (its fields in
 `ctx["detection"]` and the messages' "detection"); transmitting, rpps.sync.SearchTx frames each burst with the pattern.
 
 A burst's fields (a plan's tx type's: what it is) drive its own steps as any header's do (`"drive"`), and may load
@@ -24,10 +24,12 @@ plans learned and checked: its docstring maps it all).
 """
 import logging
 
-from .. import events
-from .runner import Reporting
-from . import settings
+from .. import _strings, events
 from ..errors import ConfigError
+from . import settings
+from .runner import Reporting
+
+_s = _strings.of(__name__)
 
 _log = logging.getLogger("rpps.profile")
 
@@ -70,8 +72,9 @@ class BurstRunner(Reporting):
 
     def _call(self, data, fields=None):
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
+        self._delay0 = data.meta.delay or 0.0
         if self.pre is not None:
             data = self.pre(data)
         out = []
@@ -91,9 +94,10 @@ class BurstRunner(Reporting):
             run = self.make_post(self.entry.load_values(fields) if driven and self.entry.params else None)
         except (ConfigError, ValueError) as e: # (fields the profile cannot be loaded with: the burst passed over)
             if not self.refused:
-                _log.warning("%s: a burst passed over: %s", self.name, e)
+                _log.warning(_s.a_burst_passed_over(name=self.name, error=e))
             self.refused += 1
             return None
+        run._delay0 = getattr(self, "_delay0", 0.0) # (a burst carries the delay of the steps before the cut: they are in its messages' positions)
         if driven:
             run.inject(self.entry, fields, b.meta.pos, ("burst", b.meta.pos))
         events.report("burst", "cut", step=self.name, sample=int(b.meta.pos))
@@ -122,8 +126,8 @@ class BurstRunner(Reporting):
     @staticmethod
     def _preamble_at(run, b):
         """Where the burst's frame sync found its preamble [s from the capture's first sample], or None"""
-        from ..sync import FrameSync
         from ..base.control import of
+        from ..sync import FrameSync
         log = of(run._stream).log if run._stream is not None else []
         for e in log:
             slots = run.step_slots.get(e["step"], [])
@@ -139,7 +143,8 @@ class BurstRunner(Reporting):
         Fs, cf, t0 = self._input
         out = list(self.pre.take_messages()) if self.pre is not None else []
         for m in self._msgs:
-            out.append(m.placed(self.pre.to_input(m.sample) if self.pre is not None else m.sample, Fs, cf, t0))
+            back = self.pre.to_input if self.pre is not None else (lambda k: k)
+            out.append(m.placed(back(m.sample), Fs, cf, t0, start=None if m.start is None else back(m.start)))
         self._msgs = []
         return sorted((m for m in out if self.kinds is None or m.kind in self.kinds), key=lambda m: m.sample)
 
@@ -169,7 +174,7 @@ class ParallelBurstRunner(BurstRunner):
     def _call(self, data, fields=None):
         from ..parallel.bursts import frame_of
         if fields is not None:
-            raise ConfigError(f"{self.name}: fields are for transmitting")
+            raise ConfigError(_s.fields_are_for_transmitting(name=self.name))
         self._input = (data.meta.Fs or 1.0, data.meta.cf, data.meta.stream.t0)
         if self.pre is not None:
             data = self.pre(data)
@@ -202,7 +207,7 @@ class BurstTxRunner:
     Each burst runs through a runner of its own of the steps after the burst step (make_post(): built anew, so every
     scrambler, header, marker and pulse starts over, and the burst ends whole: its data is sent as a stream of its own,
     flushed). The burst step's rpps.sync.BurstTx places it on the output stream: `at` [s from the stream's start], else
-    `gap_s` after the burst before; `freq` [Hz from the centre], else the step's `hop`. The steps before the burst step
+    `gap_s` after the burst before; `freq` [Hz from the center], else the step's `hop`. The steps before the burst step
     (pre, None for none) run on that stream. With a plan (rpps.sync.PlanTx) the burst's fields name its window: it goes
     there, at its symbol rate, and its window's fields (its tx type's) drive the burst's steps. A call gives the samples no later burst can reach any more; `flush=True` (or
     `flush()`) gives the rest and ends the stream. A list of blocks is sent burst by burst (fields, at, freq: one each, or
@@ -243,7 +248,7 @@ class BurstTxRunner:
             each = lambda v: list(v) if isinstance(v, (list, tuple)) else [v]*len(data)
             fields, at, freq = each(fields), each(at), each(freq)
             if not len(fields) == len(at) == len(freq) == len(data):
-                raise ValueError(f"{self.name}: one fields, at and freq a burst (or one for all)")
+                raise ValueError(_s.one_fields_at_and_freq_a(name=self.name))
             for d, f, a, fr in zip(data, fields, at, freq):
                 self._send(d, f, a, fr)
         return self._take(flush)
@@ -257,7 +262,7 @@ class BurstTxRunner:
         if isinstance(data, dict): # Steps after the burst step that end in branches: a frame of {branch: bits} a burst
             return self._send_branches(data, fields, at, freq)
         if not isinstance(data, DataBlock):
-            raise TypeError(f"{self.name}: a burst is a Data block (rp.Data(bits, Fs=..., sps=...)), not {type(data).__name__}")
+            raise TypeError(_s.a_burst_is_a_data_block(name=self.name, type_data_name=type(data).__name__))
         d = data.derive(data.data, data.CAT, data.DT, rep=data.REP) # A stream of its own, ended: the burst goes out whole
         d.weights, d.csi = data.weights, data.csi
         from ..base.meta import Meta
@@ -275,16 +280,29 @@ class BurstTxRunner:
             run = self.make_post()
         if w is not None and self.entry is not None and self.entry.on in ("both", "tx"): # its window's fields drive its steps
             run.inject(self.entry, {**w.fields(self.burst_tx.plan), **(fields or {})}, d.meta.pos, ("burst", self.bursts))
-        out = run(d, fields=fields)
+        own = fields
+        if w is not None: # (the fields that name the window placed the burst: the rest are the steps')
+            own = {k: v for k, v in fields.items() if k not in ("sequence", "superframe", "frame", "slot") or k in self._headers(run)} or None
+        out = run(d, fields=own)
         if w is not None: # The plan's burst start is its first symbol's: the samples before it (a pulse's tail) go earlier
             at -= out.meta.delay or 0.0
         self.burst_tx.add(out, at, freq)
         self.last = run
         self.bursts += 1
 
+    @staticmethod
+    def _headers(run):
+        """The fields a burst's transmit controls take"""
+        taken = set()
+        for e in getattr(run, "controls", None) or ():
+            if getattr(e, "on", None) in ("both", "tx"):
+                for targets in (getattr(e, "drive", None) or {}).values():
+                    taken |= set(targets.values()) if isinstance(targets, dict) else set()
+        return taken
+
     def _send_branches(self, frame, fields, at, freq):
         if self.rate is None:
-            raise ValueError(f"{self.name}: rate= the items a second of a burst's frame (its branch step's)")
+            raise ValueError(_s.burst_rate_the_items_a_second_of(name=self.name))
         w = None
         if at is None and freq is None and hasattr(self.burst_tx, "where"):
             at, freq, w = self.burst_tx.where(fields)

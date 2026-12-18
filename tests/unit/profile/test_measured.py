@@ -10,7 +10,8 @@ import pytest
 import rpps as rp
 from rpps import _config
 from rpps.analysis.identify import capture as SP
-from rpps.analysis.identify import symbols as identify, match_profile
+from rpps.analysis.identify import match_profile
+from rpps.analysis.identify import symbols as identify
 
 MEASURED = {
     "comment": "test: PSK of a measured modulation and roll-off",
@@ -24,7 +25,7 @@ MEASURED = {
         {"wave": "shape", "pulse": {"param": "rolloff.pulse"}, "sps": 4},
         {"sync": "timing"},
         {"symbol": "constellation", "name": {"param": "modulation.name"}},
-        {"code": "conv", "name": "k7_171_133/3_4"}]}
+        {"code": "fec", "name": "k7_171_133/3_4"}]}
 
 def put(tmp_path, name, obj):
     f = tmp_path/"profile"/"test"/f"{name}.json"
@@ -147,7 +148,7 @@ def test_match_profile_reads_a_constellation_in_a_folder_as_a_find_names_it(laye
     """"psk/8psk" in a profile is the "8psk" a find says: the same definition"""
     obj = json.loads(json.dumps(MEASURED))
     obj["params"]["modulation"]["choices"] = {"qpsk": {"name": "psk/qpsk"}, "8psk": {"name": "psk/8psk"}}
-    obj["steps"][-1] = {"code": "conv", "name": "k7_171_133/5_6"}
+    obj["steps"][-1] = {"code": "fec", "name": "k7_171_133/5_6"}
     put(layer, "folders", obj)
     steps = rp.profile.load("test/folders", modulation="8psk").obj["steps"]
     found = [dict(st, name="8psk") if st.get("symbol") == "constellation" else st for st in steps]
@@ -205,7 +206,7 @@ def link(layer, name="rx", baud=None, default="0p35"):
     return f"test/{name}"
 
 def capture(name, rng, esn0=20.0, frames=40, **params):
-    """(samples, their rate, symbol rate): `name`'s own transmission at 8 samples a symbol, OFFSET off centre. A frame is
+    """(samples, their rate, symbol rate): `name`'s own transmission at 8 samples a symbol, OFFSET off center. A frame is
     2072 bits: 40 hold the 65536 BPSK symbols a roll-off is measured on"""
     p = rp.profile.load(name, sps=8, **params)
     bits = rng.integers(0, 2, 8*223*frames).astype(bool)

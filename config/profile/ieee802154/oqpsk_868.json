@@ -7,6 +7,14 @@
   ],
   "ref": "IEEE 802.15.4-2006 6.8",
   "tags": ["ieee-802.15.4"],
+  "link": {
+    "access": ["csma", "tdma"],
+    "role": "peer",
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": ["none", "per-packet"]
+  },
   "params": {"sps": {"default": 4, "comment": "samples per chip pair (an I and a Q chip), even"}},
   "requires": {
     "baud": "200000",

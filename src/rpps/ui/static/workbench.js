@@ -4,22 +4,39 @@
 {
 
 const CATEGORIES = ["signal", "sync", "wave", "symbol", "code", "link"];
-// the views a layer can be seen in: a pane starts on the one at its place
-const SHOWN_AS = {file: "whole file", slicer: "slicer (by hand)", table: "table"};
-const VIEWS = {samples: ["spectrum", "waterfall", "iq", "slicer", "constellation", "file"], symbols: ["constellation", "iq", "spectrum"],
-               bits: ["raster", "hex", "messages", "table"], messages: ["messages", "table"]};
+// the views each kind of layer can be seen in: a view with no plot chosen yet opens on the one at its place
+const VIEWS = {samples: ["spectrum", "waterfall", "iq", "slicer", "constellation", "file", "amplitude", "phase", "frequency", "eye", "analog",
+                         "persistence", "lines", "cyclic", "autocorrelation", "ofdm", "bursts", "hops", "time_plan", "burst_stats"],
+               symbols: ["constellation", "iq", "spectrum", "evm", "soft", "symbol_raster", "impulse", "sync", "autocorrelation"],
+               bits: ["raster", "hex", "messages", "table", "columns", "autocorrelation", "sync"], messages: ["messages", "table", "timeline"],
+               read: ["messages", "raster", "hex", "table", "timeline", "columns", "autocorrelation", "sync"]}; // (bits a step has read messages from)
+// what a chain with no layer for a plot needs, by the first kind of layer that shows it
+const NEEDS = [["samples", "needs samples"], ["symbols", "needs symbols: add Recover timing"], ["bits", "needs bits: add Demap"],
+               ["read", "needs messages: add Deframe"], ["messages", "needs messages: add Deframe"]];
+// the plots read best off the recording as it came; the rest off the last layer that shows them
+const EARLIEST = new Set(["file", "spectrum", "waterfall", "persistence", "bursts", "hops", "time_plan", "burst_stats"]);
+// and those that belong on one layer: choosing one puts the view there, wherever the chain is being looked at
+const PLACED = new Set(["eye", "evm", "soft", "symbol_raster", "impulse", "file", "bursts", "hops", "time_plan", "burst_stats"]);
+// sets of views for a job
+const LAYOUTS = {"Bursty signal": ["waterfall", "bursts", "time_plan", "burst_stats"],
+                 "Check a PSK signal": ["constellation", "eye", "evm", "spectrum"],
+                 "Find the framing": ["raster", "autocorrelation", "sync", "columns"],
+                 "Look at a new recording": ["spectrum", "waterfall", "amplitude", "lines"]};
 const SEARCH = {samples: ["Identify signals", "the signals here, and the steps that give their symbols"],
                 symbols: ["Look for a code", "a code these symbols carry, or what each turn of them demaps to"],
                 bits: ["Search these bits", "codes, scramblers, HDLC and frames in what the last step gave"],
                 messages: ["Read the messages", "the fields these messages share, and the check they carry"]};
 const TABLE_ROWS = 200; // rows of the table asked for
+const FOUND = "found by search"; // what the comment of a step a search added begins with (rpps.ui.workbench.FOUND)
+const USUAL = 5; // the steps said to usually come next
 const SHOWN = 40; // entries of the picker drawn: more are found by typing
-const LIST = 12; // choices past this are typed with a list; settings past this have a finder
 const opened = new Set(); // the kinds whose "more settings" are open
 const FIRST = ["Shift frequency", "Resample", "Low-pass", "Matched filter", "Recover timing", "Recover carrier", "Demap",
-               "Turn symbols", "Descramble", "Decode", "Deinterleave", "Line code", "Deframe", "Check CRC", "Read header"];
-let state = null, forms = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
-let adding = false, editing = null; // the panel under the chain is open; the layer whose settings are (0: the input's)
+               "Turn symbols", "Descramble", "Block decode", "Convolutional decode", "Deinterleave", "Line code", "Deframe", "Check CRC", "Read header"];
+let state = null, forms = {}, usually = {}, layer = 0, next = 1, awaiting = null; // awaiting: the pane the next bytes are for
+let adding = false, added = false, editing = null, searched = false, cut_search = 0; // searched: a Search and add is running (the panel closes when it has added); cut_search: a Cut out and search was asked: 1 asked, 2 cut (the search follows)
+const origins = new Map(); // a step as JSON -> how it came to the chain: "picked", "profile" or "edited" (a search's say so in their comment)
+let pending = null; // what the step now being made is, once it comes // the panel under the chain is open; the layer whose settings are (0: the input's)
 let traced = null; // the selection: {pane, layer, message, spans: {layer: [first, stop]}}
 let moved = null; // symbols just turned: where they are in the state to come
 // what the server last sent of each view of each layer, to look through once it is gone: "layer plot" -> it
@@ -29,6 +46,9 @@ const read = text => { try { return JSON.parse(text); } catch { return null; } }
 const asked_panes = read(asked_of.hash.panes);
 let panes = (Array.isArray(asked_panes) && asked_panes.length ? asked_panes.slice(0, 8) : saved("views", [{}, {}])).map(p => pane(p ?? {}));
 let side_by_side = asked_of.query.side === undefined ? saved("side_by_side", false) : asked_of.query.side === "1";
+// where each view is (dock.js): as the address says, else as kept, else all of them in a row or a column
+const docked = dock($("panes"), {items: () => panes, changed: () => keep()});
+docked.restore(asked_panes ? read(asked_of.hash.dock) : saved("dock", null), side_by_side);
 // a file and the steps on it that the address (or the page, over a server begun again) had: offered, not done
 let offer = null;
 {
@@ -44,32 +64,26 @@ const asked = new Map(); // layer -> the survey asked for and not yet answered
 function saved(key, otherwise) {
     try { return JSON.parse(localStorage.getItem(key)) ?? otherwise; } catch { return otherwise; }
 }
+// how views are laid out, as kept and as the address says it
+const layout = views => JSON.stringify(views.map(({plot, pin, width, spans, bits, opts}) => ({plot, pin, width, spans, bits, opts})));
 function keep() {
-    localStorage.setItem("views", JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits}))));
+    localStorage.setItem("views", layout(panes));
     localStorage.setItem("side_by_side", JSON.stringify(side_by_side));
+    localStorage.setItem("dock", JSON.stringify(docked.saved()));
 }
-// a view of one layer: pin null follows the layer chosen on the left. prefer: the view chosen for each kind of layer
-function pane({prefer = {}, pin = null, width = 256, spans = {iq: 400, constellation: 4000}, bits = ""} = {}) {
+// a view: a plot (null: none chosen yet) of a layer. pin null follows the layer chosen on the left, where that shows the plot
+function pane({plot = null, pin = null, width = 256, spans = {}, bits = "", opts = {}} = {}) {
+    if (!plotmenu.types().includes(plot)) plot = null;
+    spans = {iq: 400, constellation: 4000, slicer: 2000, ...spans};
+    for (const k of ["amplitude", "phase", "frequency"]) delete spans[k]; // (those are read whole, and thinned where they are drawn)
     // sel: a span dragged on a trace [first, last]; sl: the slicer's controls; ref: the table's reference row (null: none)
     // band: the share of the band zoomed to; tfrom: items past "From" this view begins at; tspan: samples a waterfall
     // shows (0: all); waiting: when the view not yet answered was asked for; dirty: to be asked again after it
-    return {id: 0, prefer, pin, width, spans: {slicer: 2000, ...spans}, bits, type: null, rep: null, shown: null, box: null,
+    return {id: 0, plot, pin, width, spans, bits, opts, why: null, at: 0, type: null, rep: null, shown: null, box: null,
             sel: null, sl: null, ref: null, only: false, picked: null, rows: null,
             band: [0, 1], tfrom: 0, tspan: 0, waiting: 0, dirty: false, sent: 0, msgs: null};
 }
 
-const el = (tag, text, cls) => {
-    const e = document.createElement(tag);
-    if (text !== undefined) e.textContent = text;
-    if (cls) e.className = cls;
-    return e;
-};
-const button = (text, go) => {
-    const b = el("button", text);
-    b.type = "button";
-    b.addEventListener("click", e => { e.stopPropagation(); go(); });
-    return b;
-};
 // a step's category and what its form says
 function kindOf(step) {
     // (a profile's branch step is shown, not edited)
@@ -84,12 +98,13 @@ function parts(step) {
     if (turned !== null && turned !== undefined) return ["Rotate", `${turned}°`];
     if (step.signal === "conjugate") return ["Invert spectrum", ""];
     if ("branch" in step) return ["Branches", Object.keys(step.branches || {}).join(", ")];
-    const detail = Object.entries(step).filter(([k]) => ![category, "id", "message"].includes(k)).map(([k, v]) => {
+    const detail = Object.entries(step).filter(([k]) => ![category, "id", "message", "comment"].includes(k)).map(([k, v]) => {
         if (k === form.pick) return String(v).replace(/\/guess\/\S+/, " (guessed)");
-        const t = form.keys[k]?.title ?? k, title = /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+        const key = form.keys[k], unit = stepform.unit_of(key);
+        const t = key ? stepform.name_of(key) : k, title = /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
         if (typeof v === "boolean") return v ? title : `${title}: no`;
         // (a long list, a burst step's carriers: how many; ✎ shows them)
-        const told = typeof v === "string" ? v : JSON.stringify(v);
+        const told = typeof v === "string" ? v : typeof v === "number" ? stepform.with_unit(v, unit) : JSON.stringify(v);
         return `${title} ${Array.isArray(v) && told.length > 40 ? `(${v.length})` : told}`;
     });
     return [form.verb, detail.join(", ")];
@@ -97,10 +112,7 @@ function parts(step) {
 const named = step => parts(step).join(" ").trim();
 const chained = layers => layers.filter(l => !l.preview); // (without the one being tried, which comes after them)
 const last = () => chained(state.layers).at(-1);
-const hz = (v, unit = "Hz") => {
-    const [scale, prefix] = Math.abs(v) >= 1e9 ? [1e9, "G"] : Math.abs(v) >= 1e6 ? [1e6, "M"] : Math.abs(v) >= 1e3 ? [1e3, "k"] : [1, ""];
-    return `${Number((v / scale).toPrecision(5))} ${prefix}${unit}`;
-};
+const hz = freq;
 // "2.4M", "48k", "4e6" -> a number, NaN otherwise
 const number = text => {
     const m = /^\s*([-+0-9.eE]+)\s*([kMG]?)\s*$/.exec(text);
@@ -136,21 +148,33 @@ const undoable = () => {
 
 function stated(msg) {
     if (msg.upload) shell.limit(msg.upload);
+    if (msg.usually) usually = msg.usually;
     if (msg.forms) { forms = msg.forms; constellations(); busy(null); } // (joined: "busy" follows if it is)
     if (msg.profiles) $("profiles").replaceChildren(...msg.profiles.map(p => el("option", p)));
-    // (a live view frozen is the same file under its recording's name)
-    const another = !state || (msg.file !== state.file && !(state.live && !msg.live && msg.stream));
+    document.body.classList.toggle("has-file", !!msg.layers?.length);
+    const another = !state || msg.file !== state.file;
     const changed = another || JSON.stringify(msg.layers) !== JSON.stringify(state.layers);
-    const carded = changed || msg.cf !== state.cf || msg.live !== state.live || !msg.stream !== !state.stream || msg.file !== state.file;
+    const carded = changed || msg.cf !== state.cf;
     const grew = another || msg.layers.length > state.layers.length;
     const steps = state && !another ? state.layers.length : 0;
     const before = state && !another ? chained(state.layers).length : 0;
     const mod = state?.mod;
     const edited = !another && editing !== null ? state.layers[editing]?.step : null;
     state = msg;
-    // (a radio starting to be watched keeps its settings open, to retune)
-    if (another) { adding = state.layers.length === 1; editing = state.live ? 0 : null; $("saved").replaceChildren(); $("filter").value = ""; }
-    else if (chained(state.layers).length > before) { adding = false; editing = null; }
+    if (another) { origins.clear(); cut_search = 0; searched = false; }
+    for (const step of steps_of(state.layers)) { // (a step new to the chain is marked by what asked for it)
+        const key = JSON.stringify(step);
+        if (pending && !origins.has(key)) origins.set(key, pending);
+    }
+    if (changed) pending = null;
+    if (another) { // (opened from a signal of the Monitor: what it made of it, and the way back)
+        const from = shell.handoff && Date.now() - shell.handoff.at < 20000 ? shell.handoff.text : "";
+        shell.handoff = null;
+        $("origin").firstElementChild.textContent = from;
+        $("origin").hidden = !from;
+    }
+    if (another) { adding = state.layers.length === 1; editing = null; $("saved").replaceChildren(); $("filter").value = ""; }
+    else if (chained(state.layers).length > before) { editing = null; $("filter").value = ""; added = true; if (searched) adding = false; }
     if (another) kept.clear();
     if (changed) {
         asked.clear();
@@ -185,8 +209,6 @@ function stated(msg) {
     if (another) $("start").value = 0;
     header();
     selection_said();
-    if (state.live) shell.choose("stream");
-    sources();
     if (carded || msg.forms) { chain(); picker(); }
     adder();
     if (changed) {
@@ -205,7 +227,7 @@ const steps_of = layers => chained(layers).slice(1).map(l => l.step);
 function held() {
     const first = state?.layers[0];
     if (!first) return null;
-    const source = state.kind === "bits" || state.live ? null : {
+    const source = state.kind === "bits" ? null : {
         fs: first.Fs, sps: state.kind === "samples" ? first.sps : null, start: state.start ? state.start / first.Fs : null,
         seconds: first.count < state.total ? first.count / first.Fs : null};
     const captures = [...$("captures").options].map(o => o.value);
@@ -225,7 +247,7 @@ function offered() {
     const can = open || [...$("captures").options].some(o => o.value === offer.capture);
     const steps = offer.steps.length ? `${offer.steps.length} step${offer.steps.length > 1 ? "s" : ""} on ` : "";
     $("restore-what").textContent = `This page had ${steps}${offer.file}.` +
-        (can ? "" : offer.file.startsWith("live ") ? " Watch that stream, then restore." : " Open that file, then restore.");
+        (can ? "" : " Open that file, then restore.");
     $("restore-go").disabled = !can || restoring;
 }
 
@@ -255,9 +277,12 @@ function link() {
     const at = offer ?? held();
     const query = {source: shell.kind() === "file" ? "" : shell.kind(), side: side_by_side ? 1 : "",
                    survey: $("surveying").checked ? 1 : ""};
-    if (shell.kind() === "stream") Object.assign(query, tuned.link(), {window: $("tune").elements.namedItem("window").value,
-                                                                     seconds: $("tune").elements.namedItem("seconds").value});
-    const hash = {panes: JSON.stringify(panes.map(({prefer, pin, width, spans, bits}) => ({prefer, pin, width, spans, bits})))};
+    const hash = {};
+    const place = JSON.stringify(docked.saved()), usual = JSON.stringify({split: "column", sizes: [1, 1], kids: [0, 1]});
+    if (layout(panes) !== layout([pane(), pane()]) || (place !== usual && !side_by_side)) { // (an address says only what was changed)
+        hash.panes = layout(panes);
+        hash.dock = place;
+    }
     if (at) {
         Object.assign(query, {capture: at.capture, file: at.file === at.capture ? "" : at.file, from: at.from});
         if (at.steps.length) hash.steps = JSON.stringify(at.steps);
@@ -270,20 +295,6 @@ function link() {
 const HEARD = {
     state: stated,
     moved: msg => { moved = msg; },
-    // newer samples through the same steps: what each gave and the views, with the cards and their buttons left alone
-    live: msg => {
-        if (!state?.live || msg.layers.length !== state.layers.length) return;
-        state.layers = msg.layers;
-        [...document.querySelectorAll("#chain .layer")].forEach((card, i) => {
-            const l = state.layers[i], said = card.querySelector(".gave");
-            said.textContent = l.error ?? l.note ?? gave(l);
-            said.className = `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`;
-            card.classList.toggle("failed", !!l.error);
-        });
-        $("clock").textContent = here() ? `live, ${msg.tick}` : $("clock").textContent;
-        look();
-        if ($("surveying").checked) survey();
-    },
     boxes: msg => {
         if (!asked.has(msg.layer)) return; // (of what was shown before)
         surveyed(msg.layer, asked.get(msg.layer), msg.items);
@@ -295,8 +306,19 @@ const HEARD = {
         if (msg.total) $("busy-bar").value = msg.done / msg.total;
         else $("busy-bar").removeAttribute("value"); // (how much is left is not known)
     },
-    idle: () => { busy(null); restored(); },
-    said: msg => { $("built").textContent = msg.text; },
+    idle: () => {
+        busy(null);
+        restored();
+        searched = false; // (however the search ended)
+        if (cut_search === 2) { // (the cut is done: now the search)
+            cut_search = 0;
+            searched = true;
+            $("note").textContent = "";
+            shell.send({type: "build", mod: null});
+        } else cut_search = 0;
+    },
+    said: msg => { $("built").textContent = msg.text; if (cut_search === 1) cut_search = 2; },
+    files: msg => shell.listed(msg),
     checked: msg => {
         if (!checking) return;
         const {key, pane, a, b} = checking;
@@ -335,7 +357,14 @@ const HEARD = {
         how.append(el("summary", "how to run it"), el("pre", msg.use));
         $("saved").replaceChildren(el("div", `Saved ${msg.files.join(", ")}`, "received"), how);
     },
+    exists: msg => { // (one click replaces it: nothing is asked again after, and a changed name asks anew)
+        const yes = button(`Replace ${msg.name}`, () => { $("saved").replaceChildren(); shell.send({type: "save", name: msg.name, replace: true}); });
+        yes.className = "danger";
+        $("saved").replaceChildren(el("div", `${msg.name} is saved already.`, "received"), yes);
+    },
     error: msg => {
+        cut_search = 0;
+        searched = false;
         asked.clear();
         for (const p of panes) p.waiting = 0;
         queue = [];
@@ -364,8 +393,9 @@ function header() {
     if (!here()) return;
     $("folder").textContent = state.file ?? "no file open";
     $("source").textContent = state.kind ? `holds ${state.kind}` : "";
-    $("clock").textContent = state.live ? "live" : "";
-    $("counts").textContent = state.dest ? `saves to ${state.dest}` : "";
+    $("clock").textContent = "";
+    $("counts").textContent = state.dest ? `saves to …/${state.dest.split(/[\\/]/).filter(Boolean).at(-1)}` : "";
+    $("counts").title = state.dest ?? "";
 }
 
 function constellations() {
@@ -376,10 +406,10 @@ function constellations() {
 // ---- the chain: the file, then a card a step
 
 // what a layer holds, in words
-function gave(l) {
+function gave(l, assumed = false) {
     let text = l.rep === "messages" || l.messages ? `${l.messages.toLocaleString()} ${l.bursts ? "bursts" : "messages"}`
         : `${l.count.toLocaleString()} ${l.rep}`;
-    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} a symbol`;
+    if (l.rep === "samples") text += ` · ${hz(l.Fs, "S/s")} · ${Number(l.sps.toPrecision(5))} a symbol${assumed ? " (assumed)" : ""}`;
     if (l.rep === "symbols") text += ` · ${hz(l.Fs, "Bd")}`;
     if (l.words) {
         const good = l.words.words - l.words.failed;
@@ -390,7 +420,7 @@ function gave(l) {
 
 // the sample rate of the file, and for samples the samples a symbol
 function source_fields() {
-    const first = state.layers[0], box = el("form", undefined, "fields");
+    const first = state.layers[0], box = el("form", undefined, "fields rows");
     const field = (label, value, help) => {
         const row = el("label"), input = el("input");
         input.defaultValue = value;
@@ -403,7 +433,7 @@ function source_fields() {
     const fs = field(state.kind === "symbols" ? "Symbol rate [Hz]" : "Sample rate [Hz]", first.Fs, "in Hz: 2.4M, 48k");
     const sps = state.kind === "samples" ? field("Samples a symbol", first.sps, "a search of samples finds it") : null;
     // the part of a recording that is read: left as it is unless typed over
-    const part = state.kind === "bits" || state.live ? [] : [["From [s]", state.start], ["Length [s]", first.count]].map(([label, n]) =>
+    const part = state.kind === "bits" ? [] : [["From [s]", state.start], ["Length [s]", first.count]].map(([label, n]) =>
         field(label, Number((n / first.Fs).toPrecision(6)), `of the file's ${Number((state.total / first.Fs).toPrecision(4))} s`));
     box.append(el("button", "Change"));
     box.addEventListener("submit", e => {
@@ -420,11 +450,6 @@ function source_fields() {
     return box;
 }
 
-// the source's controls: those of the kind chosen
-function sources() {
-    $("live").textContent = state?.live ? "Retune" : "Watch live";
-}
-
 // the first card: where the signal comes from. Open while nothing is, and to change it
 function source_card() {
     const l = state.layers[0], open = !l || editing === 0;
@@ -432,28 +457,23 @@ function source_card() {
     const top = el("div", undefined, "title");
     const at = state.cf ? ` · ${Number((state.cf / 1e6).toFixed(4))} MHz` : "";
     top.append(el("strong", "Source"), el("span", `${state.file ?? "nothing open"}${at}`, "detail"));
-    const send = type => () => { $("note").textContent = ""; shell.send({type}); };
-    if (state.live) {
-        const freeze = button("❚❚ Freeze", send("freeze"));
-        freeze.id = "freeze";
-        freeze.title = "stop on what is shown, and keep it as a recording";
-        top.append(freeze);
-    } else if (state.stream) {
-        const again = button("↻ Again", send("again"));
-        again.id = "again";
-        again.title = "record the same stream again, and run the steps on what comes";
-        top.append(again);
-    }
     if (l) {
         const edit = button("✎", () => { editing = open ? null : 0; chain(); });
         edit.title = "another source, or its settings";
         top.append(edit);
     }
     row.append(top);
-    if (l) row.append(el("div", l.error ?? l.note ?? gave(l), `gave ${l.error ? "warning" : "muted"}`));
-    sourcebox.hidden = !open;
-    rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
-    row.append(sourcebox);
+    if (l) {
+        row.dataset.layer = 0;
+        top.draggable = true; // (onto a view, as a step is)
+        top.addEventListener("dragstart", e => { e.dataTransfer.setData("text/x-layer", "0"); e.dataTransfer.effectAllowed = "copy"; });
+    }
+    if (l) row.append(el("div", l.error ?? l.note ?? gave(l, state.assumed_sps), `gave ${l.error ? "warning" : "muted"}`));
+    if (!shell.is("monitor")) { // (the Monitor has the card there, and keeps it)
+        sourcebox.hidden = !open;
+        rate.replaceChildren(...open && l && state.kind !== "bits" ? [source_fields()] : []);
+        row.append(sourcebox);
+    }
     if (l) {
         if (layer === 0) row.append(downloads(l, 0));
         plotting.keys(row);
@@ -462,22 +482,73 @@ function source_card() {
     return row;
 }
 
+// the layers a chain goes through, in the order it goes: what a step gives is its stage (a step that turns samples to symbols
+// is where the symbols begin)
+const STAGES = [["samples", "Samples", "filter, shift, demodulate"], ["symbols", "Symbols", "timing, carrier, demap"],
+                ["bits", "Bits", "decode, descramble, deframe"], ["messages", "Messages", "fields, checks, packets"]];
+// (a chain of bursts has its bursts, as messages, at every layer: they are bits there, and are messages where a step reads them)
+const stage_of = l => l.messages && !l.bursts || l.rep === "messages" ? "messages" : l.rep;
+// the source and the step cards in a band for each stage reached, then the stages still to come
+function bands(source, cards) {
+    const l = state.layers[0];
+    if (!l) return [source];
+    const out = [];
+    const put = (stage, node) => {
+        let band = out.at(-1);
+        if (band?.stage !== stage) out.push(band = {stage, nodes: []});
+        band.nodes.push(node);
+    };
+    put(stage_of(l), source);
+    cards.forEach((c, k) => put(state.layers[k + 1].preview ? out.at(-1).stage : stage_of(state.layers[k + 1]), c));
+    const rows = out.map(({stage, nodes}) => {
+        const [, name, hint] = STAGES.find(([k]) => k === stage) ?? [stage, stage, ""];
+        const band = el("section", undefined, "band"), steps = nodes.length - (stage === out[0].stage && nodes[0] === source ? 1 : 0);
+        band.dataset.stage = stage;
+        const head = el("div", undefined, "band-head");
+        head.append(el("strong", name), el("span", `${steps} step${steps === 1 ? "" : "s"}`, "muted"), el("small", hint, "muted"));
+        band.append(head, ...nodes.flatMap((n, i) => i ? [el("div", "↓", "arrow muted"), n] : [n]));
+        return band;
+    });
+    const reached = STAGES.findIndex(([k]) => k === out.at(-1).stage);
+    for (const [stage, name, hint] of STAGES.slice(reached + 1)) {
+        const next = el("div", undefined, "band band-next");
+        next.dataset.stage = stage;
+        next.append(el("strong", name), el("small", hint, "muted"));
+        rows.push(next);
+    }
+    return rows;
+}
+
 function chain() {
     const at = document.activeElement?.closest?.("#chain .fields") ? document.activeElement.name : null;
     const held = sourcebox.contains(document.activeElement) && !at ? document.activeElement : null;
     const cards = state.layers.slice(1).map((l, k) => {
         const i = k + 1;
         if (l.preview) return tried(l, i);
-        const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""}`);
+        const near = i >= state.layers.length - 2 || i === layer || editing === i || l.error; // (the older steps are one line each)
+        const row = el("div", undefined, `layer ${i === layer ? "chosen" : ""} ${l.error ? "failed" : ""} ${near ? "" : "compact"}`);
+        row.dataset.layer = i;
         const top = el("div", undefined, "title");
         const [verb, detail] = parts(l.step);
-        top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), el("span", detail, "detail"),
-            "branch" in l.step ? el("span") : button("✎", () => { editing = editing === i ? null : i; chain(); }),
-            button("✕", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); }));
-        top.children[3].title = "change its settings";
-        top.children[4].title = "take it out";
+        const change = "branch" in l.step ? el("span") : button("Edit", () => { editing = editing === i ? null : i; chain(); });
+        const take = button("Remove", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: i - 1}); });
+        take.className = "danger";
+        change.title = "change its settings";
+        take.title = "take it out of the chain";
+        const found = String(l.step.comment ?? "").startsWith(FOUND); // (a search added it: the comment says so)
+        const by = found ? "auto" : origins.get(JSON.stringify(l.step));
+        const BY = {auto: "a search added it", picked: "picked by hand", profile: "from a profile", edited: "its settings were changed"};
+        top.append(el("span", "⠿", "grip"), el("strong", `${i}  ${verb}`), ...(by ? [Object.assign(el("span", by, `badge ${by}`), {title: found ? l.step.comment : BY[by]})] : []),
+            Object.assign(el("span", detail, "detail"), {title: detail}), change, take);
         row.append(top, el("div", l.error ?? l.note ?? gave(l), `gave ${l.error || (l.words && l.words.failed) ? "warning" : "muted"}`));
         drag(row, i - 1);
+        row.addEventListener("contextmenu", e => {
+            const n = chained(state.layers).length - 1, at = i - 1;
+            context(e, [["Edit", () => { editing = editing === i ? null : i; chain(); }, "branch" in l.step],
+                        ["Move up", () => shell.send({type: "move", step: at, to: at - 1}), at < 1],
+                        ["Move down", () => shell.send({type: "move", step: at, to: at + 1}), at > n - 2],
+                        ["Remove", () => { $("note").textContent = ""; editing = null; shell.send({type: "remove", step: at}); }]]);
+        });
         if (i === layer) row.append(downloads(l, i));
         plotting.keys(row);
         row.addEventListener("keydown", e => { // (Alt and an arrow moves the step)
@@ -488,7 +559,7 @@ function chain() {
             shell.send({type: "move", step: i - 1, to});
         }, true);
         if (editing === i) {
-            const settings = fields(l.step, step => shell.send({type: "replace", step: i - 1, value: step}));
+            const settings = fields(l.step, step => { pending = "edited"; shell.send({type: "replace", step: i - 1, value: step}); });
             settings.addEventListener("click", e => e.stopPropagation());
             row.draggable = false;
             row.append(settings);
@@ -496,7 +567,12 @@ function chain() {
         row.addEventListener("click", () => { layer = i; chain(); look(); });
         return row;
     });
-    $("chain").replaceChildren(source_card(), ...cards.flatMap(c => [el("div", "↓", "arrow muted"), c]));
+    $("chain").replaceChildren(...bands(source_card(), cards));
+    if (added) { // (the end of the chain: scrolled there, not the panel)
+        added = false;
+        $("next-panel").scrollTop = 0;
+        $("side-scroll").scrollTop = $("chain").offsetTop + $("chain").offsetHeight - $("side-scroll").clientHeight + 16;
+    }
     held?.focus();
     if (at) $("chain").querySelector(`.fields [name="${CSS.escape(at)}"]`)?.focus(); // (a change redraws the chain)
     $("nexts").hidden = !state.layers.length;
@@ -512,8 +588,9 @@ function tried(l, i) {
     const row = el("div", undefined, `layer preview ${i === layer ? "chosen" : ""}`), top = el("div", undefined, "title");
     const [verb, detail] = parts(l.step), more = l.preview.steps.length - 1;
     const accept = l.preview.found === null ? {type: "add", step: l.step} : {type: "apply", layer: l.preview.found};
+    const accepted = () => { if (l.preview.found === null) pending = "picked"; shell.send(accept); };
     top.append(el("em", "Preview"), el("strong", verb), el("span", detail + (more ? ` (and ${more} before it)` : ""), "detail"),
-        button("Add", () => { $("note").textContent = ""; shell.send(accept); }),
+        button("Add", () => { $("note").textContent = ""; accepted(); }),
         button("Discard", () => shell.send({type: "discard"})));
     row.append(top, el("div", gave(l), "gave muted"));
     row.addEventListener("click", () => { layer = i; chain(); look(); });
@@ -544,7 +621,11 @@ const try_step = step => { $("note").textContent = ""; shell.send({type: "previe
 // a step dragged onto another takes its place
 function drag(row, step) {
     row.draggable = true;
-    row.addEventListener("dragstart", e => { e.dataTransfer.setData("text/x-step", String(step)); e.dataTransfer.effectAllowed = "move"; });
+    row.addEventListener("dragstart", e => {
+        e.dataTransfer.setData("text/x-step", String(step));
+        e.dataTransfer.setData("text/x-layer", String(step + 1));
+        e.dataTransfer.effectAllowed = "copyMove";
+    });
     row.addEventListener("dragover", e => {
         if (!e.dataTransfer.types.includes("text/x-step")) return;
         e.preventDefault();
@@ -562,20 +643,38 @@ function drag(row, step) {
 
 // ---- the next step: what a search suggests, or one picked
 
+// the strip over the panel: the stages, the one the chain is at marked, and how many steps each has (a click goes to its band)
+function stages() {
+    const end = last(), at = STAGES.findIndex(([k]) => k === stage_of(end)), count = {}, out = {};
+    for (const l of chained(state.layers).slice(1)) count[stage_of(l)] = (count[stage_of(l)] ?? 0) + 1;
+    for (const l of chained(state.layers)) out[stage_of(l)] = l.error ? "failed here" : l.note && !l.count ? l.note : gave(l); // (what the stage's last step gave)
+    $("stages").replaceChildren(...STAGES.flatMap(([stage, name, hint], i) => {
+        const pill = button("", () => $("chain").querySelector(`.band[data-stage="${stage}"]`)?.scrollIntoView({block: "nearest"}));
+        pill.append(el("b", name), el("small", out[stage] ?? (i > at ? "not yet" : "—")));
+        pill.className = `stage ${i < at ? "done" : i === at ? "now" : ""}`;
+        pill.dataset.stage = stage;
+        pill.title = `${name}: ${hint}${count[stage] ? ` (${count[stage]} step${count[stage] === 1 ? "" : "s"})` : ""}`;
+        return i ? [el("span", "›", "muted"), pill] : [pill];
+    }));
+}
+
 function adder() {
     const open = adding && state.layers.length > 0;
     $("adder").hidden = !open;
+    $("stages").hidden = !state.layers.length;
+    if (state.layers.length) stages();
     $("next").textContent = open ? "Close" : "+ Add next step";
     if (!state.layers.length) return;
     // (a layer that gives messages is read as messages, whatever else it holds)
-    const end = last(), reads = end.messages ? "messages" : end.rep, [label, help] = SEARCH[reads] ?? SEARCH.bits;
+    const end = last(), reads = end.messages ? "messages" : end.rep, [, help] = SEARCH[reads] ?? SEARCH.bits;
     const searching = state.searching || working?.what.startsWith("Search");
     const nothing = searching || !!working || !(end.count || end.messages) || !(reads in SEARCH);
     $("build").disabled = $("search").disabled = nothing;
-    $("search").textContent = searching ? "searching…" : label;
+    $("search").textContent = searching ? "searching…" : "Look for options";
+    $("options-about").textContent = `looks for ${help}`;
     $("mod").hidden = end.rep !== "symbols";
     const found = state.found;
-    $("found").replaceChildren(...(found === null ? [el("div", help, "muted")] :
+    $("found").replaceChildren(...(found === null ? [el("div", "not run yet", "muted")] :
         found.length === 0 ? [el("div", "nothing found: pick a step below", "muted")] :
         found.map((f, i) => {
             const row = el("div", undefined, "hit"), what = el("span", f.what);
@@ -589,9 +688,11 @@ function adder() {
                 button("Preview", () => { $("note").textContent = ""; shell.send({type: "preview", found: i}); }));
             else row.title = f.why || "";
             if (f.profile) {
-                const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; shell.send({type: "open_found", layer: i}); });
+                const open = button(`Open ${f.profile}`, () => { $("note").textContent = ""; pending = "profile"; shell.send({type: "open_found", layer: i}); });
                 open.title = "that profile's chain, on this signal";
-                row.append(open);
+                const about = button("About", () => shell.part("profiles").about(f.profile));
+                about.title = `what ${f.profile} does`;
+                row.append(open, about);
             }
             if (!f.detail && !f.report) return row;
             const more = el("details");
@@ -612,7 +713,7 @@ function entries() {
         for (const [kind, form] of Object.entries(kinds)) verbs.set(form.verb, (verbs.get(form.verb) ?? new Set()).add(kind));
     for (const [category, kinds] of Object.entries(forms)) {
         for (const [kind, form] of Object.entries(kinds)) {
-            if (!form.on.includes(rep)) continue;
+            if (!form.on.includes(rep) || form.receive === false) continue; // (a step only a transmitter takes is not for a receiver)
             const step = {[category]: kind};
             if (form.names.length) for (const name of form.names) out.push({category, form, kind, step: {...step, [form.pick]: name}, detail: name});
             // (the kind's own name only tells apart steps that do the same in words)
@@ -629,165 +730,195 @@ function entries() {
 const GROUPS = {signal: "Signal", sync: "Synchronize", wave: "Demodulate", symbol: "Symbols", code: "Code", link: "Frames and packets"};
 const loose = text => text.toLowerCase().replace(/[_/.,()-]+/g, " ");
 
+// the steps that work on another kind of layer than the last (what they need), those matching the words typed
+function other_layers(words) {
+    const rep = state?.layers.length ? last().rep : "bits", seen = new Set(), out = [];
+    for (const [category, kinds] of Object.entries(forms))
+        for (const [kind, form] of Object.entries(kinds)) {
+            if (form.on.includes(rep) || form.receive === false || seen.has(form.verb)) continue;
+            if (!words.every(w => loose(`${form.verb} ${kind} ${form.about}`).includes(w))) continue;
+            seen.add(form.verb);
+            out.push({verb: form.verb, needs: form.on.join(" or ")});
+        }
+    return out.sort((a, b) => a.verb.localeCompare(b.verb));
+}
+function elsewhere_row(list, open) {
+    const box = el("details", undefined, "elsewhere");
+    box.open = open;
+    box.append(el("summary", `Not for this layer (${list.length})`, "muted"),
+        ...list.map(({verb, needs}) => { const r = el("div", undefined, "entry off"); r.append(el("span", verb), el("span", `needs ${needs}`, "muted")); return r; }));
+    return box;
+}
+
+// a step as a row of the picker. `grouped`: it stands for the several definitions of its kind (a click lists them)
+function entry_row(e, grouped, n) {
+    const row = el("div", undefined, "entry");
+    plotting.keys(row);
+    if (grouped) {
+        row.append(el("span", e.form.verb), el("span", `${n} to choose from…`, "muted"), about(e.form));
+        row.addEventListener("click", () => { $("filter").value = `${e.form.verb} ${e.kind}`; picker(); $("filter").focus(); });
+        return row;
+    }
+    row.append(el("span", e.form.verb), el("span", e.detail, "muted"));
+    const asks = !e.form.pick && Object.keys(e.form.keys).length > 0; // (settings it must be asked for: its form has a Preview)
+    row.addEventListener("click", () => {
+        $("note").textContent = "";
+        // a definition picked is a step already; anything else with settings is asked for them (a step's builder can
+        // need one the schema does not mark: a low-pass its cutoff)
+        const needs = Object.entries(e.form.keys).some(([name, key]) => key.required && !(name in e.step));
+        if (!needs && !asks) { pick(e.step); return; }
+        if (row.nextElementSibling?.tagName === "FORM") { row.nextElementSibling.remove(); return; }
+        row.after(fields(e.step, pick, "Add", try_step));
+    });
+    const look_ = button("Preview", () => asks ? row.click() : try_step(e.step));
+    look_.title = "see what it gives without adding it";
+    row.append(look_, about(e.form));
+    return row;
+}
+
+// what the chain's last step is usually followed by (counted over the shipped profiles), as picker entries
+function usual(all) {
+    const end = last(), at = chained(state.layers).length > 1 ? kindOf(end.step) : null;
+    const key = at ? `${at.category} ${at.kind}` : "";
+    const wanted = (usually[key] ?? []).map(([k]) => k);
+    const seen = new Set(), out = [];
+    for (const k of wanted) {
+        const [category, kind] = k.split(" ");
+        const e = all.find(x => x.category === category && x.kind === kind);
+        if (e && !seen.has(k)) { seen.add(k); out.push(e); }
+        if (out.length === USUAL) break;
+    }
+    return out;
+}
+
+const pick = step => { pending = "picked"; shell.send({type: "add", step}); };
+
 function picker() {
     const words = loose($("filter").value).split(" ").filter(Boolean);
     const all = entries().filter(e => {
-        const text = loose(`${e.form.verb} ${e.kind} ${e.detail}`);
+        const text = loose(`${e.form.verb} ${e.kind} ${e.detail} ${e.form.about}`);
         return words.every(w => text.includes(w));
     });
     // before anything is typed, a kind of step with several definitions is one row: a click lists them
     const many = new Map();
     for (const e of all) many.set(`${e.form.verb} ${e.kind}`, (many.get(`${e.form.verb} ${e.kind}`) || 0) + 1);
     const listed = words.length ? all : [...new Map(all.map(e => [`${e.form.verb} ${e.kind}`, e])).values()];
-    const rows = listed.slice(0, words.length ? SHOWN : listed.length).map(e => {
-        const row = el("div", undefined, "entry");
+    const row_of = e => {
         const n = many.get(`${e.form.verb} ${e.kind}`);
-        plotting.keys(row);
-        if (!words.length && n > 1) {
-            row.append(el("span", e.form.verb), el("span", `${n} to choose from…`, "muted"));
-            row.addEventListener("click", () => { $("filter").value = `${e.form.verb} ${e.kind}`; picker(); $("filter").focus(); });
-            return row;
-        }
-        row.append(el("span", e.form.verb), el("span", e.detail, "muted"));
-        row.addEventListener("click", () => {
-            $("note").textContent = "";
-            // a definition picked is a step already; anything else with settings is asked for them
-            const needs = Object.entries(e.form.keys).some(([name, key]) => key.required && !(name in e.step));
-            if (!needs && (e.form.pick || !Object.keys(e.form.keys).length)) { shell.send({type: "add", step: e.step}); return; }
-            if (row.nextElementSibling?.tagName === "FORM") { row.nextElementSibling.remove(); return; }
-            row.after(fields(e.step, step => shell.send({type: "add", step}), "Add", try_step));
-        });
-        if (!(!words.length && n > 1)) { // (a step that can be added as it is can be tried as it is)
-            const look_ = button("try", () => try_step(e.step));
-            look_.title = "see what it gives without adding it";
-            row.append(look_);
-        }
-        return row;
-    });
+        return entry_row(e, !words.length && n > 1, n);
+    };
+    const rows = listed.slice(0, words.length ? SHOWN : listed.length).map(row_of);
     for (let i = rows.length - 1; i >= 0; i--) // a heading over each category's first
         if (i === 0 || listed[i].category !== listed[i - 1].category) rows.splice(i, 0, el("div", GROUPS[listed[i].category], "group-name"));
+    const likely = words.length ? [] : usual(listed);
+    const elsewhere = other_layers(words);
+    if (elsewhere.length) rows.push(elsewhere_row(elsewhere, words.length > 0));
+    if (likely.length) rows.unshift(el("div", "Usually next", "group-name"), ...likely.map(row_of));
     if (words.length && all.length > SHOWN) rows.push(el("div", `${all.length - SHOWN} more: type to narrow`, "muted"));
     if (!all.length) rows.push(el("div", "no step matches", "muted"));
     $("picker").replaceChildren(...rows);
 }
 
-const value = text => { try { return JSON.parse(text); } catch { return text; } };
-
-// a setting's control, by what it takes: -> [element, read() giving its value, undefined: left unset]
-function control(key, now, id) {
-    const text = now === undefined ? "" : typeof now === "string" ? now : JSON.stringify(now);
-    const only = (...t) => key.types.every(x => t.includes(x));
-    if (key.choices.length > LIST) { // many (definitions): typed, with the list to pick from
-        const input = el("input"), list = el("datalist");
-        list.id = id;
-        list.append(...key.choices.map(c => el("option", c)));
-        input.setAttribute("list", id);
-        input.placeholder = "default: type to find";
-        input.value = text;
-        const wrap = el("span", undefined, "control");
-        wrap.append(input, list);
-        return [wrap, input, () => input.value === "" ? undefined : input.value];
-    }
-    if (key.choices.length || only("boolean")) {
-        const select = el("select");
-        const options = key.choices.length ? key.choices.map(c => [c, c]) : [["true", "yes"], ["false", "no"]];
-        if (text && !options.some(o => o[0] === text)) options.push([text, text]); // (a definition a search guessed)
-        select.append(...[["", "default"], ...options].map(([v, shown]) => {
-            const o = el("option", shown);
-            o.value = v;
-            return o;
-        }));
-        select.value = text;
-        return [select, select, () => select.value === "" ? undefined : key.choices.length ? select.value : select.value === "true"];
-    }
-    const input = el("input");
-    if (only("integer", "number")) {
-        input.type = "number";
-        input.step = only("integer") ? "1" : "any";
-    }
-    input.placeholder = key.types.includes("array") ? "default, e.g. [1, 2]" : key.types.includes("object") ? "default, JSON" : "default";
-    input.value = text;
-    const plain = only("string");
-    return [input, input, () => input.value === "" ? undefined : plain ? input.value : value(input.value)];
+// the sentence under a step in the picker (the whole of it as the title)
+function about(form) {
+    const d = el("div", form.about, "about muted");
+    d.title = form.about;
+    return d;
 }
-// the settings of a step. label: the button that gives them to `go`; without one, each change is applied as it is made
-function fields(step, go, label, trying) {
-    const {category, kind, form} = kindOf(step);
-    const box = el("form", undefined, "fields"), read = new Map(), rest = el("details");
-    const filter = el("input");
-    filter.placeholder = "find a setting";
-    filter.type = "search";
-    rest.append(el("summary", "more settings", "muted"));
-    rest.open = opened.has(`${category} ${kind}`);
-    rest.addEventListener("toggle", () => rest.open ? opened.add(`${category} ${kind}`) : opened.delete(`${category} ${kind}`));
-    const give = (to = go) => {
-        $("note").textContent = "";
-        const out = {...step};
-        for (const [name, get] of read) {
-            const v = get();
-            if (v === undefined) delete out[name];
-            else out[name] = v;
-        }
-        out[category] = kind;
-        to(out);
-    };
-    for (const [name, key] of Object.entries(form.keys)) {
-        const [shown, input, get] = control(key, step[name], `choices-${name}`);
-        const row = el("label", undefined, name in step ? "set" : "");
-        const head = el("span", key.title + (key.required ? " *" : ""));
-        head.title = `"${name}" in the profile`;
-        row.append(head, shown);
-        if (key.help) row.append(el("small", key.help, "muted"));
-        row.dataset.find = `${name} ${key.title} ${key.help}`.toLowerCase();
-        input.name = name;
-        input.required = key.required;
-        read.set(name, get);
-        if (!label) input.addEventListener("change", () => { if (box.reportValidity()) give(); });
-        (key.required || name in step || name === "name" || name === form.pick || name === "method" ? box : rest).append(row);
-    }
-    const more = rest.querySelectorAll("label");
-    if (more.length > LIST) {
-        filter.addEventListener("input", () => {
-            for (const row of more) row.hidden = !row.dataset.find.includes(filter.value.toLowerCase());
-        });
-        rest.firstChild.after(filter);
-    }
-    if (more.length) box.append(rest);
-    if (!read.size) box.append(el("div", "this step has no settings", "muted"));
-    if (label) box.append(el("button", label));
-    if (trying) box.append(button("Preview", () => { if (box.reportValidity()) give(trying); }));
-    box.addEventListener("submit", e => {
-        e.preventDefault();
-        if (label) give();
-    });
-    return box;
-}
+// the settings of a step (see stepform.js). label: the button that gives them to `go`; without one, each change is applied as it is made
+const fields = (step, go, label, trying) => stepform.form(step, kindOf(step), {go, label, trying, opened});
 
 // ---- the views of the layers
 
+// the layer's own chip: which one a view is of, in its stage's color, and whether it follows the chain's
 function layers_of(p) {
-    const select = p.box.querySelector(".pin");
+    const select = p.box.querySelector(".pin"), follow = p.box.querySelector(".follow");
     if (!select) return; // (a pane with nothing to show yet)
-    const options = [el("option", "chosen layer")];
-    options[0].value = "";
-    state.layers.forEach((l, i) => {
-        const o = el("option", i ? `${i}. ${named(l.step)}` : "the file");
-        o.value = String(i);
-        options.push(o);
-    });
-    select.replaceChildren(...options);
-    select.value = p.pin === null || p.pin >= state.layers.length ? "" : String(p.pin);
+    const {at, type} = resolve(p);
+    select.replaceChildren(...state.layers.map((l, i) => {
+        const about = l.rep === "samples" && l.Fs ? `${Number((l.Fs / 1e3).toPrecision(3))} kS/s` : stage_of(l);
+        return Object.assign(el("option", `${i ? `${i} ${named(l.step)}` : "File"} · ${about}`), {value: String(i), disabled: !can(i, type)});
+    }));
+    select.value = String(at);
+    select.dataset.stage = stage_of(state.layers[at]);
+    follow.textContent = p.pin === null ? "following" : "pinned";
+    follow.classList.toggle("on", p.pin !== null);
+    follow.title = p.pin === null ? "shows the step chosen on the left, where that has this plot. Click to keep this view where it is"
+                                  : "stays on this step whatever is chosen on the left. Click to follow the chain";
+    const split = p.box.querySelector(".before-after");
+    split.disabled = before_of(at, type) === null;
 }
+
+const rep_of = l => l.rep === "bits" && l.messages ? "read" : l.rep;
+const can = (i, type) => VIEWS[rep_of(state.layers[i])].includes(type);
+function best_for(type) {
+    const all = state.layers.map((_, i) => i).filter(i => can(i, type));
+    return all.length ? all[EARLIEST.has(type) ? 0 : all.length - 1] : null;
+}
+function why_not(type) {
+    if (!state?.layers.length || best_for(type) !== null) return null;
+    const kind = NEEDS.find(([rep]) => VIEWS[rep].includes(type));
+    return kind[0] === "samples" && state.kind !== "samples" ? `this file holds ${state.kind}, and it needs samples` : kind[1];
+}
+// what a view shows now: {at: the layer, type: the plot, why: what it needs, where it can't be shown}
+function resolve(p) {
+    const chosen = p.pin === null || p.pin >= state.layers.length ? Math.min(layer, state.layers.length - 1) : p.pin;
+    if (p.plot === null) {
+        const views = VIEWS[rep_of(state.layers[chosen])];
+        return {at: chosen, type: views[Math.min(panes.indexOf(p), views.length - 1)], why: null};
+    }
+    if (can(chosen, p.plot)) return {at: chosen, type: p.plot, why: null};
+    const best = best_for(p.plot);
+    return best === null ? {at: chosen, type: p.plot, why: why_not(p.plot)} : {at: best, type: p.plot, why: null};
+}
+function choose_plot(p, type) {
+    const now = resolve(p), best = best_for(type);
+    p.plot = type;
+    if (best !== null && (p.pin === null ? PLACED.has(type) || !can(now.at, type) : !can(p.pin, type))) p.pin = best;
+    keep();
+    look_at(p);
+}
+// the layer before `at` that the same plot can be made of, to hold against it
+function before_of(at, type) {
+    for (let j = at - 1; j >= 0; j--) if (can(j, type)) return j;
+    return null;
+}
+function before_after(p) {
+    const {at, type} = resolve(p), j = before_of(at, type);
+    if (j === null) return;
+    p.plot = type;
+    p.pin = at;
+    const q = pane({plot: type, pin: j, spans: {...p.spans}, width: p.width, opts: structuredClone(p.opts)});
+    docked.beside(q, p, "left");
+    panes.splice(panes.indexOf(p), 0, q);
+    boxed_up(q);
+    docked.render();
+    keep();
+    look();
+}
+function lay_out(name) {
+    const types = LAYOUTS[name];
+    watched.disconnect();
+    panes = types.map(plot => pane({plot, pin: state && PLACED.has(plot) ? best_for(plot) : null}));
+    docked.restore({split: "row", sizes: [1, 1], kids: [{split: "column", sizes: [1, 1], kids: [0, 2]}, {split: "column", sizes: [1, 1], kids: [1, 3]}]});
+    keep();
+    build();
+}
+$("layouts").append(...Object.keys(LAYOUTS).map(name => Object.assign(el("option", name), {value: name})));
+$("layouts").addEventListener("change", () => {
+    if ($("layouts").value) lay_out($("layouts").value);
+    $("layouts").value = "";
+});
 
 function select(options, value, go) {
     const s = el("select");
-    s.append(...options.map(o => Object.assign(el("option", SHOWN_AS[o] || o), {value: o})));
+    s.append(...options.map(o => Object.assign(el("option", o), {value: o})));
     s.value = value;
     s.addEventListener("change", () => go(s.value));
     return s;
 }
 
-const layer_of = p => p.pin === null || p.pin >= state.layers.length ? layer : p.pin;
+const layer_of = p => resolve(p).at;
 
 // a pane that changes size is drawn again from what it holds; a raster, which asks for as much as fits, looks again
 const watched = new ResizeObserver(entries => {
@@ -799,35 +930,66 @@ const watched = new ResizeObserver(entries => {
     }
 });
 
+function boxed_up(p) {
+    p.id = next++;
+    p.shown = p.type = p.rep = null;
+    p.box = el("div", undefined, "pane");
+    const body = el("div", undefined, "content");
+    p.box.append(el("div", undefined, "toolbar"), body);
+    p.waiting = 0;
+    watched.observe(body);
+    plotting.readout(body, (x, y, e) => pointed(p, e));
+    p.box.addEventListener("dragover", e => {
+        if (!e.dataTransfer.types.includes("text/x-layer")) return;
+        e.preventDefault();
+        p.box.classList.add("layer-over");
+    });
+    p.box.addEventListener("dragleave", e => { if (!p.box.contains(e.relatedTarget)) p.box.classList.remove("layer-over"); });
+    p.box.addEventListener("drop", e => {
+        const from = e.dataTransfer.getData("text/x-layer");
+        if (from === "") return;
+        e.preventDefault();
+        e.stopPropagation();
+        p.box.classList.remove("layer-over");
+        const i = Number(from);
+        if (!(i >= 0 && i < state.layers.length)) return;
+        if (p.plot === null || !can(i, p.plot)) p.plot = VIEWS[rep_of(state.layers[i])][0];
+        p.pin = i;
+        keep();
+        look_at(p);
+    });
+    p.box.addEventListener("pointerenter", () => { if (state?.layers.length) light(resolve(p).at); });
+    p.box.addEventListener("pointerleave", () => light(null));
+}
+function light(i) {
+    for (const row of $("chain").querySelectorAll("[data-layer]")) row.classList.toggle("watched", Number(row.dataset.layer) === i);
+}
 function build() {
     watched.disconnect();
-    for (const p of panes) {
-        p.id = next++;
-        p.shown = p.type = p.rep = null;
-        p.box = el("div", undefined, "pane");
-        const body = el("div", undefined, "content");
-        p.box.append(el("div", undefined, "toolbar"), body);
-        p.waiting = 0;
-        watched.observe(body);
-        plotting.readout(body, (x, y, e) => pointed(p, e));
-    }
-    $("panes").replaceChildren(...panes.map(p => p.box));
-    $("panes").className = side_by_side ? "across" : "";
+    panes.forEach(boxed_up);
+    docked.render();
     $("arrange").textContent = side_by_side ? "Stacked" : "Side by side";
     if (state) look();
 }
 
 // a pane's bar and body for a kind of layer and the view of it chosen
-function frame(p, rep, type) {
+function frame(p, rep, type, why) {
     p.type = type;
     p.rep = rep;
+    p.why = why;
     p.shown = null;
     p.waiting = 0;
     p.dirty = false;
     const [head, body] = p.box.children;
     const pin = el("select", undefined, "pin");
-    pin.addEventListener("change", () => { p.pin = pin.value === "" ? null : Number(pin.value); keep(); look_at(p); });
-    head.replaceChildren(select(VIEWS[rep], type, chosen => { p.prefer[rep] = chosen; keep(); look_at(p); }), pin);
+    pin.title = "the step this view is of";
+    pin.addEventListener("change", () => { p.plot = type; p.pin = Number(pin.value); keep(); look_at(p); });
+    const follow = button("", () => { p.plot = type; p.pin = p.pin === null ? resolve(p).at : null; keep(); look_at(p); });
+    follow.className = "follow";
+    const split = button("Before | after", () => before_after(p));
+    split.className = "before-after";
+    split.title = "this plot of the step before, beside this one";
+    head.replaceChildren(docked.grip(p), plotmenu.opener(type, why_not, chosen => choose_plot(p, chosen)), pin, follow, split);
     const amount = (value, least, most, title, go) => {
         const input = el("input");
         input.type = "number";
@@ -856,19 +1018,56 @@ function frame(p, rep, type) {
     const picks = rep === "samples" && (type in BOXED || type === "file");
     if (turns) turner(p, head);
     else if (rep === "samples" && ["spectrum", "waterfall", "constellation"].includes(type)) head.append(inverter(p));
-    const close = button("✕", () => { panes = panes.filter(q => q !== p); keep(); build(); });
-    close.disabled = panes.length < 2;
-    close.classList.add("right");
-    head.append(el("span", "", "muted where"), close);
+    if (PICTURED.has(type)) {
+        const png = button("PNG", () => picture(p));
+        png.title = "save this plot as a picture" + (type in MEASURES ? "; Shift-drag on it measures" : "");
+        head.append(png);
+    }
+    measurable(p, body);
+    const close = button("✕", () => {
+        if (panes.length < 2) return;
+        watched.unobserve(p.box.children[1]);
+        panes = panes.filter(q => q !== p);
+        for (const q of panes) if (q.type) q.plot ??= q.type; // (an unchosen plot goes by the view's place: these keep theirs)
+        docked.render();
+        keep();
+    });
+    close.title = "close this view";
+    close.classList.add("dock-close");
+    const max = docked.maximizer(p);
+    max.classList.add("right");
+    head.append(el("span", "", "muted where"), max, close);
     body.className = `content ${type}${turns ? " turns" : ""}${picks ? " picks" : ""}`;
     body.replaceChildren();
     body.title = "";
-    body.ondblclick = type in BOXED ? e => tunable(p) ? retune(p, e) : p.unzoom.click() : null;
+    body.ondblclick = type in BOXED ? e => p.unzoom.click() : null;
     body.onwheel = body.onpointerdown = body.onpointermove = body.onpointerup = null;
+    if (why) {
+        body.append(el("div", `${plotmenu.name(type)} ${why}`, "plot-needs muted"));
+        layers_of(p);
+        return;
+    }
     if (type in BOXED) body.onwheel = e => zoom(e, p);
     if (type === "table") body.title = "click a bit to start a field, shift-click to end it; click a row's number to compare the others with it";
     if (type === "hex") pick_bytes(p, body);
-    if (!["hex", "messages", "table"].includes(type)) {
+    if (figures.has(type)) {
+        figures.mount(p, body, {
+            changed: () => { keep(); look_at(p); },
+            again: () => look_at(p),
+            menu: figure_actions,
+            pick: {width: v => {
+                for (const q of panes) {
+                    q.width = Math.min(8192, Math.max(8, v));
+                    (q.opts.columns ??= {}).width = String(v);
+                    q.type = null; // (drawn again with it)
+                }
+                keep();
+                look();
+                $("note").textContent = `bits are laid out ${v.toLocaleString()} a row`;
+            }},
+        });
+        if (type in p.spans) body.onwheel = e => wheel(e, p);
+    } else if (!["hex", "messages", "table"].includes(type)) {
         body.append(el("canvas"));
         if (type === "iq" || type === "slicer") {
             body.title = "drag to pick a span to mute or delete" + (type === "slicer" ? "; drag the dashed line to move the threshold" : "");
@@ -894,6 +1093,101 @@ function frame(p, rep, type) {
             (type === "waterfall" ? ", ctrl and scroll to zoom the time" : "");
     }
     layers_of(p);
+}
+
+// what a place or a stretch of a figure can be made: where the views begin, the selection, the part of the file read
+const COUNTED = new Set(["symbol", "place", "sample"]); // axes that count the layer's items
+function figure_actions(p, {axis, x, span, of}) {
+    const at = layer_of(p), l = state.layers[at];
+    const clock = axis.unit === "s" && axis.label === "time" && l.Fs;
+    if (!clock && !COUNTED.has(axis.label)) return [];
+    const item = v => Math.max(0, Math.round(clock ? v * l.Fs : v));
+    const items = [["Set From here", () => {
+        $("start").value = item(x);
+        $("start").dispatchEvent(new Event("change"));
+    }]];
+    if (span) {
+        items.push([`Select ${of}`, () => pick_span(p, at, item(span[0]), Math.max(item(span[1]), item(span[0]) + 1))]);
+        if (clock && at === 0 && state.kind === "samples") items.push([`Read only ${of}`, () => {
+            $("note").textContent = "";
+            $("start").value = 0;
+            shell.send({type: "source", fs: l.Fs, sps: null, start: state.start / l.Fs + span[0], seconds: span[1] - span[0]});
+        }]);
+    }
+    return items;
+}
+
+// the time pointed at in a figure, across the waterfalls shown
+figures.cursor(t => {
+    document.querySelectorAll(".time-cursor").forEach(e => e.remove());
+    if (t === null || !state) return;
+    for (const p of panes) {
+        if (!["waterfall", "file"].includes(p.type) || !p.shown?.buffer || !p.shown.count && p.type !== "file") continue;
+        const Fs = state.layers[0].Fs;
+        if (!Fs) continue;
+        const y = share_at(p, t + state.start / Fs - (p.type === "file" ? 0 : state.start / Fs - looked().from));
+        const r = p.box.children[1].getBoundingClientRect();
+        if (!(y >= 0 && y <= 1) || !r.height) continue;
+        const rule = el("div", undefined, "time-cursor");
+        Object.assign(rule.style, {left: `${r.left}px`, width: `${r.width}px`, top: `${r.top + y * r.height}px`});
+        document.body.append(rule);
+    }
+});
+$("link-time").checked = figures.link();
+$("link-time").addEventListener("change", () => figures.link($("link-time").checked));
+
+// ---- the older views' plots: Shift-drag measures them as it does a figure, and each saves as a picture
+const MEASURES = {
+    spectrum: (p, a, b) => [`Δ frequency ${hz(Math.abs(offset_at(p, b.x) - offset_at(p, a.x)))}`],
+    waterfall: (p, a, b) => [`Δ frequency ${hz(Math.abs(offset_at(p, b.x) - offset_at(p, a.x)))}`, `Δ time ${duration(Math.abs(seconds_at(p, b.y) - seconds_at(p, a.y)))}`],
+    file: (p, a, b) => MEASURES.waterfall(p, a, b),
+    iq: (p, a, b) => {
+        const n = Math.round(Math.abs(b.x - a.x) * Math.max(0, p.shown.count - 1));
+        return [`Δ ${n.toLocaleString()} ${p.rep}`, ...(p.shown.Fs ? [`Δ time ${duration(n / p.shown.Fs)}`] : [])];
+    },
+    slicer: (p, a, b) => MEASURES.iq(p, a, b),
+};
+const PICTURED = new Set([...Object.keys(MEASURES), "constellation"]);
+function picture(p) {
+    const from = p.box.children[1].querySelector("canvas");
+    if (!from?.width) return;
+    const out = Object.assign(document.createElement("canvas"), {width: from.width, height: from.height}), g = out.getContext("2d");
+    g.fillStyle = getComputedStyle(document.body).getPropertyValue("--bg-dark");
+    g.fillRect(0, 0, out.width, out.height);
+    g.drawImage(from, 0, 0);
+    Object.assign(document.createElement("a"), {href: out.toDataURL("image/png"), download: `${p.type}.png`}).click();
+}
+function measurable(p, body) {
+    // (ahead of what else a drag does on the view, which keeps every drag without Shift)
+    body.measure ??= (body.addEventListener("pointerdown", e => {
+        const how = MEASURES[p.type];
+        if (!how || !e.shiftKey || e.button || !p.shown?.buffer || !e.target.closest("canvas")) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const r = body.getBoundingClientRect();
+        const share = ev => ({x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))});
+        const a = share(e), frame_ = el("div", undefined, "measuring"), words = el("div", undefined, "measured");
+        document.body.append(frame_, words);
+        const move = ev => {
+            const b = share(ev);
+            Object.assign(frame_.style, {left: `${r.left + Math.min(a.x, b.x) * r.width}px`, top: `${r.top + Math.min(a.y, b.y) * r.height}px`,
+                                         width: `${Math.abs(b.x - a.x) * r.width}px`, height: `${Math.abs(b.y - a.y) * r.height}px`});
+            words.textContent = how(p, a, b).join("\n");
+            Object.assign(words.style, {left: `${Math.min(ev.clientX + 14, window.innerWidth - words.offsetWidth - 4)}px`, top: `${Math.min(ev.clientY + 16, window.innerHeight - words.offsetHeight - 4)}px`});
+            plotting.hide();
+        };
+        const done = () => {
+            frame_.remove();
+            words.remove();
+            removeEventListener("pointermove", move, true);
+            removeEventListener("pointerup", done, true);
+            removeEventListener("pointercancel", done, true);
+        };
+        addEventListener("pointermove", move, true);
+        addEventListener("pointerup", done, true);
+        addEventListener("pointercancel", done, true);
+        move(e);
+    }, true), true);
 }
 
 function rotate(p, degrees, invert = false) {
@@ -971,7 +1265,7 @@ function drag_box(p, body) {
     const span = to => [[Math.min(from[0], to[0]), Math.max(from[0], to[0])],
                         from[1] === null ? [0, 1] : [Math.min(from[1], to[1]), Math.max(from[1], to[1])]];
     body.onpointerdown = e => {
-        if (!shell.online() || !p.shown?.Fs) return;
+        if (e.button !== 0 || !shell.online() || !p.shown?.Fs) return;
         from = at(e);
         box = el("div", undefined, "box");
         body.append(box);
@@ -992,7 +1286,7 @@ function drag_box(p, body) {
         if ((right - left) * body.clientWidth < 4 || (p.type !== "spectrum" && (bottom - top) * body.clientHeight < 4)) return;
         const set = boxes_of(box_layer(p));
         const all_time = bottom - top >= 0.97 && !p.tfrom && !p.tspan;
-        const time = p.type === "spectrum" || state.live || all_time ? null : [seconds_at(p, top), seconds_at(p, bottom)];
+        const time = p.type === "spectrum" || all_time ? null : [seconds_at(p, top), seconds_at(p, bottom)];
         set.items.push({low: offset(left), high: offset(right), time, drawn: true});
         list_boxes();
     };
@@ -1006,13 +1300,15 @@ function look_at(p) {
     if (!state || !p.box) return;
     const body = p.box.children[1];
     if (!state.layers.length) {
-        body.replaceChildren(el("div", "Choose a source on the left, or drop a file of I/Q samples, symbols or bits on the page.", "muted"));
+        body.replaceChildren(el("div", "Choose a source, or drop a file of I/Q samples, symbols or bits on the page.", "muted"));
         p.type = null;
         return;
     }
-    const at = layer_of(p), l = state.layers[at], rep = l.rep, views = VIEWS[rep];
-    const type = views.includes(p.prefer[rep]) ? p.prefer[rep] : views[Math.min(panes.indexOf(p), views.length - 1)];
-    if (p.type !== type || p.rep !== rep) frame(p, rep, type);
+    const {at, type, why} = resolve(p), l = state.layers[at], rep = rep_of(l);
+    p.at = at;
+    if (p.type !== type || p.rep !== rep || p.why !== why) frame(p, rep, type, why);
+    else layers_of(p);
+    if (why) return;
     const turned = p.box.querySelector(".angle");
     if (turned) turned.value = l.turned ?? 0;
     if (l.error) p.box.querySelector(".where").textContent = l.error;
@@ -1024,7 +1320,7 @@ function look_at(p) {
     const start = Math.max(0, first_shown() + p.tfrom);
     const count = type === "hex" ? 128 * 200 : type === "raster" ? p.width * Math.ceil((body.clientHeight || 400) / cell(p, body)) :
         type === "table" ? p.width * TABLE_ROWS : type === "waterfall" ? p.tspan : p.spans[type] ?? 0;
-    const opts = type === "slicer" ? slicer_ask(p, at) : type in BOXED ? {band: p.band} : undefined;
+    const opts = type === "slicer" ? slicer_ask(p, at) : type in BOXED ? {band: p.band} : figures.has(type) ? {...p.opts[type], view: p.view ?? undefined} : undefined;
     if (p.unzoom) p.unzoom.hidden = plotting.whole(p.band) && !p.tfrom && !p.tspan;
     p.waiting = performance.now();
     p.sent = start;
@@ -1086,6 +1382,12 @@ function draw(p, turn = 0) {
     const l = state.layers[p.shown.layer];
     if (!l) return;
     const where = p.box.querySelector(".where"), body = p.box.children[1];
+    if (figures.has(p.type)) {
+        where.textContent = l.error ?? "";
+        const span = selected(p);
+        figures.draw(p, body, p.shown.buffer, span && {span, fs: l.Fs});
+        return;
+    }
     if (p.type === "hex" || p.type === "raster") {
         const {count, start, total, buffer} = p.shown;
         where.textContent = l.error ?? (count ? `bits ${start} to ${start + count} of ${total}` : `no bits (of ${total})`);
@@ -1109,42 +1411,33 @@ function draw(p, turn = 0) {
     canvas.width = body.clientWidth;
     canvas.height = body.clientHeight;
     const g = canvas.getContext("2d"), style = getComputedStyle(document.body);
-    const colour = name => style.getPropertyValue(`--${name}`);
+    const color = name => style.getPropertyValue(`--${name}`);
     g.font = "11px monospace";
     const {count, start, total, buffer} = p.shown;
     where.textContent = l.error ?? (count ? "" : `nothing to draw`);
     if (!count || !canvas.width || !canvas.height) return;
-    PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, colour, turn);
+    PLOTS[p.type](p, g, canvas.width, canvas.height, buffer, color, turn);
     if (p.type in p.spans) where.textContent = `${l.rep} ${start} to ${start + count} of ${total}`;
-    if (p.type === "iq" || p.type === "slicer") { marked(p, g, canvas.width, canvas.height, colour); traced_on(p, g, canvas.width, canvas.height, colour); }
-    if (p.type === "waterfall" || p.type === "file") traced_time(p, g, canvas.width, canvas.height, colour);
+    if (p.type === "iq" || p.type === "slicer") { marked(p, g, canvas.width, canvas.height, color); traced_on(p, g, canvas.width, canvas.height, color); }
+    if (p.type === "waterfall" || p.type === "file") traced_time(p, g, canvas.width, canvas.height, color);
     boxed(p);
 }
 
-// the centre [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
-const centre = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
+// the center [Hz] a pane's plot is of, where it is the source's own and the source says one; else offsets are shown
+const center = p => p.shown.layer === 0 ? state.cf ?? 0 : 0;
 const offset_at = (p, k) => { // the offset [Hz] a fraction k of the way across the plot
     const [lo, hi] = p.shown.band ?? [0, 1];
     return (lo + k * (hi - lo) - 0.5) * (p.shown.Fs ?? 1);
 };
 const across = (p, k) => { // and as words
-    const f = centre(p) + offset_at(p, k);
-    return centre(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
+    const f = center(p) + offset_at(p, k);
+    return center(p) ? `${Number((f / 1e6).toFixed(plotting.whole(p.shown.band) ? 4 : 6))} MHz` : hz(f);
 };
 
-// a radio watched is tuned to where its spectrum or waterfall is double-clicked
-const tunable = p => !!state.live && state.stream?.fmt === null && !!state.cf && p.shown?.layer === 0 && p.type in BOXED;
 const ANSWER = 5000; // ms a view asked for is waited on before it is asked again
-function retune(p, e) {
-    if (!shell.online() || !tunable(p)) return;
-    const box = p.box.children[1].getBoundingClientRect();
-    tuned.tune(state.cf + offset_at(p, (e.clientX - box.left) / box.width));
-    watch();
-}
-
 // ---- the boxes: round the signals, drawn by hand or found by a survey
 
-// A box is a band [Hz from the centre] and a time [seconds of the file; null: all of it] of a layer's samples. They are
+// A box is a band [Hz from the center] and a time [seconds of the file; null: all of it] of a layer's samples. They are
 // kept while those samples are the same ones: cut one out, go back, and the others are still there
 const BOXED = {spectrum: false, waterfall: true}; // the views a survey is of: whether they show time
 const first_shown = () => Math.max(0, Math.floor(Number($("start").value) || 0));
@@ -1203,14 +1496,15 @@ function surveyed(layer, {start, from, length}, found) {
     const seconds = share => from + (top + share * (1 - top)) * length;
     set.items = [...set.items.filter(box => box.drawn), ...found.map(s => ({
         low: s.low, high: s.high, snr: s.snr, baud: s.baud,
-        time: state.live || (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
+        time: (s.from <= 0.01 && s.to >= 0.99) ? null : [seconds(s.from), seconds(s.to)]}))];
     $("surveyed").textContent = `${found.length} signal${found.length === 1 ? "" : "s"} found`;
     list_boxes();
 }
 
 // a box taken out as steps (the server's `cut`). One a survey found is given some room round it
-function cut_out({set, box}) {
+function cut_out({set, box}, search = false) {
     if (!shell.online()) return;
+    cut_search = search ? 1 : 0; // (the search follows once the cut is done: said, then idle)
     const whole = set.layer === 0, room = box.drawn ? 0 : 0.1;
     const wider = ([low, high]) => [low - room * (high - low), high + room * (high - low)];
     const [f_low, f_high] = wider([box.low, box.high]);
@@ -1242,7 +1536,8 @@ function told({set, box}) {
 
 function list_boxes() {
     const all = state?.layers.length ? listed() : [];
-    $("marked").hidden = !all.length;
+    const drawn = panes.some(p => p.box && (p.type in BOXED || p.type === "file") && p.rep === "samples");
+    $("marked").hidden = !all.length || !drawn; // (a raster or a hex dump has no boxes to draw)
     $("marked-count").textContent = `${all.length} box${all.length === 1 ? "" : "es"}`;
     $("marked-list").replaceChildren(...all.map((entry, i) => {
         const row = el("li");
@@ -1253,6 +1548,35 @@ function list_boxes() {
         return row;
     }));
     panes.forEach(p => p.box && boxed(p));
+}
+
+const box_actions = entry => [
+    ["Cut out", "make the box the start of the chain: its band, and its time", () => cut_out(entry)],
+    ["Cut out and search", "cut it out, then search for what comes next", () => cut_out(entry, true)],
+    ["Measure", "say where it is and how wide", () => { $("note").textContent = told(entry); }],
+    ["Delete", "take the box away", () => drop_box(entry)]];
+
+// what to do with a box, beside it
+function menu(frame, entry) {
+    const was = frame.querySelector(".boxmenu");
+    document.querySelectorAll(".boxmenu").forEach(m => m.remove());
+    if (was) return;
+    const gone = e => {
+        if (e.type === "keydown" ? e.key !== "Escape" : e.target.closest?.(".boxmenu, .signal > button")) return; // (a label toggles it itself)
+        document.querySelectorAll(".boxmenu").forEach(m => m.remove());
+        for (const k of ["pointerdown", "keydown"]) removeEventListener(k, gone, true);
+    };
+    setTimeout(() => { for (const k of ["pointerdown", "keydown"]) addEventListener(k, gone, true); });
+    const close = act => () => { document.querySelectorAll(".boxmenu").forEach(m => m.remove()); removeEventListener("pointerdown", gone, true); removeEventListener("keydown", gone, true); act(); };
+    const list = el("div", undefined, "boxmenu");
+    for (const [text, title, act] of box_actions(entry)) {
+        const b = button(text, close(act));
+        b.title = title;
+        b.addEventListener("pointerdown", e => e.stopPropagation());
+        list.append(b);
+    }
+    list.addEventListener("pointerdown", e => e.stopPropagation());
+    frame.append(list);
 }
 
 function boxed(p) {
@@ -1270,10 +1594,10 @@ function boxed(p) {
         const left = percent(x(box.low));
         Object.assign(frame.style, {left: `${left}%`, width: `${percent(x(box.high)) - left}%`,
                                     top: `${percent(top)}%`, height: `${percent(bottom) - percent(top)}%`});
-        const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => cut_out(entry));
-        name.title = `${told(entry)}: click to cut it out, right-click to remove it`;
+        const name = button(`${i + 1} · ${hz(box.high - box.low)}`, () => menu(frame, entry));
+        name.title = `${told(entry)}: click for what to do with it (right-click: the same)`;
         name.addEventListener("pointerdown", e => e.stopPropagation()); // (not the start of a box dragged)
-        name.addEventListener("contextmenu", e => { e.preventDefault(); drop_box(entry); });
+        frame.addEventListener("contextmenu", e => context(e, box_actions(entry).map(([text, , act]) => [text, act])));
         if (left > 75) name.classList.add("leftward"); // (its words stay within the plot)
         frame.append(name);
         body.append(frame);
@@ -1455,7 +1779,7 @@ function editor(p, head) {
 }
 
 // the span picked, drawn over a trace, and what the editor may do with it
-function marked(p, g, w, h, colour) {
+function marked(p, g, w, h, color) {
     const e = p.edit;
     if (e) {
         let said = "drag across the trace to pick a span";
@@ -1470,29 +1794,29 @@ function marked(p, g, w, h, colour) {
     if (!p.sel || !p.shown) return;
     const {start, count} = p.shown, n = Math.max(1, count - 1), x = i => (i - start) / n * w;
     g.globalAlpha = 0.25;
-    g.fillStyle = colour("warning");
+    g.fillStyle = color("warning");
     g.fillRect(x(p.sel[0]), 0, Math.max(2, x(p.sel[1]) - x(p.sel[0])), h);
     g.globalAlpha = 1;
     const parts = Math.round(Number(e?.parts.value) || 1);
     if (parts < 2 || (x(p.sel[1]) - x(p.sel[0])) / parts < 3) return;
-    g.strokeStyle = colour("warning");
+    g.strokeStyle = color("warning");
     for (let k = 0; k <= parts; k++) line(g, 2, () => x(p.sel[0] + k * e.period()), i => i * h);
 }
 
 // what is selected elsewhere, over a trace
-function traced_on(p, g, w, h, colour) {
+function traced_on(p, g, w, h, color) {
     const span = selected(p);
     if (!span || !p.shown || (p.sel && traced.pane === p)) return; // (the pane it was dragged on draws its own)
     const {start, count} = p.shown, x = i => (i - start) / Math.max(1, count - 1) * w;
     if (x(span[1]) < 0 || x(span[0]) > w) return;
     g.globalAlpha = 0.25;
-    g.fillStyle = colour("success");
+    g.fillStyle = color("success");
     g.fillRect(x(span[0]), 0, Math.max(2, x(span[1] - 1) - x(span[0])), h);
     g.globalAlpha = 1;
 }
 
 // and over a waterfall, across it
-function traced_time(p, g, w, h, colour) {
+function traced_time(p, g, w, h, color) {
     let top, bottom;
     if (p.type === "file") { // (of the input, at its place in the whole file)
         const span = traced?.spans[0];
@@ -1504,7 +1828,7 @@ function traced_time(p, g, w, h, colour) {
         [top, bottom] = span.map(n => (n - p.shown.from) / p.shown.span);
     }
     if (bottom < 0 || top > 1) return;
-    g.strokeStyle = colour("success");
+    g.strokeStyle = color("success");
     g.lineWidth = 2;
     g.strokeRect(1, top * h, w - 2, Math.max(2, (bottom - top) * h));
     g.lineWidth = 1;
@@ -1834,7 +2158,7 @@ function table(p, body, rows, first, at = null) {
 }
 
 const PLOTS = {
-    spectrum(p, g, w, h, buffer, colour) {
+    spectrum(p, g, w, h, buffer, color) {
         const db = new Float32Array(buffer);
         // a column of pixels shows the strongest bin that falls in it: a narrow signal is not lost
         const cols = Math.min(w, db.length), top = new Float32Array(cols).fill(-Infinity);
@@ -1844,8 +2168,8 @@ const PLOTS = {
         }
         const hi = top.reduce((a, b) => Math.max(a, b)) + 5, lo = db.reduce((a, b) => Math.min(a, b)) - 2;
         const y = v => (h - 16) * (hi - v) / (hi - lo);
-        g.strokeStyle = colour("border-muted");
-        g.fillStyle = colour("text-muted");
+        g.strokeStyle = color("border-muted");
+        g.fillStyle = color("text-muted");
         for (let v = Math.ceil(lo / 10) * 10; v < hi; v += 10) {
             line(g, 2, i => i * w, () => y(v));
             g.fillText(`${v} dB`, 4, y(v) - 2);
@@ -1855,28 +2179,27 @@ const PLOTS = {
             line(g, 2, () => x, i => i * (h - 16));
             g.fillText(text, Math.max(0, Math.min(w - g.measureText(text).width, x - g.measureText(text).width / 2)), h - 3);
         }
-        g.strokeStyle = colour("info");
+        g.strokeStyle = color("info");
         line(g, cols, i => i * w / cols, i => y(top[i]));
     },
     waterfall(p, g, w, h, buffer) {
         const {rows, bins} = p.shown;
         plotting.image(g, new Uint8Array(buffer), bins, rows, w, h);
-        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downwards` +
-            (tunable(p) ? ", double-click to tune" : "");
+        p.box.querySelector(".where").textContent = `${across(p, 0)} to ${across(p, 1)}, time downward`;
     },
     // the whole file, however long, with the part being looked at marked
-    file(p, g, w, h, buffer, colour) {
+    file(p, g, w, h, buffer, color) {
         PLOTS.waterfall(p, g, w, h, buffer);
         const [a, b] = p.shown.taken;
         if (b - a < 0.999) {
-            g.strokeStyle = colour("success");
+            g.strokeStyle = color("success");
             g.lineWidth = 2;
             g.strokeRect(1, a * h, w - 2, Math.max(2, (b - a) * h));
             g.lineWidth = 1;
         }
         p.box.querySelector(".where").textContent += `, ${Number((state.total / p.shown.Fs).toPrecision(4))} s in all`;
     },
-    slicer(p, g, w, h, buffer, colour) {
+    slicer(p, g, w, h, buffer, color) {
         const {count, bits: n, offset, sps, threshold, opening, modes, mode, start} = p.shown, s = p.sl;
         const y = new Float32Array(buffer, 0, count), bits = new Uint8Array(buffer, count * 4, n ?? 0);
         if (s.mode.options.length !== modes.length) s.mode.replaceChildren(...modes.map(m => el("option", m)));
@@ -1900,8 +2223,8 @@ const PLOTS = {
         // the bits: a tick where each is decided, its digit above when there is room
         if (offset !== null) {
             const room = sps * w / Math.max(1, count - 1);
-            g.strokeStyle = colour("border-muted");
-            g.fillStyle = colour("text");
+            g.strokeStyle = color("border-muted");
+            g.fillStyle = color("text");
             g.textAlign = "center";
             g.font = "12px monospace";
             for (let k = 0; k < n; k++) {
@@ -1912,10 +2235,10 @@ const PLOTS = {
             g.textAlign = "left";
             g.font = "11px monospace";
         }
-        g.strokeStyle = colour("info");
+        g.strokeStyle = color("info");
         line(g, count, i => x(i), i => at(y[i]));
         if (threshold !== null) {
-            g.strokeStyle = colour("warning");
+            g.strokeStyle = color("warning");
             g.setLineDash([5, 4]);
             line(g, 2, i => i * w, () => at(threshold));
             g.setLineDash([]);
@@ -1924,31 +2247,31 @@ const PLOTS = {
         } else {
             s.line = undefined;
         }
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         const read = {real: "as it is", amplitude: "amplitude", frequency: "frequency (Hz)", phase: "phase (rad)", differential: "cos of the phase change a bit"}[mode];
         g.fillText(`${read}${n !== undefined && offset !== null ? `  ${n} bits, eye ${Math.round(100 * Math.max(0, opening))}% open` : ""}`, 4, h - 2);
     },
-    iq(p, g, w, h, buffer, colour) {
+    iq(p, g, w, h, buffer, color) {
         const v = new Float32Array(buffer), step = p.shown.complex ? 2 : 1, n = v.length / step, top = reach(v);
         const y = a => h / 2 * (1 - a / top);
-        g.strokeStyle = colour("border");
+        g.strokeStyle = color("border");
         line(g, 2, i => i * w, () => h / 2);
         for (let k = 0; k < step; k++) {
-            g.strokeStyle = colour(k ? "warning" : "info");
+            g.strokeStyle = color(k ? "warning" : "info");
             line(g, n, i => i * w / Math.max(1, n - 1), i => y(v[step * i + k]));
         }
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         g.fillText(`±${Number(top.toPrecision(3))}${p.shown.complex ? "  I blue, Q yellow" : ""}`, 4, 12);
     },
-    constellation(p, g, w, h, buffer, colour, turn) {
+    constellation(p, g, w, h, buffer, color, turn) {
         const v = new Float32Array(buffer), cplx = p.shown.complex, step = cplx ? 2 : 1, labels = p.shown.labels ?? [];
         const top = Math.max(reach(v), ...labels.map(([i, q]) => 1.2 * Math.max(Math.abs(i), Math.abs(q))));
         const size = Math.min(w, h), left = (w - size) / 2, upper = (h - size) / 2;
         const at = a => size / 2 * (1 + a / top);
-        g.strokeStyle = colour("border-muted");
+        g.strokeStyle = color("border-muted");
         line(g, 2, i => left + i * size, () => h / 2);
         line(g, 2, () => w / 2, i => upper + i * size);
-        g.fillStyle = colour("info");
+        g.fillStyle = color("info");
         g.globalAlpha = v.length / step > 2000 ? 0.35 : 0.8;
         const cos = Math.cos(turn * Math.PI / 180), sin = Math.sin(turn * Math.PI / 180);
         for (let i = 0; i < v.length; i += step) {
@@ -1959,7 +2282,7 @@ const PLOTS = {
         g.globalAlpha = 1;
         const span = selected(p);
         if (span) {
-            g.fillStyle = colour("success");
+            g.fillStyle = color("success");
             for (let i = Math.max(0, span[0] - p.shown.start) * step; i < Math.min(v.length, (span[1] - p.shown.start) * step); i += step) {
                 const re = v[i], im = cplx ? v[i + 1] : ((i % 41) / 40 - 0.5) * top / 4;
                 g.fillRect(left + at(re * cos - im * sin) - 2, upper + size - at(re * sin + im * cos) - 2, 4, 4);
@@ -1969,20 +2292,20 @@ const PLOTS = {
         g.font = `${labels.length > 64 ? 9 : labels.length > 16 ? 11 : 15}px monospace`;
         g.textAlign = "center";
         g.lineWidth = 3;
-        g.strokeStyle = colour("bg-dark");
+        g.strokeStyle = color("bg-dark");
         for (const [i, q, bits] of labels) {
             const x = left + at(i), y = upper + size - at(q);
-            g.fillStyle = colour("warning");
+            g.fillStyle = color("warning");
             g.fillRect(x - 3, y, 7, 1);
             g.fillRect(x, y - 3, 1, 7);
-            g.fillStyle = colour("text");
+            g.fillStyle = color("text");
             g.strokeText(bits, x, y - 7);
             g.fillText(bits, x, y - 7);
         }
         g.textAlign = "left";
         g.lineWidth = 1;
         g.font = "11px monospace";
-        g.fillStyle = colour("text-muted");
+        g.fillStyle = color("text-muted");
         g.fillText(`±${Number(top.toPrecision(3))}${labels.length ? `  bits of ${p.shown.mod}` : ""}`, 4, 12);
     },
 };
@@ -2014,6 +2337,15 @@ function messages_bar(p, head) {
     head.append(words, label);
 }
 
+// a message in a line: whether its check passed, when, what it is, a field or two (else its data)
+function row_of(m, i) {
+    const mark = m.crc_ok === true ? "✓" : m.crc_ok === false ? "✗" : "·";
+    const when = typeof m.time === "number" ? `${m.time.toFixed(4)} s` : typeof m.sample === "number" ? `sample ${m.sample.toLocaleString()}` : "";
+    const fields = Object.entries(m.fields ?? {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v) && String(v).length <= 16)
+        .slice(0, 3).map(([k, v]) => `${k} ${v}`).join(", ");
+    return [`${i + 1}`.padStart(3), mark, m.kind, when, fields || (m.payload ? readable(m.payload) : "")].filter(Boolean).join("  ");
+}
+
 function listed_in(p) {
     const msg = p.msgs, body = p.box.children[1], all = state.layers[msg.layer]?.messages ?? 0;
     const words = loose(p.words ?? "").split(" ").filter(Boolean);
@@ -2034,9 +2366,14 @@ function listed_in(p) {
         const covered = span && typeof m.sample === "number" && m.sample < span[1] &&
             (m.sample >= span[0] || !starts.some(s => s > m.sample && s <= span[0]));
         if (chosen || covered) { entry.classList.add("sel"); marked ??= entry; }
-        const head = el("summary", text);
-        head.addEventListener("click", () => pick_span(p, msg.layer, 0, 1, i));
-        entry.append(head, el("pre", JSON.stringify(m, null, 2)));
+        const head = el("summary", row_of(m, i));
+        head.title = text;
+        head.addEventListener("click", e => {
+            e.preventDefault(); // (opened here: choosing it lists them again, before the browser would have)
+            entry.open = !entry.open;
+            pick_span(p, msg.layer, 0, 1, i);
+        });
+        entry.append(head, ...(frames.has(m) ? [frames.opener(m, state.profile ?? undefined)] : []), el("pre", JSON.stringify(m, null, 2)));
         shown.push(entry);
     });
     p.box.querySelector(".where").textContent = (all > msg.items.length ? `the first ${msg.items.length} of ${all} messages` : `${msg.items.length} messages`) +
@@ -2079,10 +2416,19 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape" && here() && !e.target.closest("input, select, textarea")) unselect();
 });
 $("profile-download").addEventListener("click", () => shell.download("profile", {name: $("name").value.trim() || "downloaded/chain"}));
+const WAYS = {
+    file: () => { shell.choose("file"); $("open").click(); },
+    capture: () => { shell.choose("capture"); $("captures").focus(); },
+    generator: () => shell.go("generator"),
+    profiles: () => shell.go("profiles"),
+};
+$("wb-empty").addEventListener("click", e => WAYS[e.target.closest("[data-way]")?.dataset.way]?.());
+$("profile-about").addEventListener("click", () => { if ($("profile").value.trim()) shell.part("profiles").about($("profile").value.trim()); });
 $("from").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
     editing = null;
+    pending = "profile";
     shell.send({type: "profile", name: $("profile").value});
 });
 const history_ = kind => { $("note").textContent = ""; editing = null; shell.send({type: kind}); };
@@ -2099,6 +2445,7 @@ document.addEventListener("keydown", e => {
 $("next").addEventListener("click", () => { adding = !adding; adder(); if (adding) $("filter").focus(); });
 $("build").addEventListener("click", () => {
     $("note").textContent = "";
+    searched = true;
     shell.send({type: "build", mod: last().rep === "symbols" && !$("mod").hidden ? $("mod").value : null});
 });
 $("filter").addEventListener("input", picker);
@@ -2108,6 +2455,7 @@ $("stop").addEventListener("click", () => {
     shell.send({type: "stop"});
 });
 $("search").addEventListener("click", () => { $("note").textContent = ""; shell.send({type: "search", mod: $("mod").value}); });
+$("name").addEventListener("input", () => $("saved").replaceChildren());
 $("save").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -2127,37 +2475,10 @@ $("marked-clear").addEventListener("click", () => {
     $("surveyed").textContent = "";
     list_boxes();
 });
-const tuned = shell.tuned;
-const recorded = () => ({...tuned(), seconds: $("tune").elements.namedItem("seconds").value});
-for (const name of ["window", "seconds"]) {
-    const input = $("tune").elements.namedItem(name);
-    input.value = asked_of.query[name] ?? saved(`stream-${name}`, "");
-    input.addEventListener("change", () => localStorage.setItem(`stream-${name}`, JSON.stringify(input.value)));
-}
 if (asked_of.query.survey) $("surveying").checked = true;
 $("restore-go").addEventListener("click", restore);
 document.addEventListener("captures", () => { offered(); shell.save(); });
 $("restore-no").addEventListener("click", () => { offer = null; queue = []; restoring = false; offered(); });
-shell.hold(() => state?.live || !!working); // (the radios are not looked through under one in use)
-$("record").addEventListener("click", () => {
-    if (!$("tune").reportValidity()) return;
-    $("note").textContent = "";
-    shell.send({type: "record", ...recorded()});
-});
-// the stream watched, as the form says it now
-let sent = "", when = 0;
-function watch() {
-    if (!$("tune").reportValidity()) return;
-    const ask = {type: "live", ...recorded(), seconds: $("tune").elements.namedItem("window").value};
-    // (Enter in a field is a change and a submit: one ask of the two)
-    if (JSON.stringify(ask) === sent && performance.now() - when < 500) return;
-    [sent, when] = [JSON.stringify(ask), performance.now()];
-    $("note").textContent = "";
-    shell.send(ask);
-}
-$("tune").addEventListener("submit", e => { if (shell.is("workbench")) { e.preventDefault(); watch(); } });
-// (watching: a setting changed is taken up at once)
-$("tune").addEventListener("change", e => { if (shell.is("workbench") && state?.live && !["seconds", "via"].includes(e.target.name)) watch(); });
 $("kept").addEventListener("submit", e => {
     e.preventDefault();
     $("note").textContent = "";
@@ -2165,14 +2486,21 @@ $("kept").addEventListener("submit", e => {
 });
 
 $("add-pane").addEventListener("click", () => {
-    panes.push(pane());
+    const p = pane();
+    docked.add(p);
+    panes.push(p);
+    boxed_up(p);
+    docked.render();
+    keep();
+    if (state) look_at(p);
+});
+$("arrange").addEventListener("click", () => {
+    side_by_side = !side_by_side;
+    docked.restore(null, side_by_side);
     keep();
     build();
 });
-$("arrange").addEventListener("click", () => { side_by_side = !side_by_side; keep(); build(); });
 
-document.addEventListener("source-kind", sources);
-sources();
 build();
 shell.view("workbench", {
     handle,
@@ -2184,8 +2512,10 @@ shell.view("workbench", {
         asked.clear();
         awaiting = null;
         for (const p of panes) p.waiting = 0;
-        if (state?.live) $("clock").textContent = "was live";
     },
     shown() { if (state) { chain(); header(); look(); } },
+    opened: () => !!state?.layers.length,
 });
 }
+
+$("origin-back").addEventListener("click", () => $("tabs").querySelector('[data-tab="monitor"]').click());

@@ -13,7 +13,14 @@
     "n_fft": {"default": 1024, "comment": "the FFT: 128, 256, 512, 1024, 1536, 2048 for those resource blocks"},
     "pci": {"default": 0, "comment": "physical cell id"},
     "ports": {"default": 1, "comment": "the cell's antenna ports (1, 2, 4)"},
-    "port": {"default": 0, "comment": "the port whose reference signals are the pilots"}
+    "port": {"default": 0, "comment": "the port whose reference signals are the pilots"},
+    "frames": {
+      "default": 10,
+      "comment": [
+        "subframes before the map repeats: a radio frame's, or 1 for a channel a transmitter fills subframe by",
+        "subframe"
+      ]
+    }
   },
   "n_fft": {"param": "n_fft"},
   "cp": {"expr": "9*n_fft//128"},
@@ -28,7 +35,7 @@
     {"expr": "10*n_fft//128"}
   ],
   "frame": 14,
-  "frames": 10,
+  "frames": {"param": "frames"},
   "carriers": {"from": {"expr": "-6*n_rb"}, "to": {"expr": "6*n_rb"}},
   "null": [0],
   "cells": [

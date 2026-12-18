@@ -3,7 +3,7 @@
     python examples/workbench_files.py practice/     # then: rpps serve practice/qpsk_hdlc.cf32 --fs 4M --dest my_config
 
 qpsk_hdlc.cf32: I/Q samples at 4 MS/s: HDLC frames of text, the V.35 scrambler, QPSK at 1 MBd (root raised cosine 0.35),
-    800 Hz off centre, with noise.
+    800 Hz off center, with noise.
 qpsk_conv.npy: QPSK symbols, one a symbol: random data in the K=7 rate 1/2 convolutional code, a quarter turn off.
 rs_scrambled.bin: bits: random data in Reed-Solomon (204, 188) words, then the V.35 scrambler.
 hdlc_scrambled.bin: bits: HDLC frames of text, then the V.35 scrambler.
@@ -50,7 +50,7 @@ points = rp.Data(data) * rp.load("fec/conv/k7_171_133/1_2") * rp.symbol.load("qp
 symbols = (1j*np.asarray(points.data) + noise(len(points.data), 0.15)).astype(np.complex64)
 np.save(out/"qpsk_conv.npy", symbols)
 found = rp.analysis.identify.symbols(symbols, "qpsk")
-assert found.found and found.name == "k7_171_133/1_2", found
+assert found.found and found.name in ("k7_171_133/1_2", "k7_133_171/1_2"), found # (a quarter turn of QPSK swaps the outputs: either)
 
 # I/Q samples: the HDLC frames again, on a QPSK carrier
 send = rp.profile.Profile("practice", {"steps": [{"wave": "shape", "pulse": "rrc/0p35", "sps": 4},

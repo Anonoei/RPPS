@@ -3,22 +3,29 @@
     "dPMR (6.25 kHz FDMA): 4FSK at 2400 symbols a second (+-350, +-1050 Hz), root-raised-cosine 0.2.",
     "The discriminator's levels are matched and timed, each frame found by its frame sync (matched in phase:",
     "FS4 is FS1 inverted), the dibits read, each coded field descrambled, deinterleaved and Hamming (12,8) decoded:",
-    "a header's two copies of its information (`header`, its CRC-8 not checked) and colour code (`header_cc`), a",
+    "a header's two copies of its information (`header`, each CRC-8 checked) and color code (`header_cc`), a",
     "superframe half's two control channels, CRC-7 checked (`cch`), the identity halves of a superframe's four joined",
     "(`ids`: called and own), its payloads (`payload`, 288 bits each:",
-    "voice or data, not decoded) and colour code (`cc`), the end frame's two copies (`end`).",
+    "voice or data, not decoded) and color code (`cc`), the end frame's two copies (`end`).",
     "The channel code and packet data blocks are not read. The capture is the channel at `sps` samples a symbol, its",
     "carrier taken off. Transmit: a frame a call's {branch: bits} with its fields (`fs` `word` its kind):",
-    "the preamble, then a header frame (`header` fields, its `crc8` as given; Transmit: a frame a call's {branch:",
-    "bits} with its fields (`fs` `word` its kind): the preamble, then a header frame (`header` fields, a list of its",
-    "two copies, each `crc8` as given; `header_cc`), payload frames (`cch` fields, a list of two:",
-    "the identity halves in their `id`; `cc`; {\"payload\": 576 bits}), an end frame (`end`: two copies)"
+    "the preamble, then a header frame (`header` fields, a list of its two copies, their CRC-8 put in;",
+    "`header_cc`), payload frames (`cch` fields, a list of two: the identity halves in their `id`; `cc`; {\"payload\":",
+    "576 bits}), an end frame (`end`: two copies)"
   ],
   "ref": "ETSI TS 102 658 V2.6.1 4 to 7, 14",
   "tags": ["dpmr"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a symbol (24 kS/s: 10)"}},
   "requires": {"baud": "2400", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.5"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "loopback": {
     "branches": {"payload": 576},
     "frames": 3,
@@ -31,9 +38,9 @@
     {"wave": "shape", "pulse": "rrc/0p20", "held": true},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequences": {
+      "words": {
         "header": "dpmr_fs1_head",
         "packet_header": "dpmr_fs4_head",
         "superframe": "dpmr_fs2",
@@ -42,11 +49,12 @@
       "length": 384,
       "overlap": true,
       "scale": true,
+      "dc": true,
       "polarity": false,
       "threshold": 0.93
     },
     {"symbol": "constellation", "name": "ask/4level"},
-    {"code": "surround", "lead": {"word": "0x5F5F5F5F5F5F5F5F5F", "bits": 72}},
+    {"code": "insert", "lead": {"word": "0x5F5F5F5F5F5F5F5F5F"}},
     {
       "branch": "frames",
       "frame": 768,
@@ -78,7 +86,7 @@
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dpmr", "args": {"period": 120}},
           {"code": "interleave", "id": "header_il", "name": "block/dpmr_hi"},
-          {"code": "block", "id": "header_hamming", "name": "hamming/dpmr_12_8"},
+          {"code": "fec", "id": "header_hamming", "name": "hamming/dpmr_12_8"},
           {"link": "header", "id": "header", "name": "dpmr_header"}
         ],
         "header_cc": [
@@ -88,13 +96,13 @@
         "cch": [
           {"code": "scramble", "id": "cch_white", "name": "additive/dpmr", "args": {"period": 72}},
           {"code": "interleave", "id": "cch_il", "name": "block/dpmr_cch"},
-          {"code": "block", "id": "cch_hamming", "name": "hamming/dpmr_12_8"},
+          {"code": "fec", "id": "cch_hamming", "name": "hamming/dpmr_12_8"},
           {"link": "header", "id": "cch", "name": "dpmr_cch"}
         ],
         "ids": [
           {"code": "scramble", "id": "ids_white", "name": "additive/dpmr", "args": {"period": 72}},
           {"code": "interleave", "id": "ids_il", "name": "block/dpmr_cch"},
-          {"code": "block", "id": "ids_hamming", "name": "hamming/dpmr_12_8"},
+          {"code": "fec", "id": "ids_hamming", "name": "hamming/dpmr_12_8"},
           {"link": "header", "id": "id_half", "name": "dpmr_cch_id"},
           {
             "link": "reassemble",
@@ -114,7 +122,7 @@
         "cc": [{"code": "uncoded", "id": "cc_raw"}, {"link": "header", "id": "cc", "name": "dpmr_cc"}],
         "end": [
           {"code": "scramble", "id": "end_white", "name": "additive/dpmr", "args": {"period": 72}},
-          {"code": "block", "id": "end_hamming", "name": "hamming/dpmr_12_8"},
+          {"code": "fec", "id": "end_hamming", "name": "hamming/dpmr_12_8"},
           {"link": "header", "id": "end", "name": "dpmr_end"}
         ]
       },

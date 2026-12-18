@@ -6,11 +6,15 @@ slots reach its position.
 """
 import copy
 from collections import OrderedDict
+from typing import TYPE_CHECKING, Any
 
+from .. import _strings
 from ..base import control as _control
 from ..errors import ConfigError
 from . import control as _ctl
 from . import settings
+
+_s = _strings.of(__name__)
 
 DEFINITION = ("name", "mapping", "params") # With load arguments in use, these build the step again too
 _MISSING = object()
@@ -37,6 +41,8 @@ class Change:
 
 class ChangeControl:
     """Runner's changes: see the module"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _start_changes(self):
         self.changes, self._keys, self._logent, self._seq = [], OrderedDict(), OrderedDict(), 0
@@ -123,10 +129,15 @@ class ChangeControl:
         self.changes.append(ch)
         self._note_outside(ch)
 
-    def drive(self, sid, params, pos, key):
+    def drive(self, sid, params, pos, key, now=False):
         """Parameters of step `sid` set from `pos` of this runner's input (a transmitter's frame: rpps.profile.branch_tx);
-        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them"""
+        those of the runner's first operator at once, so a call with no items (a header with no payload) takes them.
+        now: all of them at once (frames that give the runner no items have no positions to tell them apart)"""
         slots = {i: dict(params) for i in self.step_slots.get(sid, [])}
+        if now:
+            for i, ps in slots.items():
+                self.apply_params(self.slots[i], ps, pos)
+            return
         if 0 in slots:
             self.apply_params(self.slots[0], slots.pop(0), pos)
         if not slots or not self._remember(key):
@@ -186,6 +197,16 @@ class ChangeControl:
         if live:
             op.control(**live)
 
+    def _mine(self, slot, live):
+        """Of a step's live values, those for this operator of it: a step of several (a try's transmit chain) is given a
+        header's fields, which its coders are not. What none of them takes stays, and is refused"""
+        ops = [s.op for s in self.slots if s.step is slot.step]
+        if len(ops) < 2:
+            return live
+        def takes(op, p):
+            return p in op.CONTROLS
+        return {p: v for p, v in live.items() if takes(slot.op, p) or not any(takes(o, p) for o in ops)}
+
     def _keep_built(self, slot):
         """The step's operators as built, for reset, before the first change to them"""
         for s in self.slots:
@@ -198,6 +219,7 @@ class ChangeControl:
         self._keep_built(slot)
         params = self._given(st, params)
         build, again, live = self._split(slot, params)
+        ops = None
         if again:
             try:
                 ops = self._rebuild(slot, build)
@@ -212,7 +234,7 @@ class ChangeControl:
             mine = [s for s in self.slots if s.step is st]
             ops_old = [s.op for s in mine]
             if len(ops) != len(mine):
-                raise RuntimeError(f"{st.id}: a restart rebuilt {len(ops)} operators for {len(mine)}")
+                raise RuntimeError(_s.a_restart_rebuilt_operators_for(st_id=st.id, len_ops=len(ops), len_mine=len(mine)))
             for s, op in zip(mine, ops):
                 s.op, s.rate = op, None
                 s.params.update(build)
@@ -220,6 +242,9 @@ class ChangeControl:
             self._report("restart", step=st.id, params=build, at=pos, discarded=[str(o) for o in ops_old])
         elif build and st.controls.get("name") == _ctl.LIVE:
             slot.op.mark_frame() # Nothing changed: a frame starts here all the same
+        if self.direction == "tx" and any(st.is_load_arg(p) for p in params):
+            slot.op.mark_frame() # (arguments given a transmitter's frame: it starts over, the operator a new one or not)
+        live = self._mine(slot, live)
         try:
             self._control(slot.op, live)
         except (ConfigError, ValueError) as e:

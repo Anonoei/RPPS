@@ -12,17 +12,17 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _accel
-from ..base import Stage, BitStage
-from ..base.device import after_hard, bits_of, BITS, SOFT
+from .. import _accel, _strings
+from ..base import BitStage, Stage
+from ..base.control import anchor, publish
+from ..base.device import BITS, SOFT, after_hard, bits_of, gpu_only
 from ..math import bits as bitops
-from ..signal.filters.convolve import convolve, correlate, fft_pays, CorrelationBank
-from ..base.control import publish, anchor
-from . import track
-from . import settings
 from ..math.fft import fft
-from ..base.device import gpu_only
 from ..math.interp import parabolic_offset
+from ..signal.filters.convolve import CorrelationBank, convolve, correlate, fft_pays
+from . import settings, track
+
+_s = _strings.of(__name__)
 
 def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     """The most bit errors a match of an `n_bits` word may have while random bits stay under `false_alarm` matches over
@@ -31,6 +31,7 @@ def word_errors(n_bits, false_alarm=1e-6, positions=1, polarity=False):
     -1 when even an exact match is too likely (a short word over many places). A 32-bit ASM searched over a CCSDS frame
     (8160 places) allows 1 at 1e-3; an 800-bit word (100 bytes) 314 at 1e-9, so its own channel errors hardly ever matter"""
     from math import log
+
     from ..math.prob import log_binom_half_cdf
     n = int(n_bits)
     budget = log(false_alarm) - log(max(1, int(positions))) - (log(2) if polarity else 0.0)
@@ -44,7 +45,7 @@ class FrameSync(Stage):
         frames = symbols + rp.sync.FrameSync(sof, words)        # then one of a set of known continuations (DVB-S2 PLS)
         frames = levels + rp.sync.FrameSync({"bs_voice": a, "bs_data": b}, before=54, length=132, scale=True)  # DMR
 
-    Block estimation: the normalised correlation with the preamble, |c| / sqrt(E_window E_preamble) (1 for a perfect
+    Block estimation: the normalized correlation with the preamble, |c| / sqrt(E_window E_preamble) (1 for a perfect
     match), peaks above `threshold` and the largest within a preamble's length. With `words` (M, n): the n symbols after
     the preamble are one of M known words (a short header code), and the metric takes the best of them, in phase with the
     preamble, over the whole L + n symbols: random data then hardly ever passes, where a short preamble alone would every
@@ -63,7 +64,8 @@ class FrameSync(Stage):
         words that say what follows: DMR's voice / data, base / mobile; Zadoff-Chu roots and shifts). Each is
         correlated; the best names the frame, published as `word` with its fields, for controls to drive steps by.
     before, length: the frame starts `before` symbols ahead of its preamble (a sync word mid-burst) and is `length`
-        symbols long (a controlled parameter too: a header says it); without a length a frame runs to the next one.
+        symbols long (a controlled parameter too: a header says it); without a length a frame runs to the next one. `before`
+        may be {alternative's name: symbols}, for words that sit at different places of the frame.
     segments: the preamble correlated in that many parts, added without their phases: a carrier offset turns a long
         word (a Zadoff-Chu sequence moves its peak with it) and a coherent sum over the whole word loses it (a burst's
         own offset, 3 kHz at 512 kBd, turns a 64-symbol word by 145 degrees). "auto": one part a 16 symbols, at most 4
@@ -109,6 +111,8 @@ class FrameSync(Stage):
         6 dB Es/N0: 90 known symbols a frame, pilot blocks 1476 apart). Published as `cfo` (cycles a symbol).
     scale: divide each frame by the gain its preamble measured, so levels come out as the preamble's (4FSK +-1, +-3).
     Real levels (a discriminator's output) stay real: the phase is a polarity, a frame upside down is turned over.
+    dc: the levels may sit on a constant (an FM discriminator's output of a carrier off frequency): the preamble is matched
+    without its mean and the window's, the constant fitted with the gain and taken off the frame. Real levels, one segment.
     polarity: an inverted (turned) match counts (an unknown carrier phase, a discriminator of unknown sense); False:
         only matches in phase, where the sense is known and alternatives are each other inverted (DMR voice / data).
     classify: constellation names; each frame's symbols after its preamble are scored against them (rpps.sync.acquire)
@@ -125,11 +129,12 @@ class FrameSync(Stage):
     def __init__(self, preamble, words=None, threshold=None, max_length=None, name="frame", pending=False, gpu=False,
                  before=0, length=None, segments=1, scale=False, classify=None, margin=0.1, min_symbols=64, polarity=True,
                  cfo=False, count=None, memory=32, overlap=False, period=None, slack=0, first=0, best=False, search=None,
-                 confirm=None):
+                 confirm=None, dc=False):
+        self.dc = bool(dc)
         if preamble is None and not pending:
-            raise ValueError("FrameSync: a preamble, or pending=True (set_template gives it later)")
+            raise ValueError(_s.framesync_a_preamble_or_pending_true())
         if pending and words is not None:
-            raise ValueError("FrameSync: words follow a preamble given now, not a pending one")
+            raise ValueError(_s.framesync_words_follow_a_preamble_given())
         self.preamble, self.L, self._ep = None, 0, 0.0
         self.pres, self.names, self.fields = None, None, None
         self._auto = segments == "auto" # (resolved when the preamble is known: its length says)
@@ -137,15 +142,15 @@ class FrameSync(Stage):
         if isinstance(segments, (list, tuple)):
             self._cuts = [int(c) for c in segments]
             if self._cuts != sorted(set(self._cuts)) or (self._cuts and self._cuts[0] <= 0):
-                raise ValueError(f"FrameSync: segment cuts rise from over 0, not {segments}")
+                raise ValueError(_s.framesync_segment_cuts_rise_from_over(segments=segments))
             segments = len(self._cuts) + 1
         self.segments = 1 if self._auto else int(segments)
         if self.segments < 1:
-            raise ValueError("FrameSync: segments >= 1")
+            raise ValueError(_s.framesync_segments())
         self.search = None if search is None else float(search)
         self.confirm = None if confirm is None else float(confirm)
         if self.search is not None and (not 0 < self.search < 0.5 or words is not None or cfo == "track" or gpu):
-            raise ValueError("FrameSync: `search` in (0, 0.5) cycles a symbol, without header words, cfo \"track\" or gpu")
+            raise ValueError(_s.framesync_search_in_0_0())
         if preamble is not None:
             self.set_template(preamble)
         self.words = None if words is None else np.conj(np.asarray(words, dtype=np.complex128)) # (M, n), conjugated
@@ -158,16 +163,17 @@ class FrameSync(Stage):
         self.name = name
         self.max_length = None if max_length is None else int(max_length)
         self.use_gpu = bool(gpu) # gpu: the metric on the GPU of rpps._accel.gpu() (the host without one)
-        self.before = int(before)
-        if self.before < 0:
-            raise ValueError("FrameSync: before >= 0 (symbols of the frame ahead of its preamble)")
+        self._befores = {k: int(v) for k, v in before.items()} if isinstance(before, dict) else None
+        self.before = int(before) if self._befores is None else max(self._befores.values(), default=0)
+        if self.before < 0 or (self._befores and min(self._befores.values()) < 0):
+            raise ValueError(_s.framesync_before_0_symbols_of_the())
         self.period = None if period is None else int(period)
         self.slack = int(slack)
         if self.period is not None and (self.period <= 0 or not 0 <= self.slack < self.period or length is not None or overlap):
-            raise ValueError("FrameSync: `period` > 0 with 0 <= `slack` < period, without `length` and `overlap`")
+            raise ValueError(_s.framesync_period_0_with_0_slack())
         self.first, self.best = int(first), bool(best)
         if self.best and (period is not None or count is not None or overlap or cfo == "track"):
-            raise ValueError("FrameSync: `best` takes no `period`, `count`, `overlap` or cfo \"track\"")
+            raise ValueError(_s.framesync_best_takes_no_period_count())
         self.length, self.overlap = None, bool(overlap)
         self.control(length=length)
         self.scale = bool(scale)
@@ -175,7 +181,7 @@ class FrameSync(Stage):
         self.margin, self.min_symbols = float(margin), int(min_symbols)
         self.polarity = bool(polarity)
         if cfo not in (True, False, "track"):
-            raise ValueError(f"FrameSync: cfo True, False or 'track', not {cfo!r}")
+            raise ValueError(_s.framesync_cfo_true_false_or_track(cfo=cfo))
         self.cfo = cfo if cfo == "track" else bool(cfo) or self.search is not None
         self.memory = float(memory)
         self.count = None if count is None else int(count)
@@ -184,18 +190,22 @@ class FrameSync(Stage):
     def _check(self):
         plain = self.pres is None or self._plain
         if self.words is not None and not plain:
-            raise ValueError("FrameSync: header words follow one preamble correlated whole (no alternatives, no segments)")
+            raise ValueError(_s.framesync_header_words_follow_one_preamble())
+        if self.dc and (self.words is not None or self.segments != 1 or self.search is not None or self.cfo):
+            raise ValueError(_s.framesync_dc_is_for_real_levels())
         if self.pres is not None and (self.segments > self.L or (self._cuts and self._cuts[-1] >= self.L)):
-            raise ValueError(f"FrameSync: {self.segments} segments of a {self.L}-symbol preamble")
+            raise ValueError(_s.framesync_segments_of_a_symbol_preamble(segments=self.segments, l=self.L))
 
     def control(self, length=None):
         self.length = None if length is None else int(length)
         if self.length is not None and self.period is not None:
-            raise ValueError("FrameSync: frames of a `period` take no `length`")
+            raise ValueError(_s.framesync_frames_of_a_period_take())
         if self.overlap and self.length is None:
-            raise ValueError("FrameSync: frames overlap only with a fixed `length`")
+            raise ValueError(_s.framesync_frames_overlap_only_with_a())
+        if getattr(self, "_befores", None) and getattr(self, "pres", None) is not None and set(self.names) != set(self._befores):
+            raise ValueError(_s.framesync_before_names_the_alternatives_not(sorted_map_str=sorted(map(str, self.names)), sorted_befores=sorted(self._befores)))
         if self.length is not None and self.length <= self.before:
-            raise ValueError(f"FrameSync: a frame of {self.length} symbols does not reach its preamble ({self.before} before it)")
+            raise ValueError(_s.framesync_a_frame_of_symbols_does(length=self.length, before=self.before))
 
     def set_template(self, preamble, first=0, span=None):
         """The known symbols that start each frame, or {name: symbols or (symbols, fields)} of one length (a profile makes
@@ -214,10 +224,14 @@ class FrameSync(Stage):
             pres.append(np.asarray(v, dtype=np.complex128).reshape(-1))
             fields.append(dict(f))
         if not pres or not len(pres[0]):
-            raise ValueError("FrameSync: an empty preamble")
+            raise ValueError(_s.framesync_an_empty_preamble())
         if len({len(p) for p in pres}) != 1:
-            raise ValueError(f"FrameSync: alternatives of one length, not {sorted({len(p) for p in pres})}")
+            raise ValueError(_s.framesync_alternatives_of_one_length_not(sorted_len_p=sorted({len(p) for p in pres})))
         self.pres, self.names, self.fields = np.stack(pres), names, fields
+        self._sent = self.pres # (the symbols as given: what is correlated loses its mean with `dc`)
+        if self.dc:
+            self.pres = self.pres - self.pres.mean(axis=1, keepdims=True)
+            pres = list(self.pres)
         if getattr(self, "_auto", False):
             words = getattr(self, "words", None) is not None
             self.segments = 1 if words else min(4, max(1, len(pres[0])//16))
@@ -278,7 +292,7 @@ class FrameSync(Stage):
 
     @property
     def _plain(self):
-        return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None
+        return len(self.pres) == 1 and self.segments == 1 and self.polarity and self.search is None and not self.dc
 
     def _audible(self, st, peaks, lo, hi):
         """The peaks whose preamble holds more than `settings.frame.DUST` of the energy of the loudest preamble-long stretch
@@ -288,15 +302,24 @@ class FrameSync(Stage):
         a, b = max(lo, 0), min(max(hi, lo) + L - 1, len(y))
         energy = None
         if b - a >= L:
-            cs = np.concatenate(([0.0], np.cumsum(y[a:b].real**2 + y[a:b].imag**2)))
-            energy = cs[L:] - cs[:-L] # (of the stretch from each index a + j: the peaks' too)
+            energy = self._energies(y[a:b]) # (of the stretch from each index a + j: the peaks' too)
             st.loudest = max(st.loudest, float(np.max(energy)))
         floor = settings.frame.DUST*st.loudest
         def held(i):
             if energy is not None and 0 <= i - a < len(energy):
                 return float(energy[i - a])
-            return float(np.sum(np.abs(y[i:i + L])**2))
+            return float(self._energies(y[i:i + L])[0])
         return [pk for pk in peaks if held(pk[0]) > floor]
+
+    def _energies(self, y):
+        """The energy of every preamble-long stretch of y; with `dc`, about the stretch's own mean"""
+        L = self.L
+        cs = np.concatenate(([0.0], np.cumsum(y.real**2 + y.imag**2)))
+        e = cs[L:] - cs[:-L]
+        if self.dc:
+            s = np.concatenate(([0.0], np.cumsum(y.real)))
+            e = np.maximum(e - (s[L:] - s[:-L])**2/L, 0.0)
+        return e
 
     def _peaks(self, y, lo, hi):
         """Preamble starts in y[lo:hi) (indices into y): above threshold and the largest within L, as (index, phase,
@@ -314,7 +337,7 @@ class FrameSync(Stage):
         if gpu is not None: # (in float32; the words and the peaks as on the host)
             c, m = gpu.preamble_metric(seg, self.preamble, self._ep)
             cs = None
-        elif direct: # C++: direct, normalised, threaded
+        elif direct: # C++: direct, normalized, threaded
             c, m = _accel.native.preamble_metric(np.ascontiguousarray(seg, dtype=np.complex64), self.preamble, self._ep)
             cs = None
         else:
@@ -336,15 +359,14 @@ class FrameSync(Stage):
 
     def _peaks_alt(self, y, lo, hi):
         """`_peaks` over alternatives and segments: per alternative the segments' correlations, their magnitudes added
-        (their sum's phase is the frame's), normalised by the window's energy; the best alternative at each position"""
+        (their sum's phase is the frame's), normalized by the window's energy; the best alternative at each position"""
         L = self.L
         a, b = max(lo - L, 0), min(hi + L, len(y) - L + 1)
         npos = b - a
         if npos <= 0:
             return []
         seg = y[a:b + L - 1]
-        cs = np.concatenate(([0.0], np.cumsum(seg.real**2 + seg.imag**2)))
-        e = np.maximum(cs[L:L + npos] - cs[:npos], 1e-30)
+        e = np.maximum(self._energies(seg)[:npos], 1e-30)
         mags = np.zeros((len(self.pres), npos))
         tots = np.zeros((len(self.pres), npos), np.complex128)
         if fft_pays(npos, self._bank.l):
@@ -416,7 +438,7 @@ class FrameSync(Stage):
         data passes that one time in ten, a DVB-S2 SOF at -4 dB Es/N0 nearly always). y: the samples from where c starts;
         cs: their cumulative energy (with a leading 0), for the numpy version (the C++ one needs none)"""
         L, n = self.L, self.n
-        if _accel.native is not None: # C++: select the candidates, rank the words and normalise, in one call
+        if _accel.native is not None: # C++: select the candidates, rank the words and normalize, in one call
             return _accel.native.header_word_metric(np.ascontiguousarray(y, dtype=np.complex128), np.ascontiguousarray(c, dtype=np.complex128),
                                               np.ascontiguousarray(m, dtype=np.float64), L, self._words_t, 0.3)
         if cs is None:
@@ -441,19 +463,21 @@ class FrameSync(Stage):
 
     def step(self, x, st, meta):
         if self.preamble is None:
-            raise ValueError(f"{self}: no preamble yet (a profile makes it from its word: set_template)")
+            raise ValueError(_s.no_preamble_yet_a_profile_makes(value=self))
         x = np.asarray(x)
         if self.search is not None and x.dtype.kind != "c":
-            raise ValueError(f"{self}: `search` takes complex symbols")
+            raise ValueError(_s.search_takes_complex_symbols(value=self))
         if st.real is None:
             st.real = x.dtype.kind != "c" # Levels (a discriminator's): frames stay real, their phase a polarity
         if st.base is None:
+            if not len(x) and not meta.flush: # (a step before is still searching: where the symbols start is not known yet)
+                return np.zeros(0, np.float32 if st.real else np.complex64)
             st.base = st.searched = st.floor = meta.pos
         st.buf = np.concatenate((st.buf, x.astype(np.complex128)))
         end = st.base + len(st.buf)
         flush = meta.flush
         L, before = self.L, self.before
-        # Search the positions not searched yet whose neighbourhood is all in
+        # Search the positions not searched yet whose neighborhood is all in
         lo = st.searched - st.base
         hi = len(st.buf) - (L if flush else 2*L) - self.n + 1
         peaks, _ = self._peaks(st.buf, lo, hi)
@@ -466,15 +490,15 @@ class FrameSync(Stage):
             if st.last is not None and p - st.last < L:
                 continue
             if self.best: # Held until the stream ends: the strongest so far
-                if p - before >= st.floor:
+                if p - self._before(alt) >= st.floor:
                     info = self._measure(st.buf[i:i + L], alt, ph, m, st.real, w)
                     score = m*info["scale"] # (a match in the noise or a pulse's tail beside the burst is weak in both)
-                    st.top = st.top + [(p - before, score, p, info)]
+                    st.top = st.top + [(p - self._before(alt), score, p, info)]
                 continue
             if self.count is not None and st.found >= self.count: # (a burst's one frame: no more searching in it)
                 break
             st.found += 1
-            f = p - before
+            f = p - self._before(alt)
             if f < st.floor: # Its start is gone: before the stream, or inside the last frame of a fixed length (no overlap)
                 continue
             st.last = p
@@ -527,6 +551,10 @@ class FrameSync(Stage):
         if not out:
             return np.zeros(0, np.float32 if st.real else np.complex64)
         return np.concatenate(out).astype(np.float32 if st.real else np.complex64)
+
+    def _before(self, alt):
+        """Symbols of a frame ahead of its preamble, the alternative `alt`'s"""
+        return self.before if self._befores is None else self._befores[self.names[alt]]
 
     def _grid(self, st, end, flush, out, meta, n_out):
         """The frames of `period` that can go out: each ends a period after its start, or where the next match (queued)
@@ -602,7 +630,9 @@ class FrameSync(Stage):
         else:
             h = L//2
             cfo = 0.0
-            if w is not None:
+            if self.dc: # (levels: there is no frequency to measure on them)
+                pass
+            elif w is not None:
                 cfo = w/(2*np.pi)
                 info["cfo"] = cfo
             elif h:
@@ -613,6 +643,12 @@ class FrameSync(Stage):
             g = np.vdot(q, y)/ep
             r = y - g*q
             info["phase"] = float(np.angle(g))
+        if self.dc: # (p is without its mean, so the gain is fitted beside the constant; `r` without either)
+            m = self._sent[alt].mean()
+            turn = (1.0 if g >= 0 else -1.0)*abs(g) if real else g
+            c = np.mean(y.real if real else y) - turn*m
+            r = r - (np.mean(y.real if real else y))
+            info["dc"] = float(np.real(c))
         sig = abs(g)**2*ep/L
         info["scale"] = float(abs(g))
         info["_noise"] = max(float(np.sum(np.abs(r)**2))/max(L - 1, 1), sig*1e-12, 1e-300) # (per symbol, as received)
@@ -631,11 +667,13 @@ class FrameSync(Stage):
         es = float(np.mean(np.abs(y)**2)) - noise if len(y) else 0.0 # The frame's symbols: their power less the noise
         info["esn0"] = float(10*np.log10(max(es, noise*1e-12)/noise))
         if st.real:
-            y = y.real*(1.0 if np.cos(info["phase"]) >= 0 else -1.0)
+            y = (y.real - info.get("dc", 0.0))*(1.0 if np.cos(info["phase"]) >= 0 else -1.0)
         else:
-            c = (st.p - st.start) + (self.L - 1)/2 # The preamble's centre, where its phase was measured
+            if self.dc:
+                y = y - info["dc"]
+            c = (st.p - st.start) + (self.L - 1)/2 # The preamble's center, where its phase was measured
             if self.cfo == "track" and "cfo" in info:
-                # The tracked frequency from the preamble's centre, and what is left of the phase at the next preamble.
+                # The tracked frequency from the preamble's center, and what is left of the phase at the next preamble.
                 # It says how many turns lie between two preambles only once it is clearly off 0 (3 standard
                 # deviations): a frame's known symbols measure it to some 1e-4 cycles a symbol, preambles tens of
                 # thousands apart want under 1/(2 span); near 0 the offset is taken to be off already, as without it
@@ -648,7 +686,7 @@ class FrameSync(Stage):
                     rate += np.angle(np.exp(1j*(next_phase - info["phase"] - rate*span)))/span
                 turn = track.line_phasor(info["phase"] - rate*c, rate, len(y))
                 info["cfo_left"] = info["cfo"] - rate/(2*np.pi)
-            elif self.cfo and "cfo" in info: # The frequency the preamble measured, from its centre on
+            elif self.cfo and "cfo" in info: # The frequency the preamble measured, from its center on
                 turn = np.exp(-1j*(info["phase"] + 2*np.pi*info["cfo"]*(np.arange(len(y)) - c)))
             elif next_phase is None:
                 turn = np.exp(-1j*info["phase"])
@@ -678,8 +716,8 @@ class FrameSync(Stage):
         preamble's Es/N0: each candidate as defined (map None) and as each of its maps that turns the points uses them
         (the preamble set the phase, so a turned set is told apart: DVB-S2 8PSK from 8PSK); the last one when the frame is
         too short or no candidate leads by `margin`"""
-        from .acquire import turned_candidates, score
         from ..base.control import of
+        from .acquire import score, turned_candidates
         pay = np.concatenate((y[:off], y[off + self.L:])).astype(np.complex128)
         if len(pay) < self.min_symbols:
             of(meta.stream).reports.append({"what": "unclassified", "step": self.name, "frame": st.k,
@@ -706,22 +744,32 @@ class Delimiter(BitStage):
     word: the delimiter's value, `bits` long, sent most (order "msb") or least significant bit first; or the bits
     themselves (an array, in the order sent), or a `sequence` definition of type word (rp.sequence.load). errors: bit
     errors a match may have (`word_errors` gives the most a false-alarm rate allows; a word longer than 64 bits is matched
-    by FFT correlation). length: bits in a frame after the word; after them the frame is over and the search starts
+    by FFT correlation). run: a match also has at least this many right bits in a row (`solve_word` gives the pair of
+    `errors` and `run` that misses least at a false-alarm rate). length: bits in a frame after the word; after them the frame is over and the search starts
     again (also a controlled parameter: a header says how long its frame is); unknown, the bits pass until the next
     delimiter. keep: give each frame from its word on (so a `rp.code.Marker` after it can strip and check the word) rather
     than from the bit after it. polarity: match the inverted word too, and give such a frame inverted back (LLRs negated),
-    for links whose sense an unknown carrier phase can flip. Takes hard bits or LLRs, gives the same.
+    for links whose sense an unknown carrier phase can flip. stride: bits between the places the word may start at,
+    counted from the stream's first bit (8: a delimiter that is a byte of a stream of bytes, which the same bits across
+    two bytes are not). Takes hard bits or LLRs, gives the same.
     Estimates in stream.est[name]: frames found, polarity of the last.
     """
     CONTROLS = {"length": "live"}
 
-    def __init__(self, word, bits=None, order="msb", errors=0, name="delimiter", length=None, keep=False, polarity=False):
+    def __init__(self, word, bits=None, order="msb", errors=0, name="delimiter", length=None, keep=False, polarity=False,
+                 stride=1, run=0):
         from ..sequence.word import Word, word_bits
+        self.run = int(run)
+        self.stride = int(stride)
+        if self.stride < 1:
+            raise ValueError(_s.at_least(what=f"{name}: stride", least=1, got=self.stride))
         self.word = word.bits if isinstance(word, Word) else word_bits(word, bits, order)
         self.n, self.errors, self.name = len(self.word), int(errors), name
         self.length = None if length is None else int(length)
         if self.length is not None and self.length < 0 or self.errors < 0:
-            raise ValueError(f"{name}: `length` and `errors` are 0 or more, not {self.length} and {self.errors}")
+            raise ValueError(_s.length_and_errors_are_0_or(name=name, length=self.length, errors=self.errors))
+        if not 0 <= self.run <= self.n:
+            raise ValueError(_s.run_is_0_to_the_word(name=name, n=self.n, run=run))
         self.keep, self.polarity = bool(keep), bool(polarity)
 
     def __str__(self):
@@ -734,7 +782,7 @@ class Delimiter(BitStage):
         return 1.0
 
     def new_state(self, meta):
-        return SimpleNamespace(tail=None, tail_pos=None, cur=None, mode="seek", emitted=0, k=0, seek_from=None, flip=False)
+        return SimpleNamespace(tail=None, tail_pos=None, cur=None, mode="seek", emitted=0, k=0, seek_from=None, flip=False, closest=None)
 
     def _total(self):
         """Bits a frame gives out: its length, and the word too when kept"""
@@ -744,11 +792,15 @@ class Delimiter(BitStage):
         x = np.asarray(x)
         n = self.n
         if st.tail is None:
+            if not len(x) and not meta.flush: # (nothing in yet: where the bits start is not known)
+                return x[:0]
             st.tail, st.tail_pos, st.cur, st.seek_from = x[:0], meta.pos, meta.pos, meta.pos
         buf = np.concatenate((st.tail, x))
         base, end = st.tail_pos, st.tail_pos + len(buf)
         hard = buf < 0 if buf.dtype.kind == "f" else buf.astype(bool)
-        starts = self._starts(hard, base)
+        starts, closest = self._starts(hard, base)
+        if closest is not None:
+            st.closest = closest if st.closest is None else min(st.closest, closest)
         cur, out, n_out = st.cur, [], 0
         def emit(a, b):
             nonlocal n_out
@@ -790,14 +842,16 @@ class Delimiter(BitStage):
             st.k += 1
         keep = max(min(cur, end) - (n - 1), base)
         st.tail, st.tail_pos, st.cur = buf[keep - base:], keep, cur
-        meta.stream.est[self.name] = dict(frames=st.k, mode=st.mode, polarity=-1 if st.flip else 1)
+        meta.stream.est[self.name] = dict(frames=st.k, mode=st.mode, polarity=-1 if st.flip else 1, bits=n, errors=self.errors,
+                                          closest=st.closest)
         return np.concatenate(out) if out else x[:0]
 
     def _starts(self, hard, base):
-        """(absolute position, inverted) where the word starts in hard bits whose first one is at `base`"""
+        """[(absolute position, inverted)] where the word starts in hard bits whose first one is at `base`, and the fewest
+        bits any place differed from it (None: too few bits for one)"""
         n = self.n
         if len(hard) < n:
-            return []
+            return [], None
         if n > settings.frame.LONG_WORD: # Mismatches from the +-1 correlation, by FFT blocks: no window x word matrix
             pm = lambda b: 1.0 - 2.0*b
             bad = np.rint((n - convolve(pm(hard), pm(self.word)[::-1], "valid"))/2).astype(np.int64)
@@ -807,12 +861,20 @@ class Delimiter(BitStage):
         if self.polarity:
             for j in np.nonzero((n - bad) <= self.errors)[0]:
                 found.setdefault(int(j), True)
-        return [(base + j, flip) for j, flip in sorted(found.items())]
+        if self.run > 1 and found:
+            found = {j: flip for j, flip in found.items() if self._in_a_row(hard[j:j + n] == (self.word ^ flip))}
+        closest = int(min(bad.min(), n - bad.max()) if self.polarity else bad.min())
+        return [(base + j, flip) for j, flip in sorted(found.items()) if not (base + j) % self.stride], closest
+
+    def _in_a_row(self, right):
+        """Whether `run` of the word's bits in a row are right"""
+        ends = np.flatnonzero(np.concatenate(([True], ~right, [True])))
+        return int(np.diff(ends).max()) - 1 >= self.run
 
     @gpu_only
     def rows_form(self, i, rows, gpu):
         """rpps.base.rows, a GPU's: frames of a given length after a word of up to 64 bits. LLRs are sliced to bits first"""
-        if i.kind not in (BITS, SOFT) or self.length is None or not (len(self.word) <= 64
+        if i.kind not in (BITS, SOFT) or self.length is None or self.stride != 1 or self.run > 1 or not (len(self.word) <= 64
                                                                       and self._total() >= len(self.word)):
             return None
         form = bits_of(gpu.delimit_rows(rows, self.word, self.length, self.errors, self.polarity, self.keep,

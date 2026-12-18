@@ -48,6 +48,8 @@ one whose frame carries it:
                   "rx": "base*300 + ext", "tx": {"base": "(value//300) % (1 << 33)", "ext": "value % 300"},
                   "wrap": "(1 << 33)*300", "events": "pls", "lag": 2}
 
+`field` reads the packet from a field of the message instead of its payload, `match` takes only messages with those
+field values, and `valid` only packets its expression holds for, over the packet as `header` reads it.
 The builder pairs each packet (a message of `kind` the `if` holds for; its payload read by `header`, `rx` its value)
 with the event (messages of kind `events`) `lag` before the last one at or before it, and fits clock = a + b * sample by
 least squares, the `wrap` undone.
@@ -56,10 +58,11 @@ import ast
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from . import Plan, COUNT_MOD
-from . import settings
+from . import COUNT_MOD, Plan, settings
+
+_s = _strings.of(__name__)
 
 SECTIONS = ("tx_types", "frame_types", "sequences", "assignments")
 _ABSENT = object()
@@ -120,17 +123,17 @@ class Builder:
         t = obj.get("tables") or {}
         for need in ("header", "kind", "id", "ids"):
             if need not in t:
-                raise ConfigError(f"plan builder {name}: tables needs {need!r}")
+                raise ConfigError(_s.plan_builder_tables_needs(name=name, need=need))
         self.table = t
         self.sections = dict(obj.get("sections") or {})
         bad = set(self.sections) - set(SECTIONS)
         if bad:
-            raise ConfigError(f"plan builder {name}: sections are {SECTIONS}, not {sorted(bad)}")
+            raise ConfigError(_s.plan_builder_sections_are_not(name=name, sections=SECTIONS, sorted_bad=sorted(bad)))
         for k, s in self.sections.items():
             if s.get("table") not in t["ids"]:
-                raise ConfigError(f"plan builder {name}: section {k} reads table {s.get('table')!r}, not one of {sorted(t['ids'])}")
+                raise ConfigError(_s.plan_builder_section_reads_table_not(name=name, k=k, s_get_table=s.get('table'), sorted_t_ids=sorted(t['ids'])))
             if k != "assignments" and "each" not in s:
-                raise ConfigError(f"plan builder {name}: section {k} needs 'each' (the table's list of its entries)")
+                raise ConfigError(_s.plan_builder_section_needs_each_the(name=name, k=k))
         self.ref = obj.get("reference")
         self._schema = self._ref_schema = None
         self.tables_in = {}                     # {table: content}, the last of each
@@ -175,14 +178,32 @@ class Builder:
                     self._assign(self._plan, content)
             else:
                 self.tables_in[tab], self._plan = content, None
-        elif r is not None and m.kind == r.get("events"):
-            self.events.append(m.sample)
-            del self.events[:-settings.air.KEPT]
-        elif r is not None and m.kind == r["kind"] and m.payload and m.crc_ok is not False and \
-                ("if" not in r or self._eval(r["if"], {k: v for k, v in f.items() if not isinstance(v, (dict, list))}, "reference if")):
-            self.packets.append((m.sample, self.value(m.payload)))
-            del self.packets[:-settings.air.KEPT]
-            self._fit = None
+        elif r is not None:
+            if m.kind == r.get("events"):
+                self.events.append(m.sample)
+                del self.events[:-settings.air.KEPT]
+            data = self._ref_bytes(m)
+            if data is not None:
+                self.packets.append((m.sample, self.value(data)))
+                del self.packets[:-settings.air.KEPT]
+                self._fit = None
+
+    def _ref_bytes(self, m):
+        """A message's clock reference bytes, None when it is not a reference packet"""
+        r, f = self.ref, m.fields
+        if m.kind != r["kind"] or m.crc_ok is False or any(f.get(k) != v for k, v in r.get("match", {}).items()):
+            return None
+        if "if" in r and not self._eval(r["if"], {k: v for k, v in f.items() if not isinstance(v, (dict, list))}, "reference if"):
+            return None
+        data = f.get(r["field"]) if "field" in r else m.payload
+        if not data:
+            return None
+        if "valid" in r and not self._eval(r["valid"], _scope(self._ref_parse(data)), "reference valid"):
+            return None
+        return data
+
+    def _ref_parse(self, data):
+        return self.ref_schema.parse(np.unpackbits(np.frombuffer(bytes(data), np.uint8)).astype(bool))[0]
 
     # ---- the clock
 
@@ -190,15 +211,13 @@ class Builder:
     def ref_schema(self):
         if self._ref_schema is None:
             if self.ref is None:
-                raise ConfigError(f"plan builder {self.name}: no clock reference")
+                raise ConfigError(_s.plan_builder_no_clock_reference(name=self.name))
             self._ref_schema = _header_schema(self.ref["header"])
         return self._ref_schema
 
     def value(self, payload):
         """The clock value of one reference packet's payload"""
-        b = np.unpackbits(np.frombuffer(bytes(payload), np.uint8)).astype(bool)
-        v, _ = self.ref_schema.parse(b)
-        return self._eval(self.ref["rx"], _scope(v), "reference rx")
+        return self._eval(self.ref["rx"], _scope(self._ref_parse(payload)), "reference rx")
 
     def pairs(self):
         """(sample of the event, clock value) of each reference packet: the event `lag` before the one carrying it"""
@@ -251,7 +270,7 @@ class Builder:
             out[key] = {}
             for e in self._rx(s, self.tables_in[s["table"]]):
                 if "id" not in e:
-                    raise ConfigError(f"plan builder {self.name}: section {key}'s rx gives no 'id'")
+                    raise ConfigError(_s.plan_builder_section_s_rx_gives(name=self.name, v_key=key))
                 out[key][str(int(e.pop("id")))] = e
         return out
 
@@ -266,15 +285,14 @@ class Builder:
             sc = {**s.get("defaults", {}), **sc}
             if "if" in s and not self._eval(s["if"], sc, f"{s['table']} if"):
                 continue
-            e = self._template(s["rx"], it, sc, s, absent)
-            out.extend(e if isinstance(e, list) else [e])
+            out.extend(_flat(self._template(s["rx"], it, sc, s, absent)))
         return out
 
     def _template(self, t, item, sc, s, absent=frozenset()):
         if isinstance(t, dict) and "each" in t:
             lst = _lists(item).get(t["each"])
             if lst is None:
-                raise ConfigError(f"plan builder {self.name}: {s['table']} has no list {t['each']!r}")
+                raise ConfigError(_s.plan_builder_has_no_list(name=self.name, s_table=s['table'], t_each=t['each']))
             return [self._template(t["rx"], x, {**s.get("defaults", {}), **_scope(x, sc)}, s) for x in lst]
         if isinstance(t, dict):
             out = {k: self._template(v, item, sc, s, absent) for k, v in t.items()}
@@ -290,20 +308,31 @@ class Builder:
     def _assign(self, plan, content):
         s = self.sections["assignments"]
         bits = s.get("count_bits")
+        frames = {} # {(sequence, count, frame): {slot: (id, tx type)}}: a frame's entries together
         for e in self._rx(s, content):
-            seq = plan.sequences.get(int(e["sequence"]))
-            if seq is None:
-                continue
-            count = int(e["superframe"])
-            if bits: # (the table's low bits: the sequence's count, onwards)
-                count = seq.count + (count - seq.count) % (1 << int(bits))
-            plan.assign(seq.id, count, e["frame"], [tuple(x) for x in e["slots"]], e.get("offset", 0))
+            # (an entry naming no sequence is for each: DVB-RCS's TBTP says the superframe count alone)
+            seqs = [plan.sequences.get(int(e["sequence"]))] if "sequence" in e else plan.sequences.values()
+            for seq in seqs:
+                if seq is None:
+                    continue
+                count = int(e["superframe"])
+                if bits: # (the table's low bits: the sequence's count, onwards)
+                    count = seq.count + (count - seq.count) % (1 << int(bits))
+                slots = frames.setdefault((seq.id, count, e["frame"]), {})
+                for i, x in enumerate(e["slots"], e.get("offset", 0)):
+                    if x is not None:
+                        slots[i] = tuple(x)
+        for (sid, count, frame), slots in frames.items():
+            if slots:
+                lo = min(slots)
+                plan.assign(sid, count, frame, [slots.get(i) for i in range(lo, max(slots) + 1)], lo)
 
     # ---- transmit
 
     def tables(self, plan, network_id=1, version=0, superframes=()):
         """[(protocol, PDU bytes)] of a plan's tables: each keyed section's, then the assignments' of each (sequence,
-        superframe count) in `superframes` that the plan has assignments for"""
+        superframe count) in `superframes` that the plan has assignments for. With `"payload_only"` in the definition's
+        tables the PDUs are the header's payload alone (a section's content, for a profile that writes the header)"""
         d = plan.definition()
         head = {k: self._eval(v, {"network_id": network_id, "version": version}, "tables tx") if isinstance(v, str) else v
                 for k, v in (self.table.get("tx") or {}).items()}
@@ -316,6 +345,9 @@ class Builder:
             if key == "tx_types":
                 for e in entries:
                     e["word"] = _word(e.get("fields", {}).get("word"))
+            if key == "frame_types":
+                for e in entries: # (`slots`: how many the sections make, which a table may say)
+                    e["slots"] = sum(int(x[1]) + 1 for x in e.get("sections", ()))
             contents.setdefault(s["table"], {})[s["each"]] = [self._tx(s["tx"], e, s) for e in entries]
         out = [self._pdu(t, contents[t], head) for t in self.table["ids"] if t in contents]
         s = self.sections.get("assignments")
@@ -324,12 +356,17 @@ class Builder:
             if not given:
                 continue
             e = {"sequence": int(seq), "superframe": int(count) % COUNT_MOD,
-                 "frames": [{"frame": f, "offset": off, "slots": [list(x) for x in items]} for f, (off, items) in sorted(given.items())]}
+                 "frames": [{"frame": f, "offset": off, "slots": [None if x is None else list(x) for x in items], "runs": _runs(off, items)}
+                            for f, (off, items) in sorted(given.items())]}
             out.append(self._pdu(s["table"], self._tx(s["tx"], e, s), head))
         return [(proto, pdu) for pdu in out]
 
     def _pdu(self, table, content, head):
-        return _bytes(self.schema.build({**head, self.table["id"]: self.table["ids"][table], table: content}))
+        values = {**head, self.table["id"]: self.table["ids"][table], table: content}
+        if not self.table.get("payload_only"):
+            return _bytes(self.schema.build(values))
+        first = [{"name": self.table["id"], "bits": 8}] # (what the payload's conditions read, cut off again)
+        return _bytes(_header_schema(self.table["header"], first).build(values))[1:]
 
     def _tx(self, t, entry, s):
         """Table fields of one entry (a list's element: `it`, when not an object)"""
@@ -351,11 +388,28 @@ class Builder:
         """(protocol, PDU bytes) of the clock reference packet of a clock value"""
         r = self.ref
         if r is None:
-            raise ConfigError(f"plan builder {self.name}: no clock reference")
+            raise ConfigError(_s.plan_builder_no_clock_reference(name=self.name))
         v = {k: self._eval(e, {"value": int(round(value))}, "reference tx") if isinstance(e, str) else e
              for k, e in r["tx"].items()}
         return int(r.get("protocol", 0)), _bytes(self.ref_schema.build(v))
 
+
+def _flat(x):
+    """A template's entries: one, or nested lists of them in one list"""
+    return [e for v in x for e in _flat(v)] if isinstance(x, list) else [x]
+
+def _runs(offset, items):
+    """An assignment's slots as blocks of consecutive slots with one holder and type"""
+    out = []
+    for i, x in enumerate(items, offset):
+        if x is None:
+            continue
+        last = out[-1] if out else None
+        if last and last["offset"] + last["count"] == i and (last["id"], last["tx"]) == tuple(x):
+            last["count"] += 1
+        else:
+            out.append({"offset": i, "count": 1, "id": x[0], "tx": x[1]})
+    return out
 
 def _nested(fields):
     """Table fields with dotted group names (`tx_format.lm.payload_size`) as nested groups"""
@@ -377,7 +431,7 @@ def _word(name):
     from ..sequence import load as seq
     return [int(b) for b in np.asarray(seq(name).bits, bool)]
 
-def _header_schema(name):
+def _header_schema(name, fields=None):
     from ..link.fields import Schema
     obj = _config.read(_config.find("header", name, "link"))
-    return Schema(obj["fields"] + (obj.get("payload_fields") or []), obj.get("order", "msb"), f"header {name}", obj.get("groups"))
+    return Schema((fields or obj["fields"]) + (obj.get("payload_fields") or []), obj.get("order", "msb"), f"header {name}", obj.get("groups"))

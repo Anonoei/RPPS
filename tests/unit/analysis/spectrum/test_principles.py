@@ -1,5 +1,5 @@
 """What the survey and the Finder must do, whatever the reading is made of: scenes of known carriers, found as a proof is
-judged (a box's centre within a quarter of the carrier's width, its width half to twice), steady ones steady, bursting
+judged (a box's center within a quarter of the carrier's width, its width half to twice), steady ones steady, bursting
 ones timed, and the same boxes whatever the gain, and shifted or mirrored with the spectrum.
 A change that costs one of these costs it on a real capture too."""
 import numpy as np
@@ -7,7 +7,6 @@ import pytest
 
 import rpps as rp
 from rpps.analysis.survey import Finder
-
 from support.signals import psd_noise, rc
 
 FS = 20e6
@@ -25,7 +24,7 @@ def _carrier(rng, N, c, baud, snr_db, on=None):
 
 
 def _is(box, c, baud):
-    """The grade's rule: a box is the carrier (occupied width baud*1.35) when its centre is within a quarter of that width and its
+    """The grade's rule: a box is the carrier (occupied width baud*1.35) when its center is within a quarter of that width and its
     width is half to twice it"""
     w = 1.35*baud
     return abs(box.mid - c) <= w/4 and 0.5 <= box.width/w <= 2

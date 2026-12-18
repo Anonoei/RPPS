@@ -5,7 +5,7 @@ from ..base import axes, line
 
 DOTS = dict(marker=".", linestyle="-") # Samples as dots on a line
 
-def I(ax, samps):
+def I(ax, samps):  # noqa: E743 (I of I/Q)
     return line(ax, np.arange(len(samps)), samps.real, c="r", label="I", **DOTS)
 
 def Q(ax, samps):

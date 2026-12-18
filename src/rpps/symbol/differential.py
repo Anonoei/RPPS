@@ -1,10 +1,13 @@
 import numpy as np
 
-from .modulation import Modulation
+from .. import _strings
 from ..base import Mod, dtype
-from ..base.device import DeviceForm, SYMBOLS
+from ..base.device import SYMBOLS, DeviceForm
 from ..base.rows import Rows
 from ..base.types import Category, Rep
+from .modulation import Modulation
+
+_s = _strings.of(__name__)
 
 class Differential(Modulation):
     """Differential phase coding of symbols: each one is sent as the phase change from the one before
@@ -38,7 +41,7 @@ class Differential(Modulation):
     def __init__(self, lag=1, on=True):
         self.on = bool(on)
         if not isinstance(lag, (int, np.integer)) or lag < 1:
-            raise ValueError(f"Differential: lag is a number of symbols, 1 or more, not {lag!r}")
+            raise ValueError(_s.differential_lag_is_a_number_of(lag=lag))
         self.lag = int(lag)
 
     def control(self, on=None):

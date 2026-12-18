@@ -24,13 +24,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from rpps.base.control import emit, publish
+from rpps.base.data import Digital
+from rpps.base.meta import timed
 from rpps.base.rpps import Pipe
 from rpps.base.types import Category, Rep, dtype
-from rpps.base.data import Digital
-from rpps.base.control import publish, emit
-from rpps.base.meta import timed
+
 from . import phy
-from .grid import unpack, frame_len
+from .grid import frame_len, unpack
 
 
 @functools.lru_cache(maxsize=None)

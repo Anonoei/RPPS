@@ -13,29 +13,33 @@ weighted approximation of D by P. Each pass of the exchange fits P through r poi
 the error alternating in sign, then moves the extremals to the extrema of the weighted error on a dense grid. The error equioscillates at the optimum.
 """
 import numpy as np
-from ... import settings
+
+from .... import _strings
 from ...._sentinel import SENTINEL
+from ... import settings
+
+_s = _strings.of(__name__)
 
 def _check(taps, bands, desired, weight, kind):
     if kind not in ("bandpass", "hilbert", "differentiator"):
-        raise ValueError(f"remez: type must be bandpass, hilbert or differentiator, not {kind!r}")
+        raise ValueError(_s.one_of(what="remez: type", choices=('bandpass', 'hilbert', 'differentiator'), got=kind))
     taps = int(taps)
     if taps < 3:
-        raise ValueError("remez: needs at least 3 taps")
+        raise ValueError(_s.remez_needs_at_least_3_taps())
     bands = np.asarray(bands, np.float64).ravel()
     desired = np.asarray(desired, np.float64).ravel()
     if bands.size % 2 or bands.size == 0:
-        raise ValueError("remez: bands is a list of (low, high) edges, an even count")
+        raise ValueError(_s.remez_bands_is_a_list_of())
     nb = bands.size // 2
     if desired.size != nb:
-        raise ValueError(f"remez: desired needs one value per band ({nb}), not {desired.size}")
+        raise ValueError(_s.remez_desired_needs_one_value_per(nb=nb, desired_size=desired.size))
     weight = np.ones(nb) if weight is None else np.asarray(weight, np.float64).ravel()
     if weight.size != nb:
-        raise ValueError(f"remez: weight needs one value per band ({nb}), not {weight.size}")
+        raise ValueError(_s.remez_weight_needs_one_value_per(nb=nb, weight_size=weight.size))
     if np.any(np.diff(bands) < 0) or np.any(bands < 0) or np.any(bands > 0.5):
-        raise ValueError("remez: bands must rise within [0, fs/2]")
+        raise ValueError(_s.remez_bands_must_rise_within())
     if np.any(weight <= 0):
-        raise ValueError("remez: weights must be positive")
+        raise ValueError(_s.remez_weights_must_be_positive())
     return taps, bands.reshape(nb, 2), desired, weight
 
 def _q(w, sym, even):
@@ -144,7 +148,7 @@ def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=10
     r = (taps + 1)//2 if sym and not even else taps//2 if even else (taps - 1)//2 # terms of P: (N+1)/2 (I), N/2 (II, IV), (N-1)/2 (III)
     f, D, W, seg = _grid(bands, desired, weight, r, type, sym, even, density)
     if len(f) < r + 1:
-        raise ValueError("remez: too many taps for the width of the bands")
+        raise ValueError(_s.remez_too_many_taps_for_the())
     x = np.cos(2*np.pi*f)
     ext = np.round(np.linspace(0, len(f) - 1, r + 1)).astype(int)
     for _ in range(maxiter):
@@ -153,7 +157,7 @@ def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=10
         E = W*(D - A)
         new = _extrema(E, seg)
         if len(new) < r + 1:
-            raise RuntimeError("remez: failure to converge (lost extremals): the ripple is below what float64 resolves, try a wider transition band or fewer taps")
+            raise RuntimeError(_s.remez_failure_to_converge_lost_extremals())
         new = _reduce(new, E, r + 1)
         e = np.abs(E[new])
         if np.array_equal(new, ext) or (e.max() - e.min()) <= 1e-9*e.max():
@@ -162,14 +166,14 @@ def remez(taps, bands, desired, weight=None, fs=1.0, type="bandpass", maxiter=10
             break
         ext = np.array(new)
     else:
-        raise RuntimeError(f"remez: no convergence in {maxiter} iterations")
+        raise RuntimeError(_s.remez_no_convergence_in_iterations(maxiter=maxiter))
     # P is a cosine series of r terms: recover it from r samples at the Chebyshev points (exact for that degree)
     wj = np.pi*(np.arange(r) + 0.5)/r
     P = _eval(np.cos(wj), x[ext][:-1], y)
     c = (2.0/r)*np.cos(np.outer(np.arange(r), wj)) @ P
     c[0] /= 2
     h = _taps(c, taps, sym, even)
-    return h if sym else -h # antisymmetric: A > 0 is a positive impulse response after the centre (Hilbert), as scipy
+    return h if sym else -h # antisymmetric: A > 0 is a positive impulse response after the center (Hilbert), as scipy
 
 def _taps(c, n, sym, even):
     """Impulse response of A = Q P with P = sum c[k] cos(k w)"""

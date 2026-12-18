@@ -4,6 +4,7 @@ import pytest
 
 import rpps as rp
 
+
 @pytest.mark.parametrize("mod, up", [("bpsk", 1), ("qpsk", 8), ("16qam", 1)])
 def test_the_steps_give_the_symbols(mod, up):
     rng = np.random.default_rng(4)

@@ -10,6 +10,14 @@
   ],
   "ref": "IS-GPS-800J 3.2, 3.3, 3.5",
   "tags": ["gps"],
+  "link": {
+    "access": "cdma",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "requires": {
     "band": [[1164000000.0, 1610000000.0]],
     "baud": "100",
@@ -23,7 +31,7 @@
       "order": 2,
       "min_symbols": 100,
       "max_frequency": 0.01,
-      "acquire": 1024,
+      "acquire_symbols": 1024,
       "comment": "block estimation (1 s windows): nothing drifts on the noise before the signal"
     }
   },
@@ -38,15 +46,14 @@
     {"sync": "carrier"},
     {"symbol": "constellation", "name": "bpsk"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "id": "frames",
       "period": 1800,
-      "unit": 1,
-      "acquire": 1,
+      "acquire_periods": 1,
       "polarity": true,
       "check": {"block": "concat/gps_l1c_frame", "errors": 100}
     },
-    {"code": "block", "id": "frame", "name": "concat/gps_l1c_frame"},
+    {"code": "fec", "id": "frame", "name": "concat/gps_l1c_frame"},
     {
       "branch": "subframes",
       "tx": {},

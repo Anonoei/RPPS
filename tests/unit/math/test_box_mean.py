@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
+
 from rpps.math.rolling import box_mean
+
 
 @pytest.mark.parametrize("k", [1, 2, 3, 4, 7, 31])
 def test_the_mean_of_the_points_there_are(k):

@@ -27,22 +27,24 @@ encode(): K' bits a block to E. decode(): E soft bits (positive = 0) a block to 
 not all hold (the transport block's CRC is its caller's). A transport block of several code blocks is
 `rpps.code.types.code_blocks` over this one (config/fec/block/segmented/nr_transport).
 """
-import functools
 
 import numpy as np
-from ...math import gf2
 
-from .code_type import register, as_llr, word_errors
-from .ldpc import ldpc
+from ... import _cache, _strings
+from ...math import gf2
 from .circular import select
+from .code_type import as_llr, register, word_errors
 from .layout import KNOWN
+from .ldpc import ldpc
+
+_s = _strings.of(__name__)
 
 def set_of(sets, Z):
     """Which of the lifting sets holds Z"""
     for i, s in enumerate(sets):
         if Z in s:
             return i
-    raise ValueError(f"lifted_ldpc: lifting size {Z} is in none of the sets")
+    raise ValueError(_s.lifted_ldpc_lifting_size_is_in(z=Z))
 
 def lifting(sets, kp, kb):
     """The smallest Z of any set with kb Z >= K'"""
@@ -52,7 +54,7 @@ def _rot(x, s):
     """I(s) x for blocks x (..., Z): the identity shifted right by s, times x: x[(r + s) mod Z]"""
     return np.roll(x, -s, axis=-1)
 
-@functools.lru_cache(maxsize=32)
+@_cache.cached("TABLE")
 def _core_inverse(key, Z):
     """The inverse over GF(2) of the 4Z x 4Z core (rows 0-3, the four columns after the systematic ones)"""
     graph, ks, ils = _GRAPHS[key]
@@ -69,7 +71,7 @@ def _core_inverse(key, Z):
     for c in range(n):
         p = c + int(np.argmax(A[c:, c]))
         if not A[p, c]:
-            raise ValueError(f"lifted_ldpc: the core at Z {Z} is singular")
+            raise ValueError(_s.lifted_ldpc_the_core_at_z(z=Z))
         if p != c:
             A[[c, p]] = A[[p, c]]
         rows = np.nonzero(A[:, c])[0]
@@ -93,7 +95,7 @@ class lifted_ldpc(ldpc):
         ils = set_of(sets, Z)
         self.K = ks*Z
         if self.kp > self.K:
-            raise ValueError(f"lifted_ldpc: K' {self.kp} is more than K = {self.K} (Z {Z})")
+            raise ValueError(_s.lifted_ldpc_k_is_more_than(kp=self.kp, k=self.K, z=Z))
         self.graph = [[(int(r[0]), int(r[1 + ils]) % Z) for r in row] for row in graph]
         key = (ks, hash(str(graph)), str(sets))
         frozen = tuple(tuple(s) for s in sets)
@@ -126,7 +128,7 @@ class lifted_ldpc(ldpc):
         blocks = int(obj.get("blocks", 1))
         if obj.get("lbrm"):
             if ncb is not None:
-                raise ValueError("lifted_ldpc: give \"ncb\" or \"lbrm\", not both")
+                raise ValueError(_s.lifted_ldpc_give_ncb_or_lbrm())
             ncb = int(obj["lbrm"])*3//(2*blocks)
         code = cls(log, obj["graph"], obj["kp"], obj["e"], obj["k0"], obj["sets"], obj["columns"], obj["systematic"], obj["kb"],
                    obj.get("z"), obj.get("rv", 0), obj.get("qm", 1), ncb, obj.get("iters", 25), obj.get("alpha", 0.8))
@@ -180,7 +182,7 @@ class lifted_ldpc(ldpc):
         for llr, rv in parts:
             llr = as_llr(np.asarray(llr), None, 2.0)[:self.E]
             if len(llr) != self.E:
-                raise ValueError(f"lifted_ldpc: a transmission is {self.E} soft bits, not {len(llr)}")
+                raise ValueError(_s.lifted_ldpc_a_transmission_is_soft(e=self.E, len_llr=len(llr)))
             np.add.at(full, (0, self.index_of(rv)), llr)
         full[:, self.kp:self.K] = KNOWN
         cw, converged = self.propagate(full)

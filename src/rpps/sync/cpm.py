@@ -3,12 +3,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _effort
+from .. import _effort, _strings
 from ..base import Stage
 from ..math import interp
-from . import track
-from . import settings
 from ..math.fft import fft
+from . import settings, track
+
+_s = _strings.of(__name__)
 
 R = interp.REACH
 
@@ -47,11 +48,11 @@ class CPMSync(Stage):
 
     def __init__(self, mod, sps=None, ns=8, window=None, bw=0.2, frequency=True, fmax=0.1, smooth=0.05, bandwidth=None,
                  name="cpm_sync"):
-        from ..wave.cpm import Modulation, load # (rpps.wave builds on rpps.sync)
+        from ..wave.cpm import Modulation, load  # (rpps.wave builds on rpps.sync)
         self.mod = mod if isinstance(mod, Modulation) else load(mod)
         self.sps, self.ns = sps, int(ns)
         if self.ns < 2:
-            raise ValueError(f"CPMSync: ns of 2 or more, not {ns}")
+            raise ValueError(_s.cpmsync_ns_of_2_or_more(ns=ns))
         self.lines = self.mod.P == 2
         self.window = int(window) if window else (512 if self.lines else 2048)
         self.bw, self.frequency, self.fmax, self.smooth = bw, bool(frequency) and self.lines, float(fmax), float(smooth)
@@ -70,7 +71,7 @@ class CPMSync(Stage):
     def new_state(self, meta):
         sps = float(self.sps or meta.sps)
         if sps < 2:
-            raise ValueError(f"CPMSync needs 2 samples a symbol or more, got {sps:g} (set sps)")
+            raise ValueError(_s.cpmsync_needs_2_samples_a_symbol(sps=sps))
         cut = min(self.bandwidth/sps, 0.45)
         half = int(np.ceil(3*sps))
         n = np.arange(-half, half + 1)

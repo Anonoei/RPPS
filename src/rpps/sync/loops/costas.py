@@ -3,8 +3,10 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ... import _accel
+from ... import _accel, _strings
 from ...base import Meta, Stage
+
+_s = _strings.of(__name__)
 
 def _o2(sym):
     return np.real(sym) * np.imag(sym) / (np.real(sym)**2 + np.imag(sym)**2 + 1e-12)
@@ -55,14 +57,14 @@ class Costas(Stage):
         elif order >= 3:
             self.err_func = _oM(order, offset)
         else:
-            raise ValueError(f"Costas order must be 2 or more, got {order}")
+            raise ValueError(_s.costas_order_must_be_2_or(order=order))
         self.order = int(order)
         self.offset = float(offset)
         self._builtin = self.err_func if points is None else None # points, or a replaced err_func, run in Python
 
     @classmethod
     def from_bandwidth(cls, bw, order=2, damping=0.7071, offset=0.0, points=None):
-        """Loop gains from a noise bandwidth normalised to the symbol rate (0.01-0.05 typical)"""
+        """Loop gains from a noise bandwidth normalized to the symbol rate (0.01-0.05 typical)"""
         from .pll import loop_gains
         return cls(*loop_gains(bw, damping), order=order, offset=offset, points=points)
 

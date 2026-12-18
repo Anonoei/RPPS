@@ -49,8 +49,8 @@ def test_two_readings_of_one_place_that_differ_are_said_not_dropped_silently(tmp
 
 
 def test_expect_names_a_shift_an_inversion_or_a_bit_order():
+    from rpps.profile._trace import align, expected
     from support import bluetooth as bt
-    from rpps.profile._trace import expected, align
     ac = "".join(map(str, bt.access_code(0x9E8B33)[4:]))
     def best(exp):
         return rp.profile.trace("btbr/header", loopback=True, clk=0, until="ac", expect=exp).match[0]
@@ -121,9 +121,11 @@ def test_trace_sets_a_step_key_for_one_run_and_shows_messages():
 
 
 def test_the_capture_and_spec_table_tools(tmp_path):
-    import sys, zipfile
+    import sys
+    import zipfile
     sys.path.insert(0, str(__import__("pathlib").Path(__file__).parents[3] / "tools"))
-    import capture, spec_table
+    import capture
+    import spec_table
     out = tmp_path / "x.npy"
     assert capture.main(["support.bluetooth:acl", *[f"--arg={k}={v}" for k, v in dict(lt_addr=1, type_=4, flow=0, arqn=0, seqn=0, uap=0, clk=0, data="[1,2,3]").items()], "--out", str(out), "--snr", "30"]) == 0
     import numpy as np
@@ -150,3 +152,8 @@ def test_trace_of_a_capture_takes_the_profiles_samples_a_symbol():
     x = np.concatenate((quiet, np.asarray(o.data), quiet))
     t = rp.profile.trace("ieee80211b/long", x, Fs=o.Fs)
     assert t.first_empty is None and t.messages["plcp"] == (1, 1)
+
+def test_trace_sends_a_payload_of_your_own():
+    t = rp.profile.trace("ais/vhf", loopback={"payload": b"my own test bytes 123", "frames": 2}, show=2)
+    assert t.messages["frame"] == (2, 2)
+    assert [bytes.fromhex(m["payload"]) for m in t.kept["frame"]] == [b"my own test bytes 123"]*2

@@ -9,7 +9,7 @@ Stages (each one prints what it found; every stage after the first needs the one
   1. sweep   : 20 MS/s tiles over each range, gain stepped down per tile until nothing clips; stitched power spectrum
   2. detect  : LTE carriers are flat plateaus of 4.5 / 9 / 13.5 / 18 MHz (occupied width of 5 / 10 / 15 / 20 MHz carriers) with steep edges; find them
   3. capture : per carrier, the gain with the best SNR (pysdrlib's find_gain over the carrier and an empty band), then a capture at 20 MS/s resampled to the LTE rate
-               (1.92, 3.84, 7.68, 15.36, 23.04 or 30.72 MS/s), with the carrier 2 MHz off the HackRF's centre so its DC spike misses the sync signals
+               (1.92, 3.84, 7.68, 15.36, 23.04 or 30.72 MS/s), with the carrier 2 MHz off the HackRF's center so its DC spike misses the sync signals
   4. identify: cell search, MIB and SIB1 of the strongest cell (lte_sib, over the profile lte/downlink): PCI, FDD or TDD, bandwidth, antenna ports, band, PLMN,
                tracking area, cell identity; the PCIs of any other cells on the carrier
   5. traffic : lock (carrier offset and subframe timing from the cell search) and, for every subframe of the capture, measure
@@ -80,7 +80,7 @@ def sweep(sdr, lo, hi, step=16e6, nfft=2**14):
 
 # ---------------------------------------------------------------------------------------------------------------- detection
 def detect(fr, db, min_excess=6.0, min_width=2.4e6, bin_hz=100e3):
-    """Plateaus of an LTE width. Returns a list of dicts (lo, hi, centre, level, cls) [Hz, dB]."""
+    """Plateaus of an LTE width. Returns a list of dicts (lo, hi, center, level, cls) [Hz, dB]."""
     from rpps.math import percentile_filter
     edges = np.arange(fr.min(), fr.max() + bin_hz, bin_hz)
     idx = np.digitize(fr, edges)
@@ -118,7 +118,7 @@ def classify(width_hz):
     return best if abs(best[1]*1e6 - width_hz) < 1.5e6 else None
 
 def candidates(runs):
-    """Carrier guesses (centre MHz on the 100 kHz raster, class). A plateau wider than the biggest class (neighbouring carriers merge) is cut into
+    """Carrier guesses (center MHz on the 100 kHz raster, class). A plateau wider than the biggest class (neighboring carriers merge) is cut into
     10 MHz slices from its lower edge; unmatched widths are tried as the smaller classes at both edges."""
     out = []
     for r in runs:
@@ -133,9 +133,9 @@ def candidates(runs):
 
 # ---------------------------------------------------------------------------------------------------------------- capture
 def pick_geometry(carrier_mhz, cls, psd):
-    """Where to centre the capture and which band to call empty for the gain search, from the sweep's spectrum (Hz, dB) when there is one.
-    The carrier goes 2 MHz (1.5 for 20 MHz carriers) to one side of the HackRF's centre so its DC spike misses the sync signals; the side is the one that
-    leaves the strongest neighbour outside the baseband filter (about +-7.5 MHz). The 'empty' band is the quietest 0.6 MHz of the sweep inside the capture."""
+    """Where to center the capture and which band to call empty for the gain search, from the sweep's spectrum (Hz, dB) when there is one.
+    The carrier goes 2 MHz (1.5 for 20 MHz carriers) to one side of the HackRF's center so its DC spike misses the sync signals; the side is the one that
+    leaves the strongest neighbor outside the baseband filter (about +-7.5 MHz). The 'empty' band is the quietest 0.6 MHz of the sweep inside the capture."""
     mag = 1.5e6 if cls[2] >= 100 else 2.0e6
     c = carrier_mhz*1e6
     half = cls[1]*1e6/2
@@ -286,7 +286,7 @@ def grid_frames(info):
         yield i % 10, sub[:, m.bins]
 
 def downlink(G, m, sf):
-    """Whether a subframe carries the cell's reference signals (a TDD cell's uplink subframes do not): neighbouring ones
+    """Whether a subframe carries the cell's reference signals (a TDD cell's uplink subframes do not): neighboring ones
     agree in phase once their values are taken off"""
     c = m.symbol(14*sf)
     h = G[0, c.pilots]*np.conj(c.values[c.pilots])
@@ -299,7 +299,7 @@ def traffic(info, seconds=None, threshold=0.12):
     ks = np.arange(12*n_rb)
     crs_mask = (ks - pci % 6) % 3 == 0
     centre_prbs = set(range(n_rb//2 - 3, n_rb//2 + 3))
-    k_dc = 6*n_rb - info["offset"]/15e3 # the radio's DC spike sits at the capture centre: a constant fake 'active' PRB if left in
+    k_dc = 6*n_rb - info["offset"]/15e3 # the radio's DC spike sits at the capture center: a constant fake 'active' PRB if left in
     dc_prbs = {int(k_dc//12) + d for d in (-1, 0, 1)}
     m = cell_map(info)
     rows = []

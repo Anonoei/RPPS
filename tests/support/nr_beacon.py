@@ -3,10 +3,10 @@ so the old grid and channels can be fed by it. Registered as `{"sync": "nr_beaco
 import numpy as np
 
 import rpps as rp
-from support.gridref import nr
 from rpps.base.types import Rep
 from rpps.profile.steps import register_step
 from rpps.profile.steps._core import STAGE, _given
+from support.gridref import nr
 
 
 def confirm(samples, pci, nfft):

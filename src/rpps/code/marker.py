@@ -5,8 +5,8 @@
 
 Attaching the marker is a code transform (known structure among channel bits); finding it in an unaligned stream is sync:
 `rp.sync.Delimiter(word, bits, length=..., keep=True)` gives each frame from its word on, aligned, which this then strips.
-In a profile: {"sync": "delimit", "word": "0x1ACFFC1D", "bits": 32, "length": 8160, "keep": true} then
-{"code": "marker", "word": "0x1ACFFC1D", "bits": 32, "length": 8160}; or both name a `sequence` of type "word".
+In a profile {"sync": "find_word", "word": "0x1ACFFC1D", "bits": 32, "length": 8160} is both: the search with the word kept,
+then this as the step {"code": "insert", "word": "0x1ACFFC1D", "bits": 32, "length": 8160}, which can also be written alone.
 Without `length` the frames are whatever a profile's control delimits (`frame`, from a header on transmit, a delimiter on
 receive): the word goes before each, and is stripped from the start of each (Mode S: a preamble before frames of 56 or 112
 bits). Soft values pass through; the decoded data's `errors` holds the word's mismatched bits per frame stripped.
@@ -20,42 +20,50 @@ bits (and counts what differs in nothing). It needs `length`.
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
-from ..base.device import bits_of, BITS
+from .. import _strings
+from ..base import Digital, Mod, dtype
+from ..base.control import anchor
+from ..base.device import BITS, bits_of, gpu_only
 from ..base.rpps import Pipe, align, failed_of, frame_pieces
 from ..base.types import Category, Rep
 from ..sequence.word import word_bits
-from ..base.control import anchor
-from ..base.device import gpu_only
+
+_s = _strings.of(__name__)
 
 class Marker(Pipe):
     CATEGORY = Category.CODE
-    CONTROLS = {"frame": "live", "sequence": "live"} # A frame starts here (frames of no fixed length): the word goes before it,
-    # or is stripped; sequence: another word (a word sequence definition) from here on, as a burst's type says
+    CONTROLS = {"frame": "live", "word": "live"} # A frame starts here (frames of no fixed length): the word goes before it,
+    # or is stripped; word: another word (a word sequence definition) from here on, as a burst's type says
     _starts = 0 # Frame starts the controls gave (a stream's first frame starts with it); a stream's ctx keeps those it began
 
-    def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None):
+    def __init__(self, word, bits=None, length=None, order="msb", restore=False, tail=None, words=1):
         self.word = word_bits(word, bits, order)
+        self.turns = None # Several words of one length, put before successive frames in turn (a frame counter)
+        if int(words) > 1:
+            if length is None or restore or len(self.word) % int(words):
+                raise ValueError(_s.marker_words_in_turn_are_of(words=words))
+            self.turns = self.word.reshape(int(words), -1)
+            self.word = self.turns[0]
         self.tail = np.zeros(0, bool) if tail is None else np.asarray(tail, bool)
         if len(self.tail) and length is not None:
-            raise ValueError("Marker: a tail follows frames of no fixed length (a profile's control starts them)")
+            raise ValueError(_s.marker_a_tail_follows_frames_of())
         self.n = len(self.word)
         self.length = None if length is None else int(length)
         if self.length is not None and self.length <= 0:
-            raise ValueError("Marker: the frame length in bits after the word is positive (or None: frames by control)")
+            raise ValueError(_s.marker_the_frame_length_in_bits())
         self.restore = bool(restore)
         if self.restore and self.length is None:
-            raise ValueError("Marker: `restore` puts the word before each `length` bits: give the length")
+            raise ValueError(_s.marker_restore_puts_the_word_before())
 
     def __str__(self):
         return f"Marker({self.n}+{self.length if self.length else 'frame'})"
 
-    def control(self, frame=None, sequence=None):
-        if sequence is not None:
+    def control(self, frame=None, word=None):
+        if word is not None:
             from .. import sequence as seq
-            w = seq.load(sequence)
+            w = seq.load(word)
             if not hasattr(w, "bits"):
-                raise ValueError(f"Marker: {sequence!r} is not a word")
+                raise ValueError(_s.marker_is_not_a_word(word=word))
             self.word = np.asarray(w.bits, bool)
             self.n = len(self.word)
         self._starts += 1
@@ -98,7 +106,13 @@ class Marker(Pipe):
             return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
         x = align(ctx, (self, "tx"), x, self.length, pad=True)
         frames = x.reshape(-1, self.length)
-        y = np.concatenate((np.broadcast_to(self.word, (len(frames), self.n)), frames), axis=1).reshape(-1)
+        if self.turns is None:
+            words = np.broadcast_to(self.word, (len(frames), self.n))
+        else:
+            first = ctx.get((self, "turn"), 0)
+            words = self.turns[(first + np.arange(len(frames))) % len(self.turns)]
+            ctx[(self, "turn")] = (first + len(frames)) % len(self.turns)
+        y = np.concatenate((words, frames), axis=1).reshape(-1)
         return data.derive(y, self.CATEGORY, dtype.BITS, Digital, ctx, rep=Rep.CHANNEL)
 
     def decode(self, data):
@@ -106,6 +120,7 @@ class Marker(Pipe):
         soft = isinstance(data, Mod) and data.is_soft
         x = np.asarray(data.data, dtype=np.float64) if soft else np.asarray(data.bits()).astype(bool)
         errors = None
+        failed = None
         if self.restore: # The word goes back before each frame
             x = align(ctx, (self, "rx"), x, self.length, pad=False)
             frames = x.reshape(-1, self.length)

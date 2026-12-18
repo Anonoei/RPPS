@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.analysis.identify import capture as SP
 
+
 def test_the_carrier_offset_left_comes_from_the_preamble_steps():
     rng = np.random.default_rng(4)
     pre = rp.symbol.load_header("dvbs2_pl").preamble
@@ -135,11 +136,12 @@ def test_relock_on_the_unique_word_recovers_the_payload(walk):
     """Framed BPSK (32-symbol word, 400-symbol frames) at 12 dB, its carrier 2e-4 cycles a sample off and wandering
     (phase noise): re-locked frame by frame on the words, the payload passes the gate and every decision is the one sent"""
     from types import SimpleNamespace
-    from support.signals import shaped
+
     from rpps.analysis.framing import frames
-    from rpps.analysis.modulation.quality import gate
     from rpps.analysis.identify.capture._chain import _Chain
     from rpps.analysis.identify.capture._frames import relock_frames
+    from rpps.analysis.modulation.quality import gate
+    from support.signals import shaped
     rng = np.random.default_rng(1)
     P, U, F = 400, 32, 60
     uw = 1 - 2.0*rng.integers(0, 2, U)

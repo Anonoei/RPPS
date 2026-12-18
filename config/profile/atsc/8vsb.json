@@ -1,14 +1,22 @@
 {
   "comment": [
     "ATSC 8VSB terrestrial television: 10.762 MBd of 8 levels on a vestigial sideband in 6 MHz, a pilot at the carrier",
-    "a quarter of the symbol rate below the channel's centre.",
+    "a quarter of the symbol rate below the channel's center.",
     "The pilot locks the carrier, matched filter, symbol timing and segment alignment from the segment syncs, field",
     "syncs found and equalized on, 12 interleaved trellis decoders, the byte deinterleaver, RS(207,187), the",
     "randomizer, and the sync byte back on: MPEG transport stream packets.",
-    "The capture is centred on the channel (its lower edge + 3 MHz), sps samples a symbol"
+    "The capture is centered on the channel (its lower edge + 3 MHz), sps samples a symbol"
   ],
   "ref": "ATSC A/53 Part 2",
   "tags": ["atsc"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 2, "comment": "samples per symbol (21.524 MS/s at 2)"},
     "taps": {"default": 64, "comment": "equalizer taps, a symbol apart: 24 reach back, the rest ahead (echoes)"},
@@ -19,6 +27,7 @@
     "baud": 10762237.762237761,
     "Fs": "baud*sps",
     "bw": 6000000.0,
+    "min_bw": 3000000.0,
     "min_samples": "sps*1000000"
   },
   "idle": {
@@ -49,12 +58,11 @@
     {"symbol": "pilots", "layout": "atsc/field", "repeat": true},
     {"code": "commutator", "name": "block/trellis/atsc_8vsb", "ways": 12, "period": 828, "advance": 4, "unit": 4},
     {"code": "interleave", "name": "forney/52_4", "args": {"trim": true}},
-    {"code": "block", "name": "rs/207_187"},
+    {"code": "fec", "name": "rs/207_187"},
     {"code": "scramble", "name": "additive/atsc"},
     {
-      "code": "marker",
+      "code": "insert",
       "word": "0x47",
-      "bits": 8,
       "length": 1496,
       "restore": true,
       "message": {

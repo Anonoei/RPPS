@@ -5,6 +5,7 @@ import numpy as np
 
 from rpps.analysis.framing.frames import gate
 
+
 def test_exact_zeros_between_bursts(rng):
     x = np.zeros(200_000, np.complex64)
     for a in (20_000, 90_000, 150_000):

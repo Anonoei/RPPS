@@ -1,7 +1,9 @@
 """OFDM: carriers (symbol), IFFT and prefix (wave) and the pilot equalizer (sync)"""
 import numpy as np
+import pytest
 
 import rpps as rp
+
 
 def layout(pilots=(-21, -7, 7, 21)):
     """64 carriers, 52 used, the pilots' sign alternating from one OFDM symbol to the next (a resource map made inline)"""
@@ -109,8 +111,18 @@ def test_a_covered_symbol_does_not_depend_on_how_the_input_is_cut(rng):
 
 def test_a_cover_must_fit_its_symbol():
     import pytest
+
     from rpps.errors import ConfigError
     with pytest.raises(ConfigError):
         rp.symbol.load_map({**covered(), "covers": [{"block": 16, "signs": [1, -1, 1]}]})
     with pytest.raises(ConfigError):
         rp.symbol.load_map({**covered(), "cps": [], "covers": [{"block": 16, "signs": COVER}]})
+
+
+@pytest.mark.parametrize("kw", [{}, {"cps": (20, 16), "frame": 3}, {"frame": 2, "gap": 7}, {"shift": 0.5}],
+                         ids=["plain", "own_prefixes", "gap", "shift"])
+def test_several_channels_are_transformed_each_alone(kw):
+    rng = np.random.default_rng(3)
+    x = (rng.standard_normal((64*7, 3)) + 1j*rng.standard_normal((64*7, 3))).astype(np.complex64)
+    one = lambda v: np.asarray((rp.Data(v, Fs=1.0, flush=True) + rp.wave.OFDMTx(64, 16, **kw)).data)
+    np.testing.assert_allclose(one(x), np.stack([one(x[:, c].copy()) for c in range(3)], axis=1), atol=1e-6)

@@ -8,10 +8,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
-from .filters.shift import ShiftFreq, ShiftTime
 from .filters.filter import FIR
+from .filters.shift import ShiftFreq, ShiftTime
 from .sample.down import interpolate_stream
+
+_s = _strings.of(__name__)
 
 def _cplx(rng, n):
     """n unit-variance complex gaussian samples. Drawn as one stream, so splitting n doesn't change them"""
@@ -29,7 +32,7 @@ class AWGN(Stage):
     __slots__ = ("snr", "esn0", "ebn0", "bps", "power", "seed")
     def __init__(self, snr_db=None, esn0_db=None, ebn0_db=None, bits_per_symbol=1, power=1.0, seed=None):
         if sum(v is not None for v in (snr_db, esn0_db, ebn0_db)) != 1:
-            raise ValueError("Give exactly one of snr_db, esn0_db, ebn0_db")
+            raise ValueError(_s.give_exactly_one_of_snr_db())
         self.snr, self.esn0, self.ebn0, self.bps = snr_db, esn0_db, ebn0_db, bits_per_symbol
         self.power, self.seed = power, seed
 
@@ -52,7 +55,7 @@ class AWGN(Stage):
         return (samples + noise).astype(np.result_type(samples.dtype, np.complex64), copy=False)
 
 class CFO(ShiftFreq):
-    """Carrier frequency offset [Hz]: an oscillator whose phase carries across blocks (the centre frequency is not touched)"""
+    """Carrier frequency offset [Hz]: an oscillator whose phase carries across blocks (the center frequency is not touched)"""
     def step(self, samples, st, meta):
         cf = meta.op.cf
         out = super().step(samples, st, meta)
@@ -145,7 +148,7 @@ class Watterson(Stage):
         self.delays = np.asarray(delays, dtype=np.int64)
         n = len(self.delays)
         if not n or self.delays.min() < 0:
-            raise ValueError("Watterson: delays are whole samples, 0 or more")
+            raise ValueError(_s.watterson_delays_are_whole_samples())
         self.spread = np.broadcast_to(np.asarray(spread_hz, dtype=float), (n,))
         p = 10**(np.broadcast_to(np.asarray(0.0 if gains_db is None else gains_db, dtype=float), (n,))/10)
         self.gains = np.sqrt(p/p.sum() if normalize else p)

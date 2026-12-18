@@ -1,0 +1,82 @@
+{
+  "comment": [
+    "Vaisala RS41 radiosonde, 400-406 MHz: GFSK at 4800 bit/s, a 320-octet frame a second.",
+    "The frame is found by its header, unmasked, its two interleaved Reed-Solomon (156,132) codewords corrected, and",
+    "its six sub-blocks read, each under its own CRC-16:",
+    "status (frame number, serial), measurements, GPS time, raw GPS, GPS position (ECEF meters) and padding.",
+    "The measurements' conversion to temperature and humidity and the longer frames with an extra instrument are not",
+    "done. Transmitting, a frame is its six sub-blocks' data as branches;",
+    "type, length, CRCs, parity, mask and header are put in. The capture is the channel at `sps` samples a bit (38.4",
+    "kS/s: 8)"
+  ],
+  "ref": "rs1729/RS a69621005b (demod/mod/rs41mod.c), as observed; Vaisala publishes no air interface",
+  "tags": ["rs41"],
+  "link": {
+    "access": "scpc",
+    "role": "return",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
+  "params": {
+    "sps": {"default": 8, "type": "int", "comment": "samples per bit"},
+    "rate": {"default": 4800.0, "type": "float", "choices": [4800.0], "comment": "bits a second"},
+    "sep": {"default": 4800.0, "type": "float", "comment": "Hz between the two frequencies"}
+  },
+  "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "sep + rate", "min_bw": "bw/4", "min_samples": "Fs*0.6"},
+  "steps": [
+    {"signal": "lowpass", "cutoff": {"expr": "sep/2 + 0.6*rate"}, "transition": {"expr": "0.5*rate"}, "atten_db": 40},
+    {
+      "sync": "burst",
+      "min_s": 0.3,
+      "max_s": 2.0,
+      "gap_s": 0.05,
+      "lead": 64,
+      "tune": {"factor": 6.0, "window_samples": 32}
+    },
+    {"wave": "fm", "h": {"expr": "sep/rate"}},
+    {"wave": "shape", "pulse": "gaussian/bt0p5"},
+    {"sync": "timing", "method": "tll", "ted": "zx", "tune": {"loop_bw": 0.01, "damping": 1.0}},
+    {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
+    {"sync": "find_word", "id": "sync", "word": "rs41_header", "errors": 6, "length": 2496},
+    {"code": "scramble", "id": "mask", "name": "additive/rs41", "length": 2496},
+    {"code": "interleave", "id": "codewords", "name": "block/rs41_codewords"},
+    {"code": "fec", "id": "rs", "name": "rs/rs41_156_132"},
+    {"code": "interleave", "id": "message", "name": "block/rs41_message"},
+    {
+      "branch": "blocks",
+      "frame": 2112,
+      "tx": {"frame": 2112},
+      "take": {
+        "status": [[8, 360]],
+        "measurements": [[360, 728]],
+        "gps_time": [[728, 1000]],
+        "gps_raw": [[1000, 1744]],
+        "gps_position": [[1744, 1944]],
+        "empty": [[1944, 2112]]
+      },
+      "known": [{"range": [0, 8], "word": "0xF0", "bits": 8}],
+      "branches": {
+        "status": [{"link": "header", "id": "status", "name": "rs41_status"}],
+        "measurements": [{"link": "header", "id": "measurements", "name": "rs41_measurements"}],
+        "gps_time": [{"link": "header", "id": "gps_time", "name": "rs41_gps_time"}],
+        "gps_raw": [{"link": "header", "id": "gps_raw", "name": "rs41_gps_raw"}],
+        "gps_position": [{"link": "header", "id": "gps_position", "name": "rs41_gps_position"}],
+        "empty": [{"link": "header", "id": "empty", "name": "rs41_empty"}]
+      }
+    }
+  ],
+  "loopback": {
+    "branches": {
+      "status": 320,
+      "measurements": 336,
+      "gps_time": 240,
+      "gps_raw": 712,
+      "gps_position": 168,
+      "empty": 136
+    },
+    "frames": 3,
+    "rate": 4800.0
+  }
+}

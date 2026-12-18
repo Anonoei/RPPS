@@ -157,7 +157,7 @@ def test_adsb_real_frame_decodes():
 @pytest.fixture(scope="module")
 def ax25_signal():
     rng = np.random.default_rng(13)
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 45, 30)]
     tx, s, waves = p.tx(), None, []
     for i, f in enumerate(pk):
@@ -185,9 +185,9 @@ def test_ax25_any_block_cut(ax25_signal):
     got, _ = receive(p, x, o.Fs, o.sps, o.delay, cuts=[1000, 1, 2500, len(x) - 3501])
     assert np.array_equal(got, np.unpackbits(np.frombuffer(b"".join(pk), np.uint8)).astype(bool))
 
-def test_ax25_audio_centre_shifts_the_tones():
+def test_ax25_audio_center_shifts_the_tones():
     p = rp.profile.load("ax25/afsk1200")
-    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "centre": 1700, "txdelay": 0.3}
+    assert p.rx().ops[0][1].fo == -1700 and p.params == {"sps": 40, "center": 1700, "deviation": 3000, "txdelay": 0.3}
 
 # ---- CCSDS telemetry with Reed-Solomon
 

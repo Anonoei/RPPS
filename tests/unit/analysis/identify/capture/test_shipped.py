@@ -4,11 +4,12 @@ import runpy
 
 import numpy as np
 import pytest
-from support.paths import ROOT
 
 import rpps as rp
-from rpps.analysis.survey import Signal, centre_band
 from rpps.analysis.identify.capture import _framed as F
+from rpps.analysis.survey import Signal, centre_band
+from support.paths import ROOT
+
 
 def _adsb(rng, n=40):
     """Extended squitters (DF 17) of random messages from adsb/mode_s's own transmit side, a quarter reply apart"""
@@ -21,7 +22,7 @@ def _adsb(rng, n=40):
     return np.concatenate(waves), o.Fs
 
 def _capture(x, Fs, at, rng, snr_db=15.0, wide=2):
-    """x moved `at` of a capture `wide` x its rate off centre, white noise over the capture"""
+    """x moved `at` of a capture `wide` x its rate off center, white noise over the capture"""
     n, m = len(x), wide*len(x)
     X = np.fft.fft(x)
     Z = np.zeros(m, complex)
@@ -32,7 +33,7 @@ def _capture(x, Fs, at, rng, snr_db=15.0, wide=2):
     return z.astype(np.complex64), wide*Fs
 
 def test_pulses_off_a_narrow_box_are_named_by_their_profile():
-    """ADS-B replies (pulse position, 1 MHz): the survey takes the pulses' centre line for a box a few kHz wide; the
+    """ADS-B replies (pulse position, 1 MHz): the survey takes the pulses' center line for a box a few kHz wide; the
     adsb/mode_s receive on its own 2 MHz channel there verifies its CRC-24 on every reply"""
     rng = np.random.default_rng(0)
     x, Fs = _adsb(rng)
@@ -75,7 +76,7 @@ def test_noise_is_no_shipped_profile():
     assert F.shipped(x, 4e6, 0.5e6, 0.1e6) == []
 
 def test_the_centre_of_the_band_a_box_sits_in():
-    """A band 4 MHz wide from +0.5 to +4.5 MHz, a box of a line at +1 MHz in it: its centre is +2.5 MHz (+1.5 from the
+    """A band 4 MHz wide from +0.5 to +4.5 MHz, a box of a line at +1 MHz in it: its center is +2.5 MHz (+1.5 from the
     box), within a spectrum bin or two"""
     rng = np.random.default_rng(2)
     Fs, n = 16e6, 2**18
@@ -135,7 +136,7 @@ def test_every_channel_comes_from_one_filter_bank(monkeypatch, rng):
     assert len(given) == 2 and len(banks) == 1 and len(banks[0]) == 2
 
 def test_a_candidates_channel_holds_its_signal_at_the_profiles_rate(monkeypatch):
-    """A tone 100 kHz above the box's centre, in a capture at 10 MS/s: each receiver gets it at 100 kHz, its level kept"""
+    """A tone 100 kHz above the box's center, in a capture at 10 MS/s: each receiver gets it at 100 kHz, its level kept"""
     given = _two_channels(monkeypatch)
     n = np.arange(2**18)
     x = np.exp(2j*np.pi*(1.5e6 + 100e3)/10e6*n).astype(np.complex64)
@@ -191,3 +192,22 @@ def test_a_signal_the_survey_found_holding_others_is_named_by_its_profile_too():
     box.holds = 3
     got = rp.analysis.identify.signals(rp.source.Memory(z, Fs=Fc), survey=[box], signals=[box], blind=True)[0]
     assert got.profile_name == "adsb/mode_s"
+
+
+def test_wide_deviation_fsk_is_run_on_its_box():
+    """2-FSK with its tones far apart: the band found about the box's center is one tone, and the receiver is run on the
+    whole box all the same"""
+    from rpps.analysis.identify.capture._framed import shipped
+    enc = rp.profile.Encoder("zwave/r1", rate=19200)
+    rng = np.random.default_rng(5)
+    parts = []
+    for _ in range(12):
+        bits = np.unpackbits(rng.integers(0, 256, 16).astype(np.uint8)).astype(bool)
+        y = np.concatenate([np.asarray(getattr(o, "data", o)) for o in (enc.bits(bits, last=True), enc.flush())])
+        parts += [y, np.zeros(2400)]
+    from rpps.signal.sample import resample_poly
+    x = resample_poly(np.concatenate([np.zeros(3000)] + parts).astype(np.complex64), 2, 1)
+    Fs, off = 307200.0, 38.4e3 # (twice the encoder's rate, at 15 dB a chip)
+    x = x*np.exp(2j*np.pi*off/Fs*np.arange(len(x))) + 0.5*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))
+    got = shipped(x.astype(np.complex64), Fs, off, 62e3)
+    assert [name for name, _, _ in got][:1] == ["zwave/r1"], got

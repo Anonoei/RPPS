@@ -35,7 +35,7 @@ def n_rb_of(fs):
     return N_RB[nfft]
 
 def search(x, fs, offset=0.0, span=50e3):
-    """The cells on a carrier, strongest first: dicts of pci, duplex, offset [Hz from the centre], level_db, sss"""
+    """The cells on a carrier, strongest first: dicts of pci, duplex, offset [Hz from the center], level_db, sss"""
     return [{**c, "pci": c["ident"], "duplex": c["variant"], "sss": c["strength"]} for c in rp.sync.beacons(x, fs, "lte", offset=offset, span=span)]
 
 def run(x, fs, offset, span, pci, n_rb, **params):
@@ -48,7 +48,7 @@ def run(x, fs, offset, span, pci, n_rb, **params):
     return msgs
 
 def receive(x, fs, offset=0.0, span=50e3, pci=-1):
-    """One cell of a capture (pci -1: the strongest), its carrier `offset` Hz from the centre. Returns a dict: pci,
+    """One cell of a capture (pci -1: the strongest), its carrier `offset` Hz from the center. Returns a dict: pci,
     duplex, ports, n_rb, sfn (of the first MIB), mibs (decoded, tried), subframes (the SI-RNTI's: sfn, sf, cfi, dci,
     tbs, payload), sib1 (the distinct SIB1 payloads, most seen first)"""
     n_rb = n_rb_of(fs)

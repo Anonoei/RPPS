@@ -181,7 +181,7 @@ def main():
     ap_ = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     ap_.add_argument("path")
     ap_.add_argument("--fs", type=mhz, required=True, help="Sample rate [samples/s, as 8M]")
-    ap_.add_argument("--cf", type=mhz, required=True, help="Capture centre [Hz, as 409M]")
+    ap_.add_argument("--cf", type=mhz, required=True, help="Capture center [Hz, as 409M]")
     ap_.add_argument("--lower", type=mhz, required=True, help="Channel's lower edge [Hz, as 409M]")
     ap_.add_argument("--out", metavar="TS", help="Write the transport stream here")
     ap_.add_argument("--chunk", type=seconds, metavar="SECONDS", help="Decode the capture in pieces of this length and join the streams. No longer needed for quality (the equalizer now tracks the channel in blocks of "

@@ -18,11 +18,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..base.data import Data
 from ..base.types import Rep
 from ..errors import ConfigError, ConfigWarning
 from ._check import hard_bits
+
+_s = _strings.of(__name__)
 
 def expected(value):
     """Bits from what a standard's sample data gives: a string of 0 and 1 (spaces and underscores ignored), "0x..." or
@@ -33,7 +35,7 @@ def expected(value):
             h = t.split("x", 1)[-1] if t.lower().startswith("0x") else t[4:]
             return np.array([int(b) for c in h for b in format(int(c, 16), "04b")], np.uint8)
         if set(t) - {"0", "1"}:
-            raise ConfigError(f"expected bits: 0 and 1, or 0x... hexadecimal, not {value!r}")
+            raise ConfigError(_s.expected_bits_0_and_1_or(value=value))
         return np.array([int(c) for c in t], np.uint8)
     return np.asarray(value, np.uint8).reshape(-1)
 
@@ -66,7 +68,9 @@ class Trace:
     rows: list = field(default_factory=list) # [{"id", "kind", "items", "unit", "note"}]
     messages: dict = field(default_factory=dict) # {kind: (found, checked)} of the whole profile
     shown: dict = field(default_factory=dict) # {kind: [fields of its first messages]} (`show`)
+    kept: dict = field(default_factory=dict) # {kind: [its first messages whole, as Message.to_dict]} (`show`)
     out: object = None # what the last step run gave
+    why: list = field(default_factory=list) # What the first empty step says of why (its estimates), a line each
     match: list = field(default_factory=list) # `align`'s best matches of the last step's bits with the bits expected
 
     @property
@@ -82,13 +86,14 @@ class Trace:
             out.append(f"  {r['id']:<{w}}  {r['kind']:<16} {n:>9} {r['unit']:<8} {r['note']}".rstrip())
         if (e := self.first_empty) is not None:
             out.append(f"  nothing came out of step {e!r}: look there (its input is what the step before it gave)")
+            out += [f"    {line}" for line in self.why]
         if self.match:
             e, n, sh, inv, order = self.match[0]
             what = "matches" if e == 0 else "is nearest to"
             out.append(f"  the last step's bits {what} the expected ones: {e} errors in {n} bits, {'inverted, ' if inv else ''}"
                        f"{'shifted ' + str(sh) + ' bits, ' if sh else ''}expected taken {order}".rstrip(", "))
             if (e or inv or sh or order != "as is") and len(self.match) > 1:
-                e2, n2, sh2, inv2, order2 = next((m for m in self.match if m[3] == (False) and m[4] == "as is" and m[2] == 0), self.match[1])
+                e2, n2, sh2, inv2, order2 = next((m for m in self.match if not m[3] and m[4] == "as is" and m[2] == 0), self.match[1])
                 out.append(f"  (as they are: {e2} errors in {n2})")
         if self.messages:
             out.append("  messages: " + ", ".join(f"{k} {n} ({ok} passed)" for k, (n, ok) in self.messages.items()))
@@ -113,17 +118,19 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     (a 0/1 string, 0x hexadecimal or a list): the last step's output is matched against them, shifted, inverted or in
     another bit order, which names the mistake (Trace.match). `set`: {"step.key": value} changes a key of a step for this run
     alone ({"ac_wave.gate": 0.2}: try a setting without editing the profile). `show`: how many of the last step's messages
-    of each kind to keep, with their fields (Trace.shown). Returns a Trace"""
-    from .profile import Profile, load
+    of each kind to keep, with their fields (Trace.shown) and whole (Trace.kept). `loopback` as a dict changes what is sent
+    from what the definition says: {"payload": bytes to send in each frame, "frames": how many, "fields": {header field: value}}.
+    Returns a Trace"""
     from . import _check
+    from .profile import Profile, load
     p = load(name, **params)
     specs = list(p.obj["steps"])
     if loopback:
-        spec = dict(_config.read(_config.find("profile", name)).get("loopback") or {})
+        spec = {**(_config.read(_config.find("profile", name)).get("loopback") or {}), **(loopback if isinstance(loopback, dict) else {})}
         baud = _check.info(name, **params).requires.get("baud")
         parts = list(_check.send(name, {**spec.get("params", {}), **params}, spec, baud, []))
         if not parts:
-            raise ConfigError(f"profile {name}: nothing was transmitted")
+            raise ConfigError(_s.profile_nothing_was_transmitted(name=name))
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
         Fs, sps = parts[0].Fs, parts[0].sps
         quiet = np.zeros(2048, x.dtype)
@@ -133,9 +140,9 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
             n = rng.standard_normal(len(x)) + (1j*rng.standard_normal(len(x)) if x.dtype.kind == "c" else 0)
             x = (x + noise*np.sqrt(np.mean(np.abs(x)**2))*n).astype(x.dtype)
     if x is None:
-        raise ConfigError("trace: give samples (x and Fs) or loopback=True")
+        raise ConfigError(_s.trace_give_samples_x_and_fs())
     if Fs is None:
-        raise ConfigError("trace: the sample rate Fs")
+        raise ConfigError(_s.trace_the_sample_rate_fs())
     if sps is None:
         sps = p.params.get("sps") # (the profile's, as rpps rx takes it)
     t = Trace(name)
@@ -145,7 +152,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if until is not None:
         hits = [i for i, tg in enumerate(targets) if until in (tg["label"], tg["id"])]
         if len(hits) != 1:
-            raise ConfigError(f"profile {name}: {'no' if not hits else 'several'} step {until!r} (its steps: {', '.join(names)})")
+            raise ConfigError(_s.profile_step_its_steps(name=name, no_if_not='no' if not hits else 'several', until=until, join_names=', '.join(names)))
         last = hits[0] + 1
     else:
         last = len(targets)
@@ -172,7 +179,12 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
                         t.messages[m.kind] = (n + 1, ok + (m.crc_ok is not False))
                         if show and len(t.shown.setdefault(m.kind, [])) < show:
                             t.shown[m.kind].append({"sample": m.sample, "crc_ok": m.crc_ok, **{k: v for k, v in m.fields.items()}})
+                            t.kept.setdefault(m.kind, []).append(m.to_dict())
             row["items"], row["unit"] = _size(got)
+            if not row["items"] and t.first_empty == row["id"]:
+                t.why = _why(tg["kind"], tg["id"], got)
+            if (bad := _failed(got)) is not None:
+                row["note"] = f"({bad:.0%} failed to decode or check)"
             if k == last and expect is not None:
                 t.match = align(hard_bits(got).astype(np.uint8), expected(expect))
             if not row["items"] and msgs: # (a header alone gives messages, no bits)
@@ -182,6 +194,53 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
         except Exception as e:
             row["note"] = f"{type(e).__name__}: {str(e)[:70]}"
     return t
+
+def _failed(got):
+    """The part of a step's output marked failed (a code's words that did not decode or check), None where none is"""
+    from ..base.rpps import failed_of
+    if not hasattr(got, "data"):
+        return None
+    mask = failed_of(got)
+    if mask is None or not np.size(mask) or not np.any(mask):
+        return None
+    return float(np.mean(mask))
+
+def _why_timing(e):
+    best, gate = e.get("best"), e.get("gate")
+    if e.get("phase") is not None or best is None or gate is None:
+        return []
+    if best <= 0:
+        return ["no window had anything to time by: too few samples, or zeros"]
+    return [f"symbol timing never started: the best symbol-rate line was {best:.2f}, under the gate {gate:g}",
+            "check that the samples are at the profile's rate (sps samples a symbol); a signal with few transitions (unscrambled idle) has a weak line, and "
+            "\"gate\": 0 on the step times it anyway"]
+
+def _why_delimit(e):
+    if e.get("frames") or "bits" not in e:
+        return []
+    if e.get("closest") is None:
+        return [f"fewer bits than the {e['bits']}-bit word came in"]
+    return [f"the {e['bits']}-bit word was nowhere: the closest place differs in {e['closest']} bits, {e['errors']} are allowed",
+            "a word close to a match is bit errors; none near it is the wrong word, bit order or inversion, or an earlier "
+            "sync locked on something else"]
+
+def _why_frame(e):
+    return [] if e.get("frames") else ["no frame was found: nothing reached the sync's threshold (or no whole frame fit)"]
+
+def _why_find(e):
+    return _why_delimit(e) if "bits" in e else _why_frame(e)
+
+_WHY = {"sync timing": _why_timing, "sync find_word": _why_find}
+
+def _why(kind, id_, got):
+    """What a step that gave nothing says of why, from the estimates it left (stream.est)"""
+    stream = getattr(got, "stream", None)
+    est = getattr(stream, "est", None) or {}
+    f = _WHY.get(kind)
+    if f is None:
+        return []
+    e = est.get(id_) or next((v for k, v in est.items() if isinstance(v, dict) and f(v)), None)
+    return f(e) if isinstance(e, dict) else []
 
 _CATEGORIES = ("signal", "sync", "wave", "symbol", "code", "link", "source", "sink")
 
@@ -197,10 +256,10 @@ def _set(specs, changes):
     for target, value in changes.items():
         sid, _, key = target.rpartition(".")
         if not sid:
-            raise ConfigError(f"trace set: {target!r} is step_id.key")
+            raise ConfigError(_s.trace_set_is_step_id_key(target=target))
         hit = [st for st in steps(specs) if (st.get("id") or next((v for k, v in st.items() if k in _CATEGORIES and isinstance(v, str)), None)) == sid]
         if len(hit) != 1:
-            raise ConfigError(f"trace set: {'no' if not hit else 'several'} step {sid!r}")
+            raise ConfigError(_s.trace_set_step(no_if_not='no' if not hit else 'several', sid=sid))
         hit[0][key] = value
     return specs
 
@@ -209,7 +268,11 @@ def _targets(p, specs):
     each step of each branch (that branch cut after it, the others whole: a branch is driven by the others' messages).
     `cut(obj, whole)` gives the definition with the steps after it left out, and what named them with them"""
     out = []
-    for k, st in enumerate(p.steps, 1):
+    k = 0 # (the definition's step: one may load as several, a find_word with the insert that puts its word back)
+    for st in p.steps:
+        if k and st.id == f"{p.steps[k - 1].id}.word":
+            continue
+        k += 1
         spec = specs[k - 1]
         if "branch" in spec and isinstance(spec.get("branches"), dict):
             for bname, bsteps in spec["branches"].items():
@@ -221,7 +284,7 @@ def _targets(p, specs):
                                 "cut": lambda obj, whole, k=k, bname=bname, j=j: _cut_branch(obj, specs, k, bname, j)})
             continue
         out.append({"label": st.id, "id": st.id, "kind": f"{st.category} {st.kind}", "branch": None,
-                    "cut": lambda obj, whole, k=k, n=len(p.steps): _cut_trunk(obj, specs, k, n)})
+                    "cut": lambda obj, whole, k=k, n=len(specs): _cut_trunk(obj, specs, k, n)})
     return out
 
 def _cut_trunk(obj, specs, k, n):

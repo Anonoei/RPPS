@@ -1,5 +1,6 @@
 """Effort levels (rpps._effort) and the timing interpolation they choose (rpps.math.interp.fractional)"""
 import threading
+
 import numpy as np
 import pytest
 
@@ -60,7 +61,7 @@ def evm_db(y):
 
 @pytest.mark.parametrize("level, worst", [("fast", -25), ("balanced", -45), ("max", -52)])
 def test_oerder_meyr_two_samples_a_symbol(level, worst):
-    """At 2 samples a symbol the square-law line sits at Nyquist and a quarter-symbol delay cancelled it: acquired now,
+    """At 2 samples a symbol the square-law line sits at Nyquist and a quarter-symbol delay canceled it: acquired now,
     and the symbols as clean as the level's interpolator allows"""
     x = qpsk_matched(30000, 2, 0.5)
     with rp.effort(level):

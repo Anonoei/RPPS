@@ -3,23 +3,23 @@ import copy
 
 import numpy as np
 
-from .. import settings
-from ...code.coding import puncture_period
-from ... import events
-from ... import _work
-from ...math.prob import z_critical
-from ..result import Hypothesis, Report
-from ..code.conv.mother import guess_conv
-from ..framing.bits import scan_hdlc
-from ..framing import frames
-from ..sequence.scrambler import cached_scrambler
-from ..sequence import scrambler
-from ..code.conv import puncture
-from ..code.block import rs as blind_rs, linear as blind_block
+from ... import _work, events
+from ...code.coding import cached, puncture_period
 from ...code.scram.scrambler import Feedthrough
-
+from ...math.prob import z_critical
+from .. import settings
+from ..code.block import linear as blind_block
+from ..code.block import rs as blind_rs
+from ..code.conv import puncture
+from ..code.conv.mother import guess_conv, scan_defined_conv
+from ..framing import frames
+from ..framing.bits import scan_hdlc
+from ..result import Hypothesis, Report
+from ..sequence import scrambler
+from ..sequence.scrambler import cached_scrambler
 from ._scans import detect_fec, scan_rs
 from ._window import digest, keep, upright
+
 
 def _solve_block(bits, **kw):
     """linear.solve_block, kept: a window's blind pass is run again (rpps.sync.AcquireFEC asks twice)"""
@@ -62,6 +62,20 @@ def bits(x, rs_lengths=None, max_taps=2, exhaustive=False, block=True, frame=Non
 
     events.emit("trying", "blind: Reed-Solomon, block codes and scramblers on the bits")
     x = np.asarray(x, dtype=np.uint8)
+    # HDLC as the bits are: its frames' own checks outweigh a code or scrambler guessed from the constant flags
+    hyps, trials = scan_hdlc({"bits": x})
+    if (hd := Report(hyps, trials, None).verdict) is not None:
+        plain = [h for h in hyps if h.name == "hdlc" and h.z >= hd.z] # (what names no more than the frames show)
+        return [(plain[0] if plain else hd, None)]
+    # The convolutional codes there are definitions of, each by how well re-encoding what it decodes gives the bits back:
+    # ahead of the block searches, which name such a code by its short parity checks
+    hyps, _ = scan_defined_conv({"bits": x}) if codes else ([], 0)
+    if fits := [h for h in hyps if h.z > z_critical(max(len(hyps), 1))]:
+        cv = min(fits, key=lambda h: h.params["mismatch"]/h.params["baseline"])
+        code = cached("/".join(cv.coding))
+        coded = x[cv.params["offset"]:]
+        m = puncture_period(code)
+        return [(cv, None)] + bits(code.decoder.decode(coded[:len(coded)//m*m]).astype(np.uint8))
     found = code_layer(x) if codes else []
     taken = None # The feedthrough search, where it was made already
     if found:
@@ -222,4 +236,25 @@ def _blind(head, c, y=None):
             n, k = found[0][0].params.get("n", 1 << 30), found[0][0].params.get("k", 0)
             if best is None or (n, k) < best[0]:
                 best = ((n, k), found)
+    if best and best[1][0][0].kind == "block-blind":
+        idle = _differential_recurrence(y, c) if y is not None else None
+        if idle is not None:
+            return [(idle, None)]
     return best[1] if best else []
+
+
+def _differential_recurrence(y, c):
+    """A hypothesis that the symbols are a short recurrence (idle data through a scrambler) differentially encoded, or
+    None. On the bits as sent such a stream is nonlinear, so `solve_block`'s own recurrence test can't see it, while it
+    has sparse checks in plenty"""
+    from ._streams import bit_streams
+    for key, b in bit_streams(y, c).items():
+        if key[0] == "abs":
+            continue
+        rec = blind_block.recurrence(b, settings.linear.IDLE_DEGREE)
+        if rec is not None:
+            L, taps, holds = rec
+            return Hypothesis("frame-blind", f"a recurrence of degree {L} after differential decoding ({holds*100:.0f}% of bits): "
+                              "idle data through a scrambler, not an error-correcting code", 0.0,
+                              {"kind": "recurrence", "degree": L, "taps": list(taps), "holds": holds, "stream": key})
+    return None

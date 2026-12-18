@@ -6,6 +6,7 @@ import pytest
 
 import rpps as rp
 
+
 def run(p, x, Fs, sps, delay=0.0, cuts=None, cf=0.0, kinds=None):
     """The messages of a capture through a profile's receiver, cut into blocks"""
     rx, st, msgs, i = p.rx(kinds=kinds), None, [], 0
@@ -134,7 +135,7 @@ KNOWN = {"timing": {"method": "known"}, "carrier": {"method": "none"}}
 
 def test_ax25_frames_are_messages_with_their_fcs():
     rng = np.random.default_rng(13)
-    p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+    p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
     pk = [bytes(rng.integers(0, 256, n).astype(np.uint8)) for n in (20, 45, 30)]
     tx, s, waves = p.tx(), None, []
     for i, f in enumerate(pk):
@@ -300,3 +301,26 @@ def test_a_reset_receiver_of_branches_reads_the_next_stream_as_a_new_one(name):
     first = read(rx)
     assert first and read(rx.reset()) == first and read(rx.reset()) == first
 
+
+
+@pytest.mark.parametrize("block", [62000, 4096])
+def test_a_message_from_a_burst_is_placed_without_the_filters_delay(block):
+    """Timing anchored on a preamble counts in the filtered samples: a message is where it was sent all the same"""
+    enc = rp.profile.Encoder("zwave/r2", rate=40e3)
+    payload = np.unpackbits(np.arange(12, dtype=np.uint8)).astype(bool)
+    b = np.concatenate([np.asarray(getattr(o, "data", o)) for o in (enc.bits(payload, last=True), enc.flush())])
+    on = np.flatnonzero(np.abs(b) > 0.05*np.abs(b).max())
+    b = b[on[0]:on[-1] + 1]
+    rng = np.random.default_rng(3)
+    starts = [5000, 17003, 31001, 47006]
+    x = 0.01*(rng.standard_normal(62000) + 1j*rng.standard_normal(62000))
+    for s in starts:
+        x[s:s + len(b)] += b
+    d = rp.profile.Decoder("zwave/r2", 320e3)
+    got = []
+    for i in range(0, len(x), block):
+        got += list(d.feed(x[i:i + block].astype(np.complex64), flush=i + block >= len(x)))
+    mpdu = 88*8 # (the preamble and the start word come before it)
+    assert len(got) == len(starts)
+    off = [m.sample - s - mpdu for m, s in zip(got, starts)]
+    assert max(map(abs, off)) <= 3, off # (under half a bit; the low-pass alone is 18 samples)

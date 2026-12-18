@@ -21,11 +21,14 @@ from collections import OrderedDict
 
 import numpy as np
 
+from .. import _strings
 from ..base.meta import Stream
 from ..base.rpps import FLUSH
 from ..errors import ConfigError
 from . import settings
 from .steps._core import STAGE
+
+_s = _strings.of(__name__)
 
 MOVES, ANYWHERE, ROWS = "moves", "anywhere", "rows"
 
@@ -54,7 +57,7 @@ class _Table:
         """csi: the estimate's shape after the items, or None; weights: whether the frame has them"""
         per = 1 if csi is None else int(np.prod(csi))
         if n*per >= 2**np.finfo(np.float32).nmant: # (the numbers have to be exact in float32)
-            raise ConfigError(f"batch: a frame of {n} items is too long to number")
+            raise ConfigError(_s.batch_a_frame_of_items_is(n=n))
         dtype = np.asarray(like.data).dtype
         stamp = np.arange(1, n + 1, dtype=np.float32).astype(dtype)
         numbers = None if csi is None else np.arange(1, n*per + 1, dtype=np.float32).astype(np.complex64).reshape(n, *csi)
@@ -99,8 +102,7 @@ class _Table:
         for want, have in zip((out.data, out.csi, out.weights), got):
             if (want is None) != (have is None) or want is not None and not (
                     np.shape(want) == np.shape(have) and np.allclose(want, have, rtol=1e-6, atol=0)):
-                raise ConfigError(f"batch: {' '.join(str(op) for _, op in steps)} does more than move items "
-                                  f"(its class says BATCH = {MOVES!r})")
+                raise ConfigError(_s.batch_does_more_than_move_items(join_str_op=' '.join((str(op) for _, op in steps)), moves=MOVES))
 
     def __call__(self, x, csi, weights):
         y = x[self.src]
@@ -145,7 +147,7 @@ class Frames:
         there, and how many steps that was"""
         count = len(chains)
         if not count or len(data) % count:
-            raise ValueError(f"batch: {len(data)} items are not {count} frames of one length")
+            raise ValueError(_s.batch_items_are_not_frames_of(len_data=len(data), count=count))
         steps = min(self.leading(c) for c in chains)
         lengths = np.full(count, len(data)//count, dtype=np.int64)
         d, k = data, 0
@@ -213,7 +215,7 @@ class Frames:
 
     def _rows(self, each, d, lengths, numbers=None):
         if any(step != each[0] for step in each):
-            raise ConfigError(f"batch: the frames' {each[0][1]} differ; it takes them all together")
+            raise ConfigError(_s.batch_the_frames_differ_it_takes(each=each[0][1]))
         op = each[0][1]
         if getattr(op, "placed_rows", False):
             return op.decode_frames(d, lengths, numbers)
@@ -230,7 +232,7 @@ class Frames:
             a, b = int(starts[f]), int(starts[g])
             block = each[f][1]._block(False) if hasattr(each[f][1], "_block") else None
             if block and any(n % block for n in lengths[f:g]):
-                raise ConfigError(f"batch: {each[f][1]}: frames that are not whole codewords of {block}")
+                raise ConfigError(_s.batch_frames_that_are_not_whole(each_f=each[f][1], block=block))
             piece = alone(d, d.data[a:b], None if d.csi is None else d.csi[a:b],
                           None if d.weights is None else d.weights[a:b])
             out = apply(piece, *each[f])

@@ -3,6 +3,7 @@ import functools
 
 import numpy as np
 
+
 def logsumexp(x, axis=-1):
     """log(sum(exp(x))) along an axis, without overflow"""
     x = np.asarray(x)

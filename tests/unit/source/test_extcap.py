@@ -8,8 +8,9 @@ import pytest
 
 import rpps as rp
 from rpps import cli
-from rpps.source.pcap import DISSECTOR
 from rpps.cli import extcap
+from rpps.source.pcap import DISSECTOR
+
 
 def ask(capsys, *argv):
     assert cli.main(["extcap", *argv]) == 0
@@ -71,7 +72,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
     (tmp_path/"in.bin").write_bytes(frame)
-    prm = ["--param", "centre=0", "--param", "sps=10"]
+    prm = ["--param", "center=0", "--param", "sps=10"]
     assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
     fifo = tmp_path/"wireshark.fifo"
     os.mkfifo(fifo)
@@ -79,7 +80,7 @@ def test_a_capture_goes_into_the_fifo(tmp_path):
     reader = threading.Thread(target=lambda: got.extend(r.data for r in rp.source.Pcap(fifo) if r.data[:4] not in (b"RPSW", b"RPST")))
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", str(fifo), "--profile", "ax25/afsk1200",
-                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "center=0,sps=10"]) == 0
     reader.join(30)
     assert got == [frame]
 
@@ -111,14 +112,17 @@ def tone_blocks(n=8, size=65536, fs=1e6, cf=100e6, offset=140e3):
 
 def test_the_spectrum_sees_a_tone_where_it_is():
     import numpy as np
+
     from rpps.cli.extcap_spectrum import Spectrum
     bins = Spectrum().row(tone_blocks(1)[0].data)
     assert len(bins) == 4096 and bins.argmax() in (2048 + 573, 2048 + 574) # 140 kHz of 1 MHz over 4096 bins, from the middle
     assert bins.max() - np.median(bins) > 40 and -10 < bins.max() < 0 # (amplitude 0.5: about -6 dB of full scale)
 
 def test_a_sweep_is_one_packet_with_the_signals_found():
-    import io, struct
-    from rpps.cli.extcap_spectrum import Spectrum, SWEEP
+    import io
+    import struct
+
+    from rpps.cli.extcap_spectrum import SWEEP, Spectrum
     buf = io.BytesIO()
     sink = rp.source.PcapSink(buf)
     s = Spectrum(every=0.0)
@@ -135,6 +139,7 @@ def test_a_sweep_is_one_packet_with_the_signals_found():
 @pytest.mark.skipif(shutil.which("tshark") is None, reason="tshark is not installed")
 def test_the_live_spectrum_window_draws_the_latest_sweep_and_the_signals_found(tmp_path):
     import subprocess
+
     from rpps.cli.extcap_spectrum import Spectrum
     signals = [{"id": 3, "offset": 140e3, "width": 80e3, "profile": "ax25/afsk1200", "receiving": True},
                {"id": 4, "offset": -300e3, "width": 10e3, "profile": None, "receiving": False}]
@@ -163,6 +168,7 @@ function p.init() if not made then made = true; RPPS_SPECTRUM.new(function(t) pr
 
 def test_the_monitors_log_lines_are_packets_in_the_capture_and_read_in_the_info_column(tmp_path):
     import subprocess
+
     from rpps.cli.extcap_spectrum import Spectrum
     lines = ["signal 3 99.9400 MHz: appeared at 99.9400 MHz, 8.2 kHz wide", "signal 3 99.9400 MHz: not identified (fec: no definition fits)"]
     s = Spectrum(every=1e9)
@@ -197,7 +203,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     call = lambda c, ssid, last: bytes(ord(ch) << 1 for ch in c.ljust(6)) + bytes([0x60 | ssid << 1 | last])
     frame = call("APRS", 0, 0) + call("N0CALL", 7, 1) + b"\x03\xf0" + b"!4903.50N/07201.75W-"
     (tmp_path/"in.bin").write_bytes(frame)
-    prm = ["--param", "centre=0", "--param", "sps=10"]
+    prm = ["--param", "center=0", "--param", "sps=10"]
     assert cli.main(["tx", "ax25/afsk1200", str(tmp_path/"a.cf32"), "--rate", "1200", "--in", str(tmp_path/"in.bin")] + prm) == 0
     got = []
     def read():
@@ -206,7 +212,7 @@ def test_a_capture_goes_into_a_windows_named_pipe(tmp_path):
     reader = threading.Thread(target=read)
     reader.start()
     assert cli.main(["extcap", "--capture", "--extcap-interface", "rpps", "--fifo", name, "--profile", "ax25/afsk1200",
-                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "centre=0,sps=10"]) == 0
+                     "--file", str(tmp_path/"a.cf32"), "--fs", "12000", "--params", "center=0,sps=10"]) == 0
     reader.join(30)
     assert got == [frame]
 

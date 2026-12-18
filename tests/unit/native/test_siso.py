@@ -7,6 +7,7 @@ from rpps.code.types import Trellis, siso
 from support.native import both
 from support.trellis import random_trellis
 
+
 def same(ref, got, atol=1e-9):
     for a, b in zip(ref, got):
         if a is None:

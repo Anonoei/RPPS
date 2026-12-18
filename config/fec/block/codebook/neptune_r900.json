@@ -1,0 +1,10 @@
+{
+  "type": "codebook",
+  "comment": [
+    "Neptune R900's symbol code: each 5-bit symbol is two digits of base 6 (the symbol is six times the first plus the",
+    "second), each digit four chips of which two are on"
+  ],
+  "ref": "rtl_433 (neptune_r900.c), rtlamr; checked on recordings",
+  "tags": ["neptune-r900"],
+  "words": ["00110011", "00110101", "00110110", "00111100", "00111010", "00111001", "01010011", "01010101", "01010110", "01011100", "01011010", "01011001", "01100011", "01100101", "01100110", "01101100", "01101010", "01101001", "11000011", "11000101", "11000110", "11001100", "11001010", "11001001", "10100011", "10100101", "10100110", "10101100", "10101010", "10101001", "10010011", "10010101"]
+}

@@ -1,18 +1,21 @@
 """A capture surveyed: its signals found, measured and their symbol rates estimated"""
-import os
 import contextvars
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from ... import _strings
+from ..._sentinel import SENTINEL
+from ...math.fft import fft, ifft
+from ...math.spectral import spectrogram
 from .. import settings
 from .finder import find
 from .floor import fit_floor
-from ...math.spectral import spectrogram
 from .frames import _nfft_at, _nfft_for
 from .types import Signal, _whole
-from ..._sentinel import SENTINEL
-from ...math.fft import fft, ifft
+
+_s = _strings.of(__name__)
 
 def welch(samps, Fs: float = 1, nfft: int = 4096, overlap: float = 0.5):
     """Averaged periodogram (Hann window), fftshifted: `spectrogram`'s frames averaged. Returns (power per bin, number
@@ -24,7 +27,7 @@ def measure_band(samps, Fs, freq, bw, cf=0.0, nfft=None, edge=0.005):
     """A band given by hand (a channel plan, a band a user typed) measured as survey measures what it finds: a
     Signal with power, SNR, height, peak and duty filled in, so typed and found signals compare alike
 
-    freq: the band's centre [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's centre frequency.
+    freq: the band's center [Hz, absolute: cf + offset], bw: its width [Hz], cf: the capture's center frequency.
     The noise is the capture's floor (find's, per bin); the band is cut to the capture's edges (clipped)."""
     samps = np.asarray(samps)
     nfft = _nfft_for(len(samps)) if nfft is None else int(nfft)
@@ -79,7 +82,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
     nested: keep the boxes that hold other signals (a pedestal, a carrier a narrower one jams: Signal.holds). False: only
         what stands on them
     nfft: the FFT size instead [the 5-smooth size nearest Fs/bin_hz, samples/settings.capture.FRAMES or under]
-    band: (low, high) [Hz from the centre]: look only there, for samples a filter has been through. Outside it is no
+    band: (low, high) [Hz from the center]: look only there, for samples a filter has been through. Outside it is no
         noise to measure a floor on, and inside it the noise the filter passed would stand far over that as a signal.
         The boxes are in the capture's own frequencies, as without it
     The rest (pfa, edge, drop_db, min_bins, min_across) is for boxes.find: how it works is there.
@@ -96,7 +99,7 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
         Fs, cf = (source.Fs if Fs is None else Fs), (source.cf if cf is None else cf) # A device settles on its own
     else:
         if Fs is None:
-            raise ValueError("An array needs Fs")
+            raise ValueError(_s.an_array_needs_fs())
         head, cf = np.asarray(source), (0.0 if cf is None else cf)
     if band is not None:
         y, F, mid = _within(head, Fs, band)
@@ -126,11 +129,23 @@ def survey(source, Fs=None, cf=None, samples=SENTINEL, more=0, baud=True, nested
             for s in sv:
                 estimate(s)
         reject_spur_bauds(sv)
+        _drop_analog_bauds(sv, head, Fs)
     return sv
+
+def _drop_analog_bauds(sv, head, Fs):
+    """An FM broadcast station has no symbol rate: its pilot and stereo subcarrier only look like symbol clocks"""
+    from ..identify.capture import _broadcast
+    S = settings.broadcast
+    boxes = [s for s in sv if s.baud_est and s.width and s.width <= S.WIDEST]
+    if boxes and Fs >= S.MIN_RATE:
+        found = _broadcast.in_samples(head, Fs, boxes)
+        for s in boxes:
+            if _broadcast.on(s, found) is not None:
+                s.baud_est = None
 
 def _within(x, Fs, band):
     """The samples of x in `band` (low, high [Hz]) alone, at about its width: those bins of one FFT, transformed back.
-    -> (samples, their rate, where their centre was [Hz])"""
+    -> (samples, their rate, where their center was [Hz])"""
     low, high = max(float(band[0]), -Fs/2), min(float(band[1]), Fs/2)
     X = fft(_whole(x))
     n = len(X)
@@ -138,7 +153,7 @@ def _within(x, Fs, band):
     s = max(m.bit_length() - 6, 0) # (a length whose transform is fast, as _whole's)
     m = (m >> s) << s
     if m < 64:
-        raise ValueError(f"survey: the band {low:g} to {high:g} Hz holds too few bins to look at")
+        raise ValueError(_s.survey_the_band_to_hz_holds(low=low, high=high))
     k = int(round(0.5*(low + high)*n/Fs))
     off = np.rint(np.fft.fftfreq(m)*m).astype(np.int64)
     return (ifft(X[(k + off) % n])*(m/n)).astype(np.complex64), m*Fs/n, k*Fs/n

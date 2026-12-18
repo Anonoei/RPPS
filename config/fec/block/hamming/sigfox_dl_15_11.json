@@ -1,0 +1,21 @@
+{
+  "type": "linear",
+  "comment": "Sigfox downlink Hamming (15,11), the 11 data bits first and the 4 parity bits after them",
+  "ref": "Jeija/librenard a32548e564 (src/bch_15_11.c)",
+  "tags": ["sigfox"],
+  "n": 15,
+  "k": 11,
+  "p": [
+    [1, 1, 0, 0],
+    [0, 1, 1, 0],
+    [0, 0, 1, 1],
+    [1, 1, 0, 1],
+    [1, 0, 1, 0],
+    [0, 1, 0, 1],
+    [1, 1, 1, 0],
+    [0, 1, 1, 1],
+    [1, 1, 1, 1],
+    [1, 0, 1, 1],
+    [1, 0, 0, 1]
+  ]
+}

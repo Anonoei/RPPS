@@ -130,7 +130,7 @@ py::array_t<cf32> ifft_bins(carray<cf32> X_a, carray<std::int64_t> bins_a, carra
 
 // The strongest line of z = unit(y)^M over each window y[starts[w] .. + n), zero padded to N points: what a carrier's
 // acquisition is made of (rpps/sync/phase/mpower.py). -> (frequency in cycles a symbol, within 1/(2M); sum_i z_i turned back
-// by that line about the window's centre; sum |z|). The power is by squaring, a zero stays zero, the peak a parabola's
+// by that line about the window's center; sum |z|). The power is by squaring, a zero stays zero, the peak a parabola's
 template <typename C>
 py::tuple mth_power_peaks(carray<C> y_a, carray<std::int64_t> starts_a, long long n, int M, long long N, double max_frequency,
                           int threads) {

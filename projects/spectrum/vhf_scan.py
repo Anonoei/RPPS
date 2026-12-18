@@ -3,11 +3,11 @@
     python projects/spectrum/vhf_scan.py                       # 108-470 MHz, 3 s per 16 MHz tile
     python projects/spectrum/vhf_scan.py --lo 118M --hi 137M --seconds 10     # aviation voice band, longer
     python projects/spectrum/vhf_scan.py --lo 144M --hi 148M --keep captures/ # amateur 2 m; keep the tile captures
-    python projects/spectrum/vhf_scan.py --files "captures/vhf_{}.cf32" --lo 144M --hi 160M --cf 152M   # analyse a saved tile
+    python projects/spectrum/vhf_scan.py --files "captures/vhf_{}.cf32" --lo 144M --hi 160M --cf 152M   # analyze a saved tile
 
 For each 16 MHz tile (20 MS/s, the HackRF's DC spike masked, tile edges dropped) the gain is the highest on a ladder that does not clip. The capture is turned into a spectrogram with
 12.5 kHz channel bins and 10 ms frames; per channel bin: the noise floor is the median power over all bins and frames of the tile, a frame is *active* when the bin is more than 8 dB above it,
-duty = fraction of active frames, level = the strongest excess. Adjacent active bins are merged into one channel (voice channels are 12.5-25 kHz wide) and its centre refined.
+duty = fraction of active frames, level = the strongest excess. Adjacent active bins are merged into one channel (voice channels are 12.5-25 kHz wide) and its center refined.
 AM or FM: for the strongest channels the channel is extracted (mix, 16 kHz low-pass) and the envelope's coefficient of variation during active frames is measured: constant-envelope
 modulations (FM, FSK, GMSK, C4FM) give ~0.05, voice AM (aviation, 118-137 and 225-400 MHz) gives 0.3 or more.
 The HackRF's own spurs at multiples of 20 MHz are removed. Labels come from the allocation and channel tables in this file (North America: FCC / ITU-R M.1084 marine channels, NOAA weather radio, FRS/GMRS/MURS,

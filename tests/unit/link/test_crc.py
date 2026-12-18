@@ -1,11 +1,11 @@
-"""The CRC catalogue: check values, any width and length, masks"""
+"""The CRC catalog: check values, any width and length, masks"""
 import numpy as np
 import pytest
 
 import rpps as rp
 from support.signals import bits
 
-# Catalogue check values for b"123456789"
+# Catalog check values for b"123456789"
 CHECK = {
     "crc32_ieee": 0xCBF43926, "crc32_mpeg2": 0x0376E6E7,
     "crc32c": 0xE3069283, "crc32_bzip2": 0xFC891918, "crc16_kermit": 0x2189, "crc16_modbus": 0x4B37, "crc8_smbus": 0xF4,

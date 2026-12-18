@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.math import demap, settings
 from support.gpu import GPU, needs_gpu
 
+
 @needs_gpu
 @pytest.mark.parametrize("name", ("psk/qpsk", "psk/8psk", "qam/16qam"))
 @pytest.mark.parametrize("maxlog", (False, True))

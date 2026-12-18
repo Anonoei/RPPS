@@ -20,22 +20,26 @@ A config/sequence/<group>/<name>.json is one of:
     {"type": "pattern", "segments": [...]}                    known waveforms on a time-frequency grid that a search
                                                                    looks for (rpps.sequence.pattern): a Pattern
     {"type": "repeated", "n_fft": 1024, "copies": [...]}        a preamble of frequency-shifted repetitions that carries
-                                                                   signalling (rpps.sequence.repeated): a Repeated
+                                                                   signaling (rpps.sequence.repeated): a Repeated
 Complex sequences are computed: `rp.sequence.zadoff_chu(u, N, shift)` (rpps.sequence.zc), the CAZAC roots of LTE and NR
-(PSS, PRACH, SRS, uplink DM-RS); a "zc" definition names one, as a preamble a profile's `sync frame` step finds.
+(PSS, PRACH, SRS, uplink DM-RS); a "zc" definition names one, as a preamble a profile's `sync find_word` step finds.
 Any value can be a load-time parameter ("params", then {"param": ...} / {"expr": ...}). Chip rates are in "rate" (chips/s).
 """
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
 from . import lfsr
-from .recurrence import Recurrence
-from .code import Code, LOADERS as _CODES
-from .waveforms import Waveforms, tones, chirp, cyclic, walsh, phased, LOADERS as _SETS
-from .word import Word
-from .zc import zadoff_chu, ZadoffChu
-from .pattern import Pattern
-from .repeated import Repeated
+from .code import LOADERS as _CODES
+from .code import Code
 from .compose import Composed
+from .pattern import Pattern
+from .recurrence import Recurrence
+from .repeated import Repeated
+from .waveforms import LOADERS as _SETS
+from .waveforms import Waveforms, chirp, cyclic, phased, tones, walsh
+from .word import Word
+from .zc import ZadoffChu, zadoff_chu
+
+_s = _strings.of(__name__)
 
 def _load(name, obj):
     t = obj.get("type")
@@ -55,7 +59,7 @@ def _load(name, obj):
         return Pattern.load(name, obj)
     if t == "repeated":
         return Repeated.load(name, obj)
-    raise ConfigError(f"sequence {name}: no type {t!r} (have recurrence, word, zc, pattern, repeated, {', '.join([*_CODES, *_SETS])})")
+    raise ConfigError(_s.sequence_no_type_have_recurrence_word(name=name, t=t, join_codes_sets=', '.join([*_CODES, *_SETS])))
 
 # ---- the keys these definitions take (rpps._config.Key), checked when one loads
 
@@ -65,9 +69,9 @@ _SET = {"rate": "float chips a second", "rotate": "float|list degrees", "map": "
 _config.declare_definition("sequence", {"sequences": "list! recurrences", "skip": "int bits left out at the start", "group": "int outputs reversed within each group of this many"}, "recurrence")
 _config.declare_definition("sequence", {"root": "int! the root", "length": "int! the length", "shift": "int cyclically advanced by",
     "drop": "int an element left out"}, "zc")
-_config.declare_definition("sequence", {"length": "int! values", "symbols": "str! the expression", "parts": "dict binary sequences the expression uses",
+_config.declare_definition("sequence", {"length": "int! values", "symbols": "str the expression", "parts": "dict binary sequences the expression uses",
     "values": "dict the numbers it uses", "let": "dict names worked out in order",
-    "imag": "str the quadrature part's expression"}, "compose")
+    "imag": "str the quadrature part's expression", "bits": "str instead of symbols: the bits, for words a frame counter runs through"}, "compose")
 _config.declare_definition("sequence", {"word": "int|str! the word", "bits": "int its length", "order": "str{msb,lsb} bit order"}, "word")
 _config.declare_definition("sequence", {**_SET, "chips": "str|list! the chips"}, "chips")
 _config.declare_definition("sequence", {**_SET, "sequences": "list! the waveforms"}, "set")

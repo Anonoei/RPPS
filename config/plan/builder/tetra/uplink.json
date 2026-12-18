@@ -1,0 +1,42 @@
+{
+  "comment": [
+    "TETRA's uplink from its downlink: the access assignment (ACCESS-ASSIGN) of every downlink slot says who may use",
+    "the same-numbered uplink slot, which is two slots later.",
+    "Feed it profile/tetra/downlink's messages (or downlink_f's). In frame 18 the header means something else (a",
+    "traffic usage marker is in field 1): the frame is counted from the synchronization bursts' SYNC PDUs, and until",
+    "one is heard every frame is read as frames 1 to 17"
+  ],
+  "ref": "ETSI EN 300 392-2 V3.8.1 21.4.7.2, 9.3.9",
+  "tags": ["tetra"],
+  "clock": 27000000.0,
+  "follow": {
+    "kind": ["aach", "aach_sync"],
+    "slot": 0.014166666666666666,
+    "slots": 4,
+    "delay": 2,
+    "at": -0.0007777777777777777,
+    "symbol_rate": 18000.0,
+    "bw": 25000.0,
+    "when": [
+      {
+        "if": "tn >= 0 and tn//4 % 18 == 17 and header == 3 and field1 > 3",
+        "owner": "field1",
+        "fields": {"access": "common and assigned"}
+      },
+      {"if": "tn >= 0 and tn//4 % 18 == 17 and header == 3", "fields": {"access": "common and assigned"}},
+      {"if": "header == 3 and field2 > 3", "owner": "field2", "fields": {"access": "traffic"}},
+      {"if": "header == 2", "fields": {"access": "assigned"}},
+      {"if": "header == 1", "fields": {"access": "common and assigned"}},
+      {"if": "header == 0", "fields": {"access": "common"}}
+    ],
+    "count": {
+      "kind": "bsch",
+      "value": "4*(18*(multiframe - 1) + frame_number - 1) + timeslot",
+      "every": 0.014166666666666666,
+      "mod": 4320,
+      "as": "tn",
+      "else": -1
+    },
+    "frame": true
+  }
+}

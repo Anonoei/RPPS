@@ -7,6 +7,7 @@ import pytest
 import rpps as rp
 from support.lmr import dmr_bursts, field_bits, fm4, lead_levels
 
+
 def _receive(name, x, block):
     rx, msgs = rp.profile.load(name).rx(), []
     for blk in rp.source.Memory(x, Fs=48000, sps=10)(block):
@@ -84,7 +85,7 @@ def p25p2_thirds(rng, duids):
     """(samples at 8 a symbol, thirds' `slot` fields): 4 slots of 180 symbols a third, the information ISCH of slot
     0, 4, 8 before each (its second half in the slot), each slot's DUID codeword in its four dibits"""
     prof = rp.profile.load("p25/phase2")
-    words = next(s for s in prof.obj["steps"] if s.get("sync") == "frame")["sequences"]
+    words = next(s for s in prof.obj["steps"] if s.get("sync") == "find_word")["words"]
     code = rp.code.load("block/linear/p25p2_duid").encoder
     bits, slots = [rng.integers(0, 2, 400).astype(bool)], []
     for n, four in enumerate(duids):
@@ -140,9 +141,10 @@ def test_p25_channel_follows_the_phase(rng, block):
 def test_a_followed_param_is_not_written_into_the_demod():
     """identify found one phase: the receiver is left free to find the other"""
     from types import SimpleNamespace
+
     from rpps.analysis.identify.capture._result import SignalID
     q = SimpleNamespace(signal=SimpleNamespace(mid=1e3, width=12e3, Fs=1e6), profile_name="p25/channel",
-                        profile_params={"phase": "4800"}, inverted=False, fec=None, det=None)
+                        profile_params={"phase": "4800"}, inverted=False, _inverted=False, fec=None, det=None)
     assert SignalID.demod.fget(q)["params"] == {}
 
 def test_a_short_p25_signal_is_still_a_candidate():
@@ -153,4 +155,13 @@ def test_a_short_p25_signal_is_still_a_candidate():
 def test_inline_sync_words_count():
     """identify names a profile by its sync words alone: words written in the step count as named ones do"""
     from rpps.analysis.identify.capture._framed import _sync_words
-    assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["frame"]
+    assert _sync_words(rp.profile.load("p25/phase2").obj["steps"]) == ["fs"]
+
+
+@pytest.mark.parametrize("off", [-1000.0, 1000.0])
+def test_p25_off_frequency(rng, off):
+    """A carrier off frequency is a constant on the discriminator's output: the sync word's fit takes it off"""
+    levels, sent = p25_tsdus(rng)
+    x = np.asarray(fm4(levels, 0.25, rng))
+    msgs = _receive("p25/tsdu", (x*np.exp(2j*np.pi*off/48e3*np.arange(len(x)))).astype(np.complex64), 4096)
+    assert [m.crc_ok for m in msgs if m.kind == "tsbk"] == [True]*len(sent)

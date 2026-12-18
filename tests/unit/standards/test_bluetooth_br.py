@@ -4,8 +4,9 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.bluetooth import SPS, access_code, acl, crc16, dh1, fec23, ev, fhs, hv, gfsk, header, hec, whiten
+from support.bluetooth import SPS, access_code, acl, crc16, dh1, ev, fec23, fhs, gfsk, header, hec, hv, whiten
 from support.radio_tx import lsb
+
 
 def receive(x, block=1 << 20, **params):
     rx, st, msgs = rp.profile.load("btbr/header", **params).rx(), None, []
@@ -27,7 +28,7 @@ def test_the_access_code_is_the_specs(lap, pre, sync, trail):
     assert word == (pre << 68) | (sync << 4) | trail
     # the profile derives the same word (its sync step's word is what it searches for)
     p = rp.profile.load("btbr/header", lap=lap)
-    assert next(st.spec["word"] for st in p.steps if st.kind == "delimit") == word & (1 << 68) - 1 # (the burst's first bit may be lost: the word starts at the sync word)
+    assert next(st.spec["word"] for st in p.steps if st.kind == "find_word") == word & (1 << 68) - 1 # (the burst's first bit may be lost: the word starts at the sync word)
 
 def test_the_hec_and_header_are_the_specs():
     for uap, data, octal in ((0x00, 0x123, "770007007070000777"), (0x47, 0x123, "770007007007700000"), (0x47, 0x11f, "777770007007007000")):
@@ -210,6 +211,7 @@ def test_an_extended_synchronous_packet_and_the_profile_that_transmits_it(packet
 
 from support.bluetooth import edr_burst, edr_payload
 
+
 def receive_edr(x, block=1 << 20, **params):
     rx, st, msgs = rp.profile.load("btbr/edr", **params).rx(), None, []
     for i in range(0, len(x), block):
@@ -254,6 +256,7 @@ def test_one_capture_gives_the_header_and_the_edr_payload():
 
 from support.bluetooth import edr_ev_payload
 
+
 @pytest.mark.parametrize("mod", [2, 3])
 def test_edr_a_blind_clock_is_found_by_the_crc(mod):
     data = bytes(range(5, 55))
@@ -271,6 +274,7 @@ def test_an_edr_esco_payload_of_any_length(mod, limit, n):
 
 from support.bluetooth import aux1
 
+
 @pytest.mark.parametrize("n", [0, 1, 13, 29])
 def test_an_aux1_packet_has_no_crc_and_is_taken_by_its_length(n):
     data = list(range(100, 100 + n))
@@ -281,6 +285,7 @@ def test_an_aux1_packet_has_no_crc_and_is_taken_by_its_length(n):
     assert len(ok) == 1 and list(ok[0].fields["payload"]["data"]) == data and ok[0].fields["type"] == 9
 
 from support.bluetooth import dv
+
 
 @pytest.mark.parametrize("n", [0, 1, 5, 9])
 @pytest.mark.parametrize("block", [1 << 20, 1009])

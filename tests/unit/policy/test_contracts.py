@@ -7,6 +7,7 @@ from rpps import _config
 from rpps.base.types import Category, Rep
 from rpps.errors import StreamError
 
+
 def defs(domain):
     """(category/group, name) of every definition in a config domain"""
     return [(cat, n) for cat, names in _config.ls(domain).items() for n in names]
@@ -81,6 +82,9 @@ CODES = [(d, c, n) for d in ("fec", "interleave") for c, n in defs(d)]
 def test_code_contract(domain, cat, name):
     code = load(domain, cat, name)
     assert code.CATEGORY == Category.CODE
+    if getattr(code.encoder, "of_symbols", False): # (an interleaver whose definition says its units are symbols)
+        assert code.takes(True) == code.takes(False) == {Rep.DATA, Rep.CHANNEL, Rep.SYMBOLS}
+        return
     assert code.takes(True) == {Rep.DATA, Rep.CHANNEL} and code.takes(False) == {Rep.CHANNEL, Rep.DATA}
     with pytest.raises(StreamError):
         symbols() / code

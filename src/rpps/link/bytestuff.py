@@ -1,7 +1,10 @@
 import numpy as np
 
+from .. import _strings
 from ..code.types.code_type import CodeType
 from ._flagged import FlaggedStream
+
+_s = _strings.of(__name__)
 
 class bytestuff(CodeType, FlaggedStream):
     """Byte-stuffed framing (SLIP, KISS, asynchronous PPP): a flag byte between frames, and an escape byte before any
@@ -27,7 +30,7 @@ class bytestuff(CodeType, FlaggedStream):
             self.escapes = {int(k): int(v) for k, v in (escapes or {flag: flag ^ 0x20, escape: escape ^ 0x20}).items()}
         self.unescape = {v: k for k, v in self.escapes.items()}
         if self.flag not in self.escapes or self.escape not in self.escapes:
-            raise ValueError("byte stuffing: the flag and the escape byte must both be escaped")
+            raise ValueError(_s.byte_stuffing_the_flag_and_the())
 
     def _bits(self, data):
         return np.unpackbits(np.frombuffer(bytes(data), np.uint8), bitorder="little" if self.refin else "big")
@@ -49,9 +52,24 @@ class bytestuff(CodeType, FlaggedStream):
         out.append(self.flag)
         return bytes(out)
 
-    def encode(self, frames, idle=0, lead=0):
+    def encode(self, frames, idle=0, lead=0, state=None):
         """Bits of the frames, `idle` + `lead` flags before them"""
         return self._bits(bytes([self.flag])*(idle + lead) + b"".join(self.frame(f) for f in frames)).astype(bool)
+
+    def flags(self, n):
+        """n flag bytes as sent: what a transmitter sends with no frame to send (back-to-back flags are empty frames)"""
+        return self._bits(bytes([self.flag])*int(n)).astype(bool)
+
+    def bare(self, frames):
+        """The bits of the frames as they follow one another (see `hdlc.bare`)"""
+        return self._bits(b"".join(self.frame(f) for f in frames)).astype(bool)
+
+    def start(self, lead=0):
+        """What a transmission begins with: `lead` flags (this framing has no training and no idle flags of its own)"""
+        return self.flags(lead)
+
+    def end(self):
+        return self.flags(0)
 
     def _flags(self, raw):
         return np.nonzero(np.frombuffer(raw, np.uint8) == self.flag)[0]

@@ -31,12 +31,14 @@ import functools
 
 import numpy as np
 
-from ... import _effort
-from .code_type import CodeType, register, as_llr, word_errors
-from .polar import encode_u, scl
+from ... import _cache, _effort, _strings
+from .code_type import CodeType, as_llr, register, word_errors
 from .layout import KNOWN
+from .polar import encode_u, scl
 
-@functools.lru_cache(maxsize=None)
+_s = _strings.of(__name__)
+
+@_cache.cached("SMALL")
 def _table(name):
     from ... import _config
     return [r[1] for r in _config.read(_config.find("table", name))["rows"]]
@@ -49,7 +51,7 @@ def input_pattern(K, table):
     """Pi(k) of the input interleaver for K bits (5.3.1.1), from the table `table`"""
     p = _table(table)
     if K > len(p):
-        raise ValueError(f"polar_rm: the input interleaver takes up to {len(p)} bits, not {K}")
+        raise ValueError(_s.polar_rm_the_input_interleaver_takes(len_p=len(p), k=K))
     return np.array([v - (len(p) - K) for v in p if v >= len(p) - K], np.int64)
 
 def code_size(K, E, nmax):
@@ -90,9 +92,9 @@ class polar_rm(CodeType):
         self.width = 0 if crc is None else crc.width
         self.free = bool(free)
         if self.free and crc is None:
-            raise ValueError("polar_rm: a free mask is the CRC's: it needs a crc")
+            raise ValueError(_s.polar_rm_a_free_mask_is())
         if self.K > self.E or self.K <= self.width:
-            raise ValueError(f"polar_rm: K {self.K} needs E >= K and more than the {self.width} CRC bits")
+            raise ValueError(_s.polar_rm_k_needs_e_k(k=self.K, width=self.width))
         n = code_size(self.K, self.E, self.nmax)
         N = self.N = 1 << n
         self.J = subblock(N, tables["subblock"])
@@ -107,9 +109,9 @@ class polar_rm(CodeType):
                 frozen_tmp |= set(self.J[self.E:].tolist())
         self.pc_n, self.pcwm = int(pc), int(pcwm)
         if not 0 <= self.pcwm <= self.pc_n:
-            raise ValueError(f"polar_rm: {self.pcwm} minimum-weight parity bits of {self.pc_n}")
+            raise ValueError(_s.polar_rm_minimum_weight_parity_bits(pcwm=self.pcwm, pc_n=self.pc_n))
         if self.K + self.pc_n > self.E:
-            raise ValueError(f"polar_rm: K {self.K} and {self.pc_n} parity bits do not fit E {self.E}")
+            raise ValueError(_s.polar_rm_k_and_parity_bits(k=self.K, pc_n=self.pc_n, e=self.E))
         qi = [q for q in Q if q not in frozen_tmp][-(self.K + self.pc_n):] # (least to most reliable)
         pcpos = qi[:self.pc_n - self.pcwm]
         if self.pcwm:
@@ -137,7 +139,7 @@ class polar_rm(CodeType):
             crc = _config.load_ref(obj["crc"]).encoder
         tables = obj.get("tables") or {}
         if set(tables) != {"sequence", "interleaver", "subblock"}:
-            raise ValueError("polar_rm: \"tables\" names the \"sequence\", \"interleaver\" and \"subblock\" tables")
+            raise ValueError(_s.polar_rm_tables_names_the_sequence())
         return cls(log, obj["K"], obj["E"], tables, obj.get("nmax", 9), obj.get("interleave", True), obj.get("bil", False), crc,
                    obj.get("ones", 0), obj.get("list", 8), obj.get("mask", 0), obj.get("free", False), obj.get("pc", 0), obj.get("pcwm", 0))
 

@@ -1,12 +1,15 @@
 """Every piece of mutable state: the config paths and selections in force, and the caches. Others read and rebind it here (rpps._config)"""
-from pathlib import Path
 import contextvars
 import os
 import threading
 import warnings
-from .. import _env
+from pathlib import Path
+
+from .. import _env, _strings
 from ..errors import ConfigError, ConfigWarning
-from .common import BUILTIN, KEEP, _NAME
+from .common import _NAME, BUILTIN, KEEP
+
+_s = _strings.of(__name__)
 
 _NAMES: dict = {} # str(directory) -> the name it was given (else its folder's)
 
@@ -19,13 +22,13 @@ def _env_paths(text):
             _NAMES[str(Path(rest))] = _check_name(name)
             entry = rest
         if not Path(entry).is_dir(): # (a misspelling finds nothing, and with the shipped ones left out says nothing else)
-            warnings.warn(f"$RPPS_CONFIG: {entry} is not a folder: there are no definitions to read in it", ConfigWarning)
+            warnings.warn(_s.rpps_config_is_not_a_folder(entry=entry), ConfigWarning)
         out.append(Path(entry))
     return out
 
 def _check_name(name):
     if not _NAME.fullmatch(str(name)) or str(name) == BUILTIN:
-        raise ConfigError(f"{name!r} is not a config path's name (letters, digits, _ - .; {BUILTIN!r} is the shipped one's)")
+        raise ConfigError(_s.is_not_a_config_path_s(name=name, builtin=BUILTIN))
     return str(name)
 _EXTRA: list = _env_paths(_env.get("RPPS_CONFIG", ""))
 _SHIPPED = _env.get("RPPS_CONFIG_SHIPPED", "1").strip().lower() not in ("0", "false", "no", "off")
@@ -57,6 +60,8 @@ def search_memo():
     return _PROCESS
 _ENV_CACHE = _env.get("RPPS_CONFIG_CACHE", "0").strip().lower()
 _FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
+if _ENV_CACHE in ("1", "true", "yes", "on"): # (memory only: deprecated, as config_cache(True))
+    warnings.warn(_s.config_cache_in_memory_is_not_needed(), DeprecationWarning, stacklevel=2)
 _DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
 _AUTO = _env.get("RPPS_CONFIG_CACHE") is None # A built snapshot is used without being asked for
 _PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen

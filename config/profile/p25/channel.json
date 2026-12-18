@@ -8,6 +8,14 @@
   ],
   "ref": "TIA-102.BAAA-A 7, 8, 9",
   "tags": ["p25-phase1", "p25-phase2"],
+  "link": {
+    "access": ["fdma", "tdm", "tdma"],
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "receive_only": "it follows a trunked channel of either phase: p25/tsdu transmits phase 1",
   "requires": {
     "baud": "4800 if phase == '4800' else 6000",
@@ -24,7 +32,7 @@
         "no gate, the phase alone, tracked)"
       ],
       "min_symbols": 256,
-      "window": 0,
+      "window_s": 0,
       "clock": false,
       "gate": 0
     }
@@ -51,7 +59,7 @@
   "detect": {
     "params": ["phase"],
     "window": 19200,
-    "accept": {"est": "frame.frames", "min": 2},
+    "accept": {"est": ["fs.frames", "isch.frames"], "min": 2},
     "lost": {"windows": 2, "unchecked": true, "rewind": true}
   }
 }

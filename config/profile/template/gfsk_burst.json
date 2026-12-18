@@ -15,39 +15,23 @@
     "rate": {"default": 1000000.0, "type": "float", "comment": "bit/s"},
     "h": {"default": 0.5, "type": "float", "comment": "modulation index (deviation = h*rate/2)"},
     "word": {
-      "default": 11333076,
-      "type": "int",
-      "comment": "preamble and sync word as one integer (0xACAF54: 24 bits, an alternating preamble then a sync word)"
-    },
-    "word_bits": {"default": 24, "type": "int", "comment": "its length"}
+      "default": "0xACEDD4",
+      "type": "str",
+      "comment": "preamble and sync word, first bit sent first: 0x or 0b digits"
+    }
   },
   "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "2*rate", "min_bw": "bw/4", "min_samples": "Fs*300e-6"},
   "loopback": {"bytes": 20, "frames": 3},
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "0.7*rate"}, "transition": {"expr": "0.4*rate"}, "atten_db": 40},
-    {"sync": "burst", "factor": 6.0, "win": 8, "min_s": 6e-05, "max_s": 0.004, "gap_s": 0.0003},
+    {"sync": "burst", "min_s": 6e-05, "max_s": 0.004, "gap_s": 0.0003, "tune": {"factor": 6.0, "window_samples": 8}},
     {"wave": "fm", "h": {"param": "h"}},
-    {
-      "sync": "preamble",
-      "id": "ac_wave",
-      "name": "ac_wave",
-      "gate": 0.5,
-      "correct": true,
-      "word": {"param": "word"},
-      "bits": {"param": "word_bits"}
-    },
+    {"sync": "preamble", "id": "ac_wave", "gate": 0.5, "correct": true, "word": {"param": "word"}},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing", "method": "known", "anchor": "ac_wave"},
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {
-      "sync": "delimit",
-      "id": "ac",
-      "errors": 2,
-      "keep": true,
-      "word": {"param": "word"},
-      "bits": {"param": "word_bits"}
-    },
-    {"code": "marker", "id": "sync", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
+    {"sync": "find_word", "id": "ac", "errors": 2, "keep": true, "word": {"param": "word"}},
+    {"code": "insert", "id": "sync", "word": {"param": "word"}},
     {"link": "header", "id": "pdu", "name": "template_pdu"}
   ]
 }

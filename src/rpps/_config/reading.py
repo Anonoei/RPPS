@@ -1,13 +1,18 @@
 """A definition file read, and the variants a parent writes as rows of it (rpps._config)"""
-from pathlib import Path
 import json
 import re
+from pathlib import Path
+from typing import Any
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import _copy
 from .disk import _isfile, _snap
 
-def read_raw(path):
+_s = _strings.of(__name__)
+
+def read_raw(path) -> Any:
     """The definition in a file as written (no "extends" applied): what `fmt` formats and `save` writes. A variant (a row
     of its parent's "variants") as the child file it stands for: {"extends": <the parent>, <its columns>}"""
     v = _variant(path)
@@ -15,7 +20,7 @@ def read_raw(path):
         return json.loads(json.dumps(v[1]))
     raw = _json(path)
     if not isinstance(raw, dict):
-        raise ConfigError(f"{path}: a definition is a JSON object")
+        raise ConfigError(_s.a_definition_is_a_json_object(path=path))
     return raw
 
 def _prefetch(f):
@@ -78,19 +83,19 @@ def variants(f, raw):
         return {}
     if (not isinstance(v, dict) or set(v) - {"columns", "rows", "comment"} or not isinstance(v.get("columns"), list)
             or not v["columns"] or v["columns"][0] != "name" or not isinstance(v.get("rows"), list)):
-        raise ConfigError(f'{f}: "variants" takes {{"columns": ["name", ...], "rows": [[...], ...]}}')
+        raise ConfigError(_s.variants_takes(f=f))
     cols, out = v["columns"], {}
     for c in cols[1:]:
         if c in ("extends", "abstract", "base", "variants") or not all(c.split(".")):
-            raise ConfigError(f"{f}: variants: {c!r} is not a column a variant can set")
+            raise ConfigError(_s.variants_is_not_a_column_a(f=f, c=c))
     for row in v["rows"]:
         if not isinstance(row, list) or len(row) != len(cols):
-            raise ConfigError(f"{f}: variants: the row {row!r} does not have the {len(cols)} values of {cols}")
+            raise ConfigError(_s.variants_the_row_does_not_have(f=f, row=row, len_cols=len(cols), cols=cols))
         name = str(row[0]).lower()
         if not re.fullmatch(r"[a-z0-9_.\-]+", name) or name.startswith("."):
-            raise ConfigError(f"{f}: variants: {row[0]!r} is not a name (lowercase letters, digits, _ - .)")
+            raise ConfigError(_s.variants_is_not_a_name_lowercase(f=f, row=row[0]))
         if name in out or name == Path(f).stem.lower():
-            raise ConfigError(f"{f}: variants: {name!r} twice")
+            raise ConfigError(_s.variants_twice(f=f, name=name))
         child = {"extends": Path(f).stem}
         for c, x in zip(cols[1:], row[1:]):
             *head, last = c.split(".")
@@ -98,7 +103,7 @@ def variants(f, raw):
             for h in head:
                 at = at.setdefault(h, {})
                 if not isinstance(at, dict):
-                    raise ConfigError(f"{f}: variants: {c!r} goes inside {h!r}, which another column sets")
+                    raise ConfigError(_s.variants_goes_inside_which_another_column(f=f, c=c, h=h))
             at[last] = x
         out[name] = child
     return out
@@ -121,7 +126,7 @@ def _head(f):
         try:
             raw = _json(f, None if pre is None else pre[1])
             if not isinstance(raw, dict):
-                raise ConfigError(f"{f}: a definition is a JSON object")
+                raise ConfigError(_s.reading_a_definition_is_a_json_object(f=f))
         except ConfigError: # (every search reads every head: one file's mistake must not stop the others. Loading
             return {}        # that file, and `rpps check`, say what it is)
         current._RAW[key] = (mt, _copy(raw))
@@ -131,7 +136,7 @@ def _head(f):
         for name, child in kids.items():
             vf = f.parent / f"{name}.json"
             if _isfile(vf):
-                raise ConfigError(f"{f}: the variant {name!r} is also a file, {vf}")
+                raise ConfigError(_s.the_variant_is_also_a_file(f=f, name=name, vf=vf))
             current._VARIANTS[str(vf)] = (f, child)
         current._KIDS[key] = [str(f.parent / f"{name}.json") for name in kids]
         maps = {"maps": [[m.get("comment", ""), list(m["tags"])] for m in raw["maps"] if isinstance(m, dict) and m.get("tags")]} \

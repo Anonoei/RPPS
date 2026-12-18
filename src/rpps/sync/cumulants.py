@@ -15,13 +15,15 @@ C42 -2, QPSK -1, 8PSK -1 with C40 0, 16QAM -0.68, 64QAM -0.62, OFDM and noise 0.
 power (what the noise does not have) and compares; the share is an Es/N0.
 """
 import math
-from functools import lru_cache
+from typing import Any
 
 import numpy as np
 
+from .. import _cache
+
 FEATURES = (("C40", 4, 0), ("C42", 4, 2), ("C63", 6, 3), ("C80", 8, 0), ("C84", 8, 4))
 
-@lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _partitions(p):
     """Set partitions of range(p), as tuples of blocks"""
     def rec(items):
@@ -47,7 +49,7 @@ def _moment_table(x, p):
             M[a, b] = np.mean(pw[a]*pw[b].conj()) if b else np.mean(pw[a])
     return M
 
-@lru_cache(maxsize=None)
+@_cache.cached("SMALL")
 def _terms(p, q):
     """The moment-cumulant formula for C_pq, partitions with the same moments merged: ((coefficient, ((a, b), ...)), ...)"""
     conj = [i >= p - q for i in range(p)] # the last q factors are conjugated
@@ -81,7 +83,7 @@ def theory(points, features=FEATURES):
     pts = pts/np.sqrt(np.mean(np.abs(pts)**2))
     return measure(pts, features)
 
-@lru_cache(maxsize=256)
+@_cache.cached("TABLE")
 def _expected(points):
     """_vector(theory(points)), points as complex128 bytes: a candidate's values are computed once"""
     return _vector(theory(np.frombuffer(points, dtype=np.complex128)))
@@ -99,6 +101,7 @@ class Match:
     name; distance (weighted, of the phase-free cumulants); share (the signal's part of the power that fits best);
     esn0_db (from the share); values (measured, normalized by the signal power); expected (theory)"""
     __slots__ = ("name", "distance", "share", "esn0_db", "values", "expected")
+    name: Any; distance: Any; share: Any; esn0_db: Any; values: Any; expected: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -120,9 +123,8 @@ EXTRAS = (("16PSK", "PSK", 16), ("64QAM", "QAM", 64), ("256QAM", "QAM", 256), ("
 _CANDIDATES = {} # config search state -> candidates()
 
 def _candidates():
-    from .. import symbol
-    from .. import _config
-    from .acquire import candidates as configured # Late: acquire imports this module
+    from .. import _config, symbol
+    from .acquire import candidates as configured  # Late: acquire imports this module
     where = _config.state()
     out = _CANDIDATES.get(where)
     if out is None:

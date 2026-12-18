@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "Toyota (Pacific PMV-C210) tyre pressure sensor message: the sensor's number, a status bit, the pressure (quarter",
+    "psi, 28 is none), the temperature (degrees C + 40), seven status bits, the pressure again inverted, a CRC-8"
+  ],
+  "ref": "rtl_433 (tpms_toyota.c); checked on recordings",
+  "tags": ["tpms"],
+  "order": "msb",
+  "fields": [
+    {"name": "id", "bits": 32},
+    {"name": "status", "bits": 1},
+    {"name": "pressure", "bits": 8},
+    {"name": "temperature", "bits": 8},
+    {"name": "status2", "bits": 7},
+    {"name": "inverted", "bits": 8}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc8_tpms_toyota"}
+}

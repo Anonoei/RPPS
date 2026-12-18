@@ -1,7 +1,7 @@
 {
   "comment": [
     "The 68 TPS carriers of DVB-T's 8K mode alone, as data:",
-    "for a branch that reads the transmission parameter signalling (the same differentially coded bit on each, a bit a",
+    "for a branch that reads the transmission parameter signaling (the same differentially coded bit on each, a bit a",
     "symbol)"
   ],
   "ref": "ETSI EN 300 744 V1.6.2 4.6, table 8",

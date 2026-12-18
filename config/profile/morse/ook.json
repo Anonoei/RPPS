@@ -8,6 +8,14 @@
   ],
   "ref": "ITU-R M.1677-1 Annex 1",
   "tags": ["morse"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["broadcast", "point-to-point"],
+    "adaptation": "fixed",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "dot": {
       "default": 0.06,
@@ -26,7 +34,7 @@
   "steps": [
     {"signal": "lowpass", "cutoff": {"expr": "bw/2"}, "transition": {"expr": "bw/2"}, "atten_db": 40},
     {"wave": "am", "alpha": null},
-    {"sync": "runs", "unit": [{"param": "dot_min"}, {"param": "dot_max"}]},
+    {"sync": "timing", "method": "runs", "unit": [{"param": "dot_min"}, {"param": "dot_max"}]},
     {"symbol": "constellation", "shape": "OOK"},
     {"code": "uncoded"},
     {"link": "text", "name": "morse", "end": null, "max": {"param": "max"}}

@@ -7,6 +7,7 @@ import rpps as rp
 from rpps import cli
 from rpps.errors import ConfigError
 
+
 def steps(nodes):
     """Every step of a chart, a branch's after it"""
     for s in nodes:
@@ -77,3 +78,20 @@ def test_the_command(capsys, tmp_path):
     assert cli.main(["graph", "ble/adv", "--html", str(page)]) == 0 and "<h1>profile/ble/adv</h1>" in page.read_text()
     assert cli.main(["graph", "ble/adv", "--mermaid"]) == 0 and "flowchart TD" in capsys.readouterr().out
     assert cli.main(["graph", "no/such"]) == 1
+
+def test_a_branch_is_under_the_one_its_select_reads():
+    c = rp.profile.chart("p25/channel")
+    split = c.data["steps"][-1]
+    hung = {b["name"]: (b["under"], b["if"]) for b in split["branches"]}
+    assert hung == {"nid": ("", ""), "tsbk": ("nid", "duid == 7"), "lc": ("nid", "duid == 5"), "ess": ("nid", "duid == 10"),
+                    "voice": ("nid", "duid == 5 or duid == 10")}
+    text = c.text()
+    then = text.index("then, by what nid read")
+    assert text.index("[nid]  always") < then < text.index("[tsbk]  if duid == 7")
+    assert "then, by what nid read" in c.mermaid() and "then, by what nid read" in c.html()
+
+def test_a_select_of_a_step_before_the_split_hangs_from_the_split():
+    split = rp.profile.chart("dmr/burst").data["steps"][-1]
+    hung = {b["name"]: (b["under"], b["if"]) for b in split["branches"]}
+    assert hung["csbk"] == ("slot", "dt == 3")
+    assert hung["data"][0] == "" and hung["data"][1].startswith("fs: word == ")

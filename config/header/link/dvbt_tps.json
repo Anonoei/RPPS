@@ -1,7 +1,7 @@
 {
   "type": "link",
   "comment": [
-    "DVB-T Transmission Parameter Signalling, bits s1 to s67 of an OFDM frame:",
+    "DVB-T Transmission Parameter Signaling, bits s1 to s67 of an OFDM frame:",
     "from the synchronization word (s0, the differential reference, is not in it) to the BCH parity.",
     "The parameters of s25 to s39 apply from the next super-frame (four frames)"
   ],

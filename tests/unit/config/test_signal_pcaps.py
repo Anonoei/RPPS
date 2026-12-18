@@ -3,6 +3,7 @@ import rpps as rp
 from rpps.cli import parser, streams
 from rpps.profile.receive import folder_name
 
+
 def test_folder_names_have_no_character_windows_refuses():
     name = folder_name(2, {"profile": "p25/channel", "offset": 1.4128e6}, 852e6)
     assert name == "2_+853.4128MHz_p25-channel"

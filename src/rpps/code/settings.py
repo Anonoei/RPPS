@@ -8,7 +8,6 @@ workers read this file. What never changes (a standard's numbers, a value a C++ 
 
 class bchgf: # rpps.code.types.bchgf
     CHUNK = 1 << 24 # Message bits encoded in one product: bounds the float copy of a long batch
-    CACHED = 4      # Parity blocks kept (k x (n-k) floats: 12-30 MB for a DVB-S2 frame), shared by every instance of a code
 
 class expr: # rpps.code.types.expr
     MAX_K = 16 # Message bits of a code decoded from its whole codebook (2^k words)
@@ -30,6 +29,9 @@ class rs_soft: # rpps.code.types.rs_soft
     LARGEST = 1024
     MAX_CHASE = 12  # 2^p patterns
     CEILING = 0.98  # The most likely a trial is to erase a symbol: even the worst one is sometimes kept
+
+class scrambler: # rpps.code.scram.scrambler
+    ADVERSE_CHUNK = 4096 # Bits a scrambler with an adverse state tries at once: made again from each inversion
 
 class sequential: # rpps.code.types.sequential
     MAX_OUTPUTS = 12 # Outputs per step: a table of 2^n branch metrics per step

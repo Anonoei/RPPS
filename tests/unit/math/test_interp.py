@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from rpps.math.interp import peak, parabolic_offset
+from rpps.math.interp import parabolic_offset, peak
 from rpps.math.prob import mixture_variance
 
 # --- shared maths -----------------------------------------------------------------------------------
@@ -21,7 +21,7 @@ def test_peak_finds_sub_bin_position(true):
 
 def test_peak_on_edges():
     spec = np.array([5.0, 1.0, 1.0, 1.0])
-    assert peak(spec) == (0, 0.0) # No neighbour on one side
+    assert peak(spec) == (0, 0.0) # No neighbor on one side
     k, d = peak(spec, circular=True) # The other end is its neighbour
     assert k == 0 and abs(d) <= 0.5
 

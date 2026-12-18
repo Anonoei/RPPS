@@ -19,32 +19,24 @@
     "rate": {"default": 3000.0, "type": "float", "comment": "chips/s"},
     "words": {"default": ["100", "110"], "comment": "the chips of a 0 and of a 1 (pulse distance: [\"10\", \"1000\"])"},
     "word": {
-      "default": 61644,
-      "type": "int",
-      "comment": "sync chips as one integer (0xF0CC: runs the pulses cannot make)"
-    },
-    "word_bits": {"default": 16, "type": "int", "comment": "its length"}
+      "default": "0xF0CC",
+      "type": "str",
+      "comment": "preamble and sync word, first bit sent first: 0x or 0b digits"
+    }
   },
   "requires": {"baud": "rate", "Fs": "baud*sps", "bw": "2*rate", "min_samples": "Fs*50e-3"},
   "defaults": {"agc": {"method": "peak", "target": 1.4142, "decay": 0.9995}},
   "loopback": {"bytes": 8, "frames": 3},
   "steps": [
-    {"sync": "burst", "factor": 6.0, "win": 64, "min_s": 0.002, "max_s": 0.5, "gap_s": 0.02},
+    {"sync": "burst", "min_s": 0.002, "max_s": 0.5, "gap_s": 0.02, "tune": {"factor": 6.0, "window_samples": 64}},
     {"wave": "am", "alpha": null},
     {"sync": "agc"},
     {"wave": "shape", "pulse": "rect/symbol"},
-    {"sync": "timing", "method": "preamble", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
+    {"sync": "timing", "method": "preamble", "word": {"param": "word"}},
     {"symbol": "constellation", "shape": "OOK"},
-    {
-      "sync": "delimit",
-      "id": "sync",
-      "errors": 1,
-      "keep": true,
-      "word": {"param": "word"},
-      "bits": {"param": "word_bits"}
-    },
-    {"code": "marker", "id": "start", "word": {"param": "word"}, "bits": {"param": "word_bits"}},
-    {"code": "surround", "id": "stop", "tail": {"word": 1, "bits": 1}},
+    {"sync": "find_word", "id": "sync", "errors": 1, "keep": true, "word": {"param": "word"}},
+    {"code": "insert", "id": "start", "word": {"param": "word"}},
+    {"code": "insert", "id": "stop", "tail": {"word": "0b1"}},
     {"code": "line", "id": "pulses", "name": "prefix", "words": {"param": "words"}},
     {"link": "header", "id": "pdu", "name": "template_pdu"}
   ]

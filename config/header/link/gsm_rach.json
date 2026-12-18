@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "GSM's channel request on the RACH: 8 bits (the establishment cause and a random reference, 44.018 9.1.8), sent",
+    "least significant first, and 6 parity bits with the cell's BSIC XORed on: a burst for another cell fails"
+  ],
+  "ref": "3GPP TS 44.018 9.1.8, TS 45.003 4.6.1",
+  "tags": ["gsm"],
+  "params": {"bsic": {"default": 0, "comment": "the cell's base station identity code, 8*NCC + BCC"}},
+  "order": "msb",
+  "fields": [{"name": "ra", "bits": 8, "order": "lsb"}],
+  "payload": "0",
+  "fcs": {"crc": "crc6_gsm_rach", "mask": {"param": "bsic"}}
+}

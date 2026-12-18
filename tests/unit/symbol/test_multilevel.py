@@ -5,6 +5,7 @@ import pytest
 import rpps as rp
 from rpps.errors import ConfigError, StreamError
 
+
 def mlc(iterations=0, **kw):
     """8PSK, natural (set partitioning) labels: a Hamming, a longer and an unequal-protection code, level by level"""
     c = rp.symbol.PSK(8, offset=0, mapping=list(range(8)))

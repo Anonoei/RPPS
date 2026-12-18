@@ -2,7 +2,7 @@
   "type": "pattern",
   "comment": [
     "WSPR's 162 symbols of 8192/12000 s, tones 12000/8192 Hz apart: symbol i is tone sync[i] + 2 data[i] about the",
-    "centre (-1.5 .. 1.5 symbol rates). Searched by the two tones each symbol may be (their powers add), the data",
+    "center (-1.5 .. 1.5 symbol rates). Searched by the two tones each symbol may be (their powers add), the data",
     "spans with the sync tone taken off: tone 0 or 2 left (2-FSK). The frequency found is the centre"
   ],
   "ref": "WSJT-X lib/wsprd/wsprsim_utils.c, wsprd.c",

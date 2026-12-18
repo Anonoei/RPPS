@@ -4,11 +4,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import events
+from .. import _strings, events
 from ..base.rpps import Stage
+from ..math.fft import fft
 from ..math.interp import parabolic_offset
 from .track import line_phasor
-from ..math.fft import fft
+
+_s = _strings.of(__name__)
 
 
 class ToneLock(Stage):
@@ -21,7 +23,7 @@ class ToneLock(Stage):
         real input:    2 x cos(h phase), a product detector at the harmonic (FM stereo: h = 2, the L-R subcarrier at 38 kHz)
 
     unit "baud": f0 (and `search`) are in cycles per symbol, scaled by the stream's symbol rate (Fs / sps): a pilot at
-    -1/4 is a vestigial sideband carrier below the channel's centre (rpps.wave.VSB).
+    -1/4 is a vestigial sideband carrier below the channel's center (rpps.wave.VSB).
     search: how far either side of f0 the tone may be at the start (None: the loop pulls in by itself, within about
     Fs / (2 win)). Stretches of `acquire` samples (from the stream's start) are held and searched: the strongest line
     within the span (a zero-padded FFT), `found` times the median power there or more, sets the oscillator's frequency
@@ -37,11 +39,11 @@ class ToneLock(Stage):
     def __init__(self, f0, win=16384, kp=0.4, ki=0.05, harmonic=1, min_level=0.0, lock_level=0.0, lock_err=0.5,
                  min_part=0.25, history=4096, unit="Hz", search=None, acquire=65536, found=30.0):
         if win < 1:
-            raise ValueError("ToneLock: win is at least one sample")
+            raise ValueError(_s.at_least(what="ToneLock: win", least=1, got=win))
         if unit not in ("Hz", "baud"):
-            raise ValueError(f"ToneLock: unit is \"Hz\" or \"baud\" (cycles a symbol), not {unit!r}")
+            raise ValueError(_s.tonelock_unit_is_hz_or_baud(unit=unit))
         if search is not None and (search <= 0 or acquire < 16):
-            raise ValueError("ToneLock: search is a span above 0, acquire at least 16 samples")
+            raise ValueError(_s.tonelock_search_is_a_span_above())
         self.unit, self.search, self.acquire = unit, None if search is None else float(search), int(acquire)
         self.found = float(found)
         self.f0, self.win, self.kp, self.ki, self.harmonic = float(f0), int(win), kp, ki, harmonic

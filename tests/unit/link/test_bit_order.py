@@ -8,6 +8,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def air(octets):
     """Octets as the standards send them: each least significant bit first"""
     return np.unpackbits(np.frombuffer(bytes(octets), np.uint8), bitorder="little").astype(bool)
@@ -15,14 +16,14 @@ def air(octets):
 def test_ble_adv_pdu_bits_before_whitening():
     """Core 6.0 Vol 6 Part B 1.2: every field and each octet LSB first; 2.3: the 16-bit header (PDU type in the low 4 bits
     of the first octet, TxAdd bit 6, the length the second octet), the payload, then CRC-24 (init 0x555555) over both,
-    sent as the catalogue appends it (CRC-24/BLE: reflected, little-endian)"""
+    sent as the catalog appends it (CRC-24/BLE: reflected, little-endian)"""
     h = rp.link.load("header/ble_adv")
     payload = bytes.fromhex("0102030405060a0b") # AdvA 06:05:04:03:02:01 (LSB octet first), then an AD byte pair
     h.control(type=2, txadd=1)
     got = np.asarray((rp.Data(payload, flush=True) * h).data).astype(bool)
     pdu = bytes([2 | 1 << 6, len(payload)]) + payload
     crc = rp.link.load("crc/crc24_ble").encoder
-    assert crc.compute(b"123456789") == 0xC25A56 # the reveng catalogue's check value
+    assert crc.compute(b"123456789") == 0xC25A56 # the reveng catalog's check value
     assert np.array_equal(got, air(pdu + crc.compute(pdu).to_bytes(3, "little")))
     # Receive: the same bits give the payload back, as bytes most significant bit first
     h2 = rp.link.load("header/ble_adv")

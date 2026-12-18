@@ -1,5 +1,5 @@
 """Signal quality of recovered symbols: Es/N0, Eb/N0, EVM, measured once (`measure`), over a running window (`Track`)
-or on the stream (`Monitor`, a stage that publishes it); each symbol's error (`errors`) and an analyser's error summary
+or on the stream (`Monitor`, a stage that publishes it); each symbol's error (`errors`) and an analyzer's error summary
 (`summary`: EVM, MER, magnitude and phase error, IQ offset, gain imbalance, quadrature error)
 
 The symbols must be locked (timing, frequency, phase and gain corrected) so they sit on the constellation points.
@@ -18,7 +18,7 @@ constellation's kurtosis, no decisions; rpps.sync.detect scores each candidate a
   linearly modulated signal correlate (its spectral correlation at alpha = 1/T); noise doesn't. Where both copies carry
   signal (the roll-off's overlap) they are fully coherent whatever the pulse: per frequency (Sa - N0)(Sb - N0) = |C|^2,
   and one N0 is fitted to that over the overlap. Es is the folded spectrum over the signal's band less N0. The roll-off
-  (which bins are the overlap) comes from fitting an RRC's correlation shape, and is given too. Any colour of noise
+  (which bins are the overlap) comes from fitting an RRC's correlation shape, and is given too. Any color of noise
   outside the signal's band is irrelevant, and nothing but the symbol rate (searched +-2%) and independent symbols is
   assumed: a stream whose symbols aren't yet random (an interleaver filling from zero) reads low. Above about 15 dB
   the window's smoothing takes the coherence down and it reads low (17-19 at 20 dB), still high. None: no correlation
@@ -38,16 +38,19 @@ Measured (error mean / std in dB; cyclic and blind on 2048 symbols at 4 sps, rol
                                            / 0.7-1.3    / 0.2-0.6    / 0.1-0.3    / 0.1-0.2
     blind                     None         -0.2 / 0.3   -0.0 / 0.2   +0.0 / 0.1   +0.0 / 0.04  None, or 26-38 dB high
 """
-from functools import lru_cache
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 
-from ..math.prob import mixture_fit
-from ..base import Stage
-from . import settings
+from .. import _cache, _strings
 from .._sentinel import SENTINEL
+from ..base import Stage
 from ..math.fft import fft, ifft
+from ..math.prob import mixture_fit
+from . import settings
+
+_s = _strings.of(__name__)
 
 class Quality:
     """Es/N0, Eb/N0 and friends of a set of symbols (see `measure`)
@@ -89,7 +92,7 @@ def measure(y, points, bits=None, rate=1.0, sps=None):
     """
     y = np.asarray(y)
     if len(y) < 8:
-        raise ValueError("Need at least 8 symbols")
+        raise ValueError(_s.need_at_least_8_symbols())
     y, pts = fit_scale(y, points)
     _, var, near = mixture_fit(y, pts) # var per real axis
     esn0 = 10*np.log10(1/(2*var))
@@ -107,6 +110,7 @@ class SNR:
     periodic). dims: the signal's eigenvalues out of L (blind). beta: the fitted roll-off, sps: the samples a symbol the
     correlation was strongest at (cyclic). n: samples used."""
     __slots__ = ("snr_db", "esn0_db", "noise_var", "gain", "delay", "dims", "beta", "sps", "n")
+    snr_db: Any; esn0_db: Any; noise_var: Any; gain: Any; delay: Any; dims: Any; beta: Any; sps: Any; n: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -143,11 +147,11 @@ def from_sequence(y, ref, periodic=True, guard=2, sps=1.0):
     ref = np.asarray(ref, dtype=np.complex128)
     N = len(ref)
     if len(y) != N or N < 8:
-        raise ValueError(f"from_sequence needs y as long as ref (at least 8): {len(y)} and {N}")
+        raise ValueError(_s.from_sequence_needs_y_as_long(len_y=len(y), n=N))
     ref = ref/np.sqrt(np.mean(np.abs(ref)**2))
     if periodic:
         if 2*guard + 1 >= N//2:
-            raise ValueError(f"guard {guard} leaves too few noise lags in {N}")
+            raise ValueError(_s.guard_leaves_too_few_noise_lags(guard=guard, n=N))
         c = ifft(fft(y)*np.conj(fft(ref))) # c[k] = mean_n y[n] conj(ref[n - k])
         p = np.abs(c)**2
         k = int(np.argmax(p))
@@ -182,7 +186,7 @@ def _shifted_spectra(x, sps, nseg):
     return (np.fft.fftfreq(nseg)*sps, np.mean(np.abs(U)**2, axis=0), np.mean(np.abs(V)**2, axis=0),
             np.mean(U*np.conj(V), axis=0), K)
 
-@lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _templates(nseg, sps):
     """The correlation |E U V*|^2 at Es = 1 for each roll-off, after the window's smoothing, on the bins |f| < 1/2T"""
     M = nseg*_OVER
@@ -215,7 +219,7 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
     """Es/N0 of samples of one linearly modulated signal (RRC, any roll-off) from its spectral correlation at the symbol
     rate (see the module). None when there is no correlation to fit; esn0_db inf when N0 came out <= 0 (high SNR).
 
-    x: complex samples, the signal centred; sps: samples a symbol (more than 1.25). nseg: the Welch segment (default
+    x: complex samples, the signal centered; sps: samples a symbol (more than 1.25). nseg: the Welch segment (default
     about 32 bins a symbol rate). search / step: the cyclic frequency is looked for within +-search of 1/sps (relative)
     in these steps, the strongest correlation kept: a rate a few tenths of a percent off turns the two copies half a
     cycle apart over a segment and the correlation, and Es with it, fades (sps in the result: the rate it was found at)"""
@@ -253,7 +257,7 @@ def cyclic(x, sps, nseg=None, search=0.02, step=0.005):
 def blind(x, sps, L=32, max_samples=16384, flat=SENTINEL):
     """SNR of oversampled samples of one signal, from the band it leaves empty (see the module). None when it can't tell
 
-    x: complex samples, the signal centred; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
+    x: complex samples, the signal centered; sps: samples a symbol (at least 1.3). L: the window, eigenvalues of its
     covariance; max_samples: the most used. flat: how flat the noise eigenvalues must be (geometric over arithmetic mean)"""
     if flat is SENTINEL:
         flat = settings.quality.FLAT
@@ -287,7 +291,7 @@ def decide(y, points):
 
 class Errors:
     """Per symbol, against the nearest point (see `errors`): vector = y - ideal; evm_pct = |vector|, mag_pct = |y| - |ideal|
-    (both as a percentage of the constellation's rms, as a vector signal analyser normalises them); phase_deg = the
+    (both as a percentage of the constellation's rms, as a vector signal analyzer normalizes them); phase_deg = the
     angle from ideal to y [degrees] (0 where the ideal is the origin)"""
     __slots__ = ("ideal", "vector", "evm_pct", "mag_pct", "phase_deg")
     def __init__(self, ideal, vector, evm_pct, mag_pct, phase_deg):
@@ -308,7 +312,7 @@ def errors(y, points):
     return Errors(d, e, 100*np.abs(e)/rms, 100*(np.abs(y) - np.abs(d))/rms, ph)
 
 class Summary:
-    """A vector signal analyser's error summary of locked symbols (see `summary`)
+    """A vector signal analyzer's error summary of locked symbols (see `summary`)
 
     evm_rms_pct, evm_peak_pct (at symbol evm_peak_at); mer_db: ideal symbol power over error power; mag_err_rms_pct,
     phase_err_rms_deg; from a fit of the symbols as kI I + kQ Q + c on the ideal points' I and Q:
@@ -317,6 +321,8 @@ class Summary:
     None for a constellation on one line (BPSK, ASK). n: symbols"""
     __slots__ = ("evm_rms_pct", "evm_peak_pct", "evm_peak_at", "mer_db", "mag_err_rms_pct", "phase_err_rms_deg",
                  "iq_offset_db", "gain_imbalance_db", "quad_error_deg", "n")
+    evm_rms_pct: Any; evm_peak_pct: Any; evm_peak_at: Any; mer_db: Any; mag_err_rms_pct: Any; phase_err_rms_deg: Any
+    iq_offset_db: Any; gain_imbalance_db: Any; quad_error_deg: Any; n: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw[k])
@@ -332,11 +338,11 @@ class Summary:
 
 def summary(y, points):
     """EVM, MER, magnitude and phase error, IQ offset, gain imbalance and quadrature error of locked symbols y against
-    the nearest of `points` (Summary). Like an analyser, the decisions are the reference: at low SNR, where some are
+    the nearest of `points` (Summary). Like an analyzer, the decisions are the reference: at low SNR, where some are
     wrong, the errors read low"""
     y = np.asarray(y, dtype=np.complex128)
     if len(y) < 8:
-        raise ValueError("Need at least 8 symbols")
+        raise ValueError(_s.need_at_least_8_symbols())
     E = errors(y, points)
     d, e = E.ideal, E.vector
     k = int(np.argmax(E.evm_pct))
@@ -390,11 +396,11 @@ class Monitor(Stage):
     def step(self, y, st, meta):
         pts = self.points
         if pts is None:
+            from .acquire import candidates
             det = meta.det
             if det is None:
                 return y
             if st.mod != det.mod:
-                from .acquire import candidates
                 st.track, st.mod = None, det.mod
                 pts = candidates([det.mod])[det.mod]
             elif st.track is not None:

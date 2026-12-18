@@ -16,6 +16,14 @@
   ],
   "ref": "EN 302 307-2 V1.4.1 5.5.2-5.5.4",
   "tags": ["dvb-s2x"],
+  "link": {
+    "access": ["tdm", "scpc"],
+    "role": "forward",
+    "topology": ["broadcast", "star", "point-to-point"],
+    "adaptation": "per-frame",
+    "duplex": ["one-way", "fdd"],
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 4, "comment": "samples per symbol"},
     "walsh": {
@@ -35,10 +43,11 @@
   "loopback": {"bytes": 20},
   "steps": [
     {"wave": "shape", "pulse": {"param": "pulse"}},
-    {"sync": "timing", "method": "oerder_meyr", "window": 0, "min_symbols": 16384, "gate": 0},
+    {"sync": "timing", "method": "oerder_meyr", "tune": {"window_s": 0, "min_symbols": 16384, "gate": 0}},
     {
-      "sync": "frame",
-      "sequences": {
+      "sync": "find_word",
+      "id": "frame",
+      "words": {
         "index0": {
           "parts": [
             {"header": "dvbs2_pl", "values": {"s2x": 1, "modcod": 0, "short": 0, "pilots": 1}},
@@ -117,7 +126,7 @@
     {"symbol": "header", "id": "pls", "name": "dvbs2_pl", "read": false},
     {"symbol": "header", "id": "vlh", "name": "dvbs2x_vlsnr"},
     {
-      "symbol": "scramble",
+      "code": "scramble",
       "id": "plscram",
       "sequence": "dvbs2_pl",
       "offsets": [131972, 900],
@@ -127,10 +136,10 @@
     },
     {"sync": "carrier", "id": "phase", "method": "pilots", "layout": "dvbs2x/vlsnr_set1", "search": 0.0005},
     {"symbol": "pilots", "id": "pilots", "layout": "dvbs2x/vlsnr_set1"},
-    {"symbol": "scramble", "id": "pi2", "phases": [45, 135]},
+    {"code": "scramble", "id": "pi2", "phases": [45, 135]},
     {"symbol": "constellation", "id": "map", "name": "psk/bpsk"},
-    {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2x_vlsnr_medium_1_5"},
-    {"code": "block", "id": "bch", "name": "bch/dvbs2x_medium_1_5"},
+    {"code": "fec", "id": "ldpc", "name": "ldpc/dvbs2x_vlsnr_medium_1_5"},
+    {"code": "fec", "id": "bch", "name": "bch/dvbs2x_medium_1_5"},
     {"code": "scramble", "id": "bbscram", "name": "additive/dvbs2_bb"},
     {"link": "header", "id": "bbheader", "name": "dvbs2_bb"}
   ],

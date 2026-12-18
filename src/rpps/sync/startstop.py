@@ -12,18 +12,21 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .. import _strings
 from ..base import Stage
-from ..base.types import Rep
 from ..base.control import anchor
+from ..base.types import Rep
+
+_s = _strings.of(__name__)
 
 PARITY = (None, "even", "odd", "mark", "space")
 _SCALE = 2**20 # levels in fixed point: their running sums are exact, so a decision does not depend on the block cut
 
 def _settings(data, parity, stop, mark):
     if parity not in PARITY:
-        raise ValueError(f"parity is one of {PARITY}, not {parity!r}")
+        raise ValueError(_s.one_of(what="parity", choices=PARITY, got=parity))
     if int(data) < 1 or stop < 0.5 or mark not in (-1, 1):
-        raise ValueError("data bits are 1 or more, stop 0.5 bit times or more, mark +1 or -1 (the level of a 1)")
+        raise ValueError(_s.data_bits_are_1_or_more())
     return int(data), parity, float(stop), int(mark)
 
 # The parity bit by kind, from the count of ones
@@ -66,7 +69,7 @@ class StartStop(Stage):
     def step(self, samples, st, meta):
         T = self.sps or float(meta.sps)
         if not T >= 4:
-            raise ValueError(f"start-stop framing needs 4 or more samples a bit, not {T:g}")
+            raise ValueError(_s.start_stop_framing_needs_4_or(t=T))
         x = np.asarray(samples)
         x = x.real if x.dtype.kind == "c" else x
         if st.origin is None:
@@ -153,7 +156,7 @@ class StartStopTx(Stage):
 
     def step(self, samples, st, meta):
         if self.sps is None:
-            raise ValueError("start-stop transmit needs sps, samples a bit")
+            raise ValueError(_s.start_stop_transmit_needs_sps_samples())
         T = self.sps
         x = np.real(np.asarray(samples)) < 0
         d = np.concatenate((st.held, x))

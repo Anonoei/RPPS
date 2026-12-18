@@ -4,6 +4,7 @@ import pytest
 
 from rpps.signal.filters.impl.remez import remez
 
+
 def _amp(h, f, antisym):
     """Real amplitude response at frequencies f (fractions of fs) of a linear-phase filter"""
     n = len(h); c = (n - 1)/2

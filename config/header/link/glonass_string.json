@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "A GLONASS navigation string's 77 bits, the check bits taken off:",
+    "the idle bit, the string number and 72 bits of data"
+  ],
+  "ref": "GLONASS ICD L1, L2 edition 5.1 (2008) 4.3.3",
+  "tags": ["glonass"],
+  "framed": true,
+  "order": "msb",
+  "length": 77,
+  "payload": "length - 5",
+  "fields": [{"name": "idle", "bits": 1}, {"name": "string", "bits": 4}]
+}

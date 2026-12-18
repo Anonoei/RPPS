@@ -1,6 +1,7 @@
 """Domains: the resources there are (config/<domain>/...) and their loaders (rpps._config)"""
 from . import current
 
+
 class Domain:
     def __init__(self, name, loaders=None):
         self.name = name

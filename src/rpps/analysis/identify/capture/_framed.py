@@ -1,16 +1,16 @@
 """Frames found on timed symbols by a shipped profile, and a preamble's offset (rpps.analysis.identify.capture)"""
 import functools
 import json
+import math
 from collections import Counter, OrderedDict
-
-from ....profile.catalogue import lineage
-from ....sync.rolloff import measured_rolloff
 
 import numpy as np
 
-from ...survey import centre_band
 from .... import _work, events
+from ....profile.catalogue import lineage
+from ....sync.rolloff import measured_rolloff
 from ... import settings
+from ...survey import centre_band
 
 _BUILT: OrderedDict = OrderedDict() # (config state, name, params) -> (`_config.seen` of its definitions, the profile)
 
@@ -40,11 +40,26 @@ def _load(name, **params):
     memo[key] = prof
     return prof
 
+class Checks(dict):
+    """{step id: (passed, failed)}, and in `chance` {step id: passes noise would be expected to give} for the steps that
+    search many hypotheses (rpps.profile.search.Try)"""
+    def __init__(self, *args, chance=None):
+        super().__init__(*args)
+        self.chance = dict(chance or {})
+
+def _by_chance(passed, expected):
+    """Whether `passed` checks are no more than noise giving `expected` of them might (a Poisson tail)"""
+    term = below = math.exp(-expected)
+    for k in range(1, passed):
+        term *= expected/k
+        below += term
+    return passed > 0 and 1.0 - below > settings.framed.CHANCE
+
 def checks(messages, est=None):
     """{step id: (passed, failed)} of messages. Those with crc_ok True or False (None: no check); est: a stream's
     estimates, whose packet steps (rpps.link.packets) count their lengths meeting the frames' pointers ("aligned") or
     not ("misaligned"): that layer's check"""
-    out = {}
+    out = Checks()
     for m in messages:
         if m.crc_ok is None:
             continue
@@ -63,9 +78,12 @@ def evidence(chk, weak=(), searches=()):
     on the ones they pass); refuted when it failed settings.framed.REFUTED times and passed in under a tenth of them
     (frames this profile
     reads that aren't this profile's). weak: step ids whose pass proves nothing (`_weak`: a header code that reads
-    almost any word): they cannot verify, though failing can still refute. searches: step ids that look for what a frame may
+    almost any word): they cannot verify, though failing can still refute. Nor does a step verify on passes a search
+    of many hypotheses would give on noise (`Checks.chance`). searches: step ids that look for what a frame may
     not hold (`_searches`): they verify, but their misses refute nothing"""
-    ver = sorted(k for k, (p, f) in chk.items() if k not in weak and p >= settings.framed.VERIFIED and 10*p >= p + f)
+    chance = getattr(chk, "chance", {})
+    ver = sorted(k for k, (p, f) in chk.items() if k not in weak and p >= settings.framed.VERIFIED and 10*p >= p + f
+                 and not (k in chance and _by_chance(p, chance[k])))
     ref = sorted(k for k, (p, f) in chk.items() if k not in searches and f >= settings.framed.REFUTED and 10*p < p + f)
     return ver, ref
 
@@ -137,7 +155,7 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
     for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
         try: # (the definition alone says the preamble: a profile is built only where its own is found)
             obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
-            header = next((s.get("header") for s in obj["steps"] if s.get("sync") == "frame"), None)
+            header = (_symbol_sync(obj["steps"]) or {}).get("header")
             if header is None: # No frame sync, or one by a word (no header to read)
                 continue
             pre = symbol.load_header(header).preamble
@@ -165,6 +183,56 @@ def framed(raw, det, skip=6000, max_symbols=400000, min_headers=3, measured=None
                         {"verified": ver, "refuted": ref, "checks": chk}))
     # Verified steps first: DVB-S2 normal, ts, ule and mis share the PL header, and the layers past it tell them apart
     return rank(out)
+
+def worded(z, det, period, measured=None):
+    """The profile that syncs on a unique word, run on timed symbols z either way up: (name, params, inverted, evidence
+    as in framed), or None. A frame sync by a word has no header for `framed` to read, so something else says which
+    profiles are worth building:
+
+    period: a frame period found [symbols]. The profiles whose frame length it is a whole number of are run, and the one
+    whose own checks verify, none refuted, the most verified first, is the answer.
+    period None: no period to go by (frames that are all the same show none, nor do too few). The profiles whose word is
+    long (settings.framed.SYNC_BITS) are run, and the one that found it most often, every step that looks for it
+    settings.framed.SYNCS times or more, with none of its checks refuting it, is the answer (evidence "syncs": frames)"""
+    from .... import _config, profile
+    best = None
+    measured = {"mod": getattr(det, "mod", None), "rolloff": measured_rolloff(det), **(measured or {})}
+    z = (z/np.sqrt(np.mean(np.abs(z)**2))).astype(np.complex64)
+    for name, params in profile.candidates(baud=det.baud, input="baseband", measured=measured):
+        try:
+            obj = _config.resolve(_config.read(_config.find("profile", name)), params, f"profile/{name}")
+            step = _symbol_sync(obj["steps"])
+            if step is None or "header" in step or not ("word" in step or "words" in step):
+                continue
+            length = step.get("length")
+            if not isinstance(length, int) or length <= 0:
+                continue
+            if not _sync_words([step]) if period is None else period % length:
+                continue
+            prof = _load(name, **params)
+        except Exception: # One candidate that doesn't build isn't a reason to lose the others
+            continue
+        events.emit("trying", f"{name}: its " + ("unique word" if period is None else "frames are this long"))
+        for inverted in (False, True):
+            syncs = {}
+            got = _run(prof, np.conj(z) if inverted else z, syncs=syncs)
+            if got is None:
+                continue
+            ver, ref = evidence(got[1], _weak(prof), _searches(prof))
+            # Every step that looks for the word has to find it: a correlation over a few tens of symbols finds it in
+            # random data, the delimiter's bits do not
+            seen = min((syncs.get(k, 0) for k in _sync_words(prof.obj["steps"])), default=0)
+            if ref or not (ver or period is None and seen >= settings.framed.SYNCS):
+                continue
+            key = (len(ver), sum(n for n, _ in got[1].values()), seen, -len(lineage(name)))
+            if best is None or key > best[0]:
+                best = key, (name, params, inverted, {"verified": ver, "refuted": ref, "checks": got[1], "syncs": seen})
+            break
+    if best is None:
+        return None
+    ev = best[1][3]
+    events.emit("found", f"{best[1][0]}: " + (f"{', '.join(ev['verified'])} verify" if ev["verified"] else f"its unique word in {ev['syncs']} frames"))
+    return best[1]
 
 def _put_right(z, pre, inverted):
     """(inverted, symbols z for a profile whose preamble is `pre`, found that way round); (None, None) where it isn't"""
@@ -241,9 +309,23 @@ def _run(prof, z, Fs=None, sps=None, found=None, applied=(), syncs=None, quiet=N
         for k in _sync_words(prof.obj["steps"]):
             if isinstance(est.get(k), dict) and est[k].get("frames"):
                 syncs[k] = int(est[k]["frames"])
-    return heads, checks(msgs, est), produced(msgs, heads, est)
+    chk = checks(msgs, est)
+    for st in streams.values(): # (bursts each their own stream: their searches add up)
+        for k, e in st.est.items():
+            if isinstance(e, dict) and e.get("chance"):
+                chk.chance[k] = chk.chance.get(k, 0.0) + e["chance"]
+    return heads, chk, produced(msgs, heads, est)
 
-SYNC_KINDS = ("preamble", "frame", "delimit")
+SYNC_KINDS = ("preamble", "find_word")
+
+def _symbol_sync(steps):
+    """A definition's word search among symbols: its first find_word step, if that comes before the symbols become bits"""
+    for s in steps:
+        if s.get("sync") == "find_word":
+            return s
+        if s.get("symbol") == "constellation":
+            return None
+    return None
 
 def _head(name, params):
     """(key, (lo, hi)) of what the run of profile `name` loaded with `params` up to its last sync word depends on, for `shipped` to run no profile that
@@ -282,33 +364,37 @@ def _sync_words(steps):
     """The estimate names of the steps that find a sync word of at least settings.framed.SYNC_BITS: its being found again and again
     says the signal is there, where nothing it carries can be checked"""
     from ....sequence import load
-    out = []
+    out, bits = [], False
     for s in steps:
+        bits = bits or s.get("symbol") == "constellation"
         br = s.get("branches")
         for b in (br.values() if isinstance(br, dict) else br or ()):
             out += _sync_words(b.get("steps", []) if isinstance(b, dict) else b)
-        if s.get("sync") not in ("frame", "delimit"):
+        if s.get("sync") != "find_word":
             continue
-        words = s.get("sequences") or s.get("sequence") or ([s] if "word" in s else None)
-        words = list(words.values()) if isinstance(words, dict) and "word" not in words and "sequence" not in words \
-            else words if isinstance(words, list) else [words]
+        words = list(s["words"].values()) if "words" in s else [s if "bits" in s else s.get("word")]
         try:
             bits = [_word_length(w, load) for w in words]
         except Exception: # (a word not among the sequences)
             continue
         if all(v is not None and v >= settings.framed.SYNC_BITS for v in bits):
             # (the name its estimates go under: the step's defaults, rpps.profile.steps)
-            out.append(s.get("name", "frame") if s["sync"] == "frame" else s.get("name", s.get("id", "delimiter")))
+            out.append(s.get("id", "delimiter" if bits and not _SYMBOL_KEYS & set(s) else "frame"))
     return out
 
+_SYMBOL_KEYS = frozenset(("threshold", "words", "zc", "period", "before", "segments", "unaligned", "cpm", "layout"))
+
 def _word_length(w, load):
-    """Bits of a frame sync's word: a sequence's name, or inline ({"word", "bits"} or {"sequence"}); None unknown"""
+    """Bits of a frame sync's word: a sequence's name, 0x or 0b digits, or {"word", "bits"}; None unknown"""
     if isinstance(w, dict):
-        if "word" in w:
-            return w.get("bits")
-        w = w.get("sequence")
+        if "bits" in w:
+            return w["bits"]
+        w = w.get("word")
     if not isinstance(w, str):
         return None
+    from ....sequence.word import word_literal
+    if word_literal(w):
+        return (4 if w[:2].lower() == "0x" else 1) * (len(w) - 2)
     bits = getattr(load(w), "bits", None)
     return None if bits is None else len(bits)
 
@@ -408,26 +494,27 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     ax25/afsk1200, on the channel's real part and on its FM discriminator's output). An FM profile that doesn't verify
     is run again with the spectrum turned over: its sync word is then found only that way up, and "inverted" says so; at most `budget` capture samples, or
     what the profile's min_samples needs. spectra: a dict the same x's spectra are kept in from one call to the next
-    (`centre_band`). cf: the capture's centre frequency [Hz], when known: with the box's it picks params that say
+    (`centre_band`). cf: the capture's center frequency [Hz], when known: with the box's it picks params that say
     "from": "cf" (rp.profile.matched), as the width does those of "bw". widest: try no profile taking a channel wider
     than this [Hz] (a box known to be its signal's own). [(name, params, evidence as in framed, with "at"
     and "width": the band decoded, Hz)] of those whose own checks verify, none refuted, the most verified first, then the most checks passed, then the most general. How the waveforms the linear chain doesn't take
     are named (FSK and GFSK bursts, pulse position, spread spectrum, OFDM: each profile's own receiver, a cell search,
     a burst's preamble), with nothing kept here per standard; a box may be far narrower than its signal (the survey
-    takes a pulse train's centre line for it).
+    takes a pulse train's center line for it).
 
     synced: a list that takes the same tuples for profiles none of whose checks passed or failed to the point of refuting
     them, but whose sync word was found settings.framed.SYNCS times or more, the most found first (evidence "syncs":
     (step id, frames))
 
     done: a dict each profile's run is kept in from one call to the next (the same x): a profile run on a band it already
-    ran on (the same centre and width found there, the same samples: another box of the same signal) gives what it gave
+    ran on (the same center and width found there, the same samples: another box of the same signal) gives what it gave
     then, and is not run again"""
     from fractions import Fraction
+
     from .... import profile, signal
+    from ....base import Data
     from ....signal.sample import resample_poly
     from ....wave import FMDemod
-    from ....base import Data
     x = np.asarray(x)
     spectra = {} if spectra is None else spectra
     tried = [] # (name, params, requires, the channel it takes: (bandwidth, samples of the capture))
@@ -444,10 +531,12 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             continue
         need = int(min(len(x), max(budget, 2*(r["min_samples"] or 0)*Fs/r["Fs"])))
         tried.append((name, params, r, (r["bw"], need)))
-    where = {} # channel -> (its centre [Hz], the width of the band found there or None)
+    where = {} # channel -> (its center [Hz], the width of the band found there or None)
     for _, _, _, key in tried:
         if key not in where:
             c, w = centre_band(x[:key[1]], Fs, mid, key[0], spectra=spectra)
+            if w is not None and w < settings.framed.TONE*width and width <= key[0]: # (one tone of a box that is all
+                c, w = 0.0, width                                                    # one signal: wide-deviation FSK)
             if abs(mid + c) + key[0]/2 <= Fs/2:
                 where[key] = (mid + c, w)
     done = {} if done is None else done
@@ -473,6 +562,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
     dead = {} # head key -> the burst length windows [s] a profile of it found no sync word in
     made, inputs = None, None # The latest inputs made: candidates of one family, side by side, take the same ones
     last = {t[3]: n for n, t in enumerate(todo, 1)} # A channel's last candidate: the channel is let go after it
+    syncs = None
     for n_try, (name, params, r, key) in enumerate(todo, 1):
         for k, held in enumerate(keys):
             if last[held] < n_try:
@@ -525,7 +615,7 @@ def shipped(x, Fs, mid, width, budget=2**22, spectra=None, cf=None, widest=None,
             silent = silent and (not quiet.get("found", True) or quiet.get("bursts") == 0)
             ver, ref = evidence(got[1], _weak(prof), _searches(prof))
             if not ver and not syncs and (wide := _reached(name, params, r["bw"], w or width)):
-                # (a box's centre is where the survey put it: a signal of sync signals here and there, its fragment's.
+                # (a box's center is where the survey put it: a signal of sync signals here and there, its fragment's.
                 # The profile's own search of carrier offsets goes as far as the channel leaves room for)
                 try:
                     prof_w = _load(name, **{**params, **wide})

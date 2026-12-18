@@ -176,7 +176,7 @@ def write_pcap(path, segments, tg_port=5004):
 
 
 def write_wavs(folder, segments):
-    """A WAV file for each decoded call (levelled to a peak of 24000: the vocoder's output is in 16-bit units, quiet calls are very low)"""
+    """A WAV file for each decoded call (leveled to a peak of 24000: the vocoder's output is in 16-bit units, quiet calls are very low)"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     paths = []

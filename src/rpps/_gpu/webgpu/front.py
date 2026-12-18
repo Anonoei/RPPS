@@ -1,8 +1,11 @@
 """The receive front's operations (front.wgsl; the callers: rpps.sync). `hold` puts a stream's samples on the device once a
 call; what is read from them comes back as numpy. Instants are relative to the first sample held, and step by step"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import operation
+
 
 def _fixed(v):
     """Instants as (lo, hi) words of 32.32 fixed point"""
@@ -18,6 +21,8 @@ class Held:
 
 
 class Front:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     def hold(self, x):
         x = np.ascontiguousarray(x, dtype=np.complex64)
         b = self.new_buffer(8*len(x))
@@ -40,7 +45,7 @@ class Front:
 
     @operation
     def preamble_metric(self, y, preamble, energy):
-        """(c, m) at every position of `y` a whole preamble fits: its correlation with `preamble`, and that normalised by
+        """(c, m) at every position of `y` a whole preamble fits: its correlation with `preamble`, and that normalized by
         the window's and the preamble's energies (as rpps._native.preamble_metric, in float32)"""
         y = np.ascontiguousarray(y, dtype=np.complex64)
         L = len(preamble)

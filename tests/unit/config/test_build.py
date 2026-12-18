@@ -5,6 +5,7 @@ import pytest
 
 from rpps.cli import machine, parser
 
+
 def test_build_is_a_command():
     assert parser().parse_args(["build"]).fn is machine.cmd_build
 

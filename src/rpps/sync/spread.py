@@ -33,9 +33,11 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from ..base.rpps import Stage
 from . import settings
+
+_s = _strings.of(__name__)
 
 
 def despread_power(x, waveforms):
@@ -103,19 +105,19 @@ class SpreadSync(Stage):
         w = np.atleast_2d(code.waveforms)
         if pair:
             if np.iscomplexobj(w) or w.shape[1] % 2:
-                raise ValueError("SpreadSync: pair needs real waveforms of an even number of chips")
+                raise ValueError(_s.spreadsync_pair_needs_real_waveforms_of())
             w = w[:, 0::2] + 1j*w[:, 1::2]
         self.waveforms, self.length = np.asarray(w, np.complex64), w.shape[1] # As they are in the input
         self.window = int(settings.spread.WINDOW if window is None else window)
         if self.window < 1:
-            raise ValueError("SpreadSync: a window of one symbol or more")
+            raise ValueError(_s.spreadsync_a_window_of_one_symbol())
         self.hold = None if hold is None else int(hold)
         if self.hold is not None and self.hold < 1:
-            raise ValueError("SpreadSync: hold is 1 window or more")
+            raise ValueError(_s.spreadsync_hold_is_1_window_or())
         self.lock = None if lock is None else tuple(int(i) for i in lock)
         if self.lock is not None:
             if hold is not None or len(self.lock) < 2 or not all(0 <= i < len(w) for i in self.lock):
-                raise ValueError(f"SpreadSync: lock is 2 or more indices of the {len(w)} waveforms, and does not go with hold")
+                raise ValueError(_s.spreadsync_lock_is_2_or_more(len_w=len(w)))
         self.gate = self._gate()
 
     def _gate(self):

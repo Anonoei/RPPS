@@ -2,7 +2,7 @@
   "comment": [
     "EDGE (EGPRS) downlink radio blocks of coding scheme MCS-5 on one timeslot of a cell's broadcast carrier, as",
     "profile/gsm/downlink receives it: the synchronization bursts time the frames and give the BCC, the training",
-    "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearised GMSK pulse), equalized by decision feedback on",
+    "sequence code. 8PSK bursts (turned 3 pi/8 a symbol, the linearized GMSK pulse), equalized by decision feedback on",
     "each burst's midamble. Blocks are four frames, three in every 13 (frame 12 of each is idle or PTCCH), counted by",
     "the SCH's T2 as gsm/tch_fs counts them. The header and the data are decoded each from its own bits:",
     "messages header (the 25 RLC/MAC header bits, CRC) and data (450 bits, CRC). Not read:",
@@ -10,6 +10,14 @@
   ],
   "ref": "3GPP TS 45.002, 45.003 5.1.9.1, 45.004 3",
   "tags": ["gsm"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "star",
+    "adaptation": "per-burst",
+    "duplex": "fdd",
+    "hopping": "none"
+  },
   "receive_only": "one traffic timeslot: the carrier's other timeslots and multiframe are not described to transmit",
   "params": {
     "sps": {"default": 4, "choices": [4, 8], "comment": "samples a symbol (1083333 S/s: 4)"},
@@ -55,9 +63,9 @@
   "steps": [
     {"signal": "lowpass", "cutoff": 135000.0, "transition": 80000.0, "atten_db": 40},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequence": "gsm_sch",
+      "word": "gsm_sch",
       "cpm": "gmsk/gsm",
       "sps": {"param": "sps"},
       "trim": 2,
@@ -107,19 +115,19 @@
             "pre": 2,
             "alone": true
           },
-          {"code": "block", "id": "sch_code", "name": "uep/gsm_sch"},
+          {"code": "fec", "id": "sch_code", "name": "uep/gsm_sch"},
           {"link": "header", "id": "sch", "name": "gsm_sch"}
         ],
         "header": [
           {"$use": "psk_burst", "$with": {"p": "header"}},
           {"code": "interleave", "id": "header_deinterleave", "name": "block/gsm_mcs5_header"},
-          {"code": "block", "id": "header_code", "name": "uep/gsm_mcs5_header"},
+          {"code": "fec", "id": "header_code", "name": "uep/gsm_mcs5_header"},
           {"link": "header", "id": "header", "name": "gsm_mcs5"}
         ],
         "data": [
           {"$use": "psk_burst", "$with": {"p": "data"}},
           {"code": "interleave", "id": "data_deinterleave", "name": "block/gsm_mcs5_data"},
-          {"code": "block", "id": "data_code", "name": {"expr": "'uep/gsm_mcs5_' + puncturing"}},
+          {"code": "fec", "id": "data_code", "name": {"expr": "'uep/gsm_mcs5_' + puncturing"}},
           {"link": "header", "id": "data", "name": "gsm_mcs5_data"}
         ]
       }

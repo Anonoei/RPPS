@@ -1,0 +1,20 @@
+{
+  "type": "link",
+  "comment": [
+    "An MPEG-2 adaptation field's flags and program clock reference (DVB-RCS carries its NCR as one):",
+    "PCR = 300*base + ext at 27 MHz"
+  ],
+  "ref": "ISO/IEC 13818-1 2.4.3.4",
+  "tags": ["mpeg-ts"],
+  "order": "msb",
+  "fields": [
+    {"name": "discontinuity", "bits": 1},
+    {"name": "random_access", "bits": 1},
+    {"name": "priority", "bits": 1},
+    {"name": "pcr_flag", "bits": 1, "default": 1},
+    {"name": "flags", "bits": 4},
+    {"name": "base", "bits": 33},
+    {"name": "reserved", "bits": 6, "default": 63},
+    {"name": "ext", "bits": 9}
+  ]
+}

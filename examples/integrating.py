@@ -7,7 +7,7 @@ Two parts of the stable API (docs/guide/integrating.md), as a display or a monit
 - `rp.sync.Lock`: a signal's symbols as a snapshot. `Lock.find` searches once (rate, modulation, roll-off, carrier
   offset); `lock.update(block)` follows the same signal on any later block, consecutive or not, with no search, and
   `lock.stale` says why it is time to search again. Nothing is told the signal.
-- `rp.profile.Decoder`: a band picked out of a capture (its offset from the centre, at the capture's own rate) to the
+- `rp.profile.Decoder`: a band picked out of a capture (its offset from the center, at the capture's own rate) to the
   profile's messages. It shifts, decimates and resamples to the rate the profile needs (`rp.profile.info(...).requires`),
   takes blocks with their sample index and time, and gives each frame as an `rp.profile.Message` with its CRC verdict,
   where it was in the caller's samples, and when.
@@ -15,6 +15,7 @@ Two parts of the stable API (docs/guide/integrating.md), as a display or a monit
 import numpy as np
 
 import rpps as rp
+
 
 def lock(rng):
     Fs, baud = 1e6, 125e3

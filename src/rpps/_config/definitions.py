@@ -1,22 +1,27 @@
 """A definition put together: inheritance (`extends`), values written once (`$use`), branches (rpps._config)"""
 import contextlib
 from pathlib import Path
+from typing import Any
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG, _copy
-from .registry import _ensure, domains
-from .reading import _snap_file, _variant, read_raw
-from .selection import state
+from .current import search_memo
 from .files import _real, locate
+from .reading import _snap_file, _variant, read_raw
+from .registry import _ensure, domains
+from .selection import state
 
-def read(path):
+_s = _strings.of(__name__)
+
+def read(path) -> Any:
     """The definition in a file, its "extends" applied (see `expand`). An abstract definition (a parent only children load) is an error"""
     if path is None: # (what `find` gives for a definition no config path has)
-        raise ConfigError("a definition that is needed is in none of the config paths (rpps.config_paths); the shipped ones are "
-                          "left out by use_shipped(False) or $RPPS_CONFIG_SHIPPED=0")
+        raise ConfigError(_s.a_definition_that_is_needed_is())
     obj = expand(path)
     if obj.get("abstract"):
-        raise ConfigError(f"{path}: abstract (a parent for other definitions to extend), load one of its children")
+        raise ConfigError(_s.abstract_a_parent_for_other_definitions(path=path))
     return obj
 def table_rows(ref):
     """The "rows" of the table `ref`, a list of what a search tries: empty where no config path has it (the shipped ones
@@ -66,20 +71,20 @@ def _written_out(step, params, where):
     name = step["branch"]
     where = f"{where}: branch {name!r} with \"from\""
     if not (isinstance(name, str) and name.isidentifier()):
-        raise ConfigError(f"{where}: its name is a param's name (letters, digits, _)")
+        raise ConfigError(_s.its_name_is_a_param_s(where=where))
     if name in params:
-        raise ConfigError(f"{where}: {name!r} is taken by a param or another branch")
+        raise ConfigError(_s.is_taken_by_a_param_or(where=where, name=name))
     if extra := sorted(set(step) - set(_CHOSEN_KEYS)):
-        raise ConfigError(f"{where}: takes {list(_CHOSEN_KEYS)}, not {extra}")
+        raise ConfigError(_s.takes_not(where=where, list_chosen_keys=list(_CHOSEN_KEYS), extra=extra))
     chains = step.get("branches")
     if not isinstance(chains, dict) or not chains or not all(
             isinstance(v, list) and all(isinstance(x, dict) for x in v) for v in chains.values()):
-        raise ConfigError(f"{where}: needs \"branches\": {{name: [steps]}}")
+        raise ConfigError(_s.needs_branches(where=where))
     if bad := [k for k in chains if "'" in k]:
-        raise ConfigError(f"{where}: the branch names {bad} hold a quote")
+        raise ConfigError(_s.the_branch_names_hold_a_quote(where=where, bad=bad))
     default = str(step.get("default", next(iter(chains))))
     if default not in chains:
-        raise ConfigError(f"{where}: its default {default!r} is not one of the branches {list(chains)}")
+        raise ConfigError(_s.its_default_is_not_one_of(where=where, default=default, list_chains=list(chains)))
     params[name] = {"default": default, "from": step["from"], "choices": {k: {"branch": k} for k in chains},
                     **{k: step[k] for k in ("identify", "comment") if k in step}}
     out = []
@@ -108,18 +113,18 @@ def base_of(domain, parts):
     _ensure(domain)
     d = current._DOMAINS.get(domain)
     if d is None:
-        raise ConfigError(f"{domain}/{'/'.join(parts)}: no resource {domain!r}, have {domains()}")
+        raise ConfigError(_s.no_resource_have(domain=domain, join_parts='/'.join(parts), domains=domains()))
     if len(parts) > 1 and parts[0].lower() in d.loaders:
         return parts[0].lower()
     if domain in d.loaders:
         return domain
-    raise ConfigError(f"{domain}/{'/'.join(parts)}: a {domain} definition is in one of the folders {sorted(d.loaders)}")
+    raise ConfigError(_s.a_definition_is_in_one_of(domain=domain, join_parts='/'.join(parts), sorted_d_loaders=sorted(d.loaders)))
 
 def file_base(path):
     """The loader ("base") of a definition file, from where it is (`base_of`)"""
     domain, parts = place(path)
     if domain is None:
-        raise ConfigError(f"{path}: not in a config folder (rp.add_config_path), so the folder can't say what it is")
+        raise ConfigError(_s.not_in_a_config_folder_rp(path=path))
     return base_of(domain, parts)
 
 def _parent(path, ref):
@@ -130,18 +135,18 @@ def _parent(path, ref):
         return v[0]
     domain, parts = place(path)
     if domain is None:
-        raise ConfigError(f"{path}: extends {ref!r}, but the file is not in a config folder, so there is nowhere to look")
+        raise ConfigError(_s.extends_but_the_file_is_not(path=path, ref=ref))
     first = str(ref).split("/")[0]
     _ensure(first)
     if "/" in str(ref) and first in current._DOMAINS and first != domain:
-        raise ConfigError(f"{domain}/{'/'.join(parts)}: extends {ref!r} in another resource; a definition extends one of its own kind")
+        raise ConfigError(_s.extends_in_another_resource_a_definition(domain=domain, join_parts='/'.join(parts), ref=ref))
     hit = None
     if len(parts) > 1:
         hit, _ = locate(domain, ref, parts[0])
     if hit is None:
         hit, _ = locate(domain, ref)
     if hit is None:
-        raise ConfigError(f"{domain}/{'/'.join(parts)}: extends {ref!r}, which is not a {domain} definition")
+        raise ConfigError(_s.extends_which_is_not_a_definition(domain=domain, join_parts='/'.join(parts), ref=ref))
     return hit
 
 def merge(parent, child):
@@ -196,12 +201,11 @@ def patch_steps(steps, patch):
         hits = [i for i, s in enumerate(out) if step_id(s) == sid]
         if len(hits) != 1:
             have = [step_id(s) for s in out]
-            raise ConfigError(f"steps: {'no' if not hits else 'more than one'} step {sid!r} to patch (have {have}"
-                              + ("; give them \"id\"s)" if hits else ")"))
+            raise ConfigError(_s.steps_no_step_to_patch(sid=sid, have=have) if not hits else _s.steps_more_than_one_step_to_patch(sid=sid, have=have))
         return hits[0]
     def new(v, key):
         if not isinstance(v, list) or not all(isinstance(x, dict) for x in v):
-            raise ConfigError(f"steps: {key!r} takes a list of steps, not {v!r}")
+            raise ConfigError(_s.steps_takes_a_list_of_steps(v_key=key, v=v))
         return [dict(x) for x in v]
     for key, v in patch.items():
         if key == "comment":
@@ -220,7 +224,7 @@ def patch_steps(steps, patch):
             i = at(key)
             out[i] = _deep(out[i], v)
         else:
-            raise ConfigError(f"steps: {key!r} takes a dict (merged into the step) or null (taken out), not {v!r}")
+            raise ConfigError(_s.steps_takes_a_dict_merged_into(v_key=key, v=v))
     return out
 
 def _deep(a, b):
@@ -234,14 +238,14 @@ def _deep(a, b):
             out[k] = v
     return out
 
-def join_comments(v, where="definition"):
+def join_comments(v, where="definition") -> Any:
     """`v` with every "comment" written as a list of lines made one string (the lines joined by spaces), at any depth"""
     if isinstance(v, dict):
         out = {}
         for k, x in v.items():
             if k == "comment" and isinstance(x, list):
                 if not all(isinstance(s, str) for s in x):
-                    raise ConfigError(f"{where}: a comment is a string or a list of strings, not {x!r}")
+                    raise ConfigError(_s.a_comment_is_a_string_or(where=where, x=x))
                 out[k] = " ".join(x)
             else:
                 out[k] = join_comments(x, where)
@@ -260,13 +264,13 @@ def _stamp(path):
     except OSError:
         return None
 
-def expand(path, _chain=()):
+def expand(path, _chain=()) -> Any:
     """The definition in a file with its "extends" chain applied (abstract or not), comments one string each, and its
     "base" from the folder it is in (`base_of`). Worked out once and kept until a file of its chain or the config
     directories change (a step built per burst or per frame reads its definitions again): each call gets its own copy"""
     key = str(path)
     hit = current._EXPANDED.get(key)
-    if hit is not None and _current(hit[0]):
+    if hit is not None and _valid(key, hit):
         return _copy(hit[1])
     files = []
     obj = _expand(Path(path), _chain, files)
@@ -275,6 +279,19 @@ def expand(path, _chain=()):
     current._EXPANDED[key] = ((state(), tuple(files)), obj)
     return _copy(obj)
 
+def _valid(key, hit):
+    """Whether an `expand`ed definition still holds: its files' times looked at (a stat each, down its chain) once a search
+    for each definition: the config is taken within it as it was first read (`search_memo`)"""
+    memo = search_memo()
+    if memo is None:
+        return _current(hit[0])
+    token = ("definition holds", key, id(hit))
+    if token not in memo:
+        if not _current(hit[0]):
+            return False
+        memo[token] = True
+    return True
+
 def _current(seen):
     """Whether what an `expand` was worked out from (the config state, its files' times) still holds"""
     return seen[0] == state() and (current._FROZEN or all(_stamp(f) == t for f, t in seen[1]))
@@ -282,7 +299,7 @@ def _current(seen):
 def peek(path):
     """`read(path)` without a copy of its own, for a reader that changes nothing of it (a table looked up a row at a time)"""
     hit = current._EXPANDED.get(str(path))
-    if hit is None or not _current(hit[0]) or hit[1].get("abstract"):
+    if hit is None or not _valid(str(path), hit) or hit[1].get("abstract"):
         read(path)
         hit = current._EXPANDED[str(path)]
     return hit[1]
@@ -321,7 +338,7 @@ def _expand(path, _chain, files):
     raw = read_raw(path)
     base = file_base(path)
     if "base" in raw:
-        raise ConfigError(f"{path}: \"base\" is the folder the file is in ({base!r}), take the key out (python -m rpps fmt <config dir> does)")
+        raise ConfigError(_s.base_is_the_folder_the_file(path=path, base=base))
     obj = {"base": base, **join_comments(raw, str(path))}
     ref = obj.get("extends")
     if ref is None:
@@ -329,7 +346,7 @@ def _expand(path, _chain, files):
     parent = _parent(path, ref)
     chain = (*_chain, _real(str(path)))
     if _real(str(parent)) in chain:
-        raise ConfigError(f"extends loops: {' -> '.join(str(p) for p in (*chain, _real(str(parent))))}")
+        raise ConfigError(_s.extends_loops(join_str_p=' -> '.join((str(p) for p in (*chain, _real(str(parent)))))))
     above = _expand(Path(parent), chain, files)
     obj = spliced(obj, str(path), above.get("define")) # (a child may use its parents' values in what it writes)
     try:
@@ -381,18 +398,18 @@ def _use(v, defs, where, using):
         given = v.get("$with") or {}
         if isinstance(n, dict):
             if set(n) - {"$use", "$with"}:
-                raise ConfigError(f"{where}: \"$use\" takes names, or {{\"$use\": name, \"$with\": {{...}}}}, not {n!r}")
+                raise ConfigError(_s.use_takes_names_or_use_name(where=where, n=n))
             given, n = {**given, **(n.get("$with") or {})}, n.get("$use")
         if not isinstance(n, str) or n not in defs:
-            raise ConfigError(f"{where}: \"$use\" {n!r} is not under \"define\" ({sorted(defs)})")
+            raise ConfigError(_s.use_is_not_under_define(where=where, n=n, sorted_defs=sorted(defs)))
         if n in using:
-            raise ConfigError(f"{where}: \"define\" uses itself: {' -> '.join((*using, n))}")
+            raise ConfigError(_s.define_uses_itself(where=where, join_using_n=' -> '.join((*using, n))))
         got.append(_splice(_filled(defs[n], given), defs, where, (*using, n)))
     if len(got) == 1 and not own and got[0].__class__ is not dict:
         out = got[0]
     else:
         if any(g.__class__ is not dict for g in got):
-            raise ConfigError(f"{where}: \"$use\" {v['$use']!r}: only objects merge, with each other or with other keys")
+            raise ConfigError(_s.use_only_objects_merge_with_each(where=where, v_use=v['$use']))
         out = {}
         for g in got:
             out.update(g)

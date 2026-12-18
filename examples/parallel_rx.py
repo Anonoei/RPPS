@@ -19,6 +19,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def main(frames=8, workers=4):
     # Timing known: the transmitter's. The carrier and frame sync still run (rpps.parallel)
     p = rp.profile.load("dvbs2/normal", sync={"timing": {"method": "known"}})

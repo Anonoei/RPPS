@@ -4,9 +4,12 @@ bits are the same however the stream is cut; they differ from one continuous Vit
 for the overlap not to settle the path"""
 import numpy as np
 
+from ... import _strings
 from .. import settings
 from .core import operation
 from .stage import RowStage
+
+_s = _strings.of(__name__)
 
 
 class ViterbiRows(RowStage):
@@ -23,7 +26,7 @@ class ViterbiRows(RowStage):
                     rank[t*n + i] = per
                     per += 1
         if S > 256:
-            raise ValueError(f"viterbi_rows: up to 256 states, not {S}")
+            raise ValueError(_s.viterbi_rows_up_to_256_states(s=S))
         up = lambda v: -(-int(v)//P)*P
         super().__init__(core, rows)
         self.n, self.P, self.per, self.S = n, P, per, S
@@ -54,7 +57,7 @@ class ViterbiRows(RowStage):
         self.slot, self.word = self.buffer(4*self.rows), self.buffer(4*words)
         self.sizes = self.buffer(12*(1 + self.chunks))
         if 4*words*self.T*n > core.max_binding:
-            raise ValueError(f"viterbi_rows: {self.rows} rows of {self.incap} values are more than this device binds")
+            raise ValueError(_s.viterbi_rows_rows_of_values_are(rows=self.rows, incap=self.incap))
 
     @operation
     def push(self, soft, flush=False):

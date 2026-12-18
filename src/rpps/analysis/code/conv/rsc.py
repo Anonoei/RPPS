@@ -24,12 +24,15 @@ The forward search keeps a small beam, so one wrong pick doesn't take every late
 The check's weight w = |g_f| + |g_b| bits sets the noise it takes: its soft value falls as (1 - 2 BER)^w, so the frames
 needed grow as (1 - 2 BER)^(-2w) log K (3GPP's w = 6: about 100 frames of 1000 bits at 4% bit errors).
 """
-import functools
+from typing import Any
 
 import numpy as np
 
+from .... import _cache, _strings
 from ....math.gf2 import fwht
 from .tcm import label_windows
+
+_s = _strings.of(__name__)
 
 def _poly_str(p):
     return " + ".join(("1" if d == 0 else ("D" if d == 1 else f"D^{d}")) for d in range(p.bit_length()) if p >> d & 1)
@@ -42,6 +45,7 @@ def octal(p):
 class Constituent:
     """g_f (feedforward), g_b (feedback): ints, bit d the coefficient of D^d; memory; holds; z"""
     __slots__ = ("g_f", "g_b", "memory", "holds", "z")
+    g_f: Any; g_b: Any; memory: Any; holds: Any; z: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -88,7 +92,7 @@ def constituent(s, p, max_memory=6, pfa=1e-6):
     mem, (gf, gb), zv, holds = best
     return Constituent(g_f=gf, g_b=gb, memory=mem, holds=max(holds, 1 - holds), z=zv)
 
-@functools.lru_cache(maxsize=64)
+@_cache.cached("TABLE")
 def _encoder(g_f, g_b):
     """The RSC encoder (rpps.code.types.turbo.rsc) for polynomials written here bit d = D^d; it writes D^0 first"""
     from ....code.types.turbo import rsc
@@ -99,13 +103,13 @@ def _encoder(g_f, g_b):
 def encode(u, g_f, g_b):
     """Parity of an RSC encoder from the all-zero state: p = u g_f / g_b (g_b needs a D^0 term)"""
     if not g_b & 1:
-        raise ValueError("g_b has no D^0 term: not a recursive encoder")
+        raise ValueError(_s.g_b_has_no_d())
     return _encoder(int(g_f), int(g_b)).encode(np.asarray(u, dtype=np.int64) & 1, terminate=False)[0]
 
 def invert(p, g_f, g_b):
     """The information an RSC encoder (from the all-zero state) made p from: u = p g_b / g_f (g_f needs a D^0 term)"""
     if not g_f & 1:
-        raise ValueError("g_f has no D^0 term: not invertible")
+        raise ValueError(_s.g_f_has_no_d())
     return encode(p, g_b, g_f) # the same recursion, the roles of the polynomials swapped
 
 def turbo_interleaver(S, P2, g_f, g_b, min_frames=None):
@@ -116,7 +120,7 @@ def turbo_interleaver(S, P2, g_f, g_b, min_frames=None):
     P2 = np.asarray(P2, dtype=np.int64) & 1
     F, K = S.shape
     if F < (min_frames or int(np.ceil(np.log2(K))) + 8):
-        raise ValueError(f"{F} frames cannot tell {K} positions apart: need about log2(K) + 8")
+        raise ValueError(_s.frames_cannot_tell_positions_apart_need(f=F, k=K))
     U = np.array([invert(p, g_f, g_b) for p in P2]).astype(np.int64)
     # agreement of every (u' position, s position) pair over the frames, as +-1 correlations
     A = (1 - 2*U).T @ (1 - 2*S) # (K, K)
@@ -137,7 +141,7 @@ def turbo_interleaver_soft(Ls, Lp2, g_f, g_b, beam=4, expand=3, repair=2):
     Tp = np.tanh(np.clip(np.asarray(Lp2, dtype=np.float64), -30, 30)/2)
     F, K = Ts.shape
     if not g_f & 1:
-        raise ValueError("g_f has no D^0 term")
+        raise ValueError(_s.g_f_has_no_d_0())
     fd, bd = _taps(g_f), _taps(g_b)
 
     def known(t, perm, skip=None):

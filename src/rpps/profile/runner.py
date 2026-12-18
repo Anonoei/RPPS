@@ -22,24 +22,26 @@ The runner is in parts: rpps.profile.changes (the changes), rpps.profile.rerun (
 rpps.profile.units (frames cut into messages), rpps.profile.blocks (blocks cut and joined).
 """
 import copy
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from ..events import checkpoint
-from .. import events
-from ..errors import ConfigError
-from ..base.rpps import FLUSH
+from .. import _strings, events
+from ..base import control as _control
+from ..base import dtype
 from ..base.data import expect
 from ..base.meta import timed
-from ..base import dtype
-from . import blocks
+from ..base.rpps import FLUSH
+from ..errors import ConfigError
+from ..events import checkpoint
+from . import blocks, settings
 from . import control as _ctl
 from .changes import ChangeControl
 from .rerun import Rerun
+from .steps import DECODE, STAGE
 from .units import MessageUnits
-from ..base import control as _control
-from .steps import STAGE, DECODE
-from . import settings
+
+_s = _strings.of(__name__)
 
 class Slot:
     """One operator of a runner and its stream positions"""
@@ -74,6 +76,8 @@ class Reporting:
     """A receiver that says what it does as `rp.events.StreamEvent`s: its stages' own, and "found" or "failed" for each
     frame, when given a `progress` (Profile.rx(progress=)). A runner defines `_call` (a block through it) and `_new_messages`
     (the frames since the last)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     _listener, _said = None, ()
 
     def watch(self, progress):
@@ -143,16 +147,13 @@ class Runner(ChangeControl, Rerun, Reporting):
         if direction == "tx":
             framers = [e for e in self.entries.values() if e.schedule or e.frame is not None] or list(self.entries.values())
             if len(framers) > 1 and any(e.frame is None and not e.schedule for e in framers):
-                raise ConfigError(f"{name}: several controls could frame the transmit side: {[e.header for e in framers]} "
-                                  f"(one of several says its \"frame\": items, or \"call\")")
+                raise ConfigError(_s.several_controls_could_frame_the_transmit(name=name, e_header_for=[e.header for e in framers]))
             for e in framers:
                 if e.frame_step is not None and e.frame_step not in self.step_slots:
-                    raise ConfigError(f"{name}: controls[{e.header!r}] frame_step {e.frame_step!r} is no step "
-                                      f"({sorted(self.step_slots)})")
+                    raise ConfigError(_s.controls_frame_step_is_no_step(name=name, e_header=e.header, e_frame_step=e.frame_step, sorted_step_slots=sorted(self.step_slots)))
                 at = self.step_slots[e.frame_step][0] if e.frame_step is not None else 0
                 if at in self.framers.values():
-                    raise ConfigError(f"{name}: controls {[h for h, a in self.framers.items() if a == at] + [e.header]} "
-                                      f"both frame step {self.slots[at].step.id!r} on transmit")
+                    raise ConfigError(_s.controls_both_frame_step_on_transmit(name=name, h_for_h=[h for h, a in self.framers.items() if a == at] + [e.header], slots_at_step=self.slots[at].step.id))
                 self.framers[e.header] = at
         self._frame_fields = {}
         # Receive: the re-run span, from the earliest step a header drives that comes before the header
@@ -175,7 +176,7 @@ class Runner(ChangeControl, Rerun, Reporting):
                 spec = self.slots[idx[-1]].step.spec.get("message")
                 if spec:
                     if self.span is not None and idx[-1] >= self.span:
-                        raise ConfigError(f"{name}: step {sid!r} cuts messages inside the re-run span")
+                        raise ConfigError(_s.step_cuts_messages_inside_the_re(name=name, sid=sid))
                     units[idx[-1]] = spec
         self.units = MessageUnits(units)
         self.stop = len(self.slots) # Slots this runner runs itself: a parallel runner stops where its region starts
@@ -208,6 +209,7 @@ class Runner(ChangeControl, Rerun, Reporting):
     def _start(self):
         """What a stream leaves in the runner, as it is before the first block"""
         self.messages, self._mseq, self._handed, self._input, self._said = [], 0, {}, (1.0, 0.0), ()
+        self._delay0 = None # The delay [s] the input came with, which whoever gave it takes off its positions
         self.ctx = None
         self._calls = 0
         self.emitted = None
@@ -306,6 +308,8 @@ class Runner(ChangeControl, Rerun, Reporting):
                                meta=meta, rep=data.REP)
         self._stream = data.meta.stream
         self._input = (data.meta.Fs or 1.0, data.meta.cf)
+        if self._delay0 is None:
+            self._delay0 = data.meta.delay or 0.0
         self._forget()
         if self.ctx is not None:
             ctx = dict(self.ctx)
@@ -313,11 +317,10 @@ class Runner(ChangeControl, Rerun, Reporting):
             given, data = data, data.derive(data.data, data.CAT, data.DT, ctx=ctx, rep=data.REP)
             data.weights, data.csi = given.weights, given.csi # (the same items: their reliability stays with them)
         if len(self.framers) > 1 and fields and (not isinstance(fields, dict) or set(fields) - set(self.framers)):
-            raise ConfigError(f"{self.name}: several controls frame the transmit side: fields are {{header: fields}} of "
-                              f"{sorted(self.framers)}, not {fields}")
+            raise ConfigError(_s.several_controls_frame_the_transmit_side(name=self.name, sorted_framers=sorted(self.framers), fields=fields))
         self._frame_fields = {h: ((fields or {}).get(h) if len(self.framers) > 1 else fields) for h in self.framers}
         if fields and not self.framers:
-            raise ConfigError(f"{self.name}: given fields {fields}, but no header's controls take them on transmit")
+            raise ConfigError(_s.given_fields_but_no_header_s(name=self.name, fields=fields))
         return data, (self.span if self.span is not None else self.stop)
 
     def _forget(self):
@@ -508,7 +511,7 @@ class Runner(ChangeControl, Rerun, Reporting):
             m.pos = slot.out_next
             slot.out_next += len(out)
             out.meta = m
-        if not slot.map or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
+        if (not slot.map and (len(piece) or len(out))) or (restarted and how != STAGE): # (a rebuilt pipe: what the old one held gave no output)
             slot.map.add(piece.meta.pos, out.meta.pos, rate or 1.0)
         ctl = self._stream.control # (its lists are emptied in place: a parallel runner's front reports from two threads)
         if ctl is not None and ctl.messages:
@@ -529,7 +532,7 @@ class Runner(ChangeControl, Rerun, Reporting):
         """A frame a slot's op emitted, at position `at` of its input: placed in the runner's input, kept until taken.
         check: the definition behind ok; frame: (the whole frame's bits, {part: (first bit, bits)}) when the op gave it"""
         from .message import Message
-        sample = int(round(self.back(at, slot.index, 0)))
+        sample = int(round(self.back(at, slot.index, 0) - self._search_delay(slot.index)*self._input[0]))
         kind = kind or slot.step.id
         Fs, cf = self._input
         t0 = self._stream.t0
@@ -540,6 +543,17 @@ class Runner(ChangeControl, Rerun, Reporting):
                     copy.copy(q) if q is not None else None, check, whole, nw, frame[1] if frame is not None else None)
         self.messages.append((self._mseq, slot.index, (slot.index, sample, kind), m))
         self._mseq += 1
+
+    def _search_delay(self, index):
+        """The delay [s] in the positions of slot `index`'s input. A preamble search anchors them where it found the
+        frame, in its own input's samples: late by the filters before it"""
+        from ..sync import Preamble
+        for s in reversed(self.slots[:index]):
+            if isinstance(s.op, Preamble):
+                est = self._stream.est.get(s.op.name) or {}
+                if est.get("found"):
+                    return est["delay"] - (self._delay0 or 0.0)
+        return 0.0
 
     def _new_messages(self):
         """The frames decoded since the last call, by position (each once: a re-run's second decode is not handed out

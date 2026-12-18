@@ -14,30 +14,34 @@
   ],
   "ref": "JARL D-STAR standard STD 7.0; g4klx MMDVM DStarTX.cpp, MMDVMHost DStarSlowData.cpp",
   "tags": ["dstar"],
+  "link": {
+    "access": "fdma",
+    "role": "peer",
+    "topology": ["mesh", "star"],
+    "adaptation": "fixed",
+    "duplex": ["simplex", "fdd"],
+    "hopping": "none"
+  },
   "params": {"sps": {"default": 10, "type": "int", "min": 4, "comment": "samples a bit (48 kS/s: 10)"}},
   "requires": {"baud": "4800", "Fs": "baud*sps", "bw": "6.25e3", "min_samples": "Fs*0.2"},
   "loopback": {"branches": {"voice": 1512, "slow": 160}, "frames": 3, "rate": 4800, "fields": {"fs": {"word": "data"}}},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false, "gate": 0}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false, "gate": 0}},
   "steps": [
     {"signal": "lowpass", "cutoff": 3600.0, "transition": 2400.0, "atten_db": 40},
     {"wave": "fm", "h": 0.5},
     {"wave": "shape", "pulse": "gaussian/bt0p5"},
     {"sync": "timing"},
     {
-      "sync": "frame",
+      "sync": "find_word",
       "id": "fs",
-      "sequences": {"header": "dstar_header", "data": "dstar_data"},
+      "words": {"header": "dstar_header", "data": "dstar_data"},
       "max_length": 2016,
       "scale": true,
       "threshold": 0.88,
       "before": 72
     },
     {"symbol": "constellation", "name": "bpsk", "mapping": "R180"},
-    {
-      "code": "surround",
-      "lead": {"word": "0xAAAAAAAAAAAAAA", "bits": 56},
-      "tail": {"word": "0xAAAAAAAA135E", "bits": 48}
-    },
+    {"code": "insert", "lead": {"word": "0xAAAAAAAAAAAAAA"}, "tail": {"word": "0xAAAAAAAA135E"}},
     {
       "branch": "frames",
       "take": {
@@ -101,7 +105,7 @@
         "header": [
           {"code": "scramble", "id": "header_white", "name": "additive/dstar"},
           {"code": "interleave", "id": "deinterleave", "name": "block/dstar_header"},
-          {"code": "block", "id": "conv", "name": "uep/dstar_header"},
+          {"code": "fec", "id": "conv", "name": "uep/dstar_header"},
           {"link": "header", "id": "header", "name": "dstar_header"}
         ],
         "slow": [

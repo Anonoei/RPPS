@@ -36,17 +36,20 @@ alone=True (instead of repeat): frames follow one another, each equalized from i
 TDMA slot, concatenated: each has its own channel and carrier phase).
 """
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import events
-from . import settings
+from .. import _strings, events
 from ..base import Pipe, Stage, dtype
 from ..base.control import anchor
 from ..base.data import Mod
 from ..base.rpps import FRAME, align
 from ..base.types import Category, Rep
 from ..signal.filters.convolve import convolve, correlate
+from . import settings
+
+_s = _strings.of(__name__)
 
 # ---- frames: which symbols are known
 
@@ -64,7 +67,7 @@ def _turner(scramble):
         return turn
     seq = np.asarray(scramble, np.complex128)
     if seq.ndim != 1 or not len(seq):
-        raise ValueError("equalize: scramble is the phasors of a frame's positions (an array, repeated), or a PhaseScramble")
+        raise ValueError(_s.equalize_scramble_is_the_phasors_of())
     return lambda i: seq[i % len(seq)]
 
 class _Frames:
@@ -104,7 +107,7 @@ class BlockLS(Stage):
         symbols = timed + rp.sync.equalize.BlockLS(c, taps=9, feedback=4, layout="my/probes", repeat=True)
 
     First class (rpps.sync): block estimation, where `loops.LMS` and `loops.CMA` adapt per symbol. Windows sit at
-    absolute stream positions, `window` seconds (at least `min_symbols`). On each, the taps w (symbol spaced, centred:
+    absolute stream positions, `window` seconds (at least `min_symbols`). On each, the taps w (symbol spaced, centered:
     output n uses inputs n - taps//2 .. n + taps//2) solve min |X w - d|^2, d the constellation points nearest to X w,
     `iters` times; the window's solution is blended with the last (`blend` of the old: the tracking across windows), and
     that is the filter for the window. It starts as a pass-through and normalizes the power to the constellation's.
@@ -142,13 +145,13 @@ class BlockLS(Stage):
     def __init__(self, constellation, taps=7, window=1e-3, min_symbols=1024, iters=3, blend=0.5, gate=0.5, name="equalizer",
                  blind=False, blind_iters=8, layout=None, feedback=0, data=None, repeat=False, scramble=None, sps=1):
         if taps < 1 or taps % 2 == 0:
-            raise ValueError("taps is an odd number")
+            raise ValueError(_s.taps_is_an_odd_number())
         if sps < 1:
-            raise ValueError("sps is the input samples a symbol: 1 or more")
+            raise ValueError(_s.sps_is_the_input_samples_a())
         if feedback < 0:
-            raise ValueError("feedback is a number of taps")
+            raise ValueError(_s.feedback_is_a_number_of_taps())
         if blind and (layout is not None or feedback):
-            raise ValueError("BlockLS: blind is for signals with no known symbols, without feedback taps")
+            raise ValueError(_s.blockls_blind_is_for_signals_with())
         self.points = np.asarray(constellation.points, dtype=np.complex128)
         self.dmin = float(constellation.min_distance)
         self.taps, self.window, self.min_symbols, self.sps = int(taps), window, min_symbols, int(sps)
@@ -335,6 +338,7 @@ class BlockLS(Stage):
         end = st.base + len(st.buf) # input positions held: [base, end)
         real = end
         W, out = st.W, []
+        known = turn = value = None
         while True:
             a, b = st.k*W, (st.k + 1)*W
             need = b + h
@@ -366,6 +370,8 @@ class BlockLS(Stage):
             else:
                 XH = X.conj().T
                 R = XH @ X # The normal equations' matrix: the same for every iteration of the window, only the targets change
+                if C > 1: # Loaded: a signal with little excess bandwidth leaves most of the band past the symbol rate empty, and
+                    R = R + settings.equalize.LOADING*np.trace(R).real/len(R)*np.eye(len(R)) # taps there would fit noise
                 # (blind: decisions only once the eye is open, within dmin/4: within dmin/2 a dense constellation's own
                 # spread passes, pi/4 of every square cell)
                 radius = self.dmin/4 if self.blind else self.dmin/2
@@ -410,6 +416,8 @@ class _Probes:
     """What `ProbeDFE` and `ProbeDemap` share: the frames walked, the probes found and the channel solved on each, and the
     segments between them handed to `_segment` once they can be (the module says when). State in a namespace, whose
     arrays are replaced, never written in place, but for `dec` (copied on each call)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     STREAM_FLAGS = ("_start",)
     SCOPE = FRAME
     PAST = 8 # probes before a segment's whose residuals still count toward the noise
@@ -417,7 +425,7 @@ class _Probes:
 
     def _setup(self, layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone=False):
         if channel < 1 or not 0 <= pre < channel:
-            raise ValueError("equalize: `channel` taps (1 or more), `pre` of them (0 .. channel - 1) before the symbol's own")
+            raise ValueError(_s.equalize_channel_taps_1_or_more())
         self.constellation = constellation
         bps = constellation.bits_per_symbol
         values = (np.arange(1 << bps)[:, None] >> np.arange(bps - 1, -1, -1)) & 1
@@ -428,7 +436,7 @@ class _Probes:
         self.smooth, self.noise, self.ridge, self.name = int(smooth), noise, float(ridge), name
         self.alone = bool(alone)
         if self.alone and (repeat or self.smooth):
-            raise ValueError("equalize: frames `alone` (each from its own probes) neither `repeat` nor `smooth`")
+            raise ValueError(_s.equalize_frames_alone_each_from_its())
         self.frames = _Frames(layout, data, repeat, scramble)
         self.need = 2*self.L - 1 # known symbols a probe holds, at least
         self.number = None
@@ -444,8 +452,7 @@ class _Probes:
         edges = np.flatnonzero(np.diff(np.concatenate(([0], known.view(np.int8), [0]))))
         longest = int((edges[1::2] - edges[::2]).max(initial=0))
         if longest < self.need:
-            raise ValueError(f"equalize: a channel of {self.L} taps needs probes of {self.need} known symbols; layout "
-                             f"{f.layout.name}'s longest run is {longest}")
+            raise ValueError(_s.equalize_a_channel_of_taps_needs(l=self.L, need=self.need, f_layout_name=f.layout.name, longest=longest))
 
     def control(self, frame=None, data=None, number=None):
         changed = data is not None and int(data) != self.frames.data
@@ -525,7 +532,7 @@ class _Probes:
                                power=float(np.mean(np.abs(q)**2)), fit=None)
 
     def _fit(self, st, j):
-        """Probe j's channel, smoothed over its neighbours once and kept"""
+        """Probe j's channel, smoothed over its neighbors once and kept"""
         probes = st.probes
         p = probes[j - st.first]
         if p.fit is None:
@@ -675,7 +682,7 @@ class ProbeDFE(_Probes, Stage):
     noise: E|n|^2, instead of the probes' estimate. ridge: least squares' regularization on each probe.
 
     Each data symbol gets the MMSE forward filter for the channel there, with the decisions before it and the known
-    symbols after it cancelled. Out: as many symbols as in, in place: the data symbols equalized (unbiased soft values,
+    symbols after it canceled. Out: as many symbols as in, in place: the data symbols equalized (unbiased soft values,
     still turned by `scramble`), the known ones their known values (`rp.symbol.Pilots` takes them out). A frame cut short
     with no probe passes as it came. est[name]: `noise` (E|n|^2 of the input), `variance` (the mean error variance of the
     last segment's outputs), `channel` (the last probe's taps), `probes`, `variances` (that segment's, per data symbol),
@@ -685,7 +692,7 @@ class ProbeDFE(_Probes, Stage):
                  ridge=0.0, scramble=None, name="equalizer", alone=False):
         self.forward = 2*int(channel) - 1 if forward is None else int(forward)
         if not 1 <= self.forward <= 2*int(channel):
-            raise ValueError("ProbeDFE: 1 to 2*channel forward taps")
+            raise ValueError(_s.probedfe_1_to_2_channel_forward())
         self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone)
 
     def __str__(self):
@@ -754,17 +761,16 @@ class ProbeDemap(_Probes, Pipe):
     def __init__(self, layout, constellation, channel=3, pre=0, method="mlse", forward=None, data=None, repeat=False,
                  smooth=0, noise=None, ridge=0.0, scramble=None, maxlog=False, name="equalizer", alone=False):
         if method not in ("mlse", "dfe"):
-            raise ValueError(f"ProbeDemap: method \"mlse\" or \"dfe\", not {method!r}")
+            raise ValueError(_s.probedemap_method_mlse_or_dfe_not(method=method))
         self.method, self.maxlog = method, bool(maxlog)
         self.forward = 2*int(channel) - 1 if forward is None else int(forward)
         if not 1 <= self.forward <= 2*int(channel):
-            raise ValueError("ProbeDemap: 1 to 2*channel forward taps")
+            raise ValueError(_s.probedemap_1_to_2_channel_forward())
         self._setup(layout, constellation, channel, pre, data, repeat, smooth, noise, ridge, scramble, name, alone)
         M = len(self.alphabet)
         if method == "mlse":
             if M**self.L > self.MAX_LABELS:
-                raise ValueError(f"ProbeDemap: {M} symbols over {self.L} taps is {M}^{self.L} branches a symbol, more "
-                                 f"than {self.MAX_LABELS}: use method \"dfe\"")
+                raise ValueError(_s.probedemap_symbols_over_taps_is_branches(m=M, l=self.L, max_labels=self.MAX_LABELS))
             from ..code.types.trellis import Trellis
             S = M**(self.L - 1)
             self.trellis = Trellis((np.arange(S)[:, None]*M + np.arange(M)[None, :]) % S) # state: a[n-1] least significant
@@ -837,7 +843,7 @@ class ProbeDemap(_Probes, Pipe):
             for d in range(1, L):
                 e = (e[:, None, :] + (g[t, d, None]*before[t + L - 1 - d])[:, :, None]).reshape(len(t), -1)
             metric[t] = np.abs(q[t, None] - e)**2*(-1.0/N0)*have[t, None]
-        from ..code.types.trellis import siso, bit_llrs
+        from ..code.types.trellis import bit_llrs, siso
         post = siso(self.trellis, metric[None], prior=prior[None], maxlog=self.maxlog).inputs[0]
         logp = post[data - sym[0]]
         p = np.exp(logp - logp.max(axis=1, keepdims=True))
@@ -879,7 +885,7 @@ class ProbeDemap(_Probes, Pipe):
         x = np.asarray(self.constellation.modulate(bits), np.complex64) if len(bits) else np.zeros(0, np.complex64)
         f_ = self.frames
         if f_.data is None:
-            raise ValueError("ProbeDemap: how many data symbols a frame holds is not known (`data`)")
+            raise ValueError(_s.probedemap_how_many_data_symbols_a())
         out, j = [x[:0]], 0
         while j < len(x): # Frames follow one another: with repeat the turns count on through them
             f = f_.layout.frame(st.k, f_.data)
@@ -903,11 +909,11 @@ class FrameLS(Stage):
         data = levels / rp.symbol.Pilots("my/field", repeat=True)       # the known symbols out
 
     For one-dimensional symbols read from a complex signal: a vestigial sideband (rpps.wave.VSB), whose real part carries
-    the symbols and whose imaginary part their neighbours. The equalizer is **widely linear**: output n is
+    the symbols and whose imaginary part their neighbors. The equalizer is **widely linear**: output n is
     Re(sum_m g[m] z[n + m - pre]) + b, so it takes both parts of the input, and the bias takes a pilot's constant off.
 
     **Frames** (rpps.symbol.layout; the frames of its cycle in turn) are found by their first stretch of known symbols
-    (a field sync): its normalised correlation, largest over a whole frame's offsets and above `threshold`. Frames come
+    (a field sync): its normalized correlation, largest over a whole frame's offsets and above `threshold`. Frames come
     out whole, the layout's first first, one after another (so `rp.symbol.Pilots(layout, repeat=True)` after it stays in
     step). Each frame's start is checked two symbols either way; after `misses` frames in a row whose start is not there,
     they are searched for again (what lies between is dropped).
@@ -929,19 +935,18 @@ class FrameLS(Stage):
     def __init__(self, layout, levels, taps=64, pre=24, blocks=4, train=3000, iters=2, forget=0.2, threshold=0.35,
                  misses=3, ignore=(), data=None, name="equalizer"):
         if taps < 1 or not 0 <= pre < taps or blocks < 1 or train < taps*2 or iters < 1:
-            raise ValueError("FrameLS: taps 1 or more, pre in 0 .. taps - 1, blocks and iters 1 or more, train at least "
-                             "twice the taps")
+            raise ValueError(_s.framels_taps_1_or_more_pre())
         self.frames = _Frames(layout, data, True, None)
         self.levels = np.sort(np.real(np.asarray(levels, np.complex128))).astype(np.float64)
         if len(self.levels) < 2:
-            raise ValueError("FrameLS: two or more levels")
+            raise ValueError(_s.framels_two_or_more_levels())
         self.edges = (self.levels[1:] + self.levels[:-1])/2
         self.taps, self.pre, self.blocks, self.train = int(taps), int(pre), int(blocks), int(train)
         self.iters, self.forget, self.threshold, self.misses = int(iters), float(forget), float(threshold), int(misses)
         self.name = name
         L = self.frames.layout
         if self.frames.data is None:
-            raise ValueError("FrameLS: how many data symbols a frame holds is not known (`data`)")
+            raise ValueError(_s.framels_how_many_data_symbols_a())
         self.cycle = L.cycle
         self.shapes = [] # per frame of the cycle: (total, usable known (bool), values, the preamble's start and symbols)
         for k in range(self.cycle):
@@ -952,16 +957,16 @@ class FrameLS(Stage):
             value = np.real(f.values).astype(np.float64)
             where = np.flatnonzero(usable)
             if not len(where):
-                raise ValueError(f"FrameLS: layout {L.name} has no known symbols to find its frames by")
+                raise ValueError(_s.framels_layout_has_no_known_symbols(l_name=L.name))
             a = int(where[0])
             off = np.flatnonzero(~usable[a:])
             b = a + int(off[0]) if len(off) else f.total
             word = value[a:b] - value[a:b].mean()
             if b - a < 8 or not np.any(word):
-                raise ValueError(f"FrameLS: layout {L.name}'s first known stretch ({b - a} symbols) is too short to find")
+                raise ValueError(_s.framels_layout_s_first_known_stretch(l_name=L.name, b_a=b - a))
             self.shapes.append((f.total, usable, value, a, word))
         if len({s[0] for s in self.shapes}) != 1:
-            raise ValueError("FrameLS: the layout's frames must be of one length")
+            raise ValueError(_s.framels_the_layout_s_frames_must())
         self.total = self.shapes[0][0]
 
     def __str__(self):
@@ -975,7 +980,7 @@ class FrameLS(Stage):
                                metric=0.0, snr=None)
 
     def _metric(self, z, word):
-        """|correlation| of z with the word, normalised, at every offset it fits"""
+        """|correlation| of z with the word, normalized, at every offset it fits"""
         c = np.abs(correlate(z, word))
         e = np.concatenate(([0.0], np.cumsum(np.abs(z).astype(np.float64)**2)))
         energy = e[len(word):] - e[:-len(word)]
@@ -1030,6 +1035,7 @@ class FrameLS(Stage):
         out = np.empty(F)
         edges = np.linspace(0, F, self.blocks + 1).astype(int)
         err, count = 0.0, 0
+        c = None
         for a, b in zip(edges[:-1], edges[1:]):
             known = a + np.flatnonzero(usable[a:b])
             other = a + np.flatnonzero(~usable[a:b])

@@ -1,0 +1,45 @@
+{
+  "comment": [
+    "VDL Mode 4's slots from its own bursts: a periodic broadcast reservation says for how many superframes its sender",
+    "keeps the slot, and the offset to the one it moves to. Feed it profile/vdl4/gfsk's messages, a builder a channel.",
+    "The incremental broadcast, the other reservation types and a stream's canceling by its sender's next burst are",
+    "not read. NOT VALIDATED against a real VDL Mode 4 signal"
+  ],
+  "ref": "ETSI EN 302 842-2 V1.4.1 5.2.10.4, table 5.16",
+  "tags": ["vdl4"],
+  "clock": 27000000.0,
+  "follow": {
+    "kind": "frame",
+    "slot": 0.013333333333333334,
+    "slots": 4500,
+    "at": -0.00286,
+    "symbol_rate": 19200.0,
+    "bw": 25000.0,
+    "reserve": [
+      {
+        "if": "rid == 1 and (periodic_timeout == 1 or periodic_timeout == 2)",
+        "owner": "source_high*16777216 + source_low",
+        "after": "slots",
+        "times": "periodic_timeout",
+        "length": "1 if bytes <= 19 else 1 + (bytes + 4)//24",
+        "fields": {"by": "same slot"}
+      },
+      {
+        "if": "rid == 1 and periodic_timeout < 3 and periodic_offset != 0 and periodic_offset != -128",
+        "owner": "source_high*16777216 + source_low",
+        "after": "periodic_offset + (periodic_timeout + 1)*slots",
+        "times": "4 - periodic_timeout",
+        "length": "1 if bytes <= 19 else 1 + (bytes + 4)//24",
+        "fields": {"by": "new slot"}
+      },
+      {
+        "if": "rid == 1 and periodic_timeout == 3",
+        "owner": "source_high*16777216 + source_low",
+        "after": "slots",
+        "times": "4",
+        "length": "1 if bytes <= 19 else 1 + (bytes + 4)//24",
+        "fields": {"by": "same slot"}
+      }
+    ]
+  }
+}

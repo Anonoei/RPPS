@@ -2,6 +2,8 @@
 written here from the text (its own energy dispersal, CRC, duo-binary turbo encoder by figure 7-11, bit to symbol tables,
 constellations, burst construction and pulse), with waveform rows typed from table A-1. Spread spectrum bursts: table A-2's rows typed here too. CPM bursts are
 not covered; no capture has been decoded"""
+import json
+
 import numpy as np
 import pytest
 
@@ -243,7 +245,7 @@ def _plan():
                      "12": {"fields": {"waveform": 12, "content": 3}}},
         "frame_types": {"1": {"duration": 3*32400, "btu": {"duration": 32400, "bw": 700e3, "symbol_rate": 500e3},
                               "time_units": 3, "grid": [0], "sections": [[1, 0], [130, 0], [12, 0]]}},
-        "sequences": {"0": {"start": 0, "duration": 3*32400, "centre": 0, "count": 0,
+        "sequences": {"0": {"start": 0, "duration": 3*32400, "center": 0, "count": 0,
                             "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
 
 def test_a_plan_says_each_bursts_waveform(rng):
@@ -359,7 +361,7 @@ def test_spread_bursts_far_under_the_noise_on_a_plan(rng, w, esn0):
         "tx_types": {"1": {"fields": {"waveform": w, "content": 4}}},
         "frame_types": {"1": {"duration": 3*ticks, "btu": {"duration": ticks, "bw": 700e3, "symbol_rate": 500e3},
                               "time_units": 3, "grid": [0], "sections": [[1, 0]]*3}},
-        "sequences": {"0": {"start": 0, "duration": 3*ticks, "centre": 0, "count": 0,
+        "sequences": {"0": {"start": 0, "duration": 3*ticks, "center": 0, "count": 0,
                             "frames": [{"type": 1, "start": 0, "offset": 0}]}}})
     x, payloads = np.zeros(6*slot*SPS + 8000, complex), []
     for k in range(6):
@@ -405,3 +407,38 @@ def test_the_profile_transmits_the_texts_spread_burst(rng, w):
     payload = rng.integers(0, 2, SS[w][1]*8 - 32)
     p = rp.profile.load("dvbrcs2/return_spread", waveform=w)
     assert _alike(_sent(p, payload), shaped(spread_burst(w, payload)))
+
+
+PLAN = {"period": 0.013, "slot": 0.00065, # (waveform 3 is 1.1 ms at 500 kBd, waveform 13 3.3 ms)
+        "types": {"1": {"slots": 2, "offset": 1e-4, "fields": {"waveform": 3, "content": 4}},
+                  "2": {"slots": 6, "offset": 1e-4, "fields": {"waveform": 13, "content": 4}}},
+        "grids": [{"f": [-700e3, 700e3], "symbol_rate": 500e3, "bw": 700e3, "layout": ["1*10", "2*3"]}]}
+
+@pytest.mark.parametrize("block", [1 << 15, 12345])
+def test_reference_waveforms_on_a_burst_time_plan(rng, tmp_path, config_layer, block):
+    """Two carriers, two waveforms: the plan places each burst on transmit and loads the profile for it, and on receive
+    the origin is found from the bursts and each is decoded as what its slot holds"""
+    d = tmp_path/"plan"/"test"
+    d.mkdir(parents=True)
+    (d/"rcs2.json").write_text(json.dumps(PLAN))
+    config_layer(str(tmp_path))
+    plan = rp.plan.load("test/rcs2")
+    fs, ticks = 4e6, int(0.013*27e6)
+    tx = rp.profile.load("dvbrcs2/return", Fs=fs, plan="test/rcs2").tx()
+    parts, sent = [np.zeros(5000)], []
+    for w in sorted(plan.windows(0, 4*ticks), key=lambda w: w.burst):
+        size = rp.profile.load("dvbrcs2/return", waveform=plan.tx_types[w.tx_type].fields["waveform"]).params["bytes"]
+        bits = rng.integers(0, 2, size*8 - 32).astype(bool)
+        sent.append(np.packbits(bits).tobytes())
+        out = tx(rp.Data(bits, sps=1), fields={"superframe": w.superframe, "frame": w.frame, "slot": w.slot})
+        if out is not None:
+            parts.append(np.asarray(out.data))
+    parts += [np.asarray(tx.flush().data), np.zeros(8000)]
+    x = np.concatenate(parts)
+    x = (x + 0.02*(rng.standard_normal(len(x)) + 1j*rng.standard_normal(len(x)))).astype(np.complex64)
+    rx, got = rp.profile.load("dvbrcs2/return", Fs=fs, plan="test/rcs2").rx(), []
+    for blk in rp.source.Memory(x, Fs=fs)(block):
+        blk + rx
+        got += [(m.payload, m.fields["burst"].get("tx_type")) for m in rx.take_messages() if m.crc_ok]
+    assert sorted(p for p, _ in got) == sorted(sent)
+    assert all(t == (1 if len(p) < 60 else 2) for p, t in got)

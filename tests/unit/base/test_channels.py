@@ -1,11 +1,12 @@
 """Blocks of several channels (rpps.base, Several channels): PerChannel, weights and channel estimates"""
 import numpy as np
 import pytest
+from tests.support.mimo import cn, cuts, in_blocks
 
 import rpps as rp
 from rpps.base.rpps import join_weights
 from rpps.errors import StreamError
-from tests.support.mimo import cn, cuts, in_blocks
+
 
 def test_per_channel_stage_any_block_cut(rng):
     x = cn(rng, (4000, 3)).astype(np.complex64)

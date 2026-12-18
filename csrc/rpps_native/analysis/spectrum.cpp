@@ -12,7 +12,7 @@ namespace {
 
 // rpps.analysis.survey.detect._Detector._detect_py: the occupied bins of whitened spectra Z (R rows of n bins, already
 // over their noise level). At each width k = 2^L (levels of them), the means of k bins at a stride of k/2 (the most
-// over the rows), seeded over hi[L] and grown over lo[L]; a run marks bins from its first window's centre - k/4 to its
+// over the rows), seeded over hi[L] and grown over lo[L]; a run marks bins from its first window's center - k/4 to its
 // last's + k/4 and is excised (set to 1) before the next width. From pool_from bins on it runs on means of `pool` bins.
 // Returns (occ (n) bool, score (n) float32: dB over the high threshold, kmin (n) float64: the narrowest width marking).
 py::tuple occupied_bins(carray<double> Z, carray<double> hi, carray<double> lo, long long pool_size, long long pool_from) {

@@ -16,22 +16,25 @@ Coded data under the unique word is random-looking; data that repeats (idle fram
 `repeats` finds the period of that (a superframe, or how often a frame is sent again).
 """
 import math
+from typing import Any
 
 import numpy as np
 from pysdrlib import units
 
-from ...math.mask import runs
-from .. import settings
-from .repeat import repeat_period
 from ...math.fft import fft, ifft
+from ...math.mask import runs
 from ...math.spectral import periodogram
+from .. import settings
 from ..spectrum.cyclic import spectrum_floor
+from .repeat import repeat_period
+
 
 class Frame:
     """`find`: period (symbols), uw_start (position in the period), uw_length (symbols), coherence (of the unique word,
     1 = the same symbols every frame), floor (of the other positions), uw (the unique word's symbols, from the first
     frame), frames (how many the estimate is over)"""
     __slots__ = ("period", "uw_start", "uw_length", "coherence", "floor", "uw", "frames")
+    period: Any; uw_start: Any; uw_length: Any; coherence: Any; floor: Any; uw: Any; frames: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -276,6 +279,10 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
         s0, ln = found
         word = prof[(s0 + np.arange(ln)) % L]
         coh = float(np.mean(word))
+        # Positions coherent all over the period, and the word no more than they are: a sequence that comes round at
+        # this lag (a scrambler's period over idle data), broken here and there. A word is coherent where the data is not
+        if floor > settings.frames.WORD_OVER and coh - floor < settings.frames.WORD_OVER:
+            continue
         f = Frame(period=L, uw_start=int(s0), uw_length=int(ln), coherence=coh, floor=floor,
                   uw=y[s0:s0 + ln].copy(), frames=len(y)//L)
         # A shorter period wins unless much weaker; a multiple of it by far more (over fewer frames its word's coherence,
@@ -284,6 +291,45 @@ def find(y, mod=None, max_lag=20000, min_frames=8, threshold=0.5, false_alarm=1e
         if best is None or ln*coh > best.uw_length*best.coherence*(4.0 if multiple else 1.5):
             best = f
     return best
+
+def find_repeated(y, min_period=64, max_period=None, gram=12, min_frames=6):
+    """A unique word that comes again symbol for symbol, in clean QPSK symbols: a Frame (period, uw_start, uw_length,
+    frames), or None
+
+    `find` weighs every position's coherence, which a short word in a long frame does not lift over the data's when
+    there are few frames. Decided symbols settle it: the changes of quadrant from symbol to symbol (the same under any
+    turn) repeat `gram` in a row at one spacing, frame after frame, which data does not. For symbols with next to no
+    decision errors."""
+    y = np.asarray(y)
+    if len(y) < min_frames*min_period + gram:
+        return None
+    q = np.floor(np.angle(y)/(np.pi/2)).astype(np.int64) & 3
+    d = (np.diff(q) & 3)
+    w = 4**np.arange(gram, dtype=np.int64)
+    keys = np.lib.stride_tricks.sliding_window_view(d, gram) @ w
+    order = np.argsort(keys, kind="stable")
+    same = keys[order][1:] == keys[order][:-1]
+    gaps = (order[1:] - order[:-1])[same]
+    gaps = gaps[(gaps >= min_period) & (gaps <= (max_period or len(y)//(min_frames - 1)))]
+    if not len(gaps):
+        return None
+    values, counts = np.unique(gaps, return_counts=True)
+    P = int(values[np.argmax(counts)])
+    if counts.max() < min_frames - 1:
+        return None
+    F = len(d)//P
+    cols = d[:F*P].reshape(F, P)
+    most = np.stack([(cols == v).mean(axis=0) for v in range(4)]).max(axis=0) >= 0.9
+    if most.all() or not most.any():
+        return None
+    turn = int(np.argmin(most)) # (a position that is not the word's, so no run is cut by the frame's edge)
+    ring = np.roll(most, -turn)
+    edges = np.flatnonzero(np.diff(np.concatenate(([0], ring.astype(np.int8), [0]))))
+    runs = edges.reshape(-1, 2)
+    lo, hi = runs[np.argmax(runs[:, 1] - runs[:, 0])]
+    if hi - lo < gram:
+        return None
+    return Frame(period=P, uw_start=int((lo + turn) % P), uw_length=int(hi - lo + 1), frames=int(F))
 
 def grid_of(constellation):
     """The turns a constellation is symmetric under.
@@ -621,7 +667,7 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
     around t0, corrected feed-forward: (mean squared decision error, symbols, shift, carrier in Hz) of the best, a later
     shift only when its error is under `margin` of the best so far"""
     from ...sync.acquire import correct
-    from ...sync.time.mat import matrix_mf, centres_in
+    from ...sync.time.mat import centers_in, matrix_mf
     n_ = np.arange(len(seg))
     best = None
     for df in shifts:
@@ -629,7 +675,7 @@ def _take(seg, t0, sps, beta, shifts, pts, M, Fs, margin=0.95):
         for f in (0.0, 0.25, 0.5, 0.75):
             tf = t0 + f*sps
             tf -= np.floor((tf - 8*sps - 5)/sps)*sps
-            y = matrix_mf(sg, centres_in(len(sg), tf, sps, 8), sps, beta, 8)
+            y = matrix_mf(sg, centers_in(len(sg), tf, sps, 8), sps, beta, 8)
             y, r, _ = correct(y/np.sqrt(np.mean(np.abs(y)**2)), pts, M)
             e = float(np.mean(np.min(np.abs(y[:, None] - pts[None, :])**2, axis=1)))
             if best is None or e < margin*best[0]:
@@ -643,7 +689,7 @@ def bursts(x, Fs, names=None, baud=None, min_symbols=128, betas=(0.2, 0.25, 0.35
     narrows each burst's search: `baud` (no rate search), `names` (the modulations to try), `betas` (the roll-offs).
     head: each burst's first `head` symbols alone are acquired and demodulated (its start and stop stay the burst's):
     enough to read a header. most: the longest `most` bursts alone. [Burst]"""
-    from ...sync.acquire import detect, candidates, symmetry
+    from ...sync.acquire import candidates, detect, symmetry
     from ...sync.rate import find_baud
     x = np.asarray(x, dtype=np.complex128)
     out = []
@@ -770,7 +816,7 @@ def pilot_frames(x, Fs, uw, baud, period, beta=0.35, span=8, threshold=0.45, M=4
     on each word and taken linearly across the frame to the next (a frequency per frame), so no loop has to settle and a
     slip can't carry over. uw: the word's symbols (from `cut`: the first frame's, or their mean). The coarse carrier offset
     comes off first, from the M-th power (`coarse_cfo`). threshold: the first word's match (`find_word`; a short word's
-    pulse tails overlap random neighbours, which caps it near 0.6); dropout: a word under this times the running level is
+    pulse tails overlap random neighbors, which caps it near 0.6); dropout: a word under this times the running level is
     taken as missing, and the clock carried over it. track: symbols over which the phase left between the words (LNB
     phase noise) is taken off by the M-th power (0: none). smooth: the words' times are fitted with a line over this many
     frames either side (a short word times one frame noisily; 0: as measured)."""

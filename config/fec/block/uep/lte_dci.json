@@ -1,0 +1,9 @@
+{
+  "extends": "block/uep/lte_mib",
+  "comment": [
+    "LTE's PDCCH code: the `k` bits of a DCI and its CRC, tail-biting rate 1/3, one code word each. For a transmitter"
+  ],
+  "ref": "3GPP TS 36.212 5.3.3.3, 5.1.3.1",
+  "params": {"k": {"default": 43, "comment": "bits of the DCI and its CRC"}},
+  "parts": [{"coded": {"expr": "3*k"}, "puncture": [[1], [1], [1]]}]
+}

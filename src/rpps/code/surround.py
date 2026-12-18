@@ -8,14 +8,14 @@ the receiver settle, and its end word says the carrier is going. They sit among 
 mapped, outside any frame (not scrambled, not interleaved). In a profile it is a transmit-only step: the receiver's
 frame sync finds the frames between them, so on receive it does nothing:
 
-    {"code": "surround", "lead": {"word": "0x77", "bits": 8, "repeat": 48},
-                         "tail": {"sequence": "m17_eot", "repeat": 24}}
+    {"code": "insert", "lead": {"word": "0x77", "repeat": 48},
+                         "tail": {"word": "m17_eot", "repeat": 24}}
 
-Each of `lead` and `tail` is a word (`word` + `bits`, or a `sequence` of type word) sent `repeat` times (default 1).
+Each of `lead` and `tail` is a `word` (its digits, or a definition of type word) sent `repeat` times (default 1).
 """
 import numpy as np
 
-from ..base import Mod, Digital, dtype
+from ..base import Digital, Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 

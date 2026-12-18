@@ -56,8 +56,8 @@ class Receiving:
     input's index D"""
     def __init__(self, Fs, c):
         self.join = bank(Fs).synthesis(c.span)
-        self.offset = c.offset - self.join.centre # Where the signal is in what comes out
-        self.centre = self.join.centre
+        self.offset = c.offset - self.join.center # Where the signal is in what comes out
+        self.center = self.join.center
 
     def __call__(self, frame, Y):
         return self.join.step(frame, Y)

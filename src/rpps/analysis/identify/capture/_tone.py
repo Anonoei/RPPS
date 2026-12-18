@@ -2,7 +2,7 @@
 (rpps.analysis.identify.capture)
 
 A strong one reads as points of a constellation that is not there (QPSK as 16QAM), at no rate of it. A signal no
-modulation was read in, with a line in its band, is read again with its tones cancelled (rpps.sync.CancelTones), and
+modulation was read in, with a line in its band, is read again with its tones canceled (rpps.sync.CancelTones), and
 what that gives is kept only where it is a modulation: a signal read at the first go keeps its lines, which may be its
 own (a residual carrier)."""
 import numpy as np
@@ -21,7 +21,7 @@ def find(x, Fs, width):
     return found[0].freq
 
 def cancelled(x, Fs):
-    """x at Fs with its tones cancelled"""
+    """x at Fs with its tones canceled"""
     from ....base import Data
     from ....sync import CancelTones
     return np.asarray((Data(np.asarray(x, np.complex64), Fs=Fs, flush=True) + CancelTones()).data, np.complex64)

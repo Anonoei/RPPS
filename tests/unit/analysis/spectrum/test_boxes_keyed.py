@@ -92,10 +92,11 @@ def test_the_tones_of_a_weak_fm_afsk_signal_are_one_box():
     """AX.25 on an FM channel at 8 dB a symbol, in a capture twice its audio rate: its tones stand apart over the floor, its
     skirts between them only over their sum. One box on it, where the tones alone are three (join_tones), over three seeds"""
     import numpy as np
+
     import rpps as rp
     def survey(seed):
         rng = np.random.default_rng(seed)
-        p = rp.profile.load("ax25/afsk1200", centre=0, sps=10)
+        p = rp.profile.load("ax25/afsk1200", center=0, sps=10)
         tx, s, waves = p.tx(), None, []
         for i in range(30):
             d = rp.Data(bytes(rng.integers(0, 256, 40).astype(np.uint8)), Fs=1200.0, sps=1, stream=s, flush=i == 29)

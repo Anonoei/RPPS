@@ -5,18 +5,26 @@
     "character places after the first (DX): 280 ms apart. The bits are timed (Oerder & Meyr), the character and DX/RX",
     "phase found where DX characters hold four B elements and come again five places on (which also sets the",
     "polarity), the two copies combined (the first of: their sum, DX, RX with the right weight;",
-    "else an error), and read as text. Messages end at NNNN (`end`). The signal centred at 0 Hz (as USB audio:",
+    "else an error), and read as text. Messages end at NNNN (`end`). The signal centered at 0 Hz (as USB audio:",
     "1700 Hz below it). The text before the first lock is lost: lock takes `acquire` pairs of traffic characters.",
     "Transmit sends phasing pairs before the text"
   ],
   "ref": "ITU-R M.476-5 Annex 1 1.2, 1.4, 2, 3.2; ITU-R M.540-2 Annex II",
   "tags": ["sitor", "navtex"],
+  "link": {
+    "access": "scpc",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "params": {
     "sps": {"default": 16, "type": "int", "min": 8, "comment": "samples per bit (1600 S/s: 16)"},
     "end": {"default": "NNNN", "type": "str", "identify": false, "comment": "what ends a message"}
   },
   "requires": {"baud": "100", "Fs": "baud*sps", "bw": "400", "min_samples": "Fs*3"},
-  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window": 0, "clock": false}},
+  "defaults": {"timing": {"method": "oerder_meyr", "min_symbols": 256, "window_s": 0, "clock": false}},
   "loopback": {"data": "text", "bytes": 40},
   "steps": [
     {"signal": "lowpass", "cutoff": 150.0, "transition": 100.0, "atten_db": 40},
@@ -26,13 +34,12 @@
     {"symbol": "constellation", "name": "bpsk"},
     {"code": "line", "name": "invert"},
     {
-      "sync": "align",
+      "sync": "find_period",
       "period": 14,
-      "unit": 1,
-      "acquire": 8,
       "threshold": 0.7,
-      "misses": 24,
-      "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]}
+      "check": {"all": [{"weight": 4, "bits": 7, "at": [0, 7]}, {"same": [35], "bits": 7}]},
+      "tune": {"acquire_periods": 8, "misses": 24},
+      "polarity": true
     },
     {
       "code": "diversity",

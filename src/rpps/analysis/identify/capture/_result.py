@@ -5,9 +5,13 @@ from fractions import Fraction
 
 import numpy as np
 
-from ... import settings
+from .... import _strings
 from ....events import WIDTH
+from ....profile.steps import code_kind
+from ... import settings
 from . import _tone
+
+_s = _strings.of(__name__)
 
 FOUND, GUESS, UNSOLVED = "found", "guess", "unsolved"
 
@@ -69,7 +73,7 @@ class SignalID:
         self.steps, self.fec, self.det, self.profile_name, self.symbols = [], None, None, None, 0
         self.profile_params = None # The values of the profile's params that make it (a variant), {} for its defaults
         self.seconds = 0.0 # Time spent working it out
-        self.tone = None # The frequency from the signal's centre [Hz] of a tone cancelled to read it (_tone)
+        self.tone = None # The frequency from the signal's center [Hz] of a tone canceled to read it (_tone)
         self.fsk = False # Its envelope is constant and it was read as FM or FSK: lines in it are its own
         self.bursts = False # It was read as bursts, each on its preamble
         self.ofdm = None # (tu, tcp) [s] of a signal read as plain OFDM (a pilot comb has none)
@@ -89,6 +93,16 @@ class SignalID:
         """Whether it is a signal with data to receive: not a raised noise floor, nor a carrier with nothing on it (both
         are `solved`: nothing about them is unknown)"""
         return not any(s.kind == "demodulate" and s.what.startswith("nothing") for s in self.steps)
+
+    @property
+    def analog(self):
+        """What analog signal it is ("FM broadcast"), or None"""
+        return next((s.detail["analog"] for s in self.steps if "analog" in (s.detail or {})), None)
+
+    @property
+    def station(self):
+        """The center [Hz from the capture's] of the analog station it is all or part of, or None"""
+        return next((s.detail["station"] for s in self.steps if "station" in (s.detail or {})), None)
 
     @property
     def unsolved(self):
@@ -148,11 +162,60 @@ class SignalID:
                   {"sync": "carrier", "constellation": mod}]
         return steps, round(sps, 4), None
 
+    def _reading(self):
+        """(modulation in words, its pulse's definition, symbol rate, offset from the center [Hz]) by the reading that was
+        used: the linear chain's where it was (an "acquire" step), else FSK's, the bursts' or OFDM's. What none says is None"""
+        mid = getattr(self.signal, "mid", None)
+        by = {s.kind: s for s in self.steps}
+        acq, demod, det = by.get("acquire"), by.get("demodulate"), self.det
+        if acq is not None and acq.status != UNSOLVED and det is not None and det.baud:
+            pulse = f"rrc/{det.beta:.2f}".replace(".", "p") if det.beta else None
+            return det.mod, pulse, det.baud, None if mid is None else mid + (det.cfo or 0.0)
+        d = demod.detail if demod is not None else {}
+        if "M" in d:
+            return d["name"].replace("-", "").upper(), None, d.get("baud"), mid
+        if d.get("demodulated"):
+            return d["mod"], None, d.get("baud"), mid
+        if self.ofdm is not None or (demod is not None and demod.what.startswith("OFDM")):
+            return "OFDM", None, None, mid
+        return None, None, None, mid
+
+    @property
+    def summary(self):
+        """Its place, symbol rate and layers in one line, as far as they are known; None without layers"""
+        from ....profile import describe as said
+        _, _, baud, offset = self._reading()
+        if not baud and self.profile_name:
+            baud = said.baud_of(self.profile_name, self.profile_params)
+        return said.placed(self.layers, offset, float(getattr(self.signal, "cf", None) or 0.0), baud)
+
+    @property
+    def layers(self):
+        """Its layers in one line (rp.profile.summary): the named profile's, else what was found, ending in "?" where
+        a step is unsolved. None where not even a modulation was found, and for a profile that can't be loaded here"""
+        from ....profile import describe as said
+        if self.profile_name:
+            return said.of_profile(self.profile_name, self._inverted, self.profile_params)
+        if not self.carries_data:
+            return self.analog
+        mod, pulse, _, _ = self._reading()
+        if self.fec is not None and self.fec.found:
+            line = self.fec.summary(pulse)
+        elif mod:
+            line = said.of_steps([], self._inverted, pulse=pulse, mod=mod)
+        else:
+            return None
+        return line if self.solved else f"{line}:?"
+
+    @property
+    def _inverted(self):
+        return bool(self.inverted if self.inverted is not None else self.fec is not None and self.fec.inverted)
+
     @property
     def demod(self):
         """What receives the signal from the capture's own samples, plain values (None without a profile, or where the
         signal has no place in a capture): rp.profile.Decoder.from_demod(q.demod, Fs) builds the receiver.
-        profile, params; offset: the signal's centre from the capture's [Hz]; baud, bw: its symbol rate and channel
+        profile, params; offset: the signal's center from the capture's [Hz]; baud, bw: its symbol rate and channel
         width, for a profile that leaves the rate open; inverted_spectrum"""
         sig = self.signal
         if not self.profile_name or getattr(sig, "mid", None) is None:
@@ -168,19 +231,18 @@ class SignalID:
                 out["baud"] = float(self.det.baud)
             if sig.width:
                 out["bw"] = float(min(settings.result.CHANNEL*sig.width, sig.Fs or np.inf))
-        inverted = self.inverted if self.inverted is not None else bool(self.fec is not None and self.fec.inverted)
-        out["inverted_spectrum"] = bool(inverted)
+        out["inverted_spectrum"] = self._inverted
         return out
 
     def rx(self):
         """The receiver from the symbols rp.sync.AcquireFEC gives (a profile runner), when a definition decodes it"""
         if self.fec is None or not self.fec.found:
-            raise ValueError(f"no definition decodes this signal: {self.unsolved.what if self.unsolved else 'framed profile'}")
+            raise ValueError(_s.no_definition_decodes_this_signal(unsolved_what_if=self.unsolved.what if self.unsolved else 'framed profile'))
         return self.fec.rx()
 
     def to_dict(self):
         return {"name": self.name, "solved": self.solved, "profile": self.profile_name, "params": self.profile_params,
-                "demod": self.demod,
+                "summary": self.summary, "demod": self.demod,
                 "systems": [{"name": m.name, "score": m.score} for m in self.systems],
                 "symbols": self.symbols, "seconds": round(self.seconds, 3),
                 "steps": [s.to_dict() for s in self.steps]}
@@ -193,8 +255,10 @@ class SignalID:
         mark = {FOUND: " ", GUESS: "?", UNSOLVED: "!"}
         from .. import _named
         prof = _named(self.profile_name, self.profile_params) if self.profile_name else None
-        head = self.name + (f"  -> {'profile ' + prof if prof else 'solved' if self.solved else 'UNSOLVED'}")
+        head = self.name + (f"  -> {'profile ' + prof if prof else (self.analog or 'no data') if not self.carries_data else 'solved' if self.solved else 'UNSOLVED'}")
         out = [_wrap(head, 4)]
+        if said := self.summary:
+            out.append(_wrap(f"    {said}", 6))
         if self.systems:
             out.append(_wrap("    by its measures: " + ", ".join(f"{m.name} ({m.score:.2f})" for m in self.systems), 6))
         w = max([len(s.kind) for s in self.steps] + [4])
@@ -221,15 +285,15 @@ def _describe(spec, fec, c):
         return spec["symbol"], json.dumps({k: v for k, v in spec.items() if k != "symbol"})
     if "sync" in spec:
         kind = spec["sync"]
-        if kind == "puncture":
+        if kind == "puncture_phase":
             return "puncture", f"align on {spec['conv']}'s puncture period (found at bit {fec.offset} of {fec.period})"
-        if kind == "align":
+        if kind == "find_period":
             pat = " ".join(f"{v:02X}" if isinstance(v, int) else str(v) for v in spec.get("pattern", spec.get("markers", [])))
             return "align", f"{spec.get('name', 'align')}: every {spec['period']} bytes starts with {pat}, polarity resolved"
         return kind, json.dumps({k: v for k, v in spec.items() if k != "sync"})
     if "code" in spec:
-        if spec["code"] in ("conv", "block", "interleave"):
-            return {"interleave": "deinterleave"}.get(spec["code"], "fec"), f"{spec['code']} {spec['name']}"
+        if spec["code"] in ("fec", "interleave"):
+            return {"interleave": "deinterleave"}.get(spec["code"], "fec"), f"{code_kind(spec)} {spec['name']}"
         if spec["code"] == "scramble":
             return "descramble", spec["name"]
         return spec["code"], json.dumps({k: v for k, v in spec.items() if k != "code"})
@@ -244,7 +308,7 @@ def _code_steps(p, fec, c):
     th, flip = fec.correction or (0.0, False)
     if fec.inverted is None:
         p.add("spectrum", "sense not observable", GUESS,
-              note="no known symbols that turn, and no standard's labelling to read it by: a conjugate is just another map")
+              note="no known symbols that turn, and no standard's labeling to read it by: a conjugate is just another map")
     else:
         p.add("spectrum", "inverted: the symbols conjugated" if fec.inverted else "normal",
               note=f"{fec.profile_name}'s map decodes them only {'conjugated' if fec.inverted else 'as received'}")
@@ -257,7 +321,7 @@ def _code_steps(p, fec, c):
             continue
         kind, what = _describe(spec, fec, c)
         detail = {}
-        if spec.get("code") == "conv" and fec.mismatch is not None:
+        if code_kind(spec) == "conv" and fec.mismatch is not None:
             detail = {"mismatch": fec.mismatch, "baseline": fec.baseline, "z": fec.z}
             what += f"  (re-encodes with {fec.mismatch*100:.2f}% mismatch, a wrong code {fec.baseline*100:.1f}%)"
         p.add(kind, what, detail=detail)

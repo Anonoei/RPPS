@@ -177,9 +177,9 @@ def _solve(refs, context, s_lo, s_ppm):
 def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
     """The references an LTE cell gives
 
-    [FrequencyReference on the 100 kHz raster, RateReference of the sample clock], [] when no cell is found. x: samples at Fs (the capture's, any rate), the carrier at `offset` Hz from its centre `cf`
+    [FrequencyReference on the 100 kHz raster, RateReference of the sample clock], [] when no cell is found. x: samples at Fs (the capture's, any rate), the carrier at `offset` Hz from its center `cf`
     (over the air, so the frequency reference is too). The PSS and SSS (the central 0.93 MHz) at 1.92 MS/s: the
-    carrier is moved to the centre and resampled by an exact ratio, which keeps the capture's clock in its timing"""
+    carrier is moved to the center and resampled by an exact ratio, which keeps the capture's clock in its timing"""
     from math import gcd
     from rpps import sync
     from rpps.base import Data
@@ -205,7 +205,7 @@ def lte(x, Fs, offset=0.0, cf=0.0, seconds=0.4, span=60e3):
 def extents(boxes, gap=100e3, min_snr=10.0):
     """The bands signals occupy, from survey boxes
 
-    Boxes over `min_snr` dB merged where they are less than `gap` apart, as (low, high) [Hz from the centre]. An OFDM carrier's resource blocks and reference signals come out of a survey as many boxes;
+    Boxes over `min_snr` dB merged where they are less than `gap` apart, as (low, high) [Hz from the center]. An OFDM carrier's resource blocks and reference signals come out of a survey as many boxes;
     its occupied band is symmetric about its carrier, so the extent's middle is the carrier"""
     spans = sorted((s.mid - s.width/2, s.mid + s.width/2) for s in boxes if getattr(s, "snr", min_snr) >= min_snr)
     out = []
@@ -219,7 +219,7 @@ def extents(boxes, gap=100e3, min_snr=10.0):
 def find(x, Fs, cf=0.0, survey=None, widths=(1.0e6, 21e6)):
     """The references the signals in a capture give
 
-    Every band `widths` wide (LTE's 1.4 to 20 MHz, `extents` of the survey's boxes) tried as an LTE cell at its middle. x: samples at Fs, centred on `cf` over the air; survey: the
+    Every band `widths` wide (LTE's 1.4 to 20 MHz, `extents` of the survey's boxes) tried as an LTE cell at its middle. x: samples at Fs, centered on `cf` over the air; survey: the
     boxes (rpps.analysis.survey) when made already"""
     from rpps.analysis.survey import find as _find
     boxes = survey if survey is not None else _find(x, Fs, cf)

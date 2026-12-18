@@ -39,7 +39,7 @@ A group says which cells, their role, and what the known ones hold:
                                                                    value from "map" (2**bits of them: a QPSK pair)
      "times": [{value keys}, ...],                                 factors (a polarity from one sequence, symbol by symbol)
      "boost": "4/3",                                               amplitude factor (a number or an expression)
-     "word": {"header": name, "fields": {field: expression},       a signalling word sent differentially along the
+     "word": {"header": name, "fields": {field: expression},       a signaling word sent differentially along the
               "values": {name: number}},                           symbols of a frame: the header definition's bits for
                                                                    these fields (numbers, or expressions over m, the
                                                                    params and "values"; its CRC made), one a symbol from
@@ -60,7 +60,7 @@ A group says which cells, their role, and what the known ones hold:
 
 Roles: **data** cells carry the data symbols; **pilot** cells are known and estimate the channel; **training** cells are a
 whole known reference (a preamble: the channel is taken from them, and frame timing is found by them); **reserved** cells
-are sent with their values (or nothing) and used by neither (signalling carriers, a preamble nothing estimates from);
+are sent with their values (or nothing) and used by neither (signaling carriers, a preamble nothing estimates from);
 **null** cells are empty.
 
 A definition's "params" work anywhere ({"param": ...}, {"expr": ...}; a group's "when" is the definition format's: the group
@@ -77,16 +77,17 @@ references (ES 201 980 8.4.4, mode B: n = l % 3, m = l // 3, p = (k - 1 - 2n) //
 
 with "Z" and "W" the standard's tables, each a parameter's default (a list of rows).
 """
-from typing import NamedTuple
-
 import json
+from typing import NamedTuple
 
 import numpy as np
 
-from .. import _config
+from .. import _config, _strings
 from ..errors import ConfigError
-from . import settings
 from ..math.fft import ifft
+from . import settings
+
+_s = _strings.of(__name__)
 
 DATA, PILOT, TRAINING, RESERVED, NULL = range(5)
 ROLES = ("data", "pilot", "training", "reserved", "null")
@@ -121,7 +122,7 @@ def _span(spec, where, inclusive):
         return [int(x) for x in spec]
     if isinstance(spec, dict) and set(spec) <= {"from", "to", "step", "comment"} and "from" in spec and "to" in spec:
         return list(range(int(spec["from"]), int(spec["to"]) + bool(inclusive), int(spec.get("step", 1))))
-    raise ConfigError(f"{where}: a number, a list or {{\"from\": a, \"to\": b, \"step\": s}}, not {spec!r}")
+    raise ConfigError(_s.a_number_a_list_or_not(where=where, spec=spec))
 
 class ResourceMap:
     """An OFDM signal's cells (see the module). Build one from a definition (`load_map`), or from the same keys:
@@ -133,12 +134,12 @@ class ResourceMap:
         self.name = name
         self.n_fft, self.cp = int(n_fft), int(cp)
         if self.n_fft < 2 or self.cp < 0:
-            raise ConfigError(f"{name}: an FFT size and a prefix of 0 or more")
+            raise ConfigError(_s.an_fft_size_and_a_prefix(name=name))
         out = set(_span(list(null), name, True))
         active = sorted(set(_span(carriers, f"{name} carriers", True)) - out)
         half = self.n_fft//2
         if not active or active[0] < -half or active[-1] > half or (active[0] == -half and active[-1] == half):
-            raise ConfigError(f"{name}: the carriers don't fit an FFT of {self.n_fft}")
+            raise ConfigError(_s.the_carriers_don_t_fit_an(name=name, n_fft=self.n_fft))
         self.active = np.array(active, dtype=np.int64)
         self.bins = self.active % self.n_fft
         self.cps = tuple(int(c) for c in cps)
@@ -146,41 +147,41 @@ class ResourceMap:
         self.frames = int(frames)
         self.covers = tuple(None if c is None else self._cover(c, j) for j, c in enumerate(covers))
         if len(self.covers) > len(self.cps):
-            raise ConfigError(f"{name}: a cover for a symbol whose prefix is not its own (covers go with cps)")
+            raise ConfigError(_s.a_cover_for_a_symbol_whose(name=name))
         self.head = len(self.cps) if head is None else int(head)
         self.period = int(period)
         if (self.frame is not None and self.frame < 1) or self.frames < 1 or self.period < 1 or self.head < 0:
-            raise ConfigError(f"{name}: frame, frames and period are at least 1")
+            raise ConfigError(_s.frame_frames_and_period_are_at(name=name))
         if self.frame is not None and len(self.cps) > self.frame:
-            raise ConfigError(f"{name}: more prefixes than the frame has symbols")
+            raise ConfigError(_s.more_prefixes_than_the_frame_has(name=name))
         if differential not in (None, "time", "frequency"):
-            raise ConfigError(f"{name}: differential is \"time\" or \"frequency\", not {differential!r}")
+            raise ConfigError(_s.one_of(what=f"{name}: differential", choices=('time', 'frequency'), got=differential))
         self.differential = differential
         self.preamble, self._values_sent = None, {}
         if isinstance(gap, dict):
             from .. import sequence
             if set(gap) - {"preamble", "values", "comment"} or "preamble" not in gap:
-                raise ConfigError(f"{name}: gap is a number of samples or {{\"preamble\": name, \"values\": {{...}}}}")
+                raise ConfigError(_s.gap_is_a_number_of_samples(name=name))
             self.preamble = sequence.load(gap["preamble"])
             self._values_sent = dict(gap.get("values", {}))
             gap = self.preamble.length
         self.gap = int(gap)
         if self.gap < 0 or (self.gap and self.frame is None):
-            raise ConfigError(f"{name}: a gap of 0 or more samples, before each frame (\"frame\")")
+            raise ConfigError(_s.a_gap_of_0_or_more(name=name))
         if turn is not None and differential:
-            raise ConfigError(f"{name}: a turn and differential cells together")
+            raise ConfigError(_s.a_turn_and_differential_cells_together(name=name))
         self.groups = [dict(g) for g in cells]
         for j, g in enumerate(self.groups):
             unknown = sorted(set(g) - _GROUP_KEYS)
             if unknown:
-                raise ConfigError(f"{name} cells {j}: no key {unknown} (have {sorted(_GROUP_KEYS)})")
+                raise ConfigError(_s.unknown_keys(where=f"{name} cells {j}", bad=unknown, known=sorted(_GROUP_KEYS)))
             if g.get("role") not in ROLES:
-                raise ConfigError(f"{name} cells {j}: role is one of {ROLES}, not {g.get('role')!r}")
+                raise ConfigError(_s.one_of(what=f"{name} cells {j}: role", choices=ROLES, got=g.get('role')))
         self.raw = np.zeros(len(self.active), bool) # The active carriers a pilot equalizer leaves as received
         for j, g in enumerate(self.groups):
             if g.get("raw"):
                 if "carriers" not in g:
-                    raise ConfigError(f"{name} cells {j}: \"raw\" says which `carriers`")
+                    raise ConfigError(_s.cells_raw_says_which_carriers(name=name, j=j))
                 self.raw |= np.isin(self.active, _span(g["carriers"], f"{name} cells {j}", True))
         self.params = {k: _table(v) for k, v in (params or {}).items()}
         self.turn = None # The factor of each active carrier ("turn"), None: 1
@@ -234,16 +235,15 @@ class ResourceMap:
     @property
     def frame_samples(self):
         if not self.frame:
-            raise ConfigError(f"{self.name}: no frames (a burst's layout)")
+            raise ConfigError(_s.no_frames_a_burst_s_layout(name=self.name))
         return self.offset(self.frame) # (the gap, then the symbols)
 
     def _cover(self, spec, j):
         if not isinstance(spec, dict) or set(spec) - {"block", "signs", "comment"} or {"block", "signs"} - set(spec):
-            raise ConfigError(f"{self.name} covers {j}: {{\"block\": samples, \"signs\": [..]}} or null")
+            raise ConfigError(_s.covers_or_null(name=self.name, j=j))
         block, signs = int(spec["block"]), tuple(float(x) for x in spec["signs"])
         if block < 1 or len(signs)*block != self.n_fft + self.cp_of(j):
-            raise ConfigError(f"{self.name} covers {j}: {len(signs)} signs of {block} samples are not the symbol's "
-                              f"{self.n_fft + self.cp_of(j)}")
+            raise ConfigError(_s.covers_signs_of_samples_are_not(name=self.name, j=j, len_signs=len(signs), block=block, n_fft_cp_of_j=self.n_fft + self.cp_of(j)))
         return block, signs
 
     def cover_of(self, l):
@@ -300,27 +300,27 @@ class ResourceMap:
             role = ROLES.index(g["role"])
             has = any(k in g for k in (*_VALUE_KEYS, "boost", "times")) or bool(g.get("word"))
             if role in (DATA, NULL) and has:
-                raise ConfigError(f"{where}: {g['role']} cells hold no known value")
+                raise ConfigError(_s.cells_hold_no_known_value(where=where, g_role=g['role']))
             if role in (PILOT, TRAINING) and not any(k in g for k in _VALUE_KEYS):
-                raise ConfigError(f"{where}: {g['role']} cells need a value: one of {_VALUE_KEYS}")
+                raise ConfigError(_s.cells_need_a_value_one_of(where=where, g_role=g['role'], value_keys=_VALUE_KEYS))
             if "rank" in g:
                 if role != DATA:
-                    raise ConfigError(f"{where}: rank is the order of data cells, not of {g['role']} cells")
+                    raise ConfigError(_s.rank_is_the_order_of_data(where=where, g_role=g['role']))
                 rank[at] = self._each(g["rank"], at, names_at, where)
                 ranked = True
             if "frame_rank" in g:
                 if role != DATA:
-                    raise ConfigError(f"{where}: frame_rank is the order of data cells, not of {g['role']} cells")
+                    raise ConfigError(_s.frame_rank_is_the_order_of(where=where, g_role=g['role']))
                 frank[at] = self._each(g["frame_rank"], at, names_at, where)
                 self._frame_ranked = True
             roles[at] = role
             values[at] = self._values(g, at, names, where) if has else 0
             if "copy" in g:
                 if role != RESERVED or has:
-                    raise ConfigError(f"{where}: \"copy\" cells are reserved ones that hold no value of their own")
+                    raise ConfigError(_s.copy_cells_are_reserved_ones_that(where=where))
                 src = np.searchsorted(self.active, self.active[at] + int(g["copy"]))
                 if np.any(src >= n) or np.any(self.active[np.minimum(src, n - 1)] != self.active[at] + int(g["copy"])):
-                    raise ConfigError(f"{where}: copy {g['copy']} names carriers that aren't active")
+                    raise ConfigError(_s.copy_names_carriers_that_aren_t(where=where, g_copy=g['copy']))
                 copies[at] = src
             else:
                 copies[at] = -1
@@ -331,7 +331,7 @@ class ResourceMap:
             data = data[np.argsort(rank[data], kind="stable")]
         pilots = np.flatnonzero((roles == PILOT) | (roles == TRAINING))
         if np.any(values[pilots] == 0):
-            raise ConfigError(f"{self.name} symbol {l}: a pilot cell with the value 0")
+            raise ConfigError(_s.symbol_a_pilot_cell_with_the(name=self.name, l=l))
         out = Cells(roles, values, data, pilots, np.flatnonzero(roles == TRAINING))
         for a in out:
             a.flags.writeable = False
@@ -361,7 +361,7 @@ class ResourceMap:
             found = self.active[at] == k
             if not found.all():
                 if isinstance(g["carriers"], list):
-                    raise ConfigError(f"{where}: carriers {k[~found][:8].tolist()} are not active")
+                    raise ConfigError(_s.carriers_are_not_active(where=where, k_found_tolist=k[~found][:8].tolist()))
                 at = at[found] # (a range may step over carriers left out)
         else:
             at = np.arange(n)
@@ -375,7 +375,7 @@ class ResourceMap:
         (the `units` of the group, see the module), and the expression names of the cells that stay: u, i0 and n as there"""
         spec = g["units"]
         if not isinstance(spec, dict) or set(spec) - {"by", "except", "keep", "comment"} or "by" not in spec:
-            raise ConfigError(f"{where}: units is {{\"by\": expression, \"except\": [maps], \"keep\": expression}}, not {spec!r}")
+            raise ConfigError(_s.units_is_not(where=where, spec=spec))
         ids, firsts, remain = self._unit_cells(j, g, key, l, at, names, where)
         counts = None
         if "counts" in str(spec.get("keep", "")):
@@ -412,7 +412,7 @@ class ResourceMap:
         blocked = set()
         for other in self._excepted(j, g, where):
             if other.frame != self.frame or other.frames != self.frames:
-                raise ConfigError(f"{where}: units except {other.name!r}, which has another frame structure")
+                raise ConfigError(_s.units_except_which_has_another_frame(where=where, other_name=other.name))
             theirs = np.zeros(n, bool)
             theirs[other.symbol(key).data] = True
             blocked |= {int(uid) for c, uid in zip(at, ids) if theirs[c]}
@@ -451,7 +451,7 @@ class ResourceMap:
         try:
             return _config.evaluate(expr, names, where)
         except ValueError as e: # numpy: an array in `and`, `or`, a chained comparison
-            raise ConfigError(f"{where}: {expr!r}: combine conditions over carriers with & and | ({e})") from None
+            raise ConfigError(_s.combine_conditions_over_carriers_with_and(where=where, expr=expr, e=e)) from None
         except IndexError as e:
             raise ConfigError(f"{where}: {expr!r}: {e}") from None
 
@@ -461,14 +461,14 @@ class ResourceMap:
         try:
             return np.broadcast_to(x, (len(self.active),))[at]
         except ValueError:
-            raise ConfigError(f"{where}: {expr!r} gives {x.shape} values, not one for each carrier") from None
+            raise ConfigError(_s.gives_values_not_one_for_each(where=where, expr=expr, x_shape=x.shape)) from None
 
     def _values(self, g, at, names, where):
         n = len(at)
         src = [k for k in _VALUE_KEYS if k in g]
         v = np.ones(n, np.complex128)
         if len(src) > 1:
-            raise ConfigError(f"{where}: one of {_VALUE_KEYS}, not {src}")
+            raise ConfigError(_s.one_of_not(where=where, value_keys=_VALUE_KEYS, src=src))
         if src:
             src = src[0]
             if src == "value":
@@ -476,18 +476,18 @@ class ResourceMap:
                 v = v*(complex(*x) if isinstance(x, (list, tuple)) else complex(x))
             elif src == "phases" and isinstance(g[src], str):
                 if "order" not in g:
-                    raise ConfigError(f"{where}: phases need their `order` (M of M-PSK)")
+                    raise ConfigError(_s.resource_phases_need_their_order_m_of(where=where))
                 x = self._each(g[src], at, names, where)
                 v = np.exp(2j*np.pi*np.mod(x, g["order"]).astype(float)/g["order"])
             elif src in ("values", "phases"):
                 x = g[src]
                 if len(x) != n:
-                    raise ConfigError(f"{where}: {len(x)} {src} for {n} carriers")
+                    raise ConfigError(_s.for_carriers(where=where, len_x=len(x), src=src, n=n))
                 if src == "values":
                     v = np.array([complex(*a) if isinstance(a, (list, tuple)) else complex(a) for a in x])
                 else:
                     if "order" not in g:
-                        raise ConfigError(f"{where}: phases need their `order` (M of M-PSK)")
+                        raise ConfigError(_s.resource_phases_need_their_order_m_of(where=where))
                     v = np.exp(2j*np.pi*np.asarray(x, float)/g["order"])
             else:
                 v = self._sequence(g, at, names, where)
@@ -502,17 +502,17 @@ class ResourceMap:
         """The sign of a "word" group's cells at symbol l of frame m: over from every 1 among the word's bits so far"""
         if (j, m) not in self._words:
             if not isinstance(spec, dict) or set(spec) - {"header", "fields", "values", "comment"} or "header" not in spec:
-                raise ConfigError(f"{where}: word is {{\"header\": name, \"fields\": {{...}}}}, not {spec!r}")
+                raise ConfigError(_s.word_is_header_name_fields_not(where=where, spec=spec))
             from .. import link
             head = link.load(f"header/{spec['header']}")
             names = {**self.params, **(spec.get("values") or {}), "m": m}
             fields = {k: self._eval(v, names, f"{where} word {k}") if isinstance(v, str) else v
                       for k, v in (spec.get("fields") or {}).items()}
             if unknown := sorted(set(fields) - set(head.values)):
-                raise ConfigError(f"{where}: header {spec['header']!r} has no field {unknown}")
+                raise ConfigError(_s.header_has_no_field(where=where, spec_header=spec['header'], unknown=unknown))
             bits = np.asarray(head.build({**head.values, **fields}), dtype=np.int64)
             if not self.frame or len(bits) >= self.frame:
-                raise ConfigError(f"{where}: a word of {len(bits)} bits needs a frame of {len(bits) + 1} symbols or more")
+                raise ConfigError(_s.a_word_of_bits_needs_a(where=where, len_bits=len(bits), len_bits_2=len(bits) + 1))
             self._words[(j, m)] = 1.0 - 2.0*(np.concatenate(([0], np.cumsum(bits))) % 2)
         w = self._words[(j, m)]
         return w[min(l, len(w) - 1)]
@@ -526,10 +526,10 @@ class ResourceMap:
         if s is None:
             s = self._sequences[key] = sequence.load(g["sequence"], **args)
         if "index" not in g:
-            raise ConfigError(f"{where}: a sequence needs the `index` of each cell's item")
+            raise ConfigError(_s.a_sequence_needs_the_index_of(where=where))
         index = np.asarray(self._each(g["index"], at, names, where), dtype=np.int64)
         if len(index) and index.min() < 0:
-            raise ConfigError(f"{where}: index {g['index']!r} goes below 0")
+            raise ConfigError(_s.index_goes_below(where=where, g_index=g['index']))
         if hasattr(s, "symbols"):
             seq = np.asarray(s.symbols, np.complex128)
             return seq[index % len(seq)]
@@ -543,7 +543,7 @@ class ResourceMap:
         values = g.get("map", [1, -1])
         values = np.array([complex(*a) if isinstance(a, (list, tuple)) else complex(a) for a in values])
         if len(values) != 2**n:
-            raise ConfigError(f"{where}: {n} bits a cell pick one of {2**n} values, `map` has {len(values)}")
+            raise ConfigError(_s.bits_a_cell_pick_one_of(where=where, n=n, n_2=2 ** n, len_values=len(values)))
         if n == 1:
             return values[bits[index]]
         pairs = bits[index[:, None]*n + np.arange(n)] # (cells, n): the first bit the most significant
@@ -567,7 +567,7 @@ class ResourceMap:
         """Data cells of a data symbol; the layout's symbols that carry data all carry as many, else an error"""
         counts = {len(self.symbol(l).data) for l in range(self.cycle_end)} - {0}
         if len(counts) != 1:
-            raise ConfigError(f"{self.name}: its symbols carry {sorted(counts)} data cells each, not one number")
+            raise ConfigError(_s.its_symbols_carry_data_cells_each(name=self.name, sorted_counts=sorted(counts)))
         return counts.pop()
 
     def data_cells(self, first=0, count=None):
@@ -607,7 +607,7 @@ _KEYS = ("n_fft", "cp", "carriers", "cells", "null", "cps", "covers", "frame", "
 def _load(name, obj):
     for k in ("n_fft", "cp", "carriers"):
         if k not in obj:
-            raise ConfigError(f"ofdm {name}: needs '{k}'")
+            raise ConfigError(_s.ofdm_needs(name=name, k=k))
     declared = _config.declared(obj)
     params = _config.chosen(obj, declared, f"ofdm {name}") if declared else {}
     return ResourceMap(name=name, params=params, **{k: obj[k] for k in _KEYS if k in obj})

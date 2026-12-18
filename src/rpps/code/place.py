@@ -5,22 +5,30 @@
 A code word sent over several blocks (the LTE PBCH sends a quarter of its 1920 rate-matched bits each 10 ms) is decoded from
 the whole of it, the quarters not yet received saying nothing (soft value 0). Each call is one word: the part it is given
 is the length it is, wherever it came from; a receiver that does not know which part it holds tries each offset
-(`rpps.profile.search`, `{"code": "try"}`). Only receiving: what is sent of a word is the code's rate matching."""
+(`rpps.profile.search`, `{"code": "try"}`). Transmitting, with `part`: of each word, the `part` items from `offset` go
+out, and with `every` the offset moves on by `part` after that many words, round the word (NB-IoT's NPBCH: each eighth of
+a word sent eight times); without `part` it only receives."""
 import numpy as np
 
+from .. import _strings
 from ..base import Mod, dtype
 from ..base.rpps import Pipe
 from ..base.types import Category, Rep
 from ..errors import ConfigError, StreamError
 
+_s = _strings.of(__name__)
+
 
 class Place(Pipe):
     CATEGORY = Category.CODE
-
-    def __init__(self, length, offset=0):
+    def __init__(self, length, offset=0, part=None, every=None):
+        self.every = None if every is None else int(every)
         self.length, self.offset = int(length), int(offset)
+        self.part = None if part is None else int(part)
+        if self.part is not None and not 0 < self.part <= self.length:
+            raise ConfigError(_s.code_place_a_part_of(length=self.length, part=part))
         if self.length < 1 or not 0 <= self.offset < self.length:
-            raise ConfigError(f"code Place: a word of 1 item or more and an offset inside it, not {length}, {offset}")
+            raise ConfigError(_s.code_place_a_word_of(length=length, offset=offset))
 
     def __str__(self):
         return f"Place:{self.offset}/{self.length}"
@@ -41,12 +49,25 @@ class Place(Pipe):
         return out
 
     def encode(self, data):
-        raise ConfigError("code Place only receives (what is sent of a word is its code's rate matching)")
+        if self.part is None:
+            raise ConfigError(_s.code_place_only_receives_unless_it())
+        x = np.asarray(data.data)
+        if len(x) % self.length or self.offset + self.part > self.length:
+            raise StreamError(_s.items_from_of_whole_words_given(value=self, part=self.part, offset=self.offset, len_x=len(x)))
+        words = x.reshape(-1, self.length)
+        ctx = dict(data.ctx)
+        sent = ctx.get((self, "tx"), 0)
+        ctx[(self, "tx")] = sent + len(words)
+        first = np.full(len(words), self.offset)
+        if self.every:
+            first = (first + self.part*((sent + np.arange(len(words)))//self.every)) % self.length
+        out = np.take_along_axis(words, first[:, None] + np.arange(self.part), 1).reshape(-1)
+        return data.derive(out, Category.CODE, data.DT, Mod, ctx)
 
     def decode(self, data):
         x = np.asarray(data.data, np.float32)
         if self.offset + len(x) > self.length:
-            raise StreamError(f"{self}: {len(x)} soft bits do not fit a word of {self.length} from {self.offset}")
+            raise StreamError(_s.soft_bits_do_not_fit_a(value=self, len_x=len(x), length=self.length, offset=self.offset))
         out = np.zeros(self.length, np.float32)
         out[self.offset:self.offset + len(x)] = x
         return data.derive(out, Category.CODE, dtype.LLR, Mod, dict(data.ctx), rep=Rep.CHANNEL)

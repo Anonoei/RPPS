@@ -1,9 +1,12 @@
 """The steps of continuous-phase modulation: `{"sync": "cpm"}` (rpps.sync.CPMSync) and `{"wave": "cpm"}` (rpps.wave.CPM on
 transmit, rpps.wave.CPMDemod on receive, or with "receive": "laurent" the samples turned back by the modulation's
 rotation, pi h a symbol, for a linear receiver after it: GSM's equalizers read GMSK as BPSK)"""
+from ... import _strings
 from ...base.types import Rep
 from ...errors import ConfigError
-from ._core import STAGE, register_step, _need, _given, SPS, WINDOW, BW, GATE, declare_steps
+from ._core import BW, GATE, SPS, STAGE, WINDOW, _given, _need, declare_steps, register_step
+
+_s = _strings.of(__name__)
 
 def _modulation(spec, where):
     from ... import wave
@@ -12,7 +15,7 @@ def _modulation(spec, where):
 @register_step("sync", "cpm")
 def _sync_cpm(kind, spec, rep, ctx):
     from ... import sync
-    keys = ("sps", "ns", "window", "bw", "frequency", "fmax", "smooth", "bandwidth")
+    keys = ("sps", "ns", "window_symbols:window", "bw", "frequency", "fmax", "smooth", "bandwidth")
     stage = sync.CPMSync(_modulation(spec, "sync cpm"), **_given(spec, keys), name=spec.get("id", "cpm_sync"))
     return [(STAGE, stage)], [], Rep.SAMPLES
 
@@ -22,18 +25,18 @@ def _wave_cpm(kind, spec, rep, ctx):
     mod = _modulation(spec, "wave cpm")
     sps = spec.get("sps", ctx["params"].get("sps"))
     if sps is None:
-        raise ConfigError("wave cpm: needs 'sps' (the step's or the profile's): the transmitter's samples a symbol")
+        raise ConfigError(_s.wave_cpm_needs_sps_the_step())
     tx = [(STAGE, wave.CPM(mod, int(sps)))]
     how = spec.get("receive", "trellis")
     if how == "laurent": # Read as a linear modulation after the rotation of pi h a symbol is taken off (GMSK as BPSK)
         from ... import signal
         if mod.bits_per_symbol != 1 or len(mod.h) != 1:
-            raise ConfigError(f"wave cpm: \"receive\": \"laurent\" reads a binary modulation of one index, not {mod.name}")
+            raise ConfigError(_s.wave_cpm_receive_laurent_reads_a(mod_name=mod.name))
         turn = -float(mod.h[0])/(2*int(sps))
         return [(STAGE, signal.filters.ShiftFreqIdx(turn, 0.0))], tx, rep
     if how != "trellis":
-        raise ConfigError(f"wave cpm: \"receive\" is \"trellis\" or \"laurent\", not {how!r}")
-    keys = ("reduce", "window", "min_symbols", "max_symbols", "tail", "phase", "offset", "bw", "fmax", "gate", "relock",
+        raise ConfigError(_s.one_of(what='wave cpm: "receive"', choices=('trellis', 'laurent'), got=how))
+    keys = ("reduce", "window_s:window", "min_symbols", "max_symbols", "tail", "phase", "offset_symbols:offset", "bw", "fmax", "gate", "misses:relock",
             "maxlog")
     rx = wave.CPMDemod(mod, **_given(spec, keys), name=spec.get("id", "cpm"))
     return [(STAGE, rx)], tx, Rep.CHANNEL
@@ -46,11 +49,11 @@ declare_steps("wave",
                "symbol, for a linear receiver after it (GMSK read as BPSK)",
     "reduce": "any the receiver's reduced pulse",
     **WINDOW, "max_symbols": "int the most symbols a window holds", "tail": "int symbols held for the decision",
-    "phase": "bool track the carrier phase", "offset": "float the symbol offset", "bw": BW,
+    "phase": "bool track the carrier phase", "offset_symbols": "float the symbol offset", "bw": BW,
     "fmax": "float the largest frequency offset, of the symbol rate", "gate": GATE,
-    "relock": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
+    "misses": "int windows off before it acquires again", "maxlog": "bool max-log soft output"})
 
 declare_steps("sync",
-    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "ns": "int samples a symbol used", "window": "int symbols",
+    cpm={"name": "str! the modulation (config/cpm)", "sps": SPS, "ns": "int samples a symbol used", "window_symbols": "int symbols",
     "bw": BW, "frequency": "bool track frequency", "fmax": "float largest offset", "smooth": "float smoothing",
     "bandwidth": "float prefilter"})

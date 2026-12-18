@@ -6,6 +6,7 @@ import pytest
 import rpps as rp
 from support.native import both
 
+
 def same(ref, got):
     for a, b in zip(ref, got):
         assert np.array_equal(a, b)

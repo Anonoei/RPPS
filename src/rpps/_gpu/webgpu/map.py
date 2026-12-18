@@ -1,4 +1,6 @@
 """Rows mapped item by item, nothing kept from push to push (map.wgsl)"""
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 
 from .core import DeviceArray, operation
@@ -6,6 +8,8 @@ from .stage import Rows_
 
 
 class Map:
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
     @operation
     def hard_rows(self, x):
         """Rows_ of LLRs (float32) as their bits (a u32 each, 1 below 0), each row's count as it was. Nothing is

@@ -1,9 +1,9 @@
 {
   "comment": [
     "IEEE 802.11n HT mixed format, 20 MHz at 20 MS/s (`width` 40:",
-    "40 MHz at 40 MS/s, centred between its two 20 MHz halves, on 108 data carriers;",
+    "40 MHz at 40 MS/s, centered between its two 20 MHz halves, on 108 data carriers;",
     "L-SIG and HT-SIG read from the lower half), and 802.11a/g bursts at 20 MHz. Each burst:",
-    "found and synchronised by the legacy training fields, then L-SIG and HT-SIG (two BPSK symbols turned 90 degrees,",
+    "found and synchronized by the legacy training fields, then L-SIG and HT-SIG (two BPSK symbols turned 90 degrees,",
     "BPSK 1/2 code, CRC-8) read. A 20 MHz burst whose HT-SIG fails is read as 802.11a/g (`legacy_psdu`).",
     "One whose HT-SIG reads gives its data from the HT training fields: MCS 0-31 (one stream;",
     "two to four with that many receive antennas, input (n, antennas), and `antennas` set), convolutional code",
@@ -12,13 +12,21 @@
     "Streams are separated by zero forcing; the carrier offset and timing are common to the antennas.",
     "Not read, their HT-SIG decoded but no data: the other width, MCS 32 and unequal modulation, STBC with more",
     "streams, extension training fields, at 40 MHz the convolutional code's MCS above 300 Mb/s (21-23, 28-31:",
-    "two encoders) and 20 MHz PPDUs of one half. Greenfield PPDUs are not recognised.",
+    "two encoders) and 20 MHz PPDUs of one half. Greenfield PPDUs are not recognized.",
     "an MPDU's bits less its FCS} at rate=20e6, fields {\"htsig\": {\"mcs\":",
     "0-7, \"short_gi\", \"aggregation\"}, \"ht_scr\": {\"seed\": s}}: one stream, the convolutional code;",
     "L-SIG's and HT-SIG's LENGTH, the service, tail and pad bits made"
   ],
   "ref": "IEEE 802.11-05/1102r4 (the IEEE 802.11n joint proposal), IEEE Std 802.11a-1999 clause 17",
   "tags": ["ieee-802.11n", "ieee-802.11a"],
+  "link": {
+    "access": "csma",
+    "role": ["forward", "return", "peer"],
+    "topology": ["star", "mesh"],
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "none"
+  },
   "params": {
     "width": {"default": 20, "choices": [20, 40], "identify": false, "comment": "MHz: the channel's width"},
     "factor": {"default": 3.0, "comment": "a burst's power over the noise floor"},
@@ -48,7 +56,8 @@
   "define": {
     "scrambler": {"code": "scramble", "name": "additive/ieee80211a_ofdm", "recover": 7, "clear": 6},
     "psdu": {
-      "link": "delimited",
+      "link": "split",
+      "id": "delimited",
       "skip": 16,
       "order": "lsb",
       "delimiter": {
@@ -75,9 +84,9 @@
         "id": "{p}_ch",
         "map": {"param": "ht_map"},
         "args": {"ports": "{ports}"},
-        "span": [{"expr": "-16*w"}, {"expr": "14*w"}]
+        "span_samples": [{"expr": "-16*w"}, {"expr": "14*w"}]
       },
-      {"symbol": "port_carriers", "id": "{p}_cells", "map": {"param": "ht_map"}, "args": {"ports": "{ports}"}}
+      {"symbol": "carriers", "id": "{p}_cells", "map": {"param": "ht_map"}, "args": {"ports": "{ports}"}}
     ],
     "front_drive": {
       "{p}_ofdm": {"args.cp": {"calc": "(16 - 8*short_gi)*w"}, "args.ports": "nss"},
@@ -120,35 +129,29 @@
   "steps": [
     {
       "sync": "burst",
-      "factor": {"param": "factor"},
-      "win": {"expr": "80*w"},
       "tail": {"expr": "80*w"},
       "min_s": 2e-05,
-      "settle": 64,
-      "gap_s": 3.4e-05
+      "gap_s": 3.4e-05,
+      "tune": {"factor": {"param": "factor"}, "window_samples": {"expr": "80*w"}, "settle": 64}
     },
     {
       "sync": "preamble",
       "id": "stf",
-      "name": "stf",
       "repeat": {"expr": "16*w"},
-      "window": {"expr": "96*w"},
       "search": {"expr": "600*w"},
-      "gate": 0.5,
-      "offset": {"expr": "-64*w"},
-      "correct": true
+      "offset_samples": {"expr": "-64*w"},
+      "correct": true,
+      "tune": {"window_samples": {"expr": "96*w"}, "gate": 0.5}
     },
     {
       "sync": "preamble",
       "id": "ltf",
-      "name": "ltf",
       "map": {"param": "legacy_map"},
       "symbols": [1, 2],
       "repeat": {"expr": "64*w"},
-      "window": {"expr": "64*w"},
       "search": {"expr": "600*w"},
-      "gate": 0.4,
-      "correct": true
+      "correct": true,
+      "tune": {"window_samples": {"expr": "64*w"}, "gate": 0.4}
     },
     {
       "branch": "fields",
@@ -234,10 +237,10 @@
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 1},
             "ports": 1,
-            "span": [{"expr": "-8*w"}, {"expr": "14*w"}]
+            "span_samples": [{"expr": "-8*w"}, {"expr": "14*w"}]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "lsig_cells",
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 1},
@@ -246,7 +249,7 @@
           {"sync": "spatial", "id": "lsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "lsig_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "lsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "lsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "lsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "signal", "name": "ieee80211a_signal"}
         ],
         "htsig": [
@@ -263,10 +266,10 @@
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 0},
             "ports": 1,
-            "span": [{"expr": "-8*w"}, {"expr": "14*w"}]
+            "span_samples": [{"expr": "-8*w"}, {"expr": "14*w"}]
           },
           {
-            "symbol": "port_carriers",
+            "symbol": "carriers",
             "id": "htsig_cells",
             "map": {"param": "legacy_map"},
             "args": {"signal_data": 0},
@@ -275,7 +278,7 @@
           {"sync": "spatial", "id": "htsig_eq", "method": "zf"},
           {"symbol": "constellation", "id": "htsig_map", "name": "psk/bpsk_q"},
           {"code": "interleave", "id": "htsig_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "htsig_conv", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "htsig_conv", "name": "k7_133_171/1_2"},
           {"link": "header", "id": "htsig", "name": "ieee80211n_htsig", "publish": ["failed"]}
         ],
         "ht": [
@@ -295,7 +298,7 @@
               "nrot": {"expr": "11 if w == 1 else 29"}
             }
           },
-          {"code": "conv", "id": "ht_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "ht_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "ht_scr"},
           {"$use": "psdu", "id": "psdu"}
         ],
@@ -311,7 +314,7 @@
             "args": {"ncbps": {"param": "nsd"}, "nbpsc": 1, "nss": 1}
           },
           {
-            "code": "block",
+            "code": "fec",
             "id": "ht_ldpc_code",
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": {"param": "nsd"}, "rate": "1_2", "stbc": 0}
@@ -335,7 +338,7 @@
               "nrot": {"expr": "11 if w == 1 else 29"}
             }
           },
-          {"code": "conv", "id": "stbc_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "stbc_code", "name": "k7_133_171/1_2"},
           {"$use": "scrambler", "id": "stbc_scr"},
           {"$use": "psdu", "id": "psdu_stbc"}
         ],
@@ -350,7 +353,7 @@
             "args": {"ncbps": {"param": "nsd"}, "nbpsc": 1, "nss": 1}
           },
           {
-            "code": "block",
+            "code": "fec",
             "id": "stbc_ldpc_code",
             "name": "segmented/ieee80211n_ht",
             "args": {"octets": 100, "ncbps": {"param": "nsd"}, "rate": "1_2", "stbc": 1}
@@ -366,19 +369,13 @@
             "map": "ieee80211a/20mhz",
             "args": {"signal_data": 0},
             "ports": 1,
-            "span": [-8, 14]
+            "span_samples": [-8, 14]
           },
-          {
-            "symbol": "port_carriers",
-            "id": "a_cells",
-            "map": "ieee80211a/20mhz",
-            "args": {"signal_data": 0},
-            "ports": 1
-          },
+          {"symbol": "carriers", "id": "a_cells", "map": "ieee80211a/20mhz", "args": {"signal_data": 0}, "ports": 1},
           {"sync": "spatial", "id": "a_eq", "method": "zf"},
           {"symbol": "constellation", "id": "a_map", "name": "psk/bpsk", "mapping": "R180"},
           {"code": "interleave", "id": "a_il", "name": "block/ieee80211a_ofdm", "args": {"ncbps": 48, "nbpsc": 1}},
-          {"code": "conv", "id": "a_code", "name": "k7_133_171/1_2"},
+          {"code": "fec", "id": "a_code", "name": "k7_133_171/1_2"},
           {"code": "scramble", "id": "a_scr", "name": "additive/ieee80211a_ofdm", "recover": 7},
           {"link": "header", "id": "legacy_psdu", "name": "ieee80211a_psdu"}
         ]

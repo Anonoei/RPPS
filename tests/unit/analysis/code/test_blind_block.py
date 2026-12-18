@@ -4,13 +4,14 @@ import pytest
 
 import rpps as rp
 from rpps.analysis import identify as F
-from rpps.analysis.code.block import rs as B
-from rpps.logger import Logger
 from rpps.analysis.code.block import linear as BK
+from rpps.analysis.code.block import rs as B
 from rpps.code.types.bchgf import bchgf
 from rpps.code.types.conv import conv
+from rpps.logger import Logger
 from rpps.math.gf2 import nullspace, rank, rref
-from support.blind import rs_bits, _qpsk
+from support.blind import _qpsk, rs_bits
+
 
 def test_blind_rs_finds_field_generator_alignment_and_polarity():
     bits = rs_bits(219, 201, 0x187, 120, 1) ^ 1

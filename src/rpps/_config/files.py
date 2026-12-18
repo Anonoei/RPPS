@@ -1,17 +1,22 @@
 """Where a name is found among the config paths, and what is cached of it (rpps._config)"""
-from pathlib import Path
 import copy
 import functools
 import json
 import os
+import warnings
+from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import PATH_CONFIG
 from .current import search_memo
-from .paths import roots
 from .disk import _fingerprint, _isdir, _pmap, _snap, _walk
+from .paths import roots
 from .reading import _exists, _head, _prefetch
 from .selection import state
+
+_s = _strings.of(__name__)
 
 def layers(kind):
     """Directories holding definitions of a kind ("constellation", "fec", ...), highest priority first"""
@@ -20,7 +25,13 @@ def layers(kind):
         if (got := current._LAYERS.get(key)) is None:
             got = current._LAYERS[key] = tuple(d / kind for d in key[1] if _isdir(d / kind))
         return list(got)
-    return [d / kind for d in roots() if _isdir(d / kind)]
+    memo = search_memo()
+    if memo is None:
+        return [d / kind for d in roots() if _isdir(d / kind)]
+    key = ("layers", kind, state())  # (a search takes the directories as first looked at: a stat each otherwise, at every lookup)
+    if key not in memo:
+        memo[key] = tuple(d / kind for d in roots() if _isdir(d / kind))
+    return list(memo[key])
 
 def find_file(kind, *parts):
     """First existing config/<kind>/<parts...> across the layers, or None"""
@@ -106,7 +117,7 @@ def _lookup(domain, ref, ref_l, base, fresh):
     if hit is None and "/" not in ref_l:
         same = idx["names"].get(ref_l, [])
         if len(same) > 1:
-            raise ConfigError(f"{domain}/{ref} is ambiguous, use one of {sorted(f.relative_to(base).with_suffix('').as_posix() for f in same)}")
+            raise ConfigError(_s.is_ambiguous_use_one_of(domain=domain, ref=ref, sorted_f_relative_to=sorted((f.relative_to(base).with_suffix('').as_posix() for f in same))))
         hit = same[0] if same else None
     return hit
 
@@ -120,9 +131,14 @@ def config_cache(on=True, *, disk=False):
     instead of walking and reading every definition file: a tree on a network disk or a slow one is read once, ever, not
     at the start of every run. $RPPS_CONFIG_CACHE=1 turns the memory cache on at start, =disk both, =0 neither.
 
+    The memory-only mode (`disk` off) is deprecated: a search looks at the files once now, so it saves little; it goes in
+    the release after this one. `disk=True` stays: it is for storage that is slow to read.
+
     `python -m rpps cache` builds the file ahead, and it is then used without any of these: a process compares it with
     the files' times at its first look (building it again if they changed) and reads no definition after. A change made
     while that process runs is not seen. Returns whether it is on"""
+    if on and not disk:
+        warnings.warn(_s.config_cache_in_memory_is_not_needed(), DeprecationWarning, stacklevel=2)
     current._AUTO = False # (the program's choice now)
     _drop()
     current._FROZEN, current._DISK = bool(on), bool(on) and bool(disk)
@@ -166,6 +182,7 @@ def locate(domain, ref, category=None, path=None):
     "tags", not another name: `tagged("dvb-s")`.)
     category: only look under that folder"""
     memo = search_memo()
+    key = None
     if memo is not None:
         key = ("locate", state(), domain, ref, category, str(path) if path else None)
         if (got := memo.get(key)) is not None:

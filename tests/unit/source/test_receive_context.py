@@ -20,7 +20,7 @@ def peak(x, Fs=1e6):
     return np.fft.fftfreq(len(x), 1/Fs)[np.argmax(np.abs(np.fft.fft(x)))]
 
 def test_an_inverting_chain_is_undone_at_the_source():
-    """The LO above the signal: a tone the radio gives at +100 kHz is 100 kHz under the centre over the air"""
+    """The LO above the signal: a tone the radio gives at +100 kHz is 100 kHz under the center over the air"""
     src = rp.source.Memory(tone(100e3), Fs=1e6, cf=3.9e9, context=CTX)
     blk = next(iter(src(4096)))
     assert src.conjugated and blk.stream.rx is CTX and blk.stream.rx_conjugated
@@ -65,7 +65,7 @@ def test_a_device_gives_its_context():
 
 @pytest.mark.kernels
 def test_the_profile_places_the_carrier_over_the_air(tmp_path):
-    """A DVB-S carrier 1.7 MHz above a 3.9 GHz centre, received through the inverting LNB: the profile puts it at the
+    """A DVB-S carrier 1.7 MHz above a 3.9 GHz center, received through the inverting LNB: the profile puts it at the
     frequency over the air, says the reference is the radio's own, and that our chain's inversion was undone"""
     rng = np.random.default_rng(0)
     ts = np.zeros((900, 188), np.uint8)
@@ -103,6 +103,7 @@ def test_the_level_step_reads_the_calibration_from_the_context():
     """C/N0 from Es/N0 and the rate where demodulated (a gap to the spectrum's named), dBFS, and dBm at the port only
     with a level calibration in the context"""
     from types import SimpleNamespace as NS
+
     from rpps.analysis.identify.capture._receive import level
     sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     assert sig.cn0 == pytest.approx(80.0) and sig.carrier == pytest.approx(-30.0 + 10*np.log10(100/101))
@@ -120,6 +121,7 @@ def test_the_level_step_gives_dbm_at_the_antenna_through_a_chain():
     """With a chain between the antenna and the radio the level is the antenna's (`antenna_level_offset`), the radio's
     connector where the chain's gain isn't known"""
     from types import SimpleNamespace as NS
+
     from rpps.analysis.identify.capture._receive import level
     sig = rp.analysis.Signal(0.0, 1e6, -80.0, 30.0, 20.0, power=-30.0)
     src = rp.source.Memory(np.zeros(8, np.complex64), Fs=1e6)

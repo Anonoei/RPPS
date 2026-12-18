@@ -8,6 +8,7 @@ import rpps.analysis.identify as I
 from rpps.analysis.identify.capture import _chain as C
 from rpps.analysis.identify.capture import _verify as V
 
+
 def chain(named=None):
     c = object.__new__(C._Chain)
     c.named, c.waiting, c.errors, c.measured = named, None, [], {}

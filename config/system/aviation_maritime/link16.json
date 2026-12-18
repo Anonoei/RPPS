@@ -9,6 +9,14 @@
   "ref": "MIL-STD-6016, STANAG 5516",
   "tags": ["link16"],
   "title": "Link 16",
+  "link": {
+    "access": ["tdma", "random"],
+    "role": "peer",
+    "topology": "mesh",
+    "adaptation": "per-burst",
+    "duplex": "simplex",
+    "hopping": "in-packet"
+  },
   "features": {
     "modulation": ["msk"],
     "chip_rate": 5000000.0,

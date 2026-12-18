@@ -1,0 +1,18 @@
+{
+  "type": "link",
+  "comment": [
+    "Schrader tyre pressure sensor message after its sync: flags, the sensor's number, the pressure (2.5 kPa a step),",
+    "the temperature (degrees C + 50) and a CRC-8"
+  ],
+  "ref": "rtl_433 (schraeder.c); checked on recordings",
+  "tags": ["tpms"],
+  "order": "msb",
+  "fields": [
+    {"name": "flags", "bits": 8},
+    {"name": "id", "bits": 28},
+    {"name": "pressure", "bits": 8},
+    {"name": "temperature", "bits": 8}
+  ],
+  "payload": "0",
+  "fcs": {"crc": "crc8_smbus"}
+}

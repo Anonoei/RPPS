@@ -1,0 +1,8 @@
+{
+  "type": "block",
+  "comment": "IEEE 802.11ah, 1 MHz, BPSK: the BCC interleaver of one symbol's 24 bits, 8 columns of 3 rows",
+  "ref": "IEEE Std 802.11-2020 clause 23, as read by irongiant33/gr-ieee802-11 f07244c8eb (branch backwards-compatibility)",
+  "tags": ["ieee-802.11ah"],
+  "map": "from",
+  "perm": {"n": 24, "each": "8*(i % 3) + i//3"}
+}

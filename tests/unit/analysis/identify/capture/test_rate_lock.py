@@ -6,6 +6,7 @@ import rpps as rp
 from rpps.analysis.identify import capture as SP
 from support.captures import SHORT
 
+
 @pytest.mark.kernels
 def test_a_signal_short_of_symbols_reads_on(dvbs_capture):
     """12 blocks hold ~25k of the carrier's symbols, too few to settle the chain and name its profile there. Allowed to
@@ -51,6 +52,7 @@ def test_a_good_lock_no_code_fits_is_read_again():
     """The retries a lock with no code gets (rpps._effort "retries"): the search's runner-up constellation, then twice
     and half the rate, within the channel; none for a doubtful lock, a found code or a name"""
     from types import SimpleNamespace as N
+
     from rpps.analysis.identify.capture._chain import _Chain
     from rpps.analysis.identify.capture._result import SignalID
     det = N(baud=1e6, scores={"qpsk": 0.4, "8psk": 0.1, "bpsk": -1.0})
@@ -82,6 +84,7 @@ def test_a_retry_at_another_rate_replaces_a_reading_that_found_no_code(dvbs_capt
 def test_a_chain_that_never_ran_has_no_retries():
     """A chain whose channel failed (dead, no stream): nothing to read again, and no error"""
     from types import SimpleNamespace as N
+
     from rpps.analysis.identify.capture._chain import _Chain
     from rpps.analysis.identify.capture._result import SignalID
     ch = _Chain.__new__(_Chain)

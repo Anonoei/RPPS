@@ -29,8 +29,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .. import _accel
+from .. import _accel, _strings
 from . import settings
+
+_s = _strings.of(__name__)
 
 @dataclass(frozen=True)
 class Plan:
@@ -102,7 +104,7 @@ def explain(demods, Fs, cf=None):
     return out
 
 class Group:
-    """A group of `settings.group.ROWS` rows of one Plan of samples at Fs (see the module). cf: the samples' centre
+    """A group of `settings.group.ROWS` rows of one Plan of samples at Fs (see the module). cf: the samples' center
     [Hz], for the messages' `freq`"""
     def __init__(self, plan, Fs, cf=None, rows=None):
         from ..parallel import Channels
@@ -113,7 +115,7 @@ class Group:
         block = settings.group.BLOCK
         gpu = _accel.gpu()
         if gpu is None:
-            raise RuntimeError("a Group needs a GPU")
+            raise RuntimeError(_s.a_group_needs_a_gpu())
         self._front, Fs_rows = channelize_rows(gpu, [0.0]*self.rows, plan.bw, self.Fs, plan.Fs,
                                                oversample=max(plan.Fs/plan.bw, 1.0), block=int(block*self.Fs/plan.Fs))
         self._take = self._front.block
@@ -135,7 +137,7 @@ class Group:
         return next((r for r, o in enumerate(self._offset) if o is None), None)
 
     def add(self, row, offset, backlog=None, start=None):
-        """Row `row` receives the signal `offset` Hz from the samples' centre, from the next pass on.
+        """Row `row` receives the signal `offset` Hz from the samples' center, from the next pass on.
 
         backlog: samples from before the next block (a signal found late), `start` the index of the first; the row
         starts there, as far back as the group's passes are known (settings.group.PASSES), and catches up before this
@@ -144,7 +146,7 @@ class Group:
         got = {}
         if backlog is not None and len(backlog):
             if start is None:
-                raise ValueError("a backlog: with the index of its first sample")
+                raise ValueError(_s.a_backlog_with_the_index_of())
             x = np.asarray(backlog, np.complex64)
             self._caught_up(row, np.conj(x) if self.plan.inverted else x, int(start), got)
         return self._joined(got)

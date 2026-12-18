@@ -1,23 +1,26 @@
 """One signal through the chain: channel, Acquire, timing and carrier, the code (rpps.analysis.identify.capture)"""
 import traceback
+
 import numpy as np
+
+from .... import events
 from ....sync.rolloff import measured_rolloff
+from ... import settings
+from ._codes import linear_steps
 from ._framed import deeper
 from ._result import UNSOLVED
-from .... import events
-from ... import settings
 from ._waveforms import telemetry_steps, waveform_steps
-from ._codes import linear_steps
+
 
 class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
     blind = True # (False: only what definitions say is tried)
 
-    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None):
+    def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None, betas=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
-        Acquire tries (None: all it does); named: gives the shipped profiles of a fixed rate that verify on this signal
-        (_framed.shipped), which `look` asks. cf: the capture's centre frequency [Hz], when known"""
+        Acquire tries (None: all it does), betas: the roll-offs, when known; named: gives the shipped profiles of a fixed rate that verify on this signal
+        (_framed.shipped), which `look` asks. cf: the capture's center frequency [Hz], when known"""
         from .... import profile, sync
         from ....base import Stream
         self.sig, self.Fs, self.baud, self.banked, self.mods = sig, Fs, baud, ch is not None, mods
@@ -28,11 +31,11 @@ class _Chain:
         self.measured = {} if not getattr(sig, "width", None) else {"bw": sig.width}
         if cf is not None:
             self.measured["cf"] = cf + sig.mid
-        self.acq = sync.Acquire(baud=baud, names=mods, pulses=profile.rolloffs()) # (none asks: nothing more fitted)
+        self.acq = sync.Acquire(baud=baud, names=mods, betas=betas, pulses=profile.rolloffs()) # (none asks: nothing more fitted)
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)
         self.raw, self.nsym, self.dead = [], 0, False
-        self.tag = (None, None) # (its survey index and centre frequency, for events: profile sets them)
+        self.tag = (None, None) # (its survey index and center frequency, for events: profile sets them)
         self.seconds = 0.0 # Time spent on this signal
         self._acquired, self._told = None, None # (what has been said of it)
         self.clean = None # (told the signal when this chain holds it cleanly: _run._Shipped.clean)
@@ -56,7 +59,7 @@ class _Chain:
         configured code has its inner layers searched at once; else the window waits for `look`, when every symbol has
         been tried by what can prove itself"""
         if found.found:
-            if getattr(found, "profile_name", None) and self.raw: # A profile of the catalogue whose own checks pass names it: the blind tools have nothing to add
+            if getattr(found, "profile_name", None) and self.raw: # A profile of the catalog whose own checks pass names it: the blind tools have nothing to add
                 self._deep = self._verify_deeper(found)
                 if self._deep is not None:
                     return False
@@ -201,6 +204,28 @@ class _Chain:
             if 1.35*b <= 1.3*self.sig.width and self.ch is not None and b < self.ch.Fs/2.5 and b > self.ch.Fs/64:
                 out.append((b, None))
         return out[:n]
+
+    def on_subset(self, smaller):
+        """Whether the symbols of this reading sit on as few of its points as `smaller` (a constellation's name) has:
+        that constellation read on a larger grid its points are part of (8QAM on 16QAM's), where a "code" found is
+        only the rule that says which points are used"""
+        det = self.stream.det
+        if det is None or not self.syms or det.mod == smaller:
+            return False
+        from ....sync import acquire
+        try:
+            points, few = acquire.candidates([det.mod])[det.mod], len(acquire.candidates([smaller])[smaller])
+        except (KeyError, ValueError): # (a name with no points: not a constellation of this kind)
+            return False
+        if few >= len(points):
+            return False
+        y = np.concatenate(self.syms)
+        y = y/np.sqrt(np.mean(np.abs(y)**2))
+        points = points/np.sqrt(np.mean(np.abs(points)**2))
+        def held(turn): # Symbols on the `few` points most used (its points may sit at another angle to the grid)
+            near = np.argmin(np.abs(y[:, None]*np.exp(1j*turn) - points[None]), axis=1)
+            return np.sort(np.bincount(near, minlength=len(points)))[-few:].sum()
+        return max(held(k*np.pi/8) for k in range(4)) > settings.measures.SUBSET*len(y)
 
     def profile(self, name):
         p = linear_steps(self, name)

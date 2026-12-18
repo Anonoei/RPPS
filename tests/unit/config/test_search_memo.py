@@ -92,3 +92,32 @@ def test_watching_tells_a_changed_definition(root):
     assert not _config.unchanged(token)
     f.unlink()
     assert not _config.unchanged(token)
+
+
+def test_a_search_looks_at_a_definitions_files_and_the_layers_once(root, monkeypatch):
+    from rpps._config import definitions, files
+    stamped, dirs = [], []
+    stamp, isdir = definitions._stamp, files._isdir
+    monkeypatch.setattr(definitions, "_stamp", lambda f: stamped.append(f) or stamp(f))
+    monkeypatch.setattr(files, "_isdir", lambda p: dirs.append(p) or isdir(p))
+    file = _config.find("crc", "mine")
+    _config.resolve_file(file)
+    with code.sharing():
+        _config.resolve_file(file)
+        for _ in range(3):
+            _config.find("crc", "mine")
+            _config.resolve_file(file)
+        seen = (len(stamped), len(dirs))
+        for _ in range(5):
+            _config.find("crc", "mine")
+            _config.resolve_file(file)
+        assert (len(stamped), len(dirs)) == seen
+
+
+def test_a_file_changed_between_searches_is_seen(root):
+    file = _config.find("crc", "mine")
+    with code.sharing():
+        assert _config.resolve_file(file)["poly"] == 7
+    (root / "crc" / "mine.json").write_text(json.dumps({"width": 8, "poly": 5}))
+    with code.sharing():
+        assert _config.resolve_file(file)["poly"] == 5

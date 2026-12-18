@@ -1,0 +1,14 @@
+{
+  "type": "link",
+  "comment": [
+    "TETRA access assignment channel (ACCESS-ASSIGN) after its Reed-Muller decode:",
+    "a 2-bit header and two 6-bit fields, whose meaning the header and the frame number give"
+  ],
+  "ref": "ETSI EN 300 392-2 V3.8.1 21.4.7.2",
+  "tags": ["tetra"],
+  "order": "msb",
+  "fields": [{"name": "header", "bits": 2}, {"name": "field1", "bits": 6}, {"name": "field2", "bits": 6}],
+  "payload": "0",
+  "framed": true,
+  "length": 14
+}

@@ -4,6 +4,7 @@ import numpy as np
 import rpps as rp
 from support.dvbs2 import KNOWN
 
+
 def test_native_word_metric_equals_the_numpy_one(monkeypatch):
     """FrameSync's header-word metric in C++ and in numpy: the same frames found, metrics equal to single precision"""
     from rpps import _accel

@@ -39,9 +39,8 @@ for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 
-import rpps as rp
-
 import _bench
+import rpps as rp
 
 BER_AT, FER_AT = 1e-3, 1e-2 # Where a curve's threshold is read
 
@@ -159,7 +158,7 @@ def summarize(curve):
     pts = curve["points"]
     return {"ber": threshold(pts, 1, BER_AT, lambda p: p[5]*curve["k"]), "fer": threshold(pts, 2, FER_AT, lambda p: p[5])}
 
-# ---- charts (colours: a validated categorical order, assigned to a family's cases in their order)
+# ---- charts (colors: a validated categorical order, assigned to a family's cases in their order)
 
 HUES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
@@ -187,7 +186,7 @@ def charts(curves, baseline, where):
             ax.set_facecolor(SURFACE)
             lo, hi = 99.0, -99.0
             for n in have:
-                hue = HUES[names.index(n) % len(HUES)] # (a case keeps its colour when others are left out)
+                hue = HUES[names.index(n) % len(HUES)] # (a case keeps its color when others are left out)
                 pts = [p for p in curves[n]["points"] if p[column] > 0]
                 if not pts:
                     continue

@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 
 import rpps as rp
+from support import nr_beacon
 from support.gridref import nr
 from support.gridref.nr import phy
-from support import nr_beacon
-from support.signals import unhex
 from support.paths import VECTORS as VECTOR_DIR
+from support.signals import unhex
 
 FS, NFFT, FC = 7.68e6, 512, 2.185e9
 V = json.loads((VECTOR_DIR/"nr_py3gpp_ssb.json").read_text())
@@ -196,3 +196,25 @@ def test_spacings_and_layouts(name):
     assert not [b for b in m["pbch"] + m["pdsch"] if not b.crc_ok]
     mib = next(b for b in m["pbch"] if b.crc_ok).fields
     assert mib["scs_common"] == (kw.get("common", 30e3) == 30e3)
+
+# ---- the transmitter
+
+@pytest.mark.parametrize("pci", [17, 302])
+def test_the_transmitter_sends_the_references_samples(pci):
+    """An SS/PBCH block in slot 0 of every even frame, the MIB's frame number counting on"""
+    tx = rp.profile.load("nr/downlink", pci=pci, sfn0=6, nfft=NFFT).tx()
+    outs = [tx(frames=60, rate=FS), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    ref = nr.tx.downlink(pci=pci, nfft=NFFT, frames=6, sfn0=6)
+    assert len(x) == len(ref) and np.abs(x - ref).max() < 2e-5
+
+
+@pytest.mark.parametrize("pci,mcs", [(17, 2), (302, 7)])
+def test_the_transmitter_sends_the_references_system_information(pci, mcs):
+    """SIB1 with every SS/PBCH block: its DCI in CORESET 0 and its PDSCH around the block, in the same slot"""
+    sib = np.random.default_rng(1).integers(0, 2, nr.tx.sib_size(24, 1, 2, mcs)).astype(bool)
+    tx = rp.profile.load("nr/downlink", pci=pci, sfn0=6, nfft=NFFT, sib1_mcs=mcs).tx()
+    outs = [tx({"sib1": sib}, frames=60, rate=FS), tx.flush()]
+    x = np.concatenate([np.asarray(o.data) for o in outs if o is not None])
+    ref = nr.tx.downlink(pci=pci, nfft=NFFT, frames=6, sfn0=6, sib=sib.astype(np.uint8), mcs=mcs)
+    assert len(x) == len(ref) and np.abs(x - ref).max() < 2e-5

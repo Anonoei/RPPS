@@ -1,0 +1,28 @@
+{
+  "type": "link",
+  "comment": [
+    "Itron ERT Interval Data Message after its frame sync: 86 octets and a CRC-16.",
+    "The fields are the electric meter's IDM; a net meter (NetIDM) sends the same frame and reads the octets from",
+    "`last_consumption` on differently"
+  ],
+  "ref": "rtlamr; rtl_433 (ert_scm.c, ert_idm.c); checked on recordings",
+  "tags": ["ert"],
+  "order": "msb",
+  "fields": [
+    {"name": "packet_type", "bits": 8, "default": 28},
+    {"name": "packet_length", "bits": 8, "default": 92},
+    {"name": "hamming", "bits": 8, "default": 198},
+    {"name": "version", "bits": 8, "default": 4},
+    {"name": "type", "bits": 8},
+    {"name": "id", "bits": 32},
+    {"name": "interval_count", "bits": 8},
+    {"name": "programming_state", "bits": 8},
+    {"name": "tamper", "bits": 48},
+    {"name": "async_count", "bits": 16},
+    {"name": "outage_flags", "bits": 48},
+    {"name": "last_consumption", "bits": 32}
+  ],
+  "payload": "456",
+  "payload_fields": [],
+  "fcs": {"crc": "crc16_genibus"}
+}

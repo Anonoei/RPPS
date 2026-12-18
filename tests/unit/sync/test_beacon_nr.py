@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 import rpps as rp
-from support.gridref import nr
 from support import nr_beacon, oracle
+from support.gridref import nr
 
 FS, NFFT, FC = 7.68e6, 512, 2.185e9
 

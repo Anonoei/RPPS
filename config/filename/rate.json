@@ -1,0 +1,4 @@
+{
+  "comment": "A sample rate written with its unit anywhere in the name: 2.4Msps, 250kS, 100000000sps",
+  "match": "(?:^|[_ -])(?P<Fs>\\d+(?:\\.\\d+)?[kKM]?)(?:sps|SPS|Sps|S)(?=[_ .-])"
+}

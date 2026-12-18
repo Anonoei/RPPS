@@ -5,6 +5,7 @@ import numpy as np
 
 import rpps as rp
 
+
 def cn(rng, shape, var=1.0):
     """Complex gaussian of variance var"""
     return np.sqrt(var/2)*(rng.standard_normal(shape) + 1j*rng.standard_normal(shape))

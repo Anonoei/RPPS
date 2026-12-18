@@ -1,0 +1,20 @@
+{
+  "type": "compose",
+  "comment": "HFDL: the end of the prekey (carrier), A twice, M1, M2 and nine training sequences, as BPSK symbols",
+  "ref": "ARINC 635 as dumphfdl reads it (hfdl.c); checked on a recording",
+  "tags": ["hfdl"],
+  "params": {
+    "shift": {
+      "comment": "the m-sequence's shift: 72, 82, 113, 123 single slot at 300 to 1800 bit/s, 61, 103, 93, 9 double",
+      "example": 72
+    }
+  },
+  "values": {"shift": {"param": "shift"}},
+  "parts": {
+    "seq_a": {"sequence": "hfdl_a", "length": 127},
+    "seq_m": {"sequence": "hfdl_m", "length": 127},
+    "seq_t": {"sequence": "hfdl_t", "length": 15}
+  },
+  "length": 979,
+  "symbols": "choose(n < 448, 1, choose(n < 702, seq_a[(n - 448) % 127], choose(n < 844, seq_m[(shift + (n - 702) % 127) % 127], seq_t[(n - 844) % 15])))"
+}

@@ -10,11 +10,19 @@
     "parameters (dvbt2/auto finds them: FFT size and guard at acquisition, the others from L1-pre);",
     "`bbmode` the BBFRAMEs' mode (L1-post's plp_mode). Time interleaving over several T2 frames (TIME_IL_TYPE 1) is",
     "followed from the first interleaving frame's start. Not read:",
-    "MISO, time-frequency slicing, auxiliary streams, in-band signalling, repeated L1-post of the next frame, common",
+    "MISO, time-frequency slicing, auxiliary streams, in-band signaling, repeated L1-post of the next frame, common",
     "PLPs beside a data PLP (a second profile instance reads one), GSE. Receive only"
   ],
   "ref": "ETSI EN 302 755 V1.4.1",
   "tags": ["dvb-t2"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "receive_only": "its P1 and P2 symbols and the frame's pilots are not built to transmit",
   "identify": false,
   "params": {
@@ -87,21 +95,20 @@
     "post_k_sig": {"calc": "((post_info + 32 + ((post_info + 32 + 7031)//7032) - 1)//((post_info + 32 + 7031)//7032))"},
     "plp_cells": {"calc": "((64800 if plp_fec_type else 16200)//[2, 4, 6, 8][plp_mod])"}
   },
+  "defaults": {"map": {"name": "dvbt2/frame", "args": {"$use": "frame_args"}}},
   "steps": [
     {
       "sync": "ofdm",
       "id": "p1",
       "method": "preamble",
-      "map": "dvbt2/frame",
-      "args": {"$use": "frame_args"},
       "shifts": {"param": "shifts"},
       "select": {"s1": {"param": "s1"}}
     },
-    {"wave": "ofdm", "map": "dvbt2/frame", "args": {"$use": "frame_args"}, "back": {"expr": "fft.n//512"}},
-    {"sync": "pilots", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
-    {"symbol": "carriers", "map": "dvbt2/frame", "args": {"$use": "frame_args"}},
+    {"wave": "ofdm", "back": {"expr": "fft.n//512"}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots"},
+    {"symbol": "carriers"},
     {
-      "symbol": "interleave",
+      "code": "interleave",
       "id": "frequency",
       "name": {"param": "fft.interleaver"},
       "args": {
@@ -163,19 +170,19 @@
       "branches": {
         "l1pre": [
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "pre_zigzag",
             "name": "block/dvbt2_l1_zigzag",
             "args": {"n": 1840, "n_p2": {"expr": "fft.np2"}}
           },
           {"symbol": "constellation", "id": "pre_map", "name": "psk/bpsk"},
-          {"code": "block", "id": "pre_ldpc", "name": "segmented/dvbt2_l1_pre_ldpc"},
-          {"code": "block", "id": "pre_bch", "name": "segmented/dvbt2_l1_pre_bch"},
+          {"code": "fec", "id": "pre_ldpc", "name": "segmented/dvbt2_l1_pre_ldpc"},
+          {"code": "fec", "id": "pre_bch", "name": "segmented/dvbt2_l1_pre_bch"},
           {"link": "header", "id": "l1pre", "name": "dvbt2_l1_pre"}
         ],
         "l1post": [
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "post_zigzag",
             "name": "block/dvbt2_l1_zigzag",
             "args": {"n_p2": {"expr": "fft.np2"}}
@@ -183,21 +190,21 @@
           {"symbol": "constellation", "id": "post_map", "name": "psk/bpsk"},
           {"code": "interleave", "id": "post_demux", "name": null, "args": {"rate": "1/2", "normal": 0}},
           {"code": "interleave", "id": "post_bits", "name": null},
-          {"code": "block", "id": "post_ldpc", "name": null, "args": {"n_p2": {"expr": "fft.np2"}}},
-          {"code": "block", "id": "post_bch", "name": null},
+          {"code": "fec", "id": "post_ldpc", "name": null, "args": {"n_p2": {"expr": "fft.np2"}}},
+          {"code": "fec", "id": "post_bch", "name": null},
           {"code": "scramble", "id": "post_scramble", "name": "additive/dvbt2_l1", "length": 389},
           {"link": "header", "id": "l1post", "name": "dvbt2_l1_post", "args": {"plp": {"param": "plp"}}}
         ],
         "plp": [
-          {"symbol": "interleave", "id": "time", "name": "block/dvbt2_time_frame"},
-          {"symbol": "interleave", "id": "cell", "name": "block/dvbt2_cell_frame"},
+          {"code": "interleave", "id": "time", "name": "block/dvbt2_time_frame"},
+          {"code": "interleave", "id": "cell", "name": "block/dvbt2_cell_frame"},
           {"symbol": "qdelay", "id": "qdelay", "length": 8100, "delay": 0},
           {"symbol": "constellation", "id": "map", "name": "qam/dvbt2_qpsk"},
           {"code": "interleave", "id": "demux", "name": null},
           {"code": "interleave", "id": "twist", "name": null},
           {"code": "interleave", "id": "parity", "name": null},
-          {"code": "block", "id": "ldpc", "name": "ldpc/dvbs2_16200_1_2"},
-          {"code": "block", "id": "bch", "name": "bch/dvbs2_short_1_2"},
+          {"code": "fec", "id": "ldpc", "name": "ldpc/dvbs2_16200_1_2"},
+          {"code": "fec", "id": "bch", "name": "bch/dvbs2_short_1_2"},
           {"code": "scramble", "id": "bbscramble", "name": "additive/dvbs2_bb", "length": 7032},
           {
             "link": "header",

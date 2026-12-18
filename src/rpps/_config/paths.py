@@ -1,9 +1,13 @@
 """The config paths: which directories are searched, and their names (rpps._config)"""
 from pathlib import Path
+
+from .. import _strings
 from ..errors import ConfigError
 from . import current
 from .common import BUILTIN, PATH_CONFIG, suggest
 from .current import _check_name
+
+_s = _strings.of(__name__)
 
 SHIPPED_ONLY = ((), True, None, None, ()) # The `state` (for `restore`) that searches the shipped definitions alone
 
@@ -29,7 +33,7 @@ def config_paths():
     return [(path_name(r), r) for r in roots()]
 
 def select_paths(names=None):
-    """Narrow what searches try (identify, survey, solve, the catalogue, profile even with blind=False:
+    """Narrow what searches try (identify, survey, solve, the catalog, profile even with blind=False:
     `ls(..., blind=True)`) to the definitions
     of the named config directories, plus whatever those definitions use from any other (a profile's codes, tables,
     headers and pulses, and what those use): `select_paths(["my-hf"])`. "builtin" is the shipped directory. None: every
@@ -43,8 +47,7 @@ def select_paths(names=None):
 def _check_paths(sel):
     have = [n for n, _ in config_paths()]
     if unknown := [n for n in sel if n not in have]:
-        raise ConfigError(f"select_paths: no config path {unknown} ($RPPS_SELECT_PATHS or rp.select_paths){suggest(unknown[0], have)}; "
-                          f"have {list(dict.fromkeys(have))}")
+        raise ConfigError(_s.select_paths_no_config_path_rpps(unknown=unknown, suggest_unknown_have=suggest(unknown[0], have), list_dict_fromkeys=list(dict.fromkeys(have))))
 
 def use_shipped(on: bool = True):
     """Search the definitions shipped with RPPS (on, the default), or only the directories added with `add_config_path` /

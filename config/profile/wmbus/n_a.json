@@ -1,0 +1,13 @@
+{
+  "extends": "n_b",
+  "comment": [
+    "Wireless M-Bus mode N (EN 13757-4), 169 MHz, frame format A: as n_b with the sync word 0xF68D (as published:",
+    "no telegram read here) and frame format A (link header `wmbus_a`)"
+  ],
+  "tags": ["wmbus"],
+  "steps": {
+    "sync_wave": {"word": "wmbus_n_a_start"},
+    "sync": {"word": "wmbus_n_a_start"},
+    "frame": {"name": "wmbus_a"}
+  }
+}

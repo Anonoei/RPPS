@@ -33,16 +33,15 @@ A profile's wave step runs as written on receive and inverted on transmit:
 
 Whether a pulse is a symbol or a frequency pulse is the pulse definition's `kind`, not the profile's.
 """
-from .shape import Shape, Matched
-from .stagger import Stagger
-from .vestigial import VSB, VSBMatched
-from .fm import FM, FMDemod, fm_gain, discriminate
-from .analog import AMDemod, SSBDemod, demod, Measurements
-from .ofdm import OFDMTx, OFDMRx
-from . import cpm
-from .cpm import CPM, CPMDemod
-from . import loops
-
 from ..base.rpps import tag_stages as _tag_stages
 from ..base.types import Category as _Category
+from . import cpm, loops
+from .analog import AMDemod, Measurements, SSBDemod, demod
+from .cpm import CPM, CPMDemod
+from .fm import FM, FMDemod, discriminate, fm_gain
+from .ofdm import OFDMRx, OFDMTx
+from .shape import Matched, Shape
+from .stagger import Stagger
+from .vestigial import VSB, VSBMatched
+
 _tag_stages("rpps.wave", _Category.WAVE)

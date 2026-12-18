@@ -31,8 +31,8 @@ Where it is:
 
 Boxes are found and changed in rpps.analysis.survey.
 """
-from ._result import FOUND, GUESS, UNSOLVED, Step, SignalID, weights, _guess_steps
-from ._framed import framed, preamble_offset, _header_ids
-from ._measures import esn0_gap, carrier_share, _strong
 from ._events import SignalEvent
-from ._run import signals, config_path_name
+from ._framed import _header_ids, framed, preamble_offset
+from ._measures import _strong, carrier_share, esn0_gap
+from ._result import FOUND, GUESS, UNSOLVED, SignalID, Step, _guess_steps, weights
+from ._run import config_path_name, signals

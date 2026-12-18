@@ -2,13 +2,17 @@
 import functools
 import json
 import secrets
-from enum import StrEnum
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .. import _config, events
+from rpps._compat import StrEnum
+
+from .. import _config, _strings, events
 from . import settings
 from .chain_steps import Kind, passband, turn_step, words
+
+_s = _strings.of(__name__)
 
 class Button(StrEnum):
     """What a thing found offers, as its item's "button" says (`build` knows them by it)"""
@@ -34,6 +38,8 @@ def _rate(hz):
 
 class Searching:
     """Chain's searches (it runs them with its own `_run`, `_first`, `scratch`, `input` and `_bands`)"""
+    if TYPE_CHECKING: # (a mixin: its host class has the rest)
+        def __getattr__(self, name: str) -> Any: ...
 
     def _search(self, layer, mod, steps):
         """What `layer`, the one `steps` give, is"""
@@ -57,16 +63,17 @@ class Searching:
 
     @staticmethod
     def _item(what, steps=(), button=Button.ADD, strength="", z=None, name=None, why=None, detail=None, sps=None, drop=0,
-              report=None, profile=None, offset=0.0, turns=()):
+              report=None, profile=None, offset=0.0, turns=(), analog=False):
         """One thing found. drop: steps at the chain's end that `steps` stand in for; report: text to read; profile: a
-        shipped (or your own) profile that reads it (`open_found`), offset: its centre in the samples searched [Hz],
+        shipped (or your own) profile that reads it (`open_found`), offset: its center in the samples searched [Hz],
         turns: the steps its symbols need ahead of the profile's"""
         return {"what": what, "steps": list(steps), "button": button, "strength": strength,
                 "z": None if z is None else round(float(z), 1), "name": name, "why": why, "detail": detail, "sps": sps,
-                "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns)}
+                "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns),
+                "analog": analog}
 
     def _band_of(self, steps):
-        """Half the width of the band cut out that the layer after `steps` still holds at its centre, or None: that of
+        """Half the width of the band cut out that the layer after `steps` still holds at its center, or None: that of
         the last cut among them, unless a step after it moves the frequencies"""
         for k in range(len(steps), 0, -1):
             if (half := self._bands.get(json.dumps(steps[:k]))) is not None:
@@ -75,7 +82,7 @@ class Searching:
                 break
 
     def _search_samples(self, layer, mod, half=None, band=None):
-        """half: of a layer a band was cut to, half the band's width [Hz]: signals centred further off are left. band:
+        """half: of a layer a band was cut to, half the band's width [Hz]: signals centered further off are left. band:
         what a filter left of it (`passband`): looked at alone"""
         from .. import source as sources
         from . import identify
@@ -84,10 +91,17 @@ class Searching:
         region = None if half is None else Region(-half, half)
         x, Fs = layer["data"], layer["Fs"]
         if not np.iscomplexobj(x):
-            raise ValueError("only I/Q samples are searched: pick a step for a demodulated level")
-        # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces)
-        if found := self._search_keyed(x, Fs, region, band):
-            return found
+            raise ValueError(_s.only_i_q_samples_are_searched())
+        stations = self._stations(x, Fs, band)
+        named = [self._item(f"FM broadcast, {c/1e3:+.1f} kHz: analog audio, nothing to receive",
+                            why=_s.analog_audio_has_no_symbols(), offset=c, analog=True,
+                            detail=f"stereo pilot at {p/1e3:.2f} kHz, {db:.0f} dB over its guard bands")
+                 for c, p, db in stations if half is None or abs(c) <= half]
+        # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces; a
+        # station's audio is keyed by none of them)
+        if found := [f for f in self._search_keyed(x, Fs, region, band)
+                     if all(abs(f["offset"] - c) > settings.broadcast.REACH for c, _, _ in stations)]:
+            return named + found
         found = []
         inside = None if band is None else survey(x, Fs, band=band)
         for s in identify.signals(sources.Memory(x, Fs=Fs), blind=False, seconds=len(x)/Fs, survey=inside,
@@ -96,6 +110,8 @@ class Searching:
             offset = getattr(s.signal, "mid", 0.0)
             if half is not None and abs(offset) > half:
                 continue
+            if s.analog:
+                continue # (named above)
             what = ("signal" if not steps else "OFDM" if s.ofdm is not None else
                     f"{s.det.mod.upper()} at {_rate(s.det.baud)}")
             what += f", {offset/1e3:+.1f} kHz"
@@ -105,7 +121,17 @@ class Searching:
             found.append(self._item(what, steps or (), why=why, detail=s.text(), name=s.profile_name,
                                     sps=None if sps is None else round(sps*self.input.Fs/Fs, 4),
                                     profile=s.profile_name, offset=offset))
-        return found
+        return named + found
+
+    @staticmethod
+    def _stations(x, Fs, band=None):
+        """The FM broadcast stations among the samples: [(center [Hz], pilot [Hz], dB)]"""
+        from .identify.capture import _broadcast
+        from .survey import survey
+        if Fs < settings.broadcast.MIN_RATE:
+            return []
+        boxes = [s for s in survey(x, Fs, band=band) if s.width and s.width <= settings.broadcast.WIDEST]
+        return _broadcast.in_samples(x, Fs, boxes) if boxes else []
 
     def _search_keyed(self, x, Fs, region=None, band=None):
         """The FSK and on-off keyed signals among the samples (burst.keyed), each with the steps that give its bits"""
@@ -127,7 +153,7 @@ class Searching:
         from . import identify
         x = layer["data"][:settings.chain.SEARCH_SYMBOLS]
         if not np.iscomplexobj(x):
-            raise ValueError("only complex symbols are searched: pick a step for levels")
+            raise ValueError(_s.only_complex_symbols_are_searched_pick())
         d = identify.symbols(x, mod)
         found = []
         if d.found:
@@ -154,9 +180,9 @@ class Searching:
         can't tell apart (a scrambler or framing shows at the right one only), the most found first. An inverted
         spectrum's turns are tried too when none of those shows a code or framing"""
         from .. import symbol
-        from . import identify
         from ..base.data import Data
         from ..profile import Profile
+        from . import identify
         points = np.asarray(symbol.load_or_generate(mod).points)
         same = lambda k: np.abs(points[None, :]*np.exp(2j*np.pi/k) - points[:, None]).min(axis=0).max() < 1e-3
         order = next((k for k in (8, 4, 2) if same(k)), 1)
@@ -221,7 +247,7 @@ class Searching:
                                f.z, f.marker)]
         if found := messages.cut(bits):
             period, word, k = found
-            step = {"sync": "delimit", "word": word, "bits": k, "length": period - k, "errors": k//16}
+            step = {"sync": "find_word", "word": word, "bits": k, "length": period - k, "errors": k//16, "insert": False}
             return [self._item(f"frames of {period} bits, each starting {word} ({k} bits)",
                                cut_into([step], period - k), Button.FRAMES, "strong", name="frames")]
         return []
@@ -229,7 +255,7 @@ class Searching:
     def _search_align(self, layer, steps):
         """Bursts not yet lined up: the step that starts each at the word they hold (framing.messages.common_word)"""
         from .framing import messages
-        if any(s.get("sync") == "delimit" for s in steps):
+        if any(s.get("sync") == "find_word" for s in steps):
             return []
         rows = [np.unpackbits(np.frombuffer(bytes.fromhex(m["payload"]), np.uint8), count=m["bits"])
                 for m in layer["messages"][:settings.chain.FRAMES]]
@@ -237,7 +263,7 @@ class Searching:
             return []
         value = int("".join("1" if b else "0" for b in word), 2)
         text = f"0x{value:0{-(-len(word)//4)}x}"
-        step = {"sync": "delimit", "word": text, "bits": len(word), "errors": len(word)//16, "keep": True, "polarity": True}
+        step = {"sync": "find_word", "word": text, "bits": len(word), "errors": len(word)//16, "keep": True, "polarity": True}
         return [self._item(f"start each burst at {text} ({len(word)} bits), which they all hold", [step], Button.ALIGN, "strong")]
 
     def _search_messages(self, layer, steps):
@@ -257,7 +283,7 @@ class Searching:
                             report=str(m))]
         name = f"wb{secrets.token_hex(4)}"
         step = steps[-1] if steps else {}
-        if fit is None and "message" in step and step.get("sync") == "delimit" and "word" in step and len(m.types) == 1 and m.types[0].fields:
+        if fit is None and "message" in step and step.get("sync") == "find_word" and "word" in step and len(m.types) == 1 and m.types[0].fields:
             found += self._recuts(step, m.types[0], np.array(rows))
         if "message" in step and (header := m.header(f"guess/{name}")) is not None:
             fit.guess.save(name, self.scratch)
@@ -298,6 +324,8 @@ class Searching:
             found = self._search(layer, mod or self.mod_of(steps), steps)
         except ValueError: # (real samples, levels: nothing searches them)
             return best
+        if len(steps) == len(self.steps): # (the layer the search began from)
+            self.analog = [f["what"] for f in found if f["analog"]] # (what `build` can say it found, where it adds nothing)
         def reached(chain):
             if _score(chain[1]) > _score(far[0][1]):
                 far[0] = (list(chain[0]), list(chain[1]), chain[2])

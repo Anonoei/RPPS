@@ -1,7 +1,7 @@
 {
   "comment": [
     "32APSK: rings of 4 + 12 + 16 points, at 45 + 90k, 15 + 30k and 22.5k degrees, the outer two `gamma1` and `gamma2`",
-    "times the inner's radius. Labelled as DVB-S2 (and S2X, CCSDS 131.2) label it"
+    "times the inner's radius. Labeled as DVB-S2 (and S2X, CCSDS 131.2) label it"
   ],
   "ref": "EN 302 307-1 V1.2.1 5.4.4, figure 12",
   "params": {

@@ -1,0 +1,27 @@
+{
+  "extends": "ax25/afsk1200",
+  "comment": [
+    "APRS on VHF (144.390 MHz in North America, 144.800 in Europe):",
+    "AX.25 UI frames at 1200 baud AFSK (profile ax25/afsk1200). After each good frame a link header reads the AX.25",
+    "header and takes it off: out come `aprs` messages with the addresses, and the information field as their payload",
+    "with its data type. The frame step publishes each frame's start and length, which drive the header.",
+    "Transmitting, a packet's header fields are the frame's addresses (default: N0CALL to APRS)"
+  ],
+  "ref": "AX.25 v2.2 3.1-3.12; APRS Protocol Reference 1.0.1",
+  "tags": ["aprs", "ax.25", "hdlc"],
+  "loopback": {"params": {"center": 0}, "bytes": 20},
+  "steps": {"+end": [{"link": "header", "id": "aprs", "name": "aprs"}]},
+  "controls": {
+    "frame": {"on": "rx", "drive": {"aprs": {"frame": "frame", "length": "frame_bits"}}},
+    "aprs": {
+      "on": "tx",
+      "default": {
+        "addresses": [{"call": "APRS", "ch": 1, "ssid": 0, "ext": 0}, {"call": "N0CALL", "ch": 0, "ssid": 0, "ext": 1}],
+        "control": 3,
+        "pid": 240
+      },
+      "drive": {"aprs": {"addresses": "addresses", "control": "control", "pid": "pid"}}
+    }
+  },
+  "capture": {"frame": false, "aprs": {"linktype": "ax25", "include": ["header", "payload"]}}
+}

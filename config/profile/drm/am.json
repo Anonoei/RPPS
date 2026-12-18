@@ -9,6 +9,14 @@
   ],
   "ref": "ETSI ES 201 980 V4.2.1",
   "tags": ["drm"],
+  "link": {
+    "access": "tdm",
+    "role": "forward",
+    "topology": "broadcast",
+    "adaptation": "fixed",
+    "duplex": "one-way",
+    "hopping": "none"
+  },
   "receive_only": "its OFDM reference cells (time, frequency and gain references) are not built to transmit",
   "params": {
     "mode": {
@@ -109,18 +117,12 @@
     ],
     "lost": {"windows": 2, "message": "fac"}
   },
+  "defaults": {"map": {"name": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}}},
   "steps": [
-    {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window": 0.2},
-    {"wave": "ofdm", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}, "back": 8},
-    {
-      "sync": "ofdm",
-      "id": "pattern",
-      "method": "pilots",
-      "map": {"expr": "'drm/' + mode"},
-      "args": {"occupancy": {"param": "occupancy"}},
-      "shifts": {"param": "shifts"}
-    },
-    {"sync": "pilots", "map": {"expr": "'drm/' + mode"}, "args": {"occupancy": {"param": "occupancy"}}},
+    {"sync": "ofdm", "id": "symbols", "n_fft": {"param": "mode.n"}, "n_cp": {"param": "mode.cp"}, "window_s": 0.2},
+    {"wave": "ofdm", "back": 8},
+    {"sync": "ofdm", "id": "pattern", "method": "pilots", "shifts": {"param": "shifts"}},
+    {"sync": "equalize", "method": "pilots", "id": "pilots"},
     {
       "branch": "channels",
       "frame": {"expr": "mode.ns*mode.n"},
@@ -205,13 +207,13 @@
             "args": {"occupancy": {"param": "occupancy"}, "part": "msc"}
           },
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "long",
             "name": "forney/drm_cell_long",
             "args": {"n": {"expr": "mode.nmux[occupancy]"}, "depth": {"param": "depth"}}
           },
           {
-            "symbol": "interleave",
+            "code": "interleave",
             "id": "cell",
             "name": "block/drm_cell",
             "args": {"n": {"expr": "mode.nmux[occupancy]"}}

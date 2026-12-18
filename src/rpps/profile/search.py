@@ -16,25 +16,26 @@ the frame's channel estimates (`csi`) and weights.
 With `all`, hypotheses that read one place give one message each only when they name different message kinds
 (`"kind"` in a hypothesis: the runner hands out one message a place and kind): a header whose whitening is not known
 checks under several of them, and each is shown."""
-from types import SimpleNamespace
-
 import copy
 import itertools
 import re
+from types import SimpleNamespace
 
 import numpy as np
 
-from .. import _config
-from ..code import sharing
-from ..base.rpps import Pipe, FLUSH
-from ..base.types import Category, Rep, dtype
+from .. import _config, _strings
+from ..base.control import emit, publish
 from ..base.data import Digital
-from ..base.control import publish, emit
-from ..base.meta import timed, Stream
+from ..base.meta import Stream, timed
+from ..base.rpps import FLUSH, Pipe
+from ..base.types import Category, Rep, dtype
+from ..code import sharing
 from ..errors import ConfigError
 from ..logger import Logger
 from .batch import alone
-from .steps._core import STAGE, DECODE
+from .steps._core import DECODE, STAGE
+
+_s = _strings.of(__name__)
 
 
 def _hypotheses(each=None, listed=(), calc=None):
@@ -46,13 +47,13 @@ def _hypotheses(each=None, listed=(), calc=None):
         def values(v):
             if isinstance(v, dict):
                 if set(v) != {"range"}:
-                    raise ConfigError(f"try: an each value is a list or {{\"range\": [first, end, step]}}, not {v}")
+                    raise ConfigError(_s.try_an_each_value_is_a(v=v))
                 return list(range(*map(int, v["range"])))
             return v
         out += [dict(zip(names, combo)) for combo in itertools.product(*(values(each[n]) for n in names))]
     out += [dict(h) for h in listed]
     if not out:
-        raise ConfigError("try: needs hypotheses (\"each\" or \"hypotheses\")")
+        raise ConfigError(_s.try_needs_hypotheses_each_or_hypotheses())
     for h in out:
         for name, expr in (calc or {}).items():
             h[name] = _config.evaluate(expr, dict(h), f"try calc {name}")
@@ -65,7 +66,7 @@ def _substitute(spec, hyp, where="try"):
         if set(dict.keys(spec)) == {"hyp"}:
             name = dict.get(spec, "hyp")
             if name not in hyp:
-                raise ConfigError(f"{where}: no hypothesis value {name!r} (have {sorted(hyp)})")
+                raise ConfigError(_s.no_hypothesis_value_have(where=where, name=name, sorted_hyp=sorted(hyp)))
             return hyp[name]
         if set(dict.keys(spec)) == {"hcalc"}:
             return _config.evaluate(dict.get(spec, "hcalc"), dict(hyp), where)
@@ -88,13 +89,12 @@ class Try(Pipe):
         [(how, operator)]: a chain is made once for steps that are the same, whatever the values that made them"""
         self.hypotheses, self.prepare, self.make, self.frame, self.rep, self.name, self.every = hypotheses, prepare, make, int(frame), rep, name, bool(every)
         if accept not in ("checked", "unfailed"):
-            raise ConfigError(f"try {name}: accept is \"checked\" (a frame whose check passes: the default) or \"unfailed\" (one that was not "
-                              f"failed, for a chain with no check of its own after a code's), not {accept!r}")
+            raise ConfigError(_s.try_accept_is_checked_a_frame(name=name, accept=accept))
         self.accept = accept
         self.partial = bool(partial) # the last, short frame of a stream that ends is read too (hypotheses `slice` what it holds)
         self.span = bool(span) # what it publishes holds for the frame it was read from, then goes back to the defaults
         if self.frame < 1:
-            raise ConfigError(f"try {name}: a frame of 1 item or more")
+            raise ConfigError(_s.try_a_frame_of_1_item(name=name))
         self.CONTROLS = {"frame": "live", **{p: "live" for p in params}}
         self.live, self._chains, self.params = {}, {}, tuple(params)
         # The live parameters a chain or an `only` can read (named in the steps or the hypotheses): what is worked out for
@@ -180,7 +180,7 @@ class Try(Pipe):
         parameters hypotheses may read (`params`)"""
         if frame is not None:
             if int(frame) < 1:
-                raise ConfigError(f"try {self.name}: a frame of 1 item or more, not {frame}")
+                raise ConfigError(_s.search_try_a_frame_of_1_item(name=self.name, frame=frame))
             self.frame = int(frame)
         self.live.update(live)
 
@@ -191,7 +191,7 @@ class Try(Pipe):
         return {self.rep}
 
     def new_state(self, meta):
-        return SimpleNamespace(held=None, recent=[], est={"frames": 0, "decoded": 0, "failed": 0, "tried": 0, "last": None})
+        return SimpleNamespace(held=None, recent=[], est={"frames": 0, "decoded": 0, "failed": 0, "tried": 0, "chance": 0.0, "last": None})
 
     def __radd__(self, data):
         from ..base.data import DataBlock, expect
@@ -362,6 +362,22 @@ class Try(Pipe):
         meta.stream.est[self.name] = dict(st.est)
         return out
 
+    def _chance(self, n):
+        """Checks that would pass by chance on a frame of n items of noise: 2^-bits for each hypothesis that applies and
+        fits, of the check its chain ends in (one that doesn't say its bits counts nothing). Many hypotheses against a
+        short check pass often, so what reads the passes as evidence weighs them by this"""
+        total = 0.0
+        for hyp in self.hypotheses:
+            if not self._applies(hyp) or hyp.get("slice", (0, n))[1] > n:
+                continue
+            try:
+                bits = getattr(self._chain(hyp)[-1][1], "fcs_bits", 0)
+            except ConfigError:
+                continue
+            if bits:
+                total += 2.0**-bits
+        return total
+
     def _frame(self, data, frame, pos, meta, n_out, hopeless=None):
         from ..base import control
         st = meta.state_of(self)
@@ -430,6 +446,7 @@ class Try(Pipe):
         if not tried: # (no hypothesis applies to this frame: it is not one to read)
             st.est["frames"] -= 1
             return None
+        st.est["chance"] += self._chance(len(frame[0]))
         if not found:
             st.est["failed"] += 1
             emit(meta, self, None, {}, None, False, pos)

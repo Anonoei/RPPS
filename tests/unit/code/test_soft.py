@@ -6,7 +6,8 @@ import pytest
 
 import rpps as rp
 from rpps.code.types import Trellis
-from support.signals import bits, awgn
+from support.signals import awgn, bits
+
 
 def modem(name):
     """A definition on its first map, or the map named after it ("psk/8psk dvb-s2")"""
@@ -149,7 +150,7 @@ def test_bcjr_close_to_viterbi_and_better_calibrated(rng):
     b = code_b.decoder.decode(llr)
     n = min(len(v), len(b), len(msg)) - 20
     ev, eb = (v[:n] != msg[:n]).sum(), (b[:n] != msg[:n]).sum()
-    assert eb <= ev*1.3 + 5 # BCJR minimises bit errors, Viterbi sequence errors: close
+    assert eb <= ev*1.3 + 5 # BCJR minimizes bit errors, Viterbi sequence errors: close
     app = code_b.decoder.app(llr)[:n]
     wrong = (app < 0) != msg[:n]
     conf = np.abs(app) > 8

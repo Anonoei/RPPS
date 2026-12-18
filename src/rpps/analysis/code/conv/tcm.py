@@ -14,13 +14,18 @@ one of the 2^(W m) vectors at once, how many windows it holds on minus how many 
 convolutional code recovery). A check stands out against the sqrt(N) of chance.
 
 The labels depend on what is not known: the carrier phase (M rotations, and conjugation for an inverted spectrum) and
-the labelling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pragmatic ones; or the constellation's
+the labeling (natural, i.e. set partitioning, for Ungerboeck codes; Gray for pragmatic ones; or the constellation's
 own). Every combination is tried; the label permutation does the rotation, so decisions are made once.
 """
+from typing import Any
+
 import numpy as np
 
+from .... import _strings
 from ....math.gf2 import fwht, rank_ints
 from ... import settings
+
+_s = _strings.of(__name__)
 
 # Ungerboeck's 8PSK rate 2/3 codes (1987, Part II, table III): states -> (h0, h1, h2) octal
 UNGERBOECK_8PSK = {4: (0o5, 0o2, 0o0), 8: (0o11, 0o2, 0o4), 16: (0o23, 0o4, 0o16), 32: (0o45, 0o16, 0o34),
@@ -39,6 +44,7 @@ class Check:
     oversampling or the
     wrong modulation)"""
     __slots__ = ("h", "nu", "labels", "rotation", "conj", "z", "holds", "match", "expected", "code")
+    h: Any; nu: Any; labels: Any; rotation: Any; conj: Any; z: Any; holds: Any; match: Any; expected: Any; code: Any
     def __init__(self, **kw):
         for k in self.__slots__:
             setattr(self, k, kw.get(k))
@@ -138,7 +144,7 @@ def _expected(h, p):
     return (1 + b)/2
 
 def _label_tanh(y, M, lab, r, c):
-    """tanh(LLR/2) of each label bit (N, m) for one variant (labelling, rotation r, conjugated c), max-log over the points
+    """tanh(LLR/2) of each label bit (N, m) for one variant (labeling, rotation r, conjugated c), max-log over the points
     at the measured noise: +1 sure 0, -1 sure 1"""
     from ....sync import quality
     m = int(round(np.log2(M)))
@@ -180,7 +186,7 @@ def search(y, M, max_nu=5, own=None, conj=True, labelling=None, pfa=1e-6, top=4,
     m = int(round(np.log2(M)))
     W = max_nu + 1
     if W*m > 24:
-        raise ValueError(f"{W*m}-bit windows: keep (max_nu + 1) log2 M within 24")
+        raise ValueError(_s.bit_windows_keep_max_nu(w_m=W * m))
     k = decisions(y, M)
     labs = labellings(M, own)
     if labelling is not None:
@@ -231,7 +237,7 @@ def search(y, M, max_nu=5, own=None, conj=True, labelling=None, pfa=1e-6, top=4,
             break
     # Equivalent forms of one code turn up under several rotations / labellings with about the same z: put the one a
     # table names first, then the unconjugated, then the smallest rotation
-    # (soft: a labelling's own LLRs score its equivalent forms a little differently: wider buckets)
+    # (soft: a labeling's own LLRs score its equivalent forms a little differently: wider buckets)
     zb = lambda c: round(np.log(c.z)/(0.15 if soft else 0.05)) # 5% buckets
     out.sort(key=lambda c: (not c.code, -zb(c), c.match is None, c.conj, c.rotation))
     if not correlations:
@@ -247,7 +253,7 @@ def definition(h, m, points=None):
     h0 = h[0]
     nu = max(p.bit_length() for p in h) - 1
     if nu < 1 or not (h0 & 1 and h0 >> nu & 1):
-        raise ValueError("h0 needs taps at delay 0 and nu")
+        raise ValueError(_s.h0_needs_taps_at_delay())
     k = m - 1
     depth = [nu] + [max(h[i].bit_length() - 1, 0) for i in range(1, m)] # delays kept of each label bit
     shift = np.concatenate(([0], np.cumsum(depth)[:-1]))
