@@ -21,6 +21,17 @@ const button = (text, go) => {
     return b;
 };
 
+// the one close button: a square ✕ that says what it closes
+const closer = (go, title = "close") => {
+    const b = button("✕", go);
+    b.className = "x";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    return b;
+};
+
+$("note").addEventListener("click", e => { e.currentTarget.textContent = ""; }); // (a message is dismissed by a click on it)
+
 // a menu at the pointer (a right-click): items are [text, what to do, whether it is off]; gone at the next click, key or scroll
 const context = (event, items) => {
     event.preventDefault();
@@ -107,13 +118,25 @@ const shell = (() => {
 
     // whether the server is there: said in the footer, and across the top once it has not been. Without it what is on
     // the page can still be looked through (style.css says which controls need it)
+    let last_up = null, next_try = null; // when the server was last there, and when the page will next look for it
+    const clock = d => d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+    function offline_said() {
+        if (document.body.classList.contains("offline")) {
+            const wait = next_try === null ? 0 : Math.max(0, Math.ceil((next_try - Date.now()) / 1000));
+            $("offline-when").textContent = `${last_up ? `It was last there at ${clock(last_up)}. ` : ""}${wait ? `Trying again in ${wait} s.` : "Trying now…"}`;
+            $("link").textContent = last_up ? `not connected since ${clock(last_up)}` : "not connected";
+        }
+    }
+    setInterval(offline_said, 1000);
     function linked(is) {
+        if (is) last_up = new Date();
         if (!is && !document.body.classList.contains("offline"))
             for (const name of here) views.get(name).lost?.();
         document.body.classList.toggle("offline", !is);
         $("offline").hidden = is;
         $("dot").className = `status ${is ? "connected" : "disconnected"}`;
         $("link").textContent = is ? "connected" : "not connected";
+        offline_said();
     }
 
     // this tab's id: the server keeps a workbench for it, so a second tab has its own and a reconnection finds its own again.
@@ -180,7 +203,9 @@ const shell = (() => {
         ws.onclose = () => {
             linked(false);
             wait = Math.min(wait * 2 || 250, 2000);
+            next_try = Date.now() + wait;
             retry = setTimeout(connect, wait);
+            offline_said();
         };
     }
 
@@ -291,12 +316,23 @@ const shell = (() => {
     $("file").addEventListener("change", e => { open(e.target.files); e.target.value = ""; });
     // a file dropped on the page (a layer being dragged carries no file)
     const files = e => [...e.dataTransfer.types].includes("Files");
+    let dropping = 0; // (dragenter and dragleave come in pairs over the page's elements: the overlay goes when they balance)
+    const over = on => { dropping = on ? dropping : 0; $("drop").hidden = !on; };
+    window.addEventListener("dragenter", e => { if (files(e)) { dropping++; over(true); } });
+    window.addEventListener("dragleave", e => { if (files(e) && --dropping <= 0) over(false); });
     window.addEventListener("dragover", e => { if (files(e)) e.preventDefault(); });
-    window.addEventListener("drop", e => { if (files(e)) { e.preventDefault(); open(e.dataTransfer.files); } });
+    window.addEventListener("drop", e => { over(false); if (files(e)) { e.preventDefault(); open(e.dataTransfer.files); } });
     $("tabs").addEventListener("click", e => {
         if (!e.target.dataset.tab) return;
         show(e.target.dataset.tab);
         save(true);
+    });
+
+    $("offline-retry").addEventListener("click", () => {
+        if (ws && ws.readyState === WebSocket.CONNECTING) return;
+        next_try = null;
+        $("offline-when").textContent = "Trying now…";
+        connect();
     });
 
     // a page come back to does not wait for the next try

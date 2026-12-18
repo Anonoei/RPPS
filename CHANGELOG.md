@@ -4,6 +4,47 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
+## 0.12.1 (2026-12-18)
+
+### Breaking
+
+- `rpps serve --config FILE` (the TOML options file) is now `--settings FILE`; `--config DIR` adds definitions, as in every other command. In the file, `config = ["dir"]` and `no-shipped = true` are options like the rest.
+
+### Added
+
+#### `rpps serve`
+- Workbench: **Find bursts** lists burst systems under the views, with **Time plan**, **What is it?** and **Demodulate** (its steps open as a second chain tab).
+- Workbench: **Add signal…** takes a continuous signal or a system of bursts by hand, or measures one from a box you draw with **Find**; a box dragged on the Monitor's waterfall opens in the Workbench.
+- Profiles: the **Chain** tab draws a profile's receiver as a flow chart (steps in bands by the data they take, branches in frames, control lines, what each step gave after **Try it**) with a **List** beside it.
+- Profiles: the chart zooms (buttons, Ctrl and the wheel, a pinch) and pans by dragging; a step opens to its settings, what sets it and what it sets, and the definitions it reads.
+- Profiles: the **Sources** tab reads a profile with every file it extends and every definition it uses, as written or with what it extends merged, with a search across them.
+- Profiles: **Definitions** has Kind and Folder filters with counts, or one flat list, kept between visits.
+- Profiles: every definition has a picture: codes (generator matrix, weights, trellis, structure), constellations, pulses (with the eye), filters, windows, scramblers, interleavers, OFDM modes (carriers, pilots, cells), tables, frames and headers to scale, CPM, alphabets, layouts, systems, beacons, encapsulations and plans.
+- Profiles: **Generate behavior charts** runs a definition to draw what it does: codes and constellations against Es/N0 or Eb/N0, pulses, scramblers, frames, beacons, and profiles (their own loopback through falling noise).
+- Profiles: behavior charts are kept in the browser, can be cancelled at once (a beacon's runs in a process of its own), read by hovering, and have a log axis toggle.
+- Profiles: **Compare…** sets two definitions of a kind side by side, with their pictures lined up and their lines on one chart.
+- Profiles: **Try it** also draws the transmit spectrum (with the width holding 99% of the power), when the messages came and what a frame is made of.
+- A refined look: one system font and one monospace, a short type scale, one control height, sentence-case labels, roomier tables, the chosen row marked on its left edge; the screenshots are retaken.
+- Tabs and segments say what is chosen (arrow keys move between tabs); Delete, Rename and replace-the-file ask in the page's own dialog; the offline banner says when the server was last there and has **Try now**; a drag over the page shows an overlay.
+- The Monitor's empty state has **Start**; its holds, boxes, span and filter are kept in the browser; widths read in Hz, kHz or MHz; progress says about how long is left; **Open** and **Save** are labeled, and Save says why it is off.
+- Send stays on the Generator page, off, with its reason; a changed radio or gain asks for the leave to transmit again.
+
+#### Everywhere
+- Every command that loads definitions takes `--config DIR` (repeatable) and `--no-shipped` (search only those directories and `$RPPS_CONFIG`'s): `ls`, `show`, `check`, `trace`, `compare`, `graph` and `serve` now do as `rx`, `tx`, `monitor` and `identify` did. `rpps serve` passes them on to its runs.
+- `rp.profile.chart(...).graph()` gives the flow chart as laid-out data (`rpps graph --html` is drawn from it, in the same bands); `rp.profile.parents` and `rp.profile.file_name` are public.
+
+### Fixed
+
+- `rpps check` of an abstract parent (such as `p25/base`) said it could not be loaded; it now checks that the parent reads, and says it is abstract.
+- `sync.Bursts` on carriers with a symbol rate failed on a file whose samples a symbol are guessed: the Workbench's **Demodulate** of a GFSK system reads to bits.
+- `rpps serve` Monitor: the waterfall starts at the top with the newest rows (after a run it had sat at the foot); clicking a box highlights its row at once.
+- `rpps serve` Monitor: the run has its own bar across the top (state, Start, Pause, Stop, notes, Restart), and with no run the page is a centered note and Start.
+- `rpps serve`: run names in the Runs list are no longer cut to one character, and a run that read nothing (a file too short) says so.
+- `rpps serve`: Find bursts on a file with none says so, and the Workbench source line reads "4 samples a symbol".
+- `rpps serve`: the Generator's Send note and the Profiles Try it's Frames box are no longer cut or crooked, and a command in the Generator is not broken at its hyphens.
+- `rpps serve`: the run's Plots say "no spectrum of this run yet" in the middle of the dialog, messages are a note over the view's foot that a click dismisses, and every close button is one ✕ that says what it closes.
+- `rpps serve`: the Definitions of `frame/ais` and `frame/vdl4` no longer open blank, and summaries, selects and checkbox labels show a pointer.
+
 ## 0.12.0 (2026-12-17)
 
 ### Highlights

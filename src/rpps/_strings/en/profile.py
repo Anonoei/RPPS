@@ -11,6 +11,7 @@ no_params_it_takes = "{full}: no params {unknown} (it takes {sorted_declared_or}
 
 no_such_file = "{ref}: no such file"
 no_definition = "{ref}: no definition{config_hint_domain}"
+abstract_parent_checked = "abstract (a parent for other definitions to extend): only that it reads is checked; check one of its children to load it"
 not_in_a_config_directory_dir = (
     "{path}: not in a config directory (<dir>/<resource>/.../{path_name}, resource one of {config_domains}), so "
     "the folder can't say what it is"

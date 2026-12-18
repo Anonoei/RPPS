@@ -5,6 +5,10 @@
 no_such_system = "no such system"
 learn_the_system_s_time_plan = "learn the system's time plan first"
 no_such_burst = "no such burst"
+no_bursts_in_that_box = "no bursts were found in that box: draw it round the signal, or widen it"
+a_system_by_hand_needs = "a system by hand needs a frequency, a width, a burst length and, for more than one channel, a spacing and how long from one burst to the next"
+the_system_does_not_fit_the_band = "the system's channels (plus their width) are not all within what the file holds: {low} to {high} MHz"
+the_system_has_no_bursts = "no burst of that length and period fits in the file's first {seconds} s"
 
 # ---- ui/download.py
 
@@ -31,6 +35,7 @@ no_such_file = "{path}: no such file"
 not_a_folder = "{path}: not a folder"
 no_signals_json_or_status_jsonl = "{path}: no signals.json or status.jsonl (a folder `rpps monitor --out` writes)"
 signal_has_no_samples_kept_rpps = "signal {v_key} has no samples kept (rpps monitor --keep)"
+run_read_no_file_a_box = "this run did not read a file: a box can be opened from a run of one"
 signal_no_recording = "signal {v_key}: no recording {name}"
 
 # ---- ui/generator.py
@@ -73,12 +78,13 @@ the_sample_rate_and_the_samples = "the sample rate and the samples a symbol are 
 
 # ---- ui/views.py
 
+no_such_tab = "no such chain"
 a_monitor_needs_the_sample_rate = "a monitor needs the sample rate"
 a_signal_s_number = "a signal's number"
 a_control_of_the_radio_and = "a control of the radio, and its value"
 the_runs_to_delete_as_names = "the runs to delete, as names"
 is_running_stop_it_first = "{work_running} is running: stop it first"
-that_run_was_not_of_a = "that run was not of a file of the workbench's"
+that_run_was_not_of_a = "that run was not of a file of the Workbench's"
 seconds_at_most = "seconds: {settings_work_record:g} at most"
 is_being_recorded_wait_for_it = "{recording} is being recorded: wait for it"
 no_run_is_shown = "no run is shown"
@@ -87,7 +93,7 @@ views_signal_has_no_samples_kept_rpps = (
     "server's (rpps serve --files)"
 )
 a_file_with_a_name = "a file with a name"
-open_a_file_of_samples_in = "open a file of samples in the workbench first"
+open_a_file_of_samples_in = "open a file of samples in the Workbench first"
 is_running_wait_for_it_or = "{running_what} is running: wait for it, or stop it"
 is_gone_a_file_sent_from = (
     "{path_path_name} is gone (a file sent from a browser is kept while it is open): open it again"
@@ -162,6 +168,7 @@ frames_1_to = "frames: 1 to {settings_profiles_try_frames}"
 header_fields_a_name_and_a = "header fields: a name and a value each"
 noise_is_one_of = "noise is one of {join_settings_profiles}"
 only_a_profile_can_be_run = "{ref}: only a profile can be run"
+nothing_to_run_for = "{ref}: nothing to run: it has no charts of what it does"
 did_not_finish_in_s_try = (
     "{name} did not finish in {settings_profiles_try_seconds:g} s: try `rpps trace {name} --loopback` in a terminal"
 )
@@ -187,3 +194,4 @@ run_deleted = "run {name}: deleted"
 run_started = "run {name} started: rpps monitor {args} (its words: {log})"
 run_asked_to_stop = "run {name}: asked to stop (killed after {seconds:g} s if it has not)"
 run_ended = "run {name} ended ({code})"
+s_own_transmission_holds_no_cell = "{profile}'s own transmission holds no cell it can find"

@@ -284,6 +284,11 @@ plurals, lists and locales: the docstring of `rpps/_strings/__init__.py`.
 
 `ruff check` (errors and pyflakes rules, `pyproject.toml`) passes too: CI's Lint job runs it.
 
+**Before every push**, run what CI's jobs run, not only the tests of the folders you touched: `ruff check` (an import left
+out after a cleanup is an `F821` that only a path the tests don't reach would show), `pyright` (CI pins 1.1.414), and the
+test folders of every area the commits touched, on the final tree after any squash or rebase. A squash or rebase can drop
+a line a later commit needs. Push only when all pass.
+
 Where a test goes (`policy/test_test_layout.py` holds the folder rules):
 
 | Test of | Folder under `tests/unit/` |
@@ -433,6 +438,19 @@ No commit is tested twice: a pull request from `dev` shows its push's checks, an
 passed on another branch skips the jobs. `RPPS_TEST_SHARD=1/2` runs every second test, which is how CI splits a pass.
 Actions are pinned to commits, which Dependabot proposes to move. `pysdrlib` is capped below its next minor version
 (`pyproject.toml`, `docker/Dockerfile`): raise the cap when RPPS works with it.
+
+**Before a release**, check what a release has missed before:
+
+- **Screenshots.** `python tools/screenshots.py` retakes `media/ui_*.png` from synthetic captures and stamps `media/VERSION`
+  (`tests/unit/policy/test_screenshots.py` fails until it matches the release). Look at each picture: if a scene no longer
+  shows what its caption says, change the scene in the tool. It needs chromium, so run it in `dev` with `dx`.
+- **The UI guide** (`docs/guide/ui.md`) against the page, tab by tab. Every renamed button, new view or moved tab in the
+  changelog is in the guide too.
+- **Generated docs.** `python tools/builder.py -d` regenerates them and builds the site (`--strict`).
+- **Numbers in prose:** the profile count, install lines, `docs/guide/docker.md`'s version and the pysdrlib floor agree with
+  `pyproject.toml`, `docker/Dockerfile` and `config/`.
+- **The roadmap** lists what is new and nothing built as missing (`python tools/register.py`).
+- **Benchmarks** (`bench_*.py --check`) and the examples.
 
 To release: check CHANGELOG.md's section against [Changelog](#changelog) and rename its `## Unreleased` heading to
 `## X.Y.Z (date)`; `python tools/builder.py -v p` (or `m`, `M`) previews the bump, `-r` makes it (edits `pyproject.toml` and

@@ -167,9 +167,16 @@ def _param_arg(p, what="a profile parameter"):
     """--param NAME=VALUE (repeatable): `what` it sets, in the help"""
     p.add_argument("--param", action="append", default=[], metavar="NAME=VALUE", help=_s.repeatable(what=what))
 
+def _config_args(p, central=True):
+    """--config and --no-shipped, which every command that loads definitions takes. `main` applies --no-shipped to all of them,
+    and the directories too unless `central` is False (the command adds them itself, as `_configured` does)"""
+    p.add_argument("--config", action="append", metavar="DIR", help=_s.a_directory_of_definitions_of_your())
+    p.add_argument("--no-shipped", action="store_true", help=_s.leave_out_the_definitions_shipped_with_rpps())
+    p.set_defaults(config_central=central)
+
 def _options(p, search=False):
     """The options every command that loads definitions takes; search: it also looks through them"""
-    p.add_argument("--config", action="append", metavar="DIR", help=_s.a_directory_of_definitions_of_your())
+    _config_args(p, central=False)
     if search:
         p.add_argument("--only", action="store_true", help=_s.try_only_config_s_definitions_what())
         p.add_argument("--tags", help=_s.try_only_definitions_with_these_tags())

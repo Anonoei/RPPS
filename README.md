@@ -105,7 +105,7 @@ step or with one search (experimental; `pip install "rpps[ui]"`). [Guide](https:
 
 ![The Monitor view: spectrum, waterfall, the signals found, and one signal's messages](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_monitor.png)
 
-![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+![The Workbench: the chain of steps on the left; messages, constellation and bit raster on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 ## Learn more
 | | |

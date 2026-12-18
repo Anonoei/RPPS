@@ -470,6 +470,9 @@ what_is_said_here_as_it = (
 )
 also_write_the_log_to_this = "also write the log to this file"
 default_settings_server_port = "default: settings.server.PORT (8350)"
+leave_out_the_definitions_shipped_with_rpps = (
+    "leave out the definitions shipped with RPPS: only --config's directories (and $RPPS_CONFIG's) are searched"
+)
 options_in_a_toml_file_their = (
     "options in a TOML file (their names without the dashes: host = \"0.0.0.0\"); those typed here win (see "
     "rpps.cli.service)"
@@ -488,10 +491,10 @@ with_install_service_a_service_that = (
 
 # ---- cli/service.py
 
-config = "--config {path}: {e_strerror}"
-service_config = "--config {path}: {e}"
-config_doesn_t_go_in_the = "--config {path}: {v_key!r} doesn't go in the file"
-config_takes_one_value = "--config {path}: {v_key!r} takes one value"
+config = "--settings {path}: {e_strerror}"
+service_config = "--settings {path}: {e}"
+config_doesn_t_go_in_the = "--settings {path}: {v_key!r} doesn't go in the file"
+config_takes_one_value = "--settings {path}: {v_key!r} takes one value"
 error_install_service_writes_a_systemd = "error: --install-service writes a systemd unit: there is no systemd here"
 error_writing_takes_root_or_user = "error: writing {path} takes root (or --user for a user service)"
 writing_takes_root_sudo = "writing {path} takes root: sudo {shlex_join_command}"

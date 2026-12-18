@@ -31,6 +31,7 @@ python -m rpps build            # build the C++ kernels in place (rpps._native),
 python -m pytest -n auto -m "not slow"                                     # what CI runs
 RPPS_NO_NATIVE=1 python -m pytest -n auto -m "not slow and not kernels"    # the Python loops
 python tools/builder.py -d      # docs: API, profile pages + llms files (tools/gen_docs.py), zensical --strict
+python tools/screenshots.py      # media/ui_*.png for the README and UI guide: retake before each release (chromium, so `dx` here)
 python -m rpps ls [resource]    # shipped definitions; also: show, graph, steps, rx, tx, reply, survey, identify, fmt
 python -m rpps check <profile or file.json> [--loopback]    # every mistake of a definition at once
 python -m rpps new <resource>/<name> [--from X | --type T]  # start a definition in your own directory
@@ -40,7 +41,7 @@ python -m rpps cache                # the config as one local file (slow storage
 python -m rpps monitor <capture or --device> --out DIR [--pcaps | --pcap -]   # every signal found, identified and received into a folder each
 python -m rpps extcap --install     # RPPS and RPPS monitor as Wireshark capture interfaces; rpps wireshark --install: dissector, profile
 python -m rpps serve [DIR|FILE]     # in a browser: a monitor folder, or samples/symbols/bits to take apart (rpps.ui, experimental; rpps[ui]);
-                                    # --config FILE for its options, --install-service [--user] for a systemd service
+                                    # --settings FILE for its options, --install-service [--user] for a systemd service
 python -m rpps info                 # version, kernels and CPU extensions, machine, GPU, libraries, settings (nothing measured)
 python -m rpps bench                # measure this machine and report (CPU, GPUs, storage); changes nothing
 python tools/find_regression.py GOOD --bench NAME [--metric TEXT] | --test ID   # the commit a benchmark or test got worse at
@@ -129,6 +130,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
   argument is `SENTINEL` (`docs/contributing.md`, Settings).
 - **Decoders return status, never keep it** (`decode(x, status=True)`), so one loaded code serves many threads.
 - **Read the standard** when a decode does not work, instead of guessing.
+- **Before pushing:** `ruff check`, `pyright` and the tests of every area touched pass on the final tree (after a squash or rebase too): CI runs them all, and a pushed break costs a 30-minute run.
 - **Statistical tests** assert with a margin measured over many seeds.
 - **No `out=` on a reduction or an accumulation** (`np.sum`, `max`, `mean`, `any`, `median`, `cumsum`, `cumprod`, `.reduce`,
   `.reduceat`, `.accumulate`): numpy 2.3.0 to 2.3.4 never free that array, and a long `rpps monitor` grows until it is

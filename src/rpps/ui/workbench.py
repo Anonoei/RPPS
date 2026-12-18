@@ -180,17 +180,24 @@ def _names(resource, folder, category):
 
 class Workbench(chain.Chain):
     """See rpps.ui.workbench. kind, format, fmt, fs, sps: what the file holds (rpps.ui.source.read)"""
-    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None):
+    def __init__(self, path, format=None, dest=None, kind=None, fmt=None, fs=None, sps=None, read=None):
         self.path = Path(path)
-        read = source.read(self.path, kind, format, fmt, fs, sps)
+        sps_given = sps is not None
+        if read is None:
+            read = source.read(self.path, kind, format, fmt, fs, sps)
         self.cf = source.center(self.path) # [Hz], where the input says one
         self.dest = None if dest is None else Path(dest)
         self._undo, self._redo, self._within = [], [], False
         self._tried = None # the last `show`: (the input, the steps then, the steps tried, found, the layer they gave)
         super().__init__(read)
+        self._as_read = read # (before any cut)
         # the samples a symbol, where nothing said it (the default): until it is set, or a step is found that holds one
         self._bursts_found, self._finding = None, threading.Lock()
-        self._assumed_sps = self.input.sps if sps is None and self.input.kind == Kind.SAMPLES else None
+        self._assumed_sps = self.input.sps if not sps_given and self.input.kind == Kind.SAMPLES else None
+
+    def fork(self):
+        """Another workbench on the file as it was read (not as cut out since), with no steps: a second chain on it"""
+        return Workbench(self.path, dest=self.dest, read=self._as_read)
 
     remove = _undoable(chain.Chain.remove)
     move = _undoable(chain.Chain.move)

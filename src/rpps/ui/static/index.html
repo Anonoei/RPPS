@@ -10,43 +10,46 @@
 </head>
 <body>
 <div id="offline" role="alert" hidden><strong>Not connected to rpps serve.</strong> What is here can still be looked
-    through, but nothing new can be done; trying again…</div>
+    through, but nothing new can be done. <span id="offline-when"></span> <button type="button" id="offline-retry">Try now</button></div>
 <div class="toolbar">
     <img src="favicon.svg" width="20" height="20" alt="">
     <strong>rpps</strong>
-    <span id="tabs" hidden>
-        <button type="button" data-tab="monitor">Monitor</button>
-        <button type="button" data-tab="workbench">Workbench</button>
-        <button type="button" data-tab="generator">Generator</button>
-        <button type="button" data-tab="profiles">Profiles</button>
+    <span id="tabs" role="tablist" aria-label="views" hidden>
+        <button type="button" role="tab" data-tab="monitor">Monitor</button>
+        <button type="button" role="tab" data-tab="workbench">Workbench</button>
+        <button type="button" role="tab" data-tab="generator">Generator</button>
+        <button type="button" role="tab" data-tab="profiles">Profiles</button>
     </span>
     <button type="button" id="search-all" title="go to a profile, definition, recording or run (Ctrl+K)">Search… <kbd>Ctrl K</kbd></button>
     <span id="folder"></span>
     <span id="source" class="muted"></span>
     <span id="clock" class="muted"></span>
-    <span id="note" class="warning"></span>
+    <span id="note" class="warning" role="status" title="click to dismiss"></span>
     <span class="right muted" id="counts"></span>
 </div>
+<div id="drop" aria-hidden="true" hidden><span>Drop the file to open it in the Workbench</span></div>
 <datalist id="radios"></datalist>
 <div class="body" id="view-monitor" hidden>
+    <div id="run-control" class="toolbar" role="group" aria-label="the run">
+        <span id="run-state"><span id="run-dot" class="status"></span> <strong id="run-word">Idle</strong> <span id="run-about" class="muted"></span></span>
+        <button type="button" id="start-run" class="primary">▶ Start</button>
+        <button type="button" id="pause" class="primary" hidden title="hold the run: the radio stays open, and nothing is read into it until it goes on">❚❚ Pause</button>
+        <button type="button" id="halt" class="danger" hidden title="end the run; it stays under Runs">■ Stop</button>
+        <span id="run-shown" role="group" aria-label="the run shown">
+            <strong id="shown-name">no run shown</strong>
+            <span id="shown-about" class="muted"></span>
+            <button type="button" id="back-running" hidden>Back to the running run</button>
+        </span>
+        <span id="run-status" role="status" hidden></span>
+        <span class="right muted" id="shown-counts"></span>
+        <button type="button" id="run-plots" title="persistence, and the signals' bursts in time and frequency">Plots</button>
+        <span id="changed" hidden>
+            <span></span>
+            <button type="button" id="restart" title="stop, and start again with these settings">Restart with these</button>
+            <button type="button" id="revert" title="back to the settings the run started with">Revert</button>
+        </span>
+    </div>
     <div class="side">
-        <section id="run-control" class="card" aria-labelledby="run-head">
-            <h4 id="run-head">Run</h4>
-            <div id="run-state"><span id="run-dot" class="status"></span> <strong id="run-word">Idle</strong> <span id="run-about" class="muted"></span></div>
-            <div class="actions">
-                <button type="button" id="start-run" class="primary">▶ Start</button>
-                <button type="button" id="pause" class="primary" hidden title="hold the run: the radio stays open, and nothing is read into it until it goes on">❚❚ Pause</button>
-                <button type="button" id="halt" class="danger" hidden title="end the run; it stays under Runs">■ Stop</button>
-            </div>
-            <div id="run-status" role="status" hidden></div>
-            <div id="changed" hidden>
-                <span></span>
-                <div class="actions">
-                    <button type="button" id="restart" title="stop, and start again with these settings">Restart with these</button>
-                    <button type="button" id="revert" title="back to the settings the run started with">Revert</button>
-                </div>
-            </div>
-        </section>
         <details class="section card" id="sec-radio" open hidden>
             <summary>Radio <small>applies at once</small></summary>
             <div id="radio-controls"></div>
@@ -63,7 +66,9 @@
             <summary>Runs <small>each Start is saved</small></summary>
             <div id="run-bulk" class="actions">
                 <label title="tick every run (shift-click a box: tick the range)"><input type="checkbox" id="run-all"> all</label>
-                <button type="button" id="run-delete" class="danger" disabled>Delete…</button>
+                <button type="button" id="run-delete" class="danger" disabled title="tick the runs to delete first">Delete…</button>
+            </div>
+            <div class="muted hint" id="run-hint">tick runs to delete; shift-click a box for a range
             </div>
             <ul id="run-list"></ul>
             <div id="run-actions" class="actions" hidden>
@@ -76,14 +81,11 @@
         <details class="section card" id="log" hidden><summary>Log <small>the run's output</small></summary><pre></pre></details>
     </div>
     <div class="left">
-        <div class="toolbar" id="showing">
-            <strong id="shown-name">no run shown</strong>
-            <span id="shown-about" class="muted"></span>
-            <span class="right muted" id="shown-counts"></span>
-            <button type="button" id="run-plots" title="persistence, and the signals' bursts in time and frequency">Plots</button>
-            <button type="button" id="back-running" hidden>Back to the running run</button>
+        <div id="empty" class="muted">
+            <p>Nothing shown yet. Choose a source on the left, then start a run, or pick an earlier run under <strong>Runs</strong>.</p>
+            <button type="button" id="empty-start" class="primary">▶ Start</button>
+            <p id="empty-why"></p>
         </div>
-        <div id="empty" class="muted">Nothing shown yet. Choose a source and press <strong>▶ Start</strong>, or pick an earlier run under <strong>Runs</strong>.</div>
         <div id="health" aria-label="the source's state" hidden></div>
         <div class="toolbar" id="spectrum-bar" hidden>
             <label title="highest level seen at each frequency"><input type="checkbox" id="hold-max"> max hold</label>
@@ -97,9 +99,11 @@
                 <option value="30" selected>30 s</option>
                 <option value="60">60 s</option>
             </select></label>
+            <span id="drawn" hidden><span></span> <button type="button" id="drawn-open" title="open that part of the run's file in the Workbench">Open in Workbench</button> <button type="button" id="drawn-drop" class="x" title="drop the box (Esc)" aria-label="drop the box">✕</button></span>
         </div>
         <canvas id="spectrum" title="spectrum now; click a boxed signal" hidden></canvas>
-        <canvas id="map" title="signals by frequency (across) and time (down, newest on top); click one"></canvas>
+        <canvas id="map" title="signals by frequency (across) and time (down, newest on top); click one, or drag a box of your own"></canvas>
+        <div class="muted hint" id="map-help">click a box to choose it · drag for a box of your own · wheel zooms (Shift: moves) · double-click shows all</div>
         <div class="toolbar">
             <label>Show <select id="show">
                 <option value="all">all</option>
@@ -112,13 +116,13 @@
         </div>
         <div class="table">
             <table>
-                <thead id="signal-head"><tr><th data-sort="id" title="the number on its box">#</th><th data-sort="offset" id="table-unit">MHz</th><th data-sort="width">kHz wide</th><th data-sort="snr">SNR dB</th><th data-sort="what">what</th><th data-sort="messages">messages</th><th data-sort="failed">failed</th></tr></thead>
+                <thead id="signal-head"><tr><th data-sort="id" title="the number on its box">#</th><th data-sort="offset" id="table-unit">MHz</th><th data-sort="width"><span id="width-unit">kHz</span> wide</th><th data-sort="snr">SNR dB</th><th data-sort="what">what</th><th data-sort="messages">messages</th><th data-sort="failed">failed</th></tr></thead>
                 <tbody id="signals"></tbody>
             </table>
         </div>
     </div>
     <div class="right-panel">
-        <div id="detail" class="muted">Choose a signal on the map or in the table to see what the Monitor made of it.</div>
+        <div id="detail" class="muted">Choose a signal on the map or in the table (rows take Tab and Enter) to see what the Monitor made of it.</div>
         <div class="toolbar" id="message-bar" hidden>
             <input type="search" id="message-filter" placeholder="filter messages" title="only those holding every word typed">
             <label><input type="checkbox" id="message-failed"> failed only</label>
@@ -132,9 +136,10 @@
     <div class="side">
         <div id="side-scroll">
             <div id="origin" hidden><span></span> <button type="button" id="origin-back">Back to the Monitor</button></div>
+        <div id="chain-tabs" role="tablist" aria-label="the chains of this file" hidden></div>
         <div id="history">
-            <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo</button>
-            <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo</button>
+            <button id="undo" title="take the last change back (Ctrl+Z)">↶ Undo <kbd>Ctrl Z</kbd></button>
+            <button id="redo" title="make it again (Ctrl+Shift+Z)">↷ Redo <kbd>Ctrl Shift Z</kbd></button>
         </div>
         <div id="restore" hidden>
             <span id="restore-what"></span>
@@ -177,13 +182,13 @@
                     <div id="tune-stream" class="stream"></div>
                     <div class="part muted">Or keep it as a file</div>
                     <label title="how much a recording holds"><span>Record length</span><input name="seconds" placeholder="2s" autocomplete="off"></label>
-                    <div class="actions"><button type="button" id="record" title="into a recording, to monitor or to open in the workbench">Record</button></div>
+                    <div class="actions"><button type="button" id="record" title="into a recording, to monitor or to open in the Workbench">Record</button></div>
                 </form>
                 <form data-source="capture" id="kept" class="rows">
                     <label><span>Recording</span><select id="captures"></select></label>
                     <div class="actions"><button type="button" class="download" id="capture-download" title="the recording's two SigMF files, in a zip">⤓ Download recording</button></div>
                     <div class="actions" data-for="workbench"><button id="open-capture">Open</button></div>
-                    <div class="actions" data-for="monitor"><button type="button" id="take-capture">Open in workbench</button></div>
+                    <div class="actions" data-for="monitor"><button type="button" id="take-capture">Open in Workbench</button></div>
                     <small class="muted" id="recorded"></small>
                     <small class="muted" id="no-captures">none yet: record from a stream, in the Monitor</small>
                 </form>
@@ -192,41 +197,23 @@
         </div>
         <section id="profile-group" class="group">
             <h4>Profile</h4>
+            <label class="sub" for="profile">Start from a profile</label>
             <form id="from">
                 <input id="profile" list="profiles" placeholder="start from a profile" required
                        title="a shipped profile's chain, or one of yours, to see how far this file gets">
                 <datalist id="profiles"></datalist>
-                <button>Open</button>
+                <button type="submit" id="open-profile" class="primary">Open</button>
                 <button type="button" id="profile-about" title="what the profile named here does">About</button>
             </form>
+            <label class="sub" for="name">Save these steps as a profile</label>
             <form id="save">
-                <input id="name" placeholder="save as family/mode" required title="what to save these steps as">
-                <button id="save-button">Save</button>
+                <input id="name" placeholder="family/mode, as ax25/afsk1200" required pattern="[^/\s]+/[^/\s]+" title="family/mode: a family, a slash, and a mode" autocomplete="off">
+                <button type="submit" id="save-button">Save</button>
             </form>
+            <small class="muted" id="save-hint"></small>
             <div class="actions"><button type="button" id="profile-download" title="the steps as a profile, with the definitions they guessed, in a zip">⤓ Download profile</button></div>
             <div id="saved"></div>
         </section>
-        <details id="bursts-side" open>
-            <summary title="every burst of the file, grouped into systems">Bursts</summary>
-            <div class="actions">
-                <button type="button" id="bursts-find" title="every burst of the file, at every frequency">Find bursts</button>
-            </div>
-            <div id="bursts-said" class="muted"></div>
-            <div id="systems"></div>
-            <section id="system" class="group" hidden>
-                <h4 id="system-name"></h4>
-                <div id="system-text"></div>
-                <div class="actions">
-                    <button type="button" id="bursts-demod" title="its receive steps in place of the chain's: every burst of the system cut out, then the steps you add or a search finds">Demodulate</button>
-                    <button type="button" id="bursts-plan" title="its unit, frame and slots, from when its bursts come">Time plan</button>
-                    <button type="button" id="bursts-try" title="demodulate some of its bursts and try the shipped profiles">What is it?</button>
-                </div>
-                <div id="system-trial"></div>
-                <details><summary>Channels</summary>
-                    <table id="channels"><thead><tr><th>channel</th><th>MHz</th><th>bursts</th></tr></thead><tbody></tbody></table>
-                </details>
-            </section>
-        </details>
         </div>
         <div id="next-panel">
             <div id="nexts">
@@ -241,18 +228,18 @@
             <div id="adder" hidden>
                 <section class="mode auto">
                     <div class="head"><strong>✦ Automatic</strong>
-                        <button type="button" id="build" title="search layer after layer from the last one, and add what is found">Search and add</button></div>
+                        <button type="button" id="build" class="primary" title="tries each layer in turn, from the last one, and adds what it finds">Search and add</button></div>
                     <small class="muted">tries each layer in turn, from the last one, and adds what it finds</small>
                 </section>
                 <section class="mode options">
-                    <div class="head"><strong>☰ Options</strong>
+                    <div class="head"><strong>☰ Options</strong> <small class="muted">more control</small>
                         <span><select id="mod" title="the symbols' constellation" hidden></select> <button type="button" id="search">Look for options</button></span>
                     </div>
                     <small id="options-about" class="muted"></small>
                     <div id="found"></div>
                 </section>
                 <section class="mode manual">
-                    <div class="head"><strong>✎ Pick a step</strong></div>
+                    <div class="head"><strong>✎ Pick a step</strong> <small class="muted">by hand</small></div>
                     <input type="search" id="filter" placeholder="filter: rs 204, hdlc, invert…">
                     <div id="picker"></div>
                 </section>
@@ -271,43 +258,60 @@
             </div>
         </div>
         <div id="stages" aria-label="where the chain has got to"></div>
-        <details id="bursts-top" open hidden>
-            <summary>Burst map</summary>
-            <div class="toolbar">
-                <span id="bursts-where" class="muted">time across, frequency up: wheel zooms, drag moves, click a burst, double-click cuts it out</span>
-                <button type="button" id="bursts-whole">Whole file</button>
-            </div>
-            <div class="map"><canvas id="burst-map"></canvas></div>
-            <details id="folding">
-                <summary>Folded on the frame</summary>
-                <div class="toolbar">
-                    <label title="the bursts laid over one another every this long">Fold every <input id="fold-ms" type="number" step="any" min="0"> ms</label>
-                    <button type="button" id="fold-half">÷2</button>
-                    <button type="button" id="fold-twice">×2</button>
-                    <span id="plan-text" class="muted"></span>
-                    <form id="plan-save" hidden><input id="plan-name" placeholder="save plan as" required> <button>Save</button></form>
-                </div>
-                <div class="map"><canvas id="burst-fold"></canvas></div>
-                <div id="plan-slots" class="muted"></div>
-            </details>
-        </details>
         <div class="toolbar">
-            <button type="button" id="add-pane">Add view</button>
+            <span class="cluster" role="group" aria-label="the views"><button type="button" id="add-pane">Add view</button>
             <button type="button" id="arrange">Side by side</button>
             <select id="layouts" title="a set of views for a job, in place of the views shown"><option value="">Layouts</option></select>
             <label title="zooming or pointing at a time in one plot does it in the others"><input type="checkbox" id="link-time"> link time</label>
-            <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label>
+            <label title="the first sample, symbol or bit the views show">From <input id="start" type="number" min="0" value="0"></label></span>
             <span class="divider"></span>
+            <span class="cluster" role="group" aria-label="find signals"><span class="muted">Find signals</span>
             <button type="button" id="survey" title="find the signals in the spectra and waterfalls shown, and box each one">Survey</button>
             <label title="again each time what is shown changes"><input type="checkbox" id="surveying"> keep surveying</label>
+            <button type="button" id="hand-open" title="set up a signal yourself: a continuous one or a system of bursts, to try on the file">Add signal…</button>
+            <button type="button" id="bursts-find" title="every burst of the file, at every frequency, sorted into systems">Find bursts</button>
             <span id="surveyed" class="muted"></span>
-            <span id="selection" hidden><span></span> <button type="button" title="drop the selection (Esc)">✕</button></span>
+            <span id="bursts-said" class="muted"></span></span>
+            <span id="selection" hidden><span></span> <button type="button" class="x" title="drop the selection (Esc)" aria-label="drop the selection">✕</button></span>
         </div>
         <div id="panes"></div>
-        <details id="marked" open hidden>
-            <summary><span id="marked-count"></span> <button type="button" id="marked-clear">Clear</button></summary>
-            <ol id="marked-list"></ol>
-        </details>
+        <section id="in-file" aria-label="what is in the file">
+            <div id="marked" hidden>
+                <h5><span id="marked-count"></span> <button type="button" id="marked-clear">Clear</button></h5>
+                <ol id="marked-list"></ol>
+            </div>
+            <div id="systems-part" hidden>
+                <h5>Burst systems <small class="muted">bursts sorted by width and channel grid</small></h5>
+                <ol id="systems"></ol>
+                <details id="bursts-top" open>
+                    <summary>Burst map</summary>
+                    <div class="toolbar">
+                        <span id="bursts-where" class="muted">time across, frequency up: wheel zooms, drag moves, click a burst, double-click cuts it out</span>
+                        <button type="button" id="bursts-whole">Whole file</button>
+                    </div>
+                    <div class="map"><canvas id="burst-map"></canvas></div>
+                    <details id="folding">
+                        <summary>Folded on the frame</summary>
+                        <div class="toolbar">
+                            <label title="the bursts laid over one another every this long">Fold every <input id="fold-ms" type="number" step="any" min="0"> ms</label>
+                            <button type="button" id="fold-half">÷2</button>
+                            <button type="button" id="fold-twice">×2</button>
+                            <span id="plan-text" class="muted"></span>
+                            <form id="plan-save" hidden><input id="plan-name" placeholder="save plan as" required> <button>Save</button></form>
+                        </div>
+                        <div class="map"><canvas id="burst-fold"></canvas></div>
+                        <div id="plan-slots" class="muted"></div>
+                    </details>
+                </details>
+                <div id="system" hidden>
+                    <div id="system-text"></div>
+                    <div id="system-trial"></div>
+                    <details><summary>Channels</summary>
+                        <table id="channels"><thead><tr><th>channel</th><th>MHz</th><th>bursts</th></tr></thead><tbody></tbody></table>
+                    </details>
+                </div>
+            </div>
+        </section>
     </div>
 </div>
 <div class="body" id="view-generator" hidden>
@@ -347,7 +351,7 @@
                 <div class="actions"><button id="gen-make" class="primary">Make</button></div>
                 <div id="gen-made" class="muted"></div>
                 <div class="actions" id="gen-after" hidden>
-                    <button type="button" id="gen-open" title="look at the samples in the workbench: spectrum, waterfall, constellation, and the steps that read them back">Open in workbench</button>
+                    <button type="button" id="gen-open" title="look at the samples in the Workbench: spectrum, waterfall, constellation, and the steps that read them back">Open in workbench</button>
                     <button type="button" id="gen-open-with" hidden title="the same, with the steps of the profile it was made with already in the chain, to read it back">Open with profile</button>
                 </div>
             </section>
@@ -360,8 +364,9 @@
             <label class="stack"><span>Transmit gain</span><input id="gen-gain" placeholder="0.1, or 10dB" autocomplete="off"></label>
             <label title="transmit only where, and what, you are allowed to"><input type="checkbox" id="gen-ok"> I may transmit this on that frequency</label>
         </section>
-        <section class="card" id="gen-send-card" hidden>
+        <section class="card" id="gen-send-card">
             <h4>Send <small>the recording made</small></h4>
+            <small class="muted" id="gen-notx" hidden>This server only makes recordings, so Send is off. To transmit from here start it with <code class="whole">rpps serve --allow-tx</code>.</small>
             <label class="stack"><span>Times</span><input id="gen-times" type="number" min="1" value="1"></label>
             <div class="actions"><button type="button" id="gen-send" disabled>Send</button></div>
             <div id="gen-sent" class="muted"></div>
@@ -381,10 +386,6 @@
             <pre id="gen-tap-log" hidden></pre>
             <small class="muted">Everything the system sends on the interface goes on air, its own chatter too. Nothing is received. A profile that has an idle (AX.25's flags) keeps the carrier up between packets and sends them as one stream until you stop it.</small>
         </section>
-        <section class="card" id="gen-notx" hidden>
-            <h4>Send</h4>
-            <small class="muted">This server only makes recordings. To transmit from here start it with <code>rpps serve --allow-tx</code>.</small>
-        </section>
     </div>
 </div>
 <div class="body" id="view-profiles" hidden>
@@ -395,15 +396,19 @@
         </div>
         <input type="search" id="prof-filter" placeholder="find: gmsk, maritime, M.1371…" title="only those holding every word typed">
         <div id="prof-levels" class="rows"></div>
+        <div id="defs-levels" class="rows" hidden></div>
         <div id="prof-count" class="muted"></div>
         <div id="prof-tree"></div>
     </div>
     <div class="main" id="prof-main">
-        <div id="prof-empty" class="muted">Choose a profile to see what it does.</div>
+        <div id="prof-empty" class="muted">Choose a profile or a definition to see what it does.</div>
         <div id="prof-head" hidden>
             <div class="toolbar">
                 <strong id="prof-name"></strong>
                 <span id="prof-standard" class="muted"></span>
+                <span class="right" id="prof-def-actions" hidden>
+                    <button type="button" id="prof-compare-def" title="this definition beside another of its kind: their pictures, on the same axes">Compare…</button>
+                </span>
                 <span class="right" id="prof-actions">
                     <button type="button" id="prof-new" title="a profile of your own that starts as this one">New from this…</button>
                     <button type="button" id="prof-compare" title="this profile beside another: what differs">Compare…</button>
@@ -422,9 +427,37 @@
     <span id="link">connecting…</span>
     <span class="right muted" id="version"></span>
 </footer>
+<dialog id="hand" aria-label="add a signal by hand">
+    <form id="hand-form" method="dialog">
+        <h4>Add a signal by hand</h4>
+        <div class="segments" role="radiogroup">
+            <label><input type="radio" name="hand-kind" value="continuous" checked> Continuous</label>
+            <label><input type="radio" name="hand-kind" value="bursts"> Bursts</label>
+        </div>
+        <p class="muted" id="hand-help"></p>
+        <label title="a box drawn round the signal (on a spectrum or waterfall): Find reads the rest from what is in it">Find it in <select id="hand-box"></select> <button type="button" id="hand-find" title="measure the signal in the box: its center and width, and when it is on; for bursts, the channels, each burst's length, how often one comes and when the first does">Find</button></label>
+        <label>Center <input id="hand-center" type="number" step="any" required> <span id="hand-center-unit">MHz</span></label>
+        <label>Width <input id="hand-width" type="number" step="any" min="0" required> <select id="hand-unit" title="the unit of the width and the spacing"><option value="1">Hz</option><option value="1000" selected>kHz</option><option value="1000000">MHz</option></select></label>
+        <div id="hand-continuous">
+            <label>From <input id="hand-from" type="number" step="any" min="0"> to <input id="hand-to" type="number" step="any" min="0"> s <small class="muted">(empty: all of the file)</small></label>
+        </div>
+        <div id="hand-bursts" hidden>
+            <label>Channels <input id="hand-count" type="number" min="1" value="1"> <span class="muted">spaced</span> <input id="hand-spacing" type="number" step="any" min="0"> apart <span class="muted">(in that unit)</span></label>
+            <label>Each burst lasts <input id="hand-length" type="number" step="any" min="0"> ms</label>
+            <label>One every <input id="hand-period" type="number" step="any" min="0"> ms <small class="muted">(start to start)</small></label>
+            <label>The first at <input id="hand-start" type="number" step="any" min="0" value="0"> ms</label>
+            <label title="each burst on the next channel in turn; else every channel has a burst that often"><input type="checkbox" id="hand-hops" checked> hops: one burst after another, over the channels</label>
+        </div>
+        <p id="hand-said" class="muted"></p>
+        <div class="actions"><button type="submit" id="hand-add">Add</button> <button type="button" id="hand-cancel">Cancel</button></div>
+    </form>
+</dialog>
 <script src="shell.js"></script>
+<script src="a11y.js"></script>
+<script src="ask.js"></script>
 <script src="frame.js"></script>
 <script src="code.js"></script>
+<script src="graph.js"></script>
 <script src="plots.js"></script>
 <script src="dock.js"></script>
 <script src="figure.js"></script>
@@ -434,6 +467,7 @@
 <script src="workbench.js"></script>
 <script src="bursts.js"></script>
 <script src="generator.js"></script>
+<script src="charts.js"></script>
 <script src="profiles.js"></script>
 <script src="palette.js"></script>
 <script src="resize.js"></script>

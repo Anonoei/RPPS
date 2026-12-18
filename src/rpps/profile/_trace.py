@@ -72,6 +72,8 @@ class Trace:
     out: object = None # what the last step run gave
     why: list = field(default_factory=list) # What the first empty step says of why (its estimates), a line each
     match: list = field(default_factory=list) # `align`'s best matches of the last step's bits with the bits expected
+    sent: object = None # a `loopback`'s transmitted signal, before the quiet and the noise (None: x was given)
+    Fs: float = None # its sample rate
 
     @property
     def first_empty(self):
@@ -125,6 +127,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     from .profile import Profile, load
     p = load(name, **params)
     specs = list(p.obj["steps"])
+    clean = None # (what a loopback sent, before the quiet and the noise)
     if loopback:
         spec = {**(_config.read(_config.find("profile", name)).get("loopback") or {}), **(loopback if isinstance(loopback, dict) else {})}
         baud = _check.info(name, **params).requires.get("baud")
@@ -133,6 +136,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
             raise ConfigError(_s.profile_nothing_was_transmitted(name=name))
         x = np.concatenate([np.asarray(q.data).reshape(-1) for q in parts])
         Fs, sps = parts[0].Fs, parts[0].sps
+        clean = x
         quiet = np.zeros(2048, x.dtype)
         x = np.concatenate((quiet, x, quiet))
         if x.dtype.kind in "fc" and noise:
@@ -146,6 +150,8 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if sps is None:
         sps = p.params.get("sps") # (the profile's, as rpps rx takes it)
     t = Trace(name)
+    if clean is not None:
+        t.sent, t.Fs = clean, Fs
     specs = _set(specs, set or {})
     targets = _targets(p, specs)
     names = [tg["label"] for tg in targets]

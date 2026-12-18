@@ -230,7 +230,8 @@ class Bursts(Pipe):
         """[[(first sample, samples)]] a carrier: the bursts that ended, each carrier channelized and cut on its own"""
         found = []
         for ch in st.chans:
-            inner = Data(x, Fs=data.meta.Fs, sps=data.meta.sps, cf=data.meta.cf, stream=ch.stream)
+            # (the carrier's own rate where it is known: the file's samples a symbol is a guess a channel's rate is not)
+            inner = Data(x, Fs=data.meta.Fs, sps=data.meta.Fs/ch.rate if ch.rate else data.meta.sps, cf=data.meta.cf, stream=ch.stream)
             inner.flush = data.flush
             y = inner + ch.chan
             ch.Fs, ch.delay = y.meta.Fs, y.meta.delay

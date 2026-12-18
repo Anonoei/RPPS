@@ -14,8 +14,10 @@ groups what `listing` gives into its tree. A reference comes from a browser, so 
 and no answer carries a path of the server's"""
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +25,7 @@ import numpy as np
 from .. import _config, _env, _strings
 from ..profile import chart, split_ref
 from ..profile.catalogue import info
-from . import settings
+from . import previews, settings
 from ._log import refused
 from .workbench import profiles
 
@@ -65,21 +67,74 @@ def _source(domain, name):
     """The definition as written: a file of its own as it is, one of several in a file as JSON"""
     file = _config.find(domain, name)
     if isinstance(file, Path) and file.is_file() and file.stem == name.split("/")[-1]:
-        return file.read_text()
+        return file.read_text(encoding="utf-8")
     return json.dumps(_config.expand(file), indent=1)
 
 def shown(ref):
-    """{"ref", "chart": Chart.data, "source": text} of a definition: a profile as "profile/<family>/<mode>" (or its name
+    """{"ref", "chart": Chart.data, "graph": Chart.graph (a profile with steps), "source": text} of a definition: a profile as "profile/<family>/<mode>" (or its name
     alone), any other as "<resource>/<name>\""""
     domain, name = _checked(ref)
     # (a value JSON has no name for, as an infinite default, is null)
-    data = json.loads(chart(f"{domain}/{name}").json(), parse_constant=lambda _: None)
+    made = chart(f"{domain}/{name}")
+    data = json.loads(made.json(), parse_constant=lambda _: None)
     for d in (data, *data["definitions"].values()):
         d["file"] = _named(d["file"])
     for root in _config.roots(): # (a loading error may name the file)
         if "error" in data:
             data["error"] = data["error"].replace(f"{Path(root).resolve()}/", "").replace(f"{root}/", "")
-    return {"ref": str(ref), "chart": data, "source": _source(domain, name), "preview": _preview(domain, name)}
+    flow = None
+    if data["steps"]:
+        flow = made.graph()
+        del flow["steps"] # (a node says which step it is by its id: the chart has them)
+    return {"ref": str(ref), "chart": data, "graph": flow, "source": _source(domain, name), "preview": _preview(domain, name)}
+
+def _raw(text):
+    """The keys a file as written has (none: it is not one object)"""
+    try:
+        got = json.loads(text)
+    except ValueError:
+        return set()
+    return set(got) if isinstance(got, dict) else set()
+
+def sources(ref, uses=()):
+    """{"ref", "files": [{"ref", "role", "file", "text", "resolved", "origin", "cut"}], "left_out"}: the files a definition is
+    made of, to read together. The definition first (role "this"), those it extends nearest first ("extends"), then the
+    definitions `uses` names, which the page has from the chart ("uses"). "text" is a file as written, "resolved" what
+    it comes to with what it extends merged, and "origin" of the first, which file each key of the resolved is from (a
+    key it has itself is its own). The text of all is `settings.profiles.SOURCE_BYTES` at most: what is past it is cut"""
+    from ..profile import file_name, parents
+    domain, name = _checked(ref)
+    made = [(f"{domain}/{name}", "this")]
+    start = _config.find(domain, name)
+    if isinstance(start, Path):
+        made += [(p, "extends") for p in parents(start)]
+    if not isinstance(uses, (list, tuple)):
+        raise ValueError(_s.not_a_definition_s_name(ref=uses))
+    wanted = [str(u) for u in uses][:settings.profiles.SOURCE_FILES]
+    made += [(u, "uses") for u in dict.fromkeys(wanted) if u not in {r for r, _ in made}]
+    left, files, raws = settings.profiles.SOURCE_BYTES, [], {}
+    for i, (r, role) in enumerate(made):
+        d, n = _checked(r)
+        file = _config.find(d, n)
+        text = _source(d, n)
+        raws[r] = _raw(text)
+        try:
+            resolved = json.dumps(_config.expand(file), indent=1, default=str)
+        except Exception as e: # (one that does not read: what it says is shown in its place)
+            refused(f"sources: {r}", e)
+            resolved = ""
+        shown = {"ref": r, "role": role, "file": _named(file_name(file)), "text": text[:max(left, 0)],
+                 "resolved": resolved[:max(left - len(text), 0)], "cut": len(text) + len(resolved) > max(left, 0)}
+        left -= len(text) + len(resolved)
+        files.append(shown)
+    own = made[0][0]
+    chain = [r for r, role in made if role in ("this", "extends")]
+    try:
+        keys = json.loads(files[0]["resolved"] or "{}")
+    except ValueError: # (cut)
+        keys = {}
+    files[0]["origin"] = {k: next((r for r in chain if k in raws[r]), own) for k in keys} if isinstance(keys, dict) else {}
+    return {"ref": str(ref), "files": files, "left_out": max(len(uses) - len(wanted), 0)}
 
 def definitions():
     """{"refs": ["crc/crc16_x25", ...]}: every definition there is but the profiles"""
@@ -123,9 +178,23 @@ def _fields(obj, raw):
                         "if": str(f.get("if", "")), "values": {str(k): str(v) for k, v in (f.get("enum") or {}).items()}})
     return {"show": "fields", "fields": out} if out else None
 
-PREVIEWS = {"constellation": _points, "sequence": _word, "pulse": _taps, "header": _fields, "frame": _fields}
+PREVIEWS = {"sequence": _word, "header": _fields, "frame": _fields} # (the others are previews.py's)
 
 def _preview(domain, name):
+    if domain == "profile": # (its page says what it is already: it has what it does, when asked for)
+        got = {"show": "parts", "parts": []}
+    else:
+        got = _drawn(domain, name) or previews.outline(domain, name)
+    try:
+        if got and previews.behaves(domain, _config.expand(_config.find(domain, name))):
+            got = {**got, "behavior": True} # (what it does is made when asked for)
+    except Exception:
+        pass
+    return got
+
+def _drawn(domain, name):
+    if domain in previews.BUILDERS or domain in previews.OUTLINED:
+        return previews.of(domain, name)
     draw = PREVIEWS.get(domain)
     if draw is None:
         return None
@@ -152,6 +221,9 @@ if "payload" in send:
     send["payload"] = bytes.fromhex(send["payload"])
 t = rp.profile.trace(asked["name"], loopback=send or True, noise=asked["noise"], show=asked["show"])
 said = {"rows": t.rows, "messages": t.messages, "shown": t.kept, "why": t.why, "first_empty": t.first_empty}
+if t.sent is not None:
+    from rpps.ui import previews
+    said["spectrum"] = previews.spectrum(t.sent, t.Fs)
 print("\\n" + json.dumps(said, default=str))
 """
 
@@ -185,14 +257,12 @@ def tried(ref, msg=None):
     """{"ref", "rows", "messages", "shown", "why", "first_empty"}: `rp.profile.trace` of the profile on its own
     transmission, of its test data or of what `msg` says to send (`_sending`). In a process of its own, ended after
     settings.profiles.TRY_SECONDS"""
-    import rpps
     domain, name = _checked(ref)
     if domain != "profile":
         raise ValueError(_s.only_a_profile_can_be_run(ref=ref))
     send, noise = _sending(msg or {})
     asked = json.dumps({"name": name, "send": send, "noise": noise, "show": settings.profiles.TRY_MESSAGES})
-    env = _env.child(PYTHONPATH=str(Path(rpps.__file__).parents[1]),
-                     RPPS_CONFIG=os.pathsep.join(str(r) for r in _config.roots() if r != _config.PATH_CONFIG))
+    env = _child_env()
     try:
         ran = subprocess.run([sys.executable, "-c", _TRY], input=asked, env=env,
                              capture_output=True, text=True, timeout=settings.profiles.TRY_SECONDS)
@@ -202,6 +272,117 @@ def tried(ref, msg=None):
         last = (ran.stderr.strip().splitlines() or ["it ended without saying why"])[-1]
         raise ValueError(_s.could_not_be_run(name=name, last=last))
     return {"ref": str(ref), "sent": send.get("payload"), **json.loads(ran.stdout.strip().splitlines()[-1])}
+
+_BEHAVE = """
+import json, math, sys
+import rpps as rp
+asked = json.load(sys.stdin)
+levels, tries = asked["levels"], asked["tries"]
+got = []
+for i, db in enumerate(levels):
+    amplitude = 10**(-db/20)
+    ok = 0
+    for _ in range(tries):
+        try:
+            t = rp.profile.trace(asked["name"], loopback=True, noise=amplitude, show=0)
+            ok += bool(sum(len(v) for v in t.messages.values()) if isinstance(t.messages, dict) else t.messages)
+        except Exception:
+            pass
+    got.append(ok/tries)
+    print(json.dumps({"progress": (i + 1)/len(levels), "text": f"sent {tries} transmissions with the noise {db:g} dB under the signal"}), flush=True)
+print(json.dumps({"levels": levels, "received": got}), flush=True)
+"""
+
+def _child_env():
+    import rpps
+    return _env.child(PYTHONPATH=str(Path(rpps.__file__).parents[1]),
+                      RPPS_CONFIG=os.pathsep.join(str(r) for r in _config.roots() if r != _config.PATH_CONFIG),
+                      RPPS_CONFIG_SHIPPED="1" if _config.PATH_CONFIG in _config.roots() else "0")
+
+_BEHAVE_DEFINITION = """
+import json, sys
+from rpps.ui import previews
+asked = json.load(sys.stdin)
+def say(fraction, text):
+    print(json.dumps({"progress": float(fraction), "text": text}), flush=True)
+try:
+    done = previews.behavior(asked["domain"], asked["name"], say)
+except Exception as e:
+    print(json.dumps({"error": str(e) or type(e).__name__}), flush=True)
+else:
+    print(json.dumps({"preview": done}), flush=True)
+"""
+
+def _run_child(script, asked, progress):
+    """The last line a child process running `script` printed, as JSON, where it ended without an error; its lines of progress go to
+    `progress(fraction, text)`, which is also called every BEHAVE_POLL seconds in between, so that a run given up on (it raises
+    previews.Stopped) ends the child at once, however long it is in the middle of one thing"""
+    lines = queue.Queue()
+    with subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          env=_child_env()) as run:
+        run.stdin.write(json.dumps(asked))
+        run.stdin.close()
+        def read():
+            for line in run.stdout:
+                lines.put(line)
+            lines.put(None)
+        threading.Thread(target=read, daemon=True).start()
+        errors = []
+        threading.Thread(target=lambda: errors.extend(run.stderr), daemon=True).start() # (drained as it comes: a full pipe would stop the child)
+        last, seen = None, (0.0, "starting")
+        try:
+            while True:
+                try:
+                    line = lines.get(timeout=settings.profiles.BEHAVE_POLL)
+                except queue.Empty:
+                    progress(*seen) # (it raises previews.Stopped if the run was given up on)
+                    continue
+                if line is None:
+                    break
+                last = json.loads(line)
+                if "progress" in last:
+                    seen = (last["progress"], last["text"])
+                    progress(*seen)
+        finally:
+            if run.poll() is None:
+                run.kill()
+        problem = "".join(errors).strip().splitlines()
+    return last, (problem or [""])[-1]
+
+def _behave_profile(name, progress):
+    """A profile's loopback sent again and again at falling noise: how often its message is received against how far the noise is under the signal"""
+    levels = list(range(settings.profiles.BEHAVE_TOP, settings.profiles.BEHAVE_BOTTOM - 1, -settings.profiles.BEHAVE_STEP))
+    last, why = _run_child(_BEHAVE, {"name": name, "levels": levels, "tries": settings.profiles.BEHAVE_TRIES}, progress)
+    if not last or "received" not in last:
+        raise ValueError(_s.could_not_be_run(name=name, last=why or "it ended without saying why"))
+    x = list(reversed(last["levels"])) # (the SNR rises to the right)
+    y = list(reversed(last["received"]))
+    return {"show": "parts", "parts": [{"show": "lines", "xname": "signal over noise (dB, amplitude)", "yname": "transmissions received", "x": x, "ylim": [0, 1], "log": False,
+            "series": [{"name": f"{name} (of {settings.profiles.BEHAVE_TRIES} loopbacks a point)", "y": y}],
+            "label": "How often its own transmission is received back through noise, measured with its own receiver: the further left it still gets through, the more noise it stands"}]}
+
+def _behave_in_child(domain, name, progress):
+    """`previews.behavior`, run in a process of its own, so that a long build in it (a beacon's whole frame) can be given up on"""
+    last, why = _run_child(_BEHAVE_DEFINITION, {"domain": domain, "name": name}, progress)
+    if last and "error" in last:
+        raise ValueError(last["error"])
+    if not last or "preview" not in last:
+        raise ValueError(_s.could_not_be_run(name=name, last=why or "it ended without saying why"))
+    return last["preview"]
+
+def behaved(ref, progress=None):
+    """{"ref", "preview"}: the charts of what a definition does (previews.behavior; a profile's: its loopback at falling SNR), which run it,
+    `progress(fraction, text)` saying how far. {"ref", "stopped"} where `progress` raised previews.Stopped"""
+    domain, name = _checked(ref)
+    progress = progress or previews.unwatched
+    try:
+        done = (_behave_profile(name, progress) if domain == "profile" else _behave_in_child(domain, name, progress) if domain in settings.profiles.BEHAVE_APART
+                else previews.behavior(domain, name, progress))
+    except previews.Stopped:
+        return {"ref": str(ref), "stopped": True}
+    if done is None:
+        raise ValueError(_s.nothing_to_run_for(ref=ref))
+    return {"ref": str(ref), "preview": done}
 
 # ---- a frame, a signal, a profile of your own
 

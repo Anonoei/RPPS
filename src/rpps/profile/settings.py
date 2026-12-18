@@ -10,9 +10,12 @@ class chart: # rpps.profile._chart
     DEPTH = 6 # Definitions used by definitions, followed this far
 
 class chart_render: # rpps.profile._chart_render, the page's flow chart [px]
-    WIDTH = 260  # a step's box
-    HEIGHT = 72
-    GAP = 30     # under a box, for the edge to the next
+    WIDTH = 240  # a step's box
+    HEIGHT = 42
+    GAP = 24     # under a box, for the edge to the next
+    BAND = 10    # a stage's band beyond its boxes, either side
+    BAND_HEAD = 18 # above a stage's first box, for its name
+    BAND_FOOT = 8
     BETWEEN = 48 # between two branches
     END = 28     # a start or end terminator's height
     PAD = 14     # inside a branch's frame

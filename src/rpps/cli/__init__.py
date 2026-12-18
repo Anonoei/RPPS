@@ -23,7 +23,7 @@ RPPS command line interface
     python -m rpps docs [name] [--copy DIR]
 
 A module a family of commands, each with its arguments (add_<command>): common, definitions, streams, analyze, machine, docs, extcap, serve
-(service: its --config file and --install-service).
+(service: its --settings file and --install-service).
 """
 import argparse
 import os
@@ -84,13 +84,20 @@ def main(argv=None):
     typed = list(sys.argv[1:] if argv is None else argv)
     read = typed
     try:
-        if typed[:1] == ["serve"] and any(a == "--config" or a.startswith("--config=") for a in typed):
+        if typed[:1] == ["serve"] and any(a == "--settings" or a.startswith("--settings=") for a in typed):
             read = service.expand(typed, parser().parse_args(typed).path is None) # (the file's options go in front of the typed ones)
     except ValueError as e:
         print(_s.rpps_serve(e=e), file=sys.stderr)
         return 2
     args = parser().parse_args(_signed(read))
-    args.typed = typed[1:] # (what follows the command, as typed: `serve --install-service` puts it in the unit, with the --config file by its path)
+    if hasattr(args, "no_shipped"): # (every command that loads definitions takes --config and --no-shipped: see common._config_args)
+        import rpps as rp
+        for d in (args.config or ()) if args.config_central else ():
+            rp.add_config_path(d)
+        if args.no_shipped:
+            rp.use_shipped(False)
+            _env.put("RPPS_CONFIG_SHIPPED", "0") # (programs and workers it starts read the same)
+    args.typed = typed[1:] # (what follows the command, as typed: `serve --install-service` puts it in the unit, with the --settings file by its path)
     if argv is None: # (the command line's own process: a caller's is never replaced)
         _one_blas_thread(args)
         _say_without_kernels(args)

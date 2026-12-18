@@ -92,22 +92,34 @@ function fold() {
 
 function side() {
     $("bursts-find").disabled = !file || !!busy;
-    $("bursts-said").textContent = busy ?? refused ?? (!file ? "open a file of samples first" : !found ? `${file}: not looked through yet` :
+    $("bursts-said").textContent = busy ?? refused ?? (!file || !found ? "" : !found.total && !found.groups.length ? `no bursts in ${sec(found.seconds)} of ${file}` :
+        !found.total && found.groups.every(g => g.hand) ? `systems set up by hand, of ${file}` :
         `${found.total} bursts in ${sec(found.seconds)} of ${file}${found.seconds < 0.999 * found.length ? ` (of ${sec(found.length)})` : ""}` +
         `${found.total > found.bursts.length ? `, the ${found.bursts.length} biggest drawn` : ""}`);
+    $("systems-part").hidden = !found?.groups.length;
     $("systems").replaceChildren(...(found?.groups ?? []).map((s, k) => {
-        const b = make("button", undefined, k === chosen ? "system chosen" : "system"), swatch = make("span", undefined, "swatch");
-        b.type = "button";
+        const row = make("li", undefined, k === chosen ? "chosen" : ""), swatch = make("span", undefined, "swatch");
         swatch.style.background = color(k);
-        b.append(swatch, make("span", `${s.bursts} bursts, ${s.channels.length > 1 ? `${s.channels.length} channels ${hz(s.spacing)} apart` : hz(s.channels[0])}`),
-            make("small", `${hz(s.width)} wide${s.lengths.length ? `, ${s.lengths.slice(0, 2).map(([t]) => sec(t)).join(" and ")} long` : ""}`, "muted"));
-        b.addEventListener("click", () => choose(k === chosen ? null : k));
-        return b;
+        const what = make("span", `${s.bursts} bursts, ${s.channels.length > 1 ? `${s.channels.length} channels ${hz(s.spacing)} apart` : hz(s.channels[0])}` +
+            `, ${hz(s.width)} wide${s.lengths.length ? `, ${s.lengths.slice(0, 2).map(([t]) => sec(t)).join(" and ")} long` : ""}`, "what");
+        what.title = s.text;
+        const act = (text, title, type) => {
+            const b = make("button", text);
+            b.type = "button";
+            b.title = title;
+            b.addEventListener("click", e => { e.stopPropagation(); choose(k); shell.send({type, group: k}); });
+            return b;
+        };
+        row.append(make("b", String(k + 1)), swatch, what,
+            act("Time plan", "its unit, frame and slots, from when its bursts come", "bursts_plan"),
+            act("What is it?", "demodulate some of its bursts and try the shipped profiles", "bursts_try"),
+            act("Demodulate", "its receive steps in place of the chain's: every burst of the system cut out, then the steps you add or a search finds", "bursts_demod"));
+        row.addEventListener("click", () => choose(k === chosen ? null : k));
+        return row;
     }));
     const system = found?.groups[chosen];
     $("system").hidden = !system;
     if (!system) return;
-    $("system-name").textContent = `System ${chosen + 1}`;
     $("system-text").textContent = system.text;
     $("system-trial").textContent = trials.get(chosen) ?? "";
     $("channels").tBodies[0].replaceChildren(...system.channels.map((f, i) => {
@@ -125,7 +137,6 @@ function planned() {
 }
 
 function redraw() {
-    $("bursts-top").hidden = !found;
     side();
     planned();
     map();
@@ -138,7 +149,6 @@ function choose(k) {
     $("fold-ms").value = plan ? Number((plan.frame * 1e3).toPrecision(9)) : system?.period ? Number((system.period * 1e3).toPrecision(4)) : "";
     $("plan-name").value = "";
     redraw();
-    if (k !== null) $("system").scrollIntoView({block: "nearest"}); // (under the cards: its buttons were out of sight)
 }
 
 const SAID = {
@@ -154,12 +164,27 @@ const SAID = {
             choose(found?.groups.length ? 0 : null);
         } else redraw();
     },
-    busy(msg) { busy = `${msg.what}…`; refused = null; side(); },
+    busy(msg) { busy = `${msg.what}…`; refused = null; $("hand-said").textContent = busy; side(); },
     idle() { busy = null; side(); },
-    plan(msg) { plans.set(msg.group, msg); $("folding").open = true; choose(msg.group); },
+    plan(msg) { plans.set(msg.group, msg); $("bursts-top").open = $("folding").open = true; choose(msg.group); },
     trial(msg) { trials.set(msg.group, msg.text); side(); },
+    measured(msg) { // (what the box's bursts say: the form of "Add signal…" filled in, to be changed)
+        const mhz = msg.cf !== 0, ms = v => Number((v * 1e3).toPrecision(4));
+        const set = (id, v) => { $(id).value = v; };
+        set("hand-center", Number((msg.center / (mhz ? 1e6 : 1e3)).toPrecision(9)));
+        const by = msg.width >= 2e6 ? 1e6 : msg.width < 2e3 ? 1 : 1e3; // (the unit of the width and spacing: what reads well)
+        set("hand-unit", by);
+        set("hand-width", Number((msg.width / by).toPrecision(4)));
+        set("hand-count", msg.count);
+        set("hand-spacing", Number((msg.spacing / by).toPrecision(6)));
+        set("hand-length", ms(msg.length));
+        set("hand-period", ms(msg.period));
+        set("hand-start", ms(msg.start));
+        $("hand-hops").checked = msg.hops;
+        $("hand-said").textContent = `found ${msg.bursts} bursts in the box: ${msg.count} channel${msg.count === 1 ? "" : "s"}${msg.hops ? ", hopping" : ""}. Change what is not right, then Add.`;
+    },
     saved(msg) { $("plan-text").textContent = `saved ${msg.files.join(", ")}`; },
-    error(msg) { refused = msg.text; side(); },
+    error(msg) { refused = msg.text; $("hand-said").textContent = msg.text; side(); },
 };
 
 // the burst of the map under the pointer, its place in the list; -1: none
@@ -215,9 +240,6 @@ $("burst-map").addEventListener("wheel", e => {
 }, {passive: false});
 
 $("bursts-find").addEventListener("click", () => shell.send({type: "bursts_find"}));
-$("bursts-plan").addEventListener("click", () => shell.send({type: "bursts_plan", group: chosen}));
-$("bursts-demod").addEventListener("click", () => shell.send({type: "bursts_demod", group: chosen}));
-$("bursts-try").addEventListener("click", () => shell.send({type: "bursts_try", group: chosen}));
 $("bursts-whole").addEventListener("click", () => { whole(); map(); });
 $("fold-ms").addEventListener("input", fold);
 for (const [id, by] of [["fold-half", 0.5], ["fold-twice", 2]]) $(id).addEventListener("click", () => {

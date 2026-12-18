@@ -5,8 +5,7 @@
 
 const sheet = (() => {
     const box = el("dialog", undefined, "sheet"), head = el("header"), title = el("strong"), body = el("div", undefined, "sheet-body");
-    head.append(title, button("✕", () => box.close()));
-    head.lastChild.title = "close (Esc)";
+    head.append(title, closer(() => box.close(), "close (Esc)"));
     box.append(head, body);
     document.body.append(box);
     box.addEventListener("click", e => { if (e.target === box) box.close(); }); // (a click beside it)

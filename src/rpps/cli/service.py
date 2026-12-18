@@ -1,7 +1,7 @@
-"""`rpps serve --config FILE` and `rpps serve --install-service`: the server's options in a file, and the server as a
+"""`rpps serve --settings FILE` and `rpps serve --install-service`: the server's options in a file, and the server as a
 systemd service
 
-    rpps serve --config /etc/rpps/serve.toml
+    rpps serve --settings /etc/rpps/serve.toml
     rpps serve /srv/runs --host 0.0.0.0 --install-service        # starts at boot, run as you (Linux asks sudo)
     rpps serve --install-service --user                          # starts when you log in
 
@@ -13,7 +13,7 @@ The file is TOML. Its keys are the options without the dashes, its values what t
     allow-tx = false
 
 Options given on the command line win over the file's. The unit runs `python -m rpps serve` with the options it was
-installed with, the paths in them made full (a `--config` file is read at each start: change it, then restart), from the
+installed with, the paths in them made full (a `--settings` file is read at each start: change it, then restart), from the
 installing user's home (where the default `rpps_work` then is), restarting on failure, and may use half the machine's
 memory (`--memory-max 4G`; `infinity` for no limit). A system service runs as the user who ran sudo, so it opens the radios
 that user may open (pysdrlib's `udev --install`).
@@ -36,7 +36,7 @@ _s = _strings.of(__name__)
 
 SYSTEM_UNIT = Path("/etc/systemd/system/rpps.service")
 OWN = ("--install-service", "--user")   # the options that install, not the server's own
-PATHS = ("--config", "--dest", "--work", "--files") # the options whose paths a service needs in full
+PATHS = ("--settings", "--config", "--dest", "--work", "--files") # the options whose paths a service needs in full
 MEMINFO = Path("/proc/meminfo")
 
 def user_unit():
@@ -60,9 +60,9 @@ def config_args(path, positional=True):
     out = []
     for key, value in data.items():
         key = key.replace("_", "-")
-        if key in ("config", "install-service", "user", "memory-max"):
+        if key in ("settings", "install-service", "user", "memory-max"):
             raise ValueError(_s.config_doesn_t_go_in_the(path=path, v_key=key))
-        if key in ("files", "allow-host") and isinstance(value, list): # (repeatable, as on the command line)
+        if key in ("files", "allow-host", "config") and isinstance(value, list): # (repeatable, as on the command line)
             out += [f"--{key}={v}" for v in value]
         elif isinstance(value, (dict, list)):
             raise ValueError(_s.config_takes_one_value(path=path, v_key=key))
@@ -78,14 +78,14 @@ def config_args(path, positional=True):
 
 def _config_path(argv):
     for i, a in enumerate(argv):
-        if a == "--config" and i + 1 < len(argv):
+        if a == "--settings" and i + 1 < len(argv):
             return argv[i + 1]
-        if a.startswith("--config="):
+        if a.startswith("--settings="):
             return a.split("=", 1)[1]
     return None
 
 def expand(argv, positional=True):
-    """The arguments of `rpps ...` with, for `serve`, its --config file's options put first: the command line's win
+    """The arguments of `rpps ...` with, for `serve`, its --settings file's options put first: the command line's win
     (`positional`: the file's folder or file is wanted, the command line gave none)"""
     argv = list(argv)
     if not argv or argv[0] != "serve" or (path := _config_path(argv)) is None:

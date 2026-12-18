@@ -121,7 +121,8 @@ monitoring it. It is then listed under **Recording**: **Start** monitors it, and
 `captures/` of its folder: the newest 4 million, of 500 signals at most). Choose a signal and press **Open in
 Workbench**; it opens with a note of what the Monitor made of it (and **Back to the Monitor**). A monitor started in a shell does the same with `--keep`.
 
-**Right-click** a signal in the table for open in the Workbench, try again and copy the frequency; a step of the Workbench's chain for edit, move and remove; a box for cut out, cut out and search, measure and delete.
+**Drag** across the waterfall for a box of your own (its band, and the time): **Open in Workbench** cuts that part of the
+file the run read out in the Workbench (a run of a radio has no file to cut). **Right-click** a signal in the table for open in the Workbench, try again and copy the frequency; a step of the Workbench's chain for edit, move and remove; a box for cut out, cut out and search, measure and delete.
 
 **The signal table** numbers each signal as its box on the map is, and can be sorted by any column (click its head: again
 reverses it, a third time goes back to the best first), filtered by what you type (number, frequency, answer) and by
@@ -140,7 +141,7 @@ rpps serve                                          # then "Choose a file…", o
 rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
 ```
 
-![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+![The Workbench: the chain of steps on the left; messages, constellation and bit raster on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 The file may hold:
 
@@ -159,6 +160,9 @@ off one reaches it as a recording, or as a signal's samples (**Open in Workbench
 
 - **Draw one.** Drag across a signal on a spectrum (the band), or round it on a waterfall or the **whole file** view
   (the band and the time; a box as tall as the plot keeps all of the time).
+- **Type one.** **Add signal…** (above the views), **Continuous**: its center, width and, if it comes and goes, from
+  when to when. It is a box as if drawn. You will not know them exactly: draw a rough box round the signal, choose it
+  under **Find it in** and press **Find**, and the survey's signal in it fills them in.
 - **Survey**, above the views, boxes every signal in the spectra and waterfalls shown (what `rp.analysis.survey` finds:
   on a waterfall, over the time each is on). **keep surveying** does it again each time what is shown changes. The sidelobes of a strong signal can come out as signals of their own.
 
@@ -403,13 +407,24 @@ A profile has these tabs:
 
 - **Overview**: what it is, its link with what each value means, the frequencies and rates it needs, its parameters, and
   the definitions it uses and is used by (a CRC, a sync word, a code: each opens).
-- **Chain**: its steps in receive order, by where the data is (samples, symbols, channel bits, data bits), with its
-  branches as a tree: one that runs on what another read is under it, with its condition. A step opens to show its
-  settings. It is what `rpps graph family/mode` prints.
+- **Chain**: the receiver drawn in receive order, a box a step, with the steps that work on the same data (samples,
+  symbols, channel bits, data bits) in a band that names it. A branch is a frame for each of its branches, with the
+  condition that picks it and the items it gets. A step that another sets says *set*: choose either to see the dashed
+  lines between them, or tick *every control line* to see them all. **−**, **+** and **Fit** (or Ctrl and the wheel, or a
+  pinch) zoom the chart and a drag moves it. Select a step, or move between them with the arrow keys, for its settings,
+  what sets it and what it sets, the definitions it reads (open one to see it: a constellation drawn, a sync word with its
+  autocorrelation, a header's fields) and, for the step that gives messages, the frame laid out among its bits. After
+  **Try it** has run, each box says what it gave and the first that gave nothing is marked. **List** is the same chain
+  as cards, as `rpps graph family/mode` prints it, and is what a screen reader walks. **Graph** or **List** is kept in
+  the browser. `rpps graph --html` writes the same flow chart as a page.
 - **Try it**: transmits the profile's own test data, or text or hex you type, with the noise, frames and header fields
   you choose, and runs its receiver on that: what each step gave, the first that gave nothing if one did, and the
   messages that came out, marked where they are what you sent.
-- **Source**: the definition as written.
+- **Sources** (**Source** where a definition extends and reads nothing): the definition as written, then every file it
+  extends and every definition it reads, to read together. *With what it extends* shows what the profile comes to once
+  its parents are merged, and where each key is from; the box finds a word in all the files.
+
+![The Profiles view: DVB-S2's receiver as a flow chart, its header step selected with the definitions it reads](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_profiles.png)
 
 **Compare…** puts another profile beside it as a diff: their steps with each one's settings, their link, needs and
 parameters, or the two definitions as written.
@@ -417,7 +432,18 @@ parameters, or the two definitions as written.
 or in the Workbench on the file open.
 
 **Definitions**, above the tree, browses what profiles are made of: constellations, codes, checks, sync words, pulses.
-A constellation is drawn, a sync word comes with its autocorrelation, a pulse with its taps, a header with its fields.
+Kind and Folder (with counts) filter it, or show it as one flat list. Every definition has a picture: a constellation is
+drawn, a sync word comes with its autocorrelation, a pulse with its taps and eye, a code with its generator matrix, weights
+or trellis, a header or frame with its fields to scale, an OFDM mode with its carriers and pilots.
+
+**Generate behavior charts** (on a definition, or on a profile) runs it to draw what it does: a code's or constellation's
+errors against Eb/N0 or Es/N0, a pulse's, a scrambler's, a frame's, a beacon's, and a profile's own loopback through falling
+noise. They take up to about a minute, say how far they are, can be cancelled, and are kept in the browser (**Run again**
+makes them anew). Move over a chart to read its lines; a log axis can be turned off and on. **Compare…** in Definitions sets two
+definitions of a kind side by side with their pictures lined up and their lines on one chart.
+
+Every command that loads definitions takes `--config DIR` (repeatable) and `--no-shipped` (search only those directories
+and `$RPPS_CONFIG`'s); `rpps serve` passes them on to the runs the page starts.
 
 ## The Workbench's plots
 
@@ -485,36 +511,45 @@ there:
    `rpps monitor --keep`).
 2. Press **Search and add**. For a keyed remote this finds the shift, a low-pass, the bursts, the demodulator, the symbol
    timing and the demapper: the bits of each burst.
-3. In a **raster** view, set the row to one burst's length (here 492 bits in 3 bursts: 164). The preamble, the sync
+3. In a **raster** view, set the row to one burst's length (here 514 bits in 3 bursts: 171). The preamble, the sync
    word and whatever else repeats line up; the strip above the rows marks the constant columns.
 
-![An unknown remote's bursts in the Workbench: its bits as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
+![An unknown remote's bursts in the Workbench: each burst's bits as a message, as a raster, a burst a row, and as hex](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_unknown.png)
 
 From there **Read the messages** compares the bursts for fields, counters and checks; it has more to go on the more
 bursts there are, so record (in the Monitor) or keep a longer stretch if three are not enough.
 
 ## Bursts, time plans and frequency plans
 
-The bursts are part of the **Workbench**, not a page of their own: **Find bursts** (above the steps) looks through the
-open file (its first minute), at every frequency at once, and then a map of every burst appears above the views, with the
-systems they make above the steps. It is for what comes and goes: TDMA, hoppers, remotes.
+The bursts are part of the **Workbench**, not a page of their own: **Find bursts** (in the toolbar, beside **Survey**)
+looks through the open file (its first minute), at every frequency at once. It is for what comes and goes: TDMA,
+hoppers, remotes. What it finds is one list under the views, **Burst systems**, a row for each; Survey's boxes and
+the bursts you marked sit above it in the same place.
 
-![The burst map in the Workbench: every burst on time against frequency, a hopper's channels, and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
+![The burst systems of the Workbench: each with its time plan, what it is and its demodulator, under a map of every burst on time against frequency, a hopper's channels and its bursts folded on its 120 ms frame](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_bursts.png)
 
-1. Open a file, then press **Find bursts**. Each burst is drawn on time (across) against frequency
-   (up): the wheel zooms the time (with Shift, the frequency), a drag moves, a click says what one burst is, and a
-   double-click cuts it out, as a box does.
-2. The bursts are sorted into **systems**: those of one width, on one grid of channels. Choosing one lists its channels
-   (its frequency plan) and how many bursts each holds. Gray bursts are the radio's own (its leakage at the center, the
-   band edges, a strong burst's keying) and are in no system.
+0. To say what the bursts are yourself, press **Add signal…** and choose **Bursts**. Draw a box round them first (or give a
+   center and width), choose it under **Find it in** and press **Find**: it measures the bursts in the box and fills in the rest, which you can change.
+   The form asks for the first channel's center, the
+   width, how many channels and their spacing, how long each burst lasts, how often one comes (start to start) and when the
+   first does. **hops** puts the bursts one after another on the channels in turn; without it every channel has one that
+   often. The system is listed (marked *set by hand*) with those found, and **Time plan**, **What is it?** and
+   **Demodulate** work on it: the bursts are cut where you said, so say when they come. **Find bursts** keeps them.
+1. Open a file, then press **Find bursts**. The bursts are sorted into **systems**: those of one width, on one grid
+   of channels. Choosing one lists its channels (its frequency plan) and how many bursts each holds. Gray bursts are the
+   radio's own (its leakage at the center, the band edges, a strong burst's keying) and are in no system.
+2. Under the list, the **Burst map** draws each burst on time (across) against frequency (up): the wheel zooms the
+   time (with Shift, the frequency), a drag moves, a click says what one burst is, and a double-click cuts it out, as
+   a box does.
 3. **Time plan** learns when its bursts come: the unit (slot) they are timed in, the frame that repeats, and its slots.
    Under **Folded on the frame**, the bursts are folded on it, a row a channel, with the slots boxed; the line under it gives the channels
    in the frame's time order (a hopper's sequence). The line beside **Fold every** says how many bursts the plan
    explains: check it. Type another length (or **÷2**, **×2**) to see for yourself whether the bursts line up.
-4. **Demodulate** puts the system's receive steps in place of the chain's. For FSK and on-off keying that is all the way
+4. **Demodulate** opens the system's receive steps as a **second chain**, a tab above the steps beside the file's own,
+   so your steps stay as they were. For FSK and on-off keying the chain goes all the way
    to bits. For anything else it is one step, **Find bursts**, which cuts every burst out of every channel of the system:
    then **Look for options** (or **+ Add next step**) as on any file, and each step runs on each burst. At the end of the chain a
-   burst is a message. **↶ Undo** takes it back.
+   burst is a message. The tab's **✕** closes it, and **↶ Undo** takes back a step of the one shown.
 5. **What is it?** demodulates some of its bursts and says their modulation and rate, or the shipped profile that reads
    them.
 6. **Save** writes the plan into `--dest`, as `plan/guess/<name>`, which `rp.plan.load("guess/<name>")` reads.
@@ -522,6 +557,17 @@ systems they make above the steps. It is for what comes and goes: TDMA, hoppers,
 The same from a script is `rp.analysis.burst`: `find`, `.groups()`, `learn_plan`, `check_plan`, `trial`,
 and a trial's `symbol_steps` and `cut_steps`. Carriers whose
 bands touch can be seen as one wide burst where they send at once.
+
+## The page itself
+
+- The views are tabs: **←** and **→** move between them. A segment (File, Stream, Recording) says which is chosen to screen readers.
+- A file dragged over the page shows where it will go (the Workbench); drop it anywhere.
+- **Delete**, **Rename** and the check before the Workbench's file is replaced ask in the page, and Delete says how much goes (the
+  runs and their size).
+- When the server is gone the banner says when it was last there and when the page tries again; **Try now** does it at once.
+  What is on the page can still be looked through.
+- The Monitor's holds, boxes, waterfall length and filter are kept in the browser (the address, if it says them, wins).
+- Widths in the signal table read in Hz, kHz or MHz by the widest.
 
 ## From another machine
 
@@ -587,7 +633,7 @@ The unit runs `python -m rpps serve` with the options it was given, their paths 
 (pysdrlib's `udev --install`). It is for Linux with systemd; elsewhere start `rpps serve` from a task of your own.
 
 The options can be a TOML file instead, their names without the dashes, which the unit reads at each start (change it, then
-`systemctl restart rpps`); what is typed after `--config` wins over the file:
+`systemctl restart rpps`); what is typed on the command line wins over the file (`--settings FILE` names it):
 
 ```toml
 # /etc/rpps/serve.toml
@@ -597,7 +643,7 @@ work = "/var/lib/rpps"
 ```
 
 ```
-rpps serve --config /etc/rpps/serve.toml --install-service
+rpps serve --settings /etc/rpps/serve.toml --install-service
 ```
 
 The page has no password (see above): `--host 0.0.0.0` is for a network you trust, and with `--allow-tx` anyone on it can
