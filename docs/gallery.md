@@ -11,7 +11,7 @@ click on a message shows all of it.
 
 ## From samples to messages
 
-![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+![The Workbench: the chain of steps on the left; messages, constellation and bit raster on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 One **Search all** on a file of I/Q samples: eight steps to its text messages.
 

@@ -141,7 +141,7 @@ rpps serve                                          # then "Choose a file…", o
 rpps serve capture.cf32 --fs 4M --dest my_config    # or give it one
 ```
 
-![The Workbench: the chain of steps on the left; messages, constellation and spectrum on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
+![The Workbench: the chain of steps on the left; messages, constellation and bit raster on the right](https://raw.githubusercontent.com/Anonoei/RPPS/main/media/ui_workbench.png)
 
 The file may hold:
 
@@ -432,7 +432,18 @@ parameters, or the two definitions as written.
 or in the Workbench on the file open.
 
 **Definitions**, above the tree, browses what profiles are made of: constellations, codes, checks, sync words, pulses.
-A constellation is drawn, a sync word comes with its autocorrelation, a pulse with its taps, a header with its fields.
+Kind and Folder (with counts) filter it, or show it as one flat list. Every definition has a picture: a constellation is
+drawn, a sync word comes with its autocorrelation, a pulse with its taps and eye, a code with its generator matrix, weights
+or trellis, a header or frame with its fields to scale, an OFDM mode with its carriers and pilots.
+
+**Generate behavior charts** (on a definition, or on a profile) runs it to draw what it does: a code's or constellation's
+errors against Eb/N0 or Es/N0, a pulse's, a scrambler's, a frame's, a beacon's, and a profile's own loopback through falling
+noise. They take up to about a minute, say how far they are, can be cancelled, and are kept in the browser (**Run again**
+makes them anew). Move over a chart to read its lines; a log axis can be turned off and on. **Compare…** in Definitions sets two
+definitions of a kind side by side with their pictures lined up and their lines on one chart.
+
+Every command that loads definitions takes `--config DIR` (repeatable) and `--no-shipped` (search only those directories
+and `$RPPS_CONFIG`'s); `rpps serve` passes them on to the runs the page starts.
 
 ## The Workbench's plots
 
@@ -622,7 +633,7 @@ The unit runs `python -m rpps serve` with the options it was given, their paths 
 (pysdrlib's `udev --install`). It is for Linux with systemd; elsewhere start `rpps serve` from a task of your own.
 
 The options can be a TOML file instead, their names without the dashes, which the unit reads at each start (change it, then
-`systemctl restart rpps`); what is typed after `--config` wins over the file:
+`systemctl restart rpps`); what is typed on the command line wins over the file (`--settings FILE` names it):
 
 ```toml
 # /etc/rpps/serve.toml
