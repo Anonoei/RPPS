@@ -455,6 +455,7 @@ def test_what_usually_comes_next_is_counted_from_the_profiles():
     assert {"sync preamble", "wave shape"} & {k for k, _ in u["wave fm"]}
 
 
+@pytest.mark.kernels # (a blind Reed-Solomon search: 15 minutes without the kernels)
 def test_steps_a_search_adds_say_so(rs_file, config_layer):
     """What a search adds carries a comment that it was found (saved with the profile); a step added by hand, or one with a
     comment of the user's own, is left as it is"""

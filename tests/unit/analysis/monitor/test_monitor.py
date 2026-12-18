@@ -60,8 +60,9 @@ def received(mon, events, offset, times=None):
     near = lambda k: abs(float(mon.names[k].split()[1])*1e6 - offset) < 5e4
     got = [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
     if times is not None:
-        said = [(e, k, i.get("profile"), i.get("known")) for e, k, i in events if k is not None and k in mon.names and near(k)]
-        assert len(got) == times, f"{len(got)} receivers started, not {times}; reported {said}; status {mon.status}"
+        said = [(e, k, i.get("profile"), i.get("known")) for e, k, i in events]
+        seen = [(x["id"], round(x["offset"]), x.get("demod") and x["demod"].get("profile")) for x in mon.file.signals]
+        assert len(got) == times, f"{len(got)} receivers started, not {times}; signals {seen}; reported {said}; status {mon.status}"
     return got
 
 def test_signals_that_come_go_and_return(tmp_path):
