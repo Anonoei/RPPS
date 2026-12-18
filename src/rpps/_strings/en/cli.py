@@ -588,6 +588,7 @@ symbols_are_complex_values_as_bits = "{path}: symbols are complex values (--as b
 stopped = "stopped"
 monitor_opening = "monitor: opening {args_device}"
 monitor_is_open = "monitor: {args_device} is open"
+monitor_the_file_is_too_short = "monitor: the file holds {n:,} samples, fewer than the {least:,} a look at the spectrum needs: no signals can be found in it"
 band_low_below_high_and_inside = (
     "--band {args_band:g} {args_band_2:g}: low below high, and inside the stream's {src_cf_src:g} to "
     "{src_cf_src_2:g} Hz"

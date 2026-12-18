@@ -1285,6 +1285,8 @@ def _monitor(args):
     for line in _summary(mon.file):
         say(line)
     air, took = mon.position/mon.Fs, time.monotonic() - t0
+    if not args.device and not stopped and mon.position < (least := settings.monitor.NFFT):
+        say(_s.monitor_the_file_is_too_short(n=mon.position, least=least)) # (nothing to look at: a run that finds none says why)
     say(f"{air:.3g} s of samples in {took:.3g} s ({air/max(took, 1e-9):.2g}x real time)")
     if (lost := src.stream.dropped) and mon.position:
         say(f"{lost:,} samples lost ({lost/(lost + mon.position):.2%}): the radio's, or blocks the processing was too far behind to take")
