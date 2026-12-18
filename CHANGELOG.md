@@ -216,7 +216,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - No longer names a profile on check passes that noise would give
 
 #### Speed
-- Identify tries fewer profiles per signal: a signal on and off is not one whose link is always on, a steady one (seen a second or more) is not one that is always in bursts. A profile's requirements are kept between searches (until the definitions change)
+- A profile's requirements are kept between searches (until the definitions change): the scan of every open-rate profile a signal makes costs a third of what it did.
 - Identifying a capture of many signals is faster, with the same results
 - LTE receivers that only take messages read subframes in batches: about 3x faster
 - Blind CRC search is about 4x faster on long frames

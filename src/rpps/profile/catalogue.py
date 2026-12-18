@@ -256,25 +256,7 @@ def candidates(names=None, baud=None, bw=None, Fs=None, seconds=None, input=None
         tol = settings.catalogue.TOL
     measured = {"baud": baud, "bw": bw, **(measured or {})}
     return [(n, v) for n in (_names() if names is None else names) for v in variants(n, limit, measured=measured)
-            if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None
-            and _emits(n, measured)]
-
-def _emits(name, measured):
-    """Whether profile `name`'s link allows a signal seen so (measured "duty", and "seen" seconds): one always on is not seen in bursts,
-    one that is always in bursts is not seen steady for longer than a burst may last"""
-    duty = measured.get("duty")
-    if duty is None or not settings.catalogue.EMISSION:
-        return True
-    s = settings.catalogue
-    if duty < s.BURSTY:
-        return _emission(name) != {"continuous"}
-    if duty >= s.STEADY and (measured.get("seen") or 0.0) >= s.STEADY_SECONDS:
-        return _emission(name) != {"burst"}
-    return True
-
-def _emission(name):
-    """How profile `name`'s link is on (a set of "continuous", "burst", "either"; empty: it says none)"""
-    return _config.link_properties(info(name).link, "access", "emission")
+            if fits(n, baud=baud, bw=bw, Fs=Fs, seconds=seconds, input=input, tol=tol, cf=measured.get("cf"), **v) is None]
 
 def explain(baud=None, bw=None, cf=None, names=None, limit=SENTINEL):
     """Which profiles a signal measured so may be, and why it is not the nearest of the others: {"fits": [names], "near":

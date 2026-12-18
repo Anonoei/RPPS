@@ -38,10 +38,6 @@ class catalogue: # rpps.profile.catalogue
     BANDS = True # A search leaves out a profile whose "requires" bands the signal's carrier is outside
     TOL = 0.05 # A measured rate or width this close (relative) to a profile's agrees: blind estimates are good to a percent or so
     NEAR = 12 # Profiles a signal is not, given with why (`explain`)
-    EMISSION = True # A search leaves out a profile whose link (access) says it is always on for a signal seen in bursts, or always in bursts for a steady one
-    BURSTY = 0.9 # A signal on less than this share of the time is seen in bursts
-    STEADY = 0.98 # ... on more than this, steady (when it was seen for STEADY_SECONDS)
-    STEADY_SECONDS = 1.0 # ... a burst may last this long: a signal seen steady for less says nothing
 
 class decoder: # rpps.profile.decoder
     AUDIO_TRANSITION = 0.2 # The skirt of the channel filter before an FM discriminator, x the channel's width

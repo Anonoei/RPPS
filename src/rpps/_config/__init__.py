@@ -113,7 +113,7 @@ from .keys import (
     validate_keys,
     warn_unused,
 )
-from .links import check_link, link_of, link_properties, linked, links
+from .links import check_link, link_of, linked, links
 from .listing import _NOT_REFS, _in_selected_paths, _ls, _named, _selected_used, file_tags, in_path, ls, map_tags
 from .loading import _RESOLVED_KEPT, load, load_given, load_ref, resolve_file, tagged
 from .params import (
