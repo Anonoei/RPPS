@@ -69,7 +69,7 @@ import re
 
 from pysdrlib import units
 
-from .. import _config, _strings
+from .. import _cache, _config, _strings
 from .._sentinel import SENTINEL
 from ..errors import ConfigError
 from . import settings
@@ -181,12 +181,22 @@ def info(name, baud=None, **params):
     Within a search (rp.code.sharing) it is worked out once for a profile, baud and params, and shared: not to be changed"""
     from ..code.coding import search_memo
     memo = search_memo()
-    if memo is None:
-        return _info(name, baud, **params)
     key = ("profile info", name, baud, repr(sorted(params.items())), _config.state())
+    if memo is None: # (outside a search: kept for the next one, until the definitions change)
+        return _info_kept(key, name, baud, tuple(params.items()))
     if key not in memo:
-        memo[key] = _info(name, baud, **params)
+        memo[key] = _info_kept(key, name, baud, tuple(params.items()))
     return memo[key]
+
+def _info_kept(key, name, baud, params):
+    try:
+        return _kept(key, name, baud, params)
+    except TypeError: # (a param that cannot be hashed: not kept)
+        return _info(name, baud, **dict(params))
+
+@_cache.cached("SMALL")
+def _kept(key, name, baud, params):
+    return _info(name, baud, **dict(params))
 
 def _info(name, baud=None, **params):
     obj = _definition(name)
