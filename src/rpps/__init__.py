@@ -39,7 +39,7 @@ with the package (`python -m rpps ls` lists them; `rp.load("<resource>/<name>")`
 Slow storage: `rp.config_cache(True, disk=True)`, `python -m rpps cache`.
 """
 
-__version__ = "0.12.0"
+__version__ = "0.12.1"
 __author__ = "Anonoei <to+dev@an0.us>"
 
 from . import _pysdrlib
