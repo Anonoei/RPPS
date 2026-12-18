@@ -54,20 +54,25 @@ def follow(y, out, answers=None, **kw):
     mon.close()
     return mon, events
 
-def received(mon, events, offset):
-    """(id, profile) of each time a receiver started on a signal at `offset`, in order"""
+def received(mon, events, offset, times=None):
+    """(id, profile) of each time a receiver started on a signal at `offset`, in order (times: how many, or it says what
+    the monitor reported)"""
     near = lambda k: abs(float(mon.names[k].split()[1])*1e6 - offset) < 5e4
-    return [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
+    got = [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
+    if times is not None:
+        said = [(e, k, i.get("profile"), i.get("known")) for e, k, i in events if k is not None and k in mon.names and near(k)]
+        assert len(got) == times, f"{len(got)} receivers started, not {times}; reported {said}; status {mon.status}"
+    return got
 
 def test_signals_that_come_go_and_return(tmp_path):
     a = burst("ccsds/tm_rs", 0.8, 0)
     y = capture(3.0, [(a, A, 0.0), (a, A, 2.2), (burst("ccsds/tm_rs", 2.0, 1), B, 1.0)])
     mon, events = follow(y, tmp_path, hold=0.5)
-    (first, name), (again, _) = received(mon, events, A)
+    (first, name), (again, _) = received(mon, events, A, times=2)
     assert name == "ccsds/tm_rs" and again == first
     assert [k for e, k, _ in events if e == "identified" and k == first] == [first] # (not identified a second time)
     assert ("gone", first) in [(e, k) for e, k, _ in events]
-    (second, _), = received(mon, events, B)
+    (second, _), = received(mon, events, B, times=1)
     folder = next(tmp_path.glob(f"{second}_*"))
     got = lines(folder/"messages.jsonl")
     assert len(got) > 300 and all(m["crc_ok"] is not False for m in got) # (243 a second)
@@ -92,7 +97,7 @@ def test_a_profile_received_is_tried_on_a_new_signal(tmp_path):
     a = burst("ccsds/tm_rs", 2.5, 0)
     y = capture(2.5, [(a, A, 0.0), (burst("ccsds/tm_rs", 1.5, 1), B, 1.0)])
     mon, events = follow(y, tmp_path, identify={"blind": False})
-    (second, name), = received(mon, events, B)
+    (second, name), = received(mon, events, B, times=1)
     assert name == "ccsds/tm_rs"
     assert [i.get("known") for e, k, i in events if e == "identified" and k == second] == [True]
 
