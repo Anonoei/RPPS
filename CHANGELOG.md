@@ -4,7 +4,7 @@ RPPS is 0.x: a minor version may rename or remove things, and old names are not 
 in the Building on RPPS guide, which warns for one release). Every release lists what breaks under **Breaking**, with
 what to use instead.
 
-## 0.12.1 (unreleased)
+## 0.12.1 (2026-12-18)
 
 ### Breaking
 
