@@ -4,6 +4,8 @@ import json
 
 import numpy as np
 import pytest
+
+pytest.importorskip("websockets")
 from websockets.asyncio.client import connect
 
 from rpps.cli import service
