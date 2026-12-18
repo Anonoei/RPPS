@@ -327,6 +327,8 @@ def _run_child(script, asked, progress):
                 lines.put(line)
             lines.put(None)
         threading.Thread(target=read, daemon=True).start()
+        errors = []
+        threading.Thread(target=lambda: errors.extend(run.stderr), daemon=True).start() # (drained as it comes: a full pipe would stop the child)
         last, seen = None, (0.0, "starting")
         try:
             while True:
@@ -344,7 +346,7 @@ def _run_child(script, asked, progress):
         finally:
             if run.poll() is None:
                 run.kill()
-        problem = run.stderr.read().strip().splitlines()
+        problem = "".join(errors).strip().splitlines()
     return last, (problem or [""])[-1]
 
 def _behave_profile(name, progress):

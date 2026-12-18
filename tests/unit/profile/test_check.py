@@ -28,6 +28,15 @@ def test_a_file_is_checked_where_it_lies(tmp_path):
     assert rp._config.roots() == roots # (the layer was the call's)
 
 
+def test_an_abstract_parent_is_checked_as_a_parent(tmp_path):
+    parent = rp.profile.check("p25/base")
+    assert parent.ok and parent.abstract and not parent.variants
+    assert "abstract" in parent.text()
+    assert "doesn't read" not in parent.text()
+    bad = write(tmp_path, STEPS, name="parent", abstract=True, extends="profile/mine/no_such_file")
+    assert not rp.profile.check(bad).ok # (a parent that does not read is still wrong)
+
+
 def test_a_file_outside_a_config_directory(tmp_path):
     f = tmp_path / "loose.json"
     f.write_text("{}")

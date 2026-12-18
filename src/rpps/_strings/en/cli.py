@@ -491,10 +491,10 @@ with_install_service_a_service_that = (
 
 # ---- cli/service.py
 
-config = "--config {path}: {e_strerror}"
+config = "--settings {path}: {e_strerror}"
 service_config = "--settings {path}: {e}"
-config_doesn_t_go_in_the = "--config {path}: {v_key!r} doesn't go in the file"
-config_takes_one_value = "--config {path}: {v_key!r} takes one value"
+config_doesn_t_go_in_the = "--settings {path}: {v_key!r} doesn't go in the file"
+config_takes_one_value = "--settings {path}: {v_key!r} takes one value"
 error_install_service_writes_a_systemd = "error: --install-service writes a systemd unit: there is no systemd here"
 error_writing_takes_root_or_user = "error: writing {path} takes root (or --user for a user service)"
 writing_takes_root_sudo = "writing {path} takes root: sudo {shlex_join_command}"

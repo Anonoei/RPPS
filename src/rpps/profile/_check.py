@@ -75,6 +75,7 @@ class Check:
         self.errors, self.warnings, self.steps = [], [], []
         self.unreachable = None # Why a blind search never names it (rp.profile.unreachable): not a mistake
         self.transmits, self.variants, self.loopback = None, 0, None
+        self.abstract = False # A parent for other definitions to extend: only that it reads was checked
 
     @property
     def ok(self):
@@ -90,6 +91,8 @@ class Check:
                 out.append(f"  {s['id']:<{w}}  {s['category']} {s['kind']}: {s['takes']} -> {s['gives']}{where}")
         if self.transmits is not None:
             out.append("transmits: " + ("yes" if self.transmits is True else f"no ({self.transmits})"))
+        if self.abstract:
+            out.append("note: " + _s.abstract_parent_checked())
         if self.loopback is not None:
             out += _loop_text(self.loopback)
         if self.unreachable:
@@ -172,6 +175,12 @@ def _noting(found, tag=""):
 
 def _check(full, domain, name, file, loopback, n_bytes, params, air=None, fields=None):
     found = Check(full, str(file))
+    with _noting(found):
+        if _config.expand(file).get("abstract"): # (a parent only its children load: it has to read, and that is all there is to check)
+            found.abstract = True
+            return found
+    if found.errors:
+        return found
     if domain != "profile":
         with _noting(found):
             obj = _config.read(file)

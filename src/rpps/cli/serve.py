@@ -10,9 +10,6 @@ _s = _strings.of(__name__)
 
 def cmd_serve(args):
     """Show a monitor's folder, or take a file of samples, symbols or bits apart in the workbench, in a browser (rpps.ui)"""
-    import os
-
-    import rpps as rp
     from rpps import _config
     from rpps.ui.server import serve
     # (--config and --no-shipped are applied by main; the monitor, the generator and a profile's trial are programs of their own: they read the same directories)
