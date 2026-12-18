@@ -6,8 +6,9 @@ from rpps.analysis import figures as F
 
 rng = np.random.default_rng(7)
 
-def noise(n, level=1.0):
-    return (level*(rng.standard_normal(n) + 1j*rng.standard_normal(n))/np.sqrt(2)).astype(np.complex64)
+def noise(n, level=1.0, g=None):
+    g = rng if g is None else g
+    return (level*(g.standard_normal(n) + 1j*g.standard_normal(n))/np.sqrt(2)).astype(np.complex64)
 
 def test_an_eye_of_a_square_signal_is_open():
     x = np.repeat(rng.integers(0, 2, 400)*2 - 1, 8).astype(np.float32)
@@ -132,22 +133,23 @@ def test_eye_skips_silence():
     assert len(traces) == 100
     assert np.median(np.ptp(traces, axis=1)) > 0
 
-def shaped(sps=8, n=40000, snr_db=16):
+def shaped(sps=8, n=40000, snr_db=16, seed=None):
+    g = rng if seed is None else np.random.default_rng(seed) # (a seed: the same draw whatever ran before it)
     u = np.zeros(n*sps, complex)
-    u[::sps] = (rng.choice([-1, 1], n) + 1j*rng.choice([-1, 1], n))/np.sqrt(2)
+    u[::sps] = (g.choice([-1, 1], n) + 1j*g.choice([-1, 1], n))/np.sqrt(2)
     k = np.arange(-10*sps, 10*sps + 1)/sps
     with np.errstate(all="ignore"):
         h = np.sinc(k)*np.cos(np.pi*0.35*k)/(1 - (0.7*k)**2)
     h[~np.isfinite(h)] = np.pi/4*np.sinc(1/0.7)
     y = np.convolve(u, h, "same")
-    return (y + noise(len(y), np.sqrt(np.mean(np.abs(y)**2)/10**(snr_db/10)))).astype(np.complex64)
+    return (y + noise(len(y), np.sqrt(np.mean(np.abs(y)**2)/10**(snr_db/10)), g)).astype(np.complex64)
 
 def test_noisy_qpsk_has_one_line_at_its_symbol_rate():
     found = F.lines(shaped(), 800e3)[2]
     assert len(found) == 1 and abs(found[0] - 100e3) < 50
 
 def test_a_pulses_shape_is_no_repeat():
-    r = F.autocorrelation(shaped(), 8192)
+    r = F.autocorrelation(shaped(seed=2), 8192)
     assert F.peaks(r, first=F.settled(r)) == []
 
 def test_noise_between_bursts_is_not_signal():

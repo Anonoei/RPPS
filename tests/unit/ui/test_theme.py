@@ -9,6 +9,6 @@ LITERAL = re.compile(r"(?<![\w&])#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8
 
 @pytest.mark.parametrize("name", sorted(p.name for p in STATIC.iterdir() if p.suffix in (".css", ".js") and p.name != "theme.css"))
 def test_no_color_is_written_outside_the_theme(name):
-    found = [f"{name}:{n}: {line.strip()}" for n, line in enumerate((STATIC/name).read_text().splitlines(), 1)
+    found = [f"{name}:{n}: {line.strip()}" for n, line in enumerate((STATIC/name).read_text(encoding="utf-8").splitlines(), 1)
              if LITERAL.search(re.sub(r'\$\("[^"]*"\)', "", line))]
     assert not found, "name a color of theme.css instead:\n" + "\n".join(found)
