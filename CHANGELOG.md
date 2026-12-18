@@ -283,6 +283,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - Bit file search mistook HDLC flags for a scrambler, and shipped convolutional codes for a block code
 
 #### Monitor and `rpps serve`
+- Ctrl K in `rpps serve`: Escape closes the search at once (it cleared the text first).
 - A long `rpps monitor` leaked hundreds of MB an hour on numpy 2.3.0 to 2.3.4
 - `rpps serve` took 5-9 s to print its address
 - Ctrl-C on `rpps serve` waited for running work, and a second one printed a traceback

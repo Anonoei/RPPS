@@ -60,7 +60,7 @@ const palette = (() => {
         input.focus();
     }
     const step = by => { if (items.length) { at = (at + by + items.length) % items.length; mark(); } };
-    const KEYS = {ArrowDown: () => step(1), ArrowUp: () => step(-1), Enter: () => { if (items[at]) take(items[at]); }};
+    const KEYS = {ArrowDown: () => step(1), ArrowUp: () => step(-1), Enter: () => { if (items[at]) take(items[at]); }, Escape: () => box.close()}; // (a search box would clear itself first)
     input.addEventListener("input", () => { at = 0; list_them(); });
     input.addEventListener("keydown", e => {
         if (!KEYS[e.key] || e.isComposing) return;
