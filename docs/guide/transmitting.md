@@ -92,7 +92,7 @@ alone, and a source that ends ends the run (flags to its end, `--duration` to ke
 - **The profile says what idle is**, from its standard: `"idle": {"fill": "flag", "at": "frame"}` for HDLC and byte-stuffed
   framing (the framing's flag, its training and TXDELAY `lead` before the first frame, its idle flags after the last), and
   for a transmitter of fixed units (MPEG null packets) `"unit"`, `"warm"`, `"tail"`
-  ([rpps.profile.idle](../reference/index.md)). `tx()` of such a profile is what it was; `tx(continuous=True)` is the stream.
+  ([`rpps.profile.idle`](../api/profile.md)). `tx()` of such a profile is what it was; `tx(continuous=True)` is the stream.
 - **Flags need no byte boundary.** A stuffed frame is any number of bits and the next flag follows on the next bit; line
   coding (NRZI), scrambling and shaping run over frames and flags as one stream, and more than one bit a symbol carries its
   leftover bits across. A framing that does its own NRZI (`hdlc_nrzi`) can't be filled: use a `line` step.
