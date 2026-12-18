@@ -149,3 +149,6 @@ param_not_a_setting_of_a = (
 )
 steps_no_step_to_patch = "steps: no step {sid!r} to patch (have {have})"
 steps_more_than_one_step_to_patch = "steps: more than one step {sid!r} to patch (have {have}; give them \"id\"s)"
+config_cache_in_memory_is_not_needed = (
+    "config_cache(True) in memory only is not needed: a search looks at the config's files once, and the rest is cheap. "
+    "Use config_cache(True, disk=True) (or `python -m rpps cache`) for slow storage; the memory-only mode goes in the release after this one")

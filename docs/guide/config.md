@@ -58,17 +58,18 @@ switches narrow it:
 
 ## Reading the config once
 Every lookup checks the config's files, so an edit is used at once. That is cheap on an SSD and slow on a hard disk or a
-network share, where a first load can take a minute. `rp.config_cache` takes the config as it is and looks at its files no more:
+network share, where a first load can take a minute. A search (identify, the monitor) looks at the files once, so on a local
+disk there is nothing to turn on. For slow storage `rp.config_cache(True, disk=True)` takes the config as it is, keeps the tree
+as one local file, and looks at the files no more:
 
 ```python
 # docs: skip
-rp.config_cache(True)               # memory only: each definition is read, resolved and built once per process
-rp.config_cache(True, disk=True)    # and the config tree is kept as one local file, which the next process reads in one go
-rp.config_cache(True)               # again: read the files afresh (after a change)
+rp.config_cache(True, disk=True)    # the config tree is kept as one local file, which the next process reads in one go
+rp.config_cache(True, disk=True)    # again: read the files afresh (after a change)
 rp.config_cache(False)              # check every time again (the default)
 ```
 ```
-export RPPS_CONFIG_CACHE=1          # memory only, from the environment ("disk" for both)
+export RPPS_CONFIG_CACHE=disk       # from the environment (1, memory only, is deprecated: it goes in the release after this one)
 python -m rpps cache                # build the snapshot (and the bytecode): used from then on
 python -m rpps cache status         # is it there, and does it match the files? (exit 1 if not)
 python -m rpps cache clear          # stop using it

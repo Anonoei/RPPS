@@ -152,8 +152,7 @@ otherwise idle machine: what else runs is measured too.
 
 Every lookup checks the config's files, so an edit is used at once. On a hard disk or a network share that is slow.
 `python -m rpps cache` keeps the config as one local file, used from then on (`cache status`, `cache clear`): each
-process compares it with the files once. Or take the config as it is with `rp.config_cache(True)` (memory) or
-`rp.config_cache(True, disk=True)`. In all of these, edits made while a process runs are not seen until a refresh:
+process compares it with the files once. Or take the config as it is with `rp.config_cache(True, disk=True)`. In both, edits made while a process runs are not seen until a refresh:
 [Reading the config once](config.md#reading-the-config-once).
 
 ## Blind searches

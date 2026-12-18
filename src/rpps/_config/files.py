@@ -3,6 +3,7 @@ import copy
 import functools
 import json
 import os
+import warnings
 from pathlib import Path
 
 from .. import _strings
@@ -130,9 +131,14 @@ def config_cache(on=True, *, disk=False):
     instead of walking and reading every definition file: a tree on a network disk or a slow one is read once, ever, not
     at the start of every run. $RPPS_CONFIG_CACHE=1 turns the memory cache on at start, =disk both, =0 neither.
 
+    The memory-only mode (`disk` off) is deprecated: a search looks at the files once now, so it saves little; it goes in
+    the release after this one. `disk=True` stays: it is for storage that is slow to read.
+
     `python -m rpps cache` builds the file ahead, and it is then used without any of these: a process compares it with
     the files' times at its first look (building it again if they changed) and reads no definition after. A change made
     while that process runs is not seen. Returns whether it is on"""
+    if on and not disk:
+        warnings.warn(_s.config_cache_in_memory_is_not_needed(), DeprecationWarning, stacklevel=2)
     current._AUTO = False # (the program's choice now)
     _drop()
     current._FROZEN, current._DISK = bool(on), bool(on) and bool(disk)

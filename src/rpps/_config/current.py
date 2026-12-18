@@ -60,6 +60,8 @@ def search_memo():
     return _PROCESS
 _ENV_CACHE = _env.get("RPPS_CONFIG_CACHE", "0").strip().lower()
 _FROZEN = _ENV_CACHE in ("1", "true", "yes", "on", "disk") # `config_cache` is on
+if _ENV_CACHE in ("1", "true", "yes", "on"): # (memory only: deprecated, as config_cache(True))
+    warnings.warn(_s.config_cache_in_memory_is_not_needed(), DeprecationWarning, stacklevel=2)
 _DISK = _ENV_CACHE == "disk" # ... and keeps the config tree in a file of its own (`_snap`): the files are taken as they were when first read, never looked at again
 _AUTO = _env.get("RPPS_CONFIG_CACHE") is None # A built snapshot is used without being asked for
 _PROCESS: dict = {} # The memo `search_memo` gives outside a search while frozen
