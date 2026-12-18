@@ -16,6 +16,10 @@ class _Chain:
     """A signal's chain over the blocks of its capture, and what it keeps for the profile"""
     blind = True # (False: only what definitions say is tried)
 
+    def seen(self, det):
+        """`measured` and the seconds of the signal seen so far (when its rate is known)"""
+        return {**self.measured, **({"seen": self.nsym/det.baud} if getattr(det, "baud", None) else {})}
+
     def __init__(self, sig, Fs, blind, baud=None, ch=None, codes=None, mods=None, named=None, cf=None, betas=None):
         """ch: the channel an rp.signal.FFTBank brings this signal to baseband in (its samples are given to `step` at
         ch.Fs); None: the chain channelizes the capture's samples itself (sig.channel()). mods: the constellations
@@ -31,6 +35,8 @@ class _Chain:
         self.measured = {} if not getattr(sig, "width", None) else {"bw": sig.width}
         if cf is not None:
             self.measured["cf"] = cf + sig.mid
+        if getattr(sig, "duty", None) is not None:
+            self.measured["duty"] = float(sig.duty)
         self.acq = sync.Acquire(baud=baud, names=mods, betas=betas, pulses=profile.rolloffs()) # (none asks: nothing more fitted)
         self.mat, self.ff = sync.time.Mat(), sync.phase.FFCarrier()
         self.fec = sync.AcquireFEC(blind=self.hold if blind else False, names=codes, measured=self.measured)

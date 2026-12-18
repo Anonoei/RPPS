@@ -134,7 +134,7 @@ def linear_steps(chain, name):
         p.add("fec", "still acquiring", UNSOLVED, note=f"{fec.n if fec else chain.nsym} symbols: fewer than it needs")
         return p
     try:
-        fr = framed(np.concatenate(chain.raw), det, measured=chain.measured) if chain.raw else []
+        fr = framed(np.concatenate(chain.raw), det, measured=chain.seen(det)) if chain.raw else []
     except Exception as e:
         fr = []
         p.add("frame", "framed profiles", UNSOLVED, note=f"{type(e).__name__}: {e}")

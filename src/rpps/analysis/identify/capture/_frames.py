@@ -118,7 +118,7 @@ def word_profile(chain, p, y, fr, det):
     (fr) and whose own checks verify on the symbols y, or with no frames (fr None) one whose long word is in them again
     and again. Whether there is one"""
     from ._framed import worded
-    got = worded(y, det, None if fr is None else int(fr.period), measured=chain.measured)
+    got = worded(y, det, None if fr is None else int(fr.period), measured=chain.seen(det))
     if got is None:
         return False
     name, params, inverted, ev = got

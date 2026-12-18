@@ -218,6 +218,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - No longer names a profile on check passes that noise would give
 
 #### Speed
+- A search leaves out the profiles whose link cannot match how a signal is seen on the air: a signal on and off is not one that is always on, and a steady one (seen for a second or more) is not one that is always in bursts. Fewer profiles are tried per signal.
 - A profile's requirements are kept between searches (until the definitions change): the scan of every open-rate profile a signal makes costs a third of what it did.
 - Identifying a capture of many signals is faster, with the same results
 - LTE receivers that only take messages read subframes in batches: about 3x faster
@@ -592,6 +593,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
+- A search leaves out the profiles whose link cannot match how a signal is seen on the air: a signal on and off is not one that is always on, and a steady one (seen for a second or more) is not one that is always in bursts. Fewer profiles are tried per signal.
 - Identify's OFDM test computes only the bins of the symbol-rate line it reads (`math.fft.zoom`, a chirp-z).
 - `np.asarray(block)` gives a block's array at once (numpy read it one item at a time); like `block.data`, it is not a
   copy.
