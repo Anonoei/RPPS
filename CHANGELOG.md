@@ -200,9 +200,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
   with charts and a baseline to check against
 
 ### Changed
-- A profile that builds a code step looked in all three `fec` folders at each, a rescan of the config tree for each that lacked it: the folder found is kept (a code not found is looked for again). An identify call is about 10% faster
-- `rp.profile.info` is worked out once a search for a profile, rate and params (it was again for each signal and each candidate): identify is a little faster
-- A search no longer looks at the config's files at each lookup: a definition's files (its times, down its `extends` chain), the layers' directories and link.json are looked at once a search, as the files already were for a search's other lookups. Identify is another 10% faster, the blind code search about 2 times
+- A search looks at the config's files once, not at each lookup (the fec folder of a code, a profile's requirements, a definition's files, the layers, link.json): identify is about 20% faster and the blind code search about 2 times
 - **Deprecated:** `rp.config_cache(True)` (memory only) and `RPPS_CONFIG_CACHE=1`: a search looks at the config's files once, so they save little. They warn, and go in the release after this one. `config_cache(True, disk=True)`, `RPPS_CONFIG_CACHE=disk` and `python -m rpps cache`, for slow storage, stay
 - Caches hold a number of bytes, not entries (rpps._cache, `rpps.base.settings.cache`): the oldest used go first, a cache asked for what it pushed out grows (up to 4 times), and where it can't it keeps what it has rather than push out and make again. All together they hold at most 512 MB, and are emptied before an allocation is refused. `functools.cache` and `lru_cache(maxsize=None)` are no longer used; benchmarks' `--check` counts a memory change over 16 MB and 25%
 
@@ -218,8 +216,7 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - No longer names a profile on check passes that noise would give
 
 #### Speed
-- A search leaves out the profiles whose link cannot match how a signal is seen on the air: a signal on and off is not one that is always on, and a steady one (seen for a second or more) is not one that is always in bursts. Fewer profiles are tried per signal.
-- A profile's requirements are kept between searches (until the definitions change): the scan of every open-rate profile a signal makes costs a third of what it did.
+- Identify tries fewer profiles per signal: a signal on and off is not one whose link is always on, a steady one (seen a second or more) is not one that is always in bursts. A profile's requirements are kept between searches (until the definitions change)
 - Identifying a capture of many signals is faster, with the same results
 - LTE receivers that only take messages read subframes in batches: about 3x faster
 - Blind CRC search is about 4x faster on long frames
@@ -273,10 +270,8 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 
 #### Identify and analysis
 - Wide FSK (Z-Wave) was not named when its box was off frequency, one of its tones or only its preamble
-- FM broadcast stations were read as PSK or QAM; they are named by their stereo pilot
-- A survey gave an FM broadcast station a symbol rate (76 kBd, from its pilot and stereo subcarrier); it gives none now
-- The Workbench search read an FM station's audio as on-off keying; it names the station. The Monitor does not count a signal an FM station took in as one more
-- The Monitor table and the Workbench search named nothing for an FM broadcast station (the table said "identifying…" for ever); both say "FM broadcast" now. The page's code and comments use American spelling "Search and add" on a station says so, instead of "No symbol rate or modulation was found"
+- FM broadcast stations were read as PSK or QAM, and a survey gave them a symbol rate (76 kBd, from the pilot); they are named by their stereo pilot and have none
+- The Workbench search read an FM station's audio as on-off keying, and the Monitor table said "identifying…" for ever for a station; both say "FM broadcast" now, and "Search and add" on a station says so. The Monitor does not count a signal an FM station took in as one more
 - A profile is named again when its convolutional code is also shipped with the generators in the other order
 - A frequency picks the signal that holds it, not the nearest
 - Scrambled, differentially encoded idle data was reported as an LDPC code
@@ -593,7 +588,6 @@ and `polarity` false unless it says otherwise (they were 8 and true).
 - The survey finds more weak, wide, bursty and flush carriers, and reads 2**19 samples by default.
 
 #### Speed
-- A search leaves out the profiles whose link cannot match how a signal is seen on the air: a signal on and off is not one that is always on, and a steady one (seen for a second or more) is not one that is always in bursts. Fewer profiles are tried per signal.
 - Identify's OFDM test computes only the bins of the symbol-rate line it reads (`math.fft.zoom`, a chirp-z).
 - `np.asarray(block)` gives a block's array at once (numpy read it one item at a time); like `block.data`, it is not a
   copy.
