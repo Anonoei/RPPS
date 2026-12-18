@@ -63,13 +63,14 @@ class Searching:
 
     @staticmethod
     def _item(what, steps=(), button=Button.ADD, strength="", z=None, name=None, why=None, detail=None, sps=None, drop=0,
-              report=None, profile=None, offset=0.0, turns=()):
+              report=None, profile=None, offset=0.0, turns=(), analog=False):
         """One thing found. drop: steps at the chain's end that `steps` stand in for; report: text to read; profile: a
         shipped (or your own) profile that reads it (`open_found`), offset: its center in the samples searched [Hz],
         turns: the steps its symbols need ahead of the profile's"""
         return {"what": what, "steps": list(steps), "button": button, "strength": strength,
                 "z": None if z is None else round(float(z), 1), "name": name, "why": why, "detail": detail, "sps": sps,
-                "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns)}
+                "drop": drop, "report": report, "profile": profile, "offset": float(offset), "turns": list(turns),
+                "analog": analog}
 
     def _band_of(self, steps):
         """Half the width of the band cut out that the layer after `steps` still holds at its center, or None: that of
@@ -93,7 +94,7 @@ class Searching:
             raise ValueError(_s.only_i_q_samples_are_searched())
         stations = self._stations(x, Fs, band)
         named = [self._item(f"FM broadcast, {c/1e3:+.1f} kHz: analog audio, nothing to receive",
-                            why=_s.analog_audio_has_no_symbols(), offset=c,
+                            why=_s.analog_audio_has_no_symbols(), offset=c, analog=True,
                             detail=f"stereo pilot at {p/1e3:.2f} kHz, {db:.0f} dB over its guard bands")
                  for c, p, db in stations if half is None or abs(c) <= half]
         # (keyed signals first: the signal search reads linear modulations, and splits a keyed one into pieces; a
@@ -323,6 +324,8 @@ class Searching:
             found = self._search(layer, mod or self.mod_of(steps), steps)
         except ValueError: # (real samples, levels: nothing searches them)
             return best
+        if len(steps) == len(self.steps): # (the layer the search began from)
+            self.analog = [f["what"] for f in found if f["analog"]] # (what `build` can say it found, where it adds nothing)
         def reached(chain):
             if _score(chain[1]) > _score(far[0][1]):
                 far[0] = (list(chain[0]), list(chain[1]), chain[2])

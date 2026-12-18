@@ -245,6 +245,8 @@ class Workbench(chain.Chain):
         end = self.layers[-1]
         if end["messages"] or end["bursts"]:
             return got
+        if self.analog and end["rep"] == Kind.SAMPLES and len(self.steps) == since:
+            return f"{got}. {'; '.join(self.analog)}"
         return f"{got}. Got as far as {_REACHED[end['rep']]}. {_TRY[end['rep']]}"
 
     @_undoable

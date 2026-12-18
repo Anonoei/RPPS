@@ -193,6 +193,7 @@ class Chain(Searching):
         self.found = None    # what the last search found of layer len(steps), None: not searched
         self.searching = False
         self.building = False # `build` is under way: the chain is not to be changed
+        self.analog = [] # what the last `build` found at its start that has nothing to receive (an FM station), in words
         self._bands = {} # steps a cut gave, as JSON -> half the width of its band [Hz]
         self.base = None # of a chain started from a profile: {"ref", "obj": its other keys, "params", "baud"}
         self.lock = threading.Lock()
@@ -887,6 +888,7 @@ class Chain(Searching):
         chain run so far kept. -> what came of it, in words"""
         with self.lock:
             steps, layers, sps = list(self.steps), list(self.layers), self.input.sps
+        self.analog = []
         if layers[-1]["error"] or not (len(layers[-1]["data"]) or layers[-1]["messages"]):
             raise ValueError(_s.the_last_layer_is_empty_there())
         self.searching = self.building = True
