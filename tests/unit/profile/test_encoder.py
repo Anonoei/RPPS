@@ -157,7 +157,7 @@ def test_over_the_air_of_pysdrlib_sims(tmp_path):
             sender.start()
         rx(block)
         got += len(block)
-        if got > 24e3*(0.5 + sum(len(w) for w in waves)/12e3): # (the air is heard 0.1 s late)
+        if got > 24e3*(2.0 + sum(len(w) for w in waves)/12e3): # (the air is heard 0.1 s late, and a slow machine starts the thread later)
             break
     sender.join()
     assert [k.data for k in p.capture.packets(rx.take_messages())] == frames

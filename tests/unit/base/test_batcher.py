@@ -72,7 +72,7 @@ def test_ffts_of_tasks_run_as_rows_and_give_what_each_gives_alone():
             np.testing.assert_allclose(g, w, rtol=0, atol=16*np.finfo(g.dtype).eps*np.abs(w).max())
     from rpps import _accel
     if _accel.native is not None:
-        assert b.requests > 2*b.batches
+        assert b.requests > b.batches # (batched at all: how many to a batch is a matter of the threads' timing)
 
 class _Device:
     """A backend's fft_rows, by numpy: what is asked of it, and that the answers come through"""

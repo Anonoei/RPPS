@@ -91,8 +91,10 @@ def test_a_reply_on_another_profile_at_a_time():
     m.time = 2.0
     out = answer(m)
     assert answer.at == pytest.approx(2.52)
-    pad = np.zeros(8000, np.complex64)
-    (r,) = rp.profile.Decoder("tetra/uplink", Fs=144000, **cell).feed(np.concatenate((pad, np.asarray(out.data), pad)), flush=True)
+    x = np.concatenate((np.zeros(8000, np.complex64), np.asarray(out.data), np.zeros(8000, np.complex64)))
+    g = np.random.default_rng(3) # (a recording has a floor of noise everywhere: the burst search takes its threshold from it)
+    x = x + (1e-3*(g.standard_normal(len(x)) + 1j*g.standard_normal(len(x)))).astype(np.complex64)
+    (r,) = rp.profile.Decoder("tetra/uplink", Fs=144000, **cell).feed(x, flush=True)
     assert r.crc_ok and r.fields["ssi"] == 4000 and r.payload[:3] == b"\xc0\xff\xee"
 
 def test_a_rule_without_a_profile_needs_an_encoder():
