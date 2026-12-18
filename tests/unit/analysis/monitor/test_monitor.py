@@ -14,6 +14,11 @@ from rpps.cli import main
 
 Fs, A, B = 8e6, -2e6, 2e6
 
+@pytest.fixture(autouse=True)
+def room(monkeypatch):
+    """A receiver waits where the machine's free memory holds no more: these tests are not of that (those that are set a limit)"""
+    monkeypatch.setenv("RPPS_MAX_MEMORY", "0")
+
 def burst(name, seconds, seed):
     """`seconds` of a 1 MBd signal at unit power, 8 samples a symbol"""
     r = np.random.default_rng(seed)
@@ -60,7 +65,7 @@ def received(mon, events, offset, times=None):
     near = lambda k: abs(float(mon.names[k].split()[1])*1e6 - offset) < 5e4
     got = [(k, i["profile"]) for e, k, i in events if e == "receiving" and near(k)]
     if times is not None:
-        said = [(e, k, i.get("profile"), i.get("known")) for e, k, i in events]
+        said = [(e, k, i.get("profile"), i.get("known"), i.get("why")) for e, k, i in events]
         seen = [(x["id"], round(x["offset"]), x.get("demod") and x["demod"].get("profile")) for x in mon.file.signals]
         assert len(got) == times, f"{len(got)} receivers started, not {times}; signals {seen}; reported {said}; status {mon.status}"
     return got
