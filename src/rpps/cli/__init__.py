@@ -26,6 +26,7 @@ A module a family of commands, each with its arguments (add_<command>): common, 
 (service: its --settings file and --install-service).
 """
 import argparse
+import os
 import sys
 
 from .. import _accel, _env, _strings

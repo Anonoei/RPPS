@@ -284,6 +284,11 @@ plurals, lists and locales: the docstring of `rpps/_strings/__init__.py`.
 
 `ruff check` (errors and pyflakes rules, `pyproject.toml`) passes too: CI's Lint job runs it.
 
+**Before every push**, run what CI's jobs run, not only the tests of the folders you touched: `ruff check` (an import left
+out after a cleanup is an `F821` that only a path the tests don't reach would show), `pyright` (CI pins 1.1.414), and the
+test folders of every area the commits touched, on the final tree after any squash or rebase. A squash or rebase can drop
+a line a later commit needs. Push only when all pass.
+
 Where a test goes (`policy/test_test_layout.py` holds the folder rules):
 
 | Test of | Folder under `tests/unit/` |

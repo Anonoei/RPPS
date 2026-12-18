@@ -127,6 +127,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     from .profile import Profile, load
     p = load(name, **params)
     specs = list(p.obj["steps"])
+    clean = None # (what a loopback sent, before the quiet and the noise)
     if loopback:
         spec = {**(_config.read(_config.find("profile", name)).get("loopback") or {}), **(loopback if isinstance(loopback, dict) else {})}
         baud = _check.info(name, **params).requires.get("baud")
@@ -149,7 +150,7 @@ def trace(name, x=None, Fs=None, sps=None, loopback=False, until=None, noise=1e-
     if sps is None:
         sps = p.params.get("sps") # (the profile's, as rpps rx takes it)
     t = Trace(name)
-    if loopback:
+    if clean is not None:
         t.sent, t.Fs = clean, Fs
     specs = _set(specs, set or {})
     targets = _targets(p, specs)

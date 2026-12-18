@@ -55,9 +55,9 @@ def test_every_plot_the_server_gives_the_page_draws():
     """(a kind the server sends that the page has no drawer for leaves the definition's page blank)"""
     import re
     from pathlib import Path
-    page = (Path(previews.__file__).parent/"static"/"profiles.js").read_text()
+    page = (Path(previews.__file__).parent/"static"/"profiles.js").read_text(encoding="utf-8")
     drawn = set(re.findall(r"^        (\w+): p =>", page, re.M)) | {"points", "word", "curve", "fields"}
-    sent = set(re.findall(r'"show": "(\w+)"', (Path(previews.__file__).read_text() + Path(profiles.__file__).read_text())))
+    sent = set(re.findall(r'"show": "(\w+)"', (Path(previews.__file__).read_text(encoding="utf-8") + Path(profiles.__file__).read_text(encoding="utf-8"))))
     assert sent - {"parts"} <= drawn, f"the page cannot draw {sorted(sent - drawn)}"
 
 # ---- pages

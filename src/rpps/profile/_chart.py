@@ -108,7 +108,7 @@ def file_name(file):
     f = str(file)
     for root in _config.roots():
         if f.startswith(str(root)):
-            return "config" + f[len(str(root)):] if root == _config.PATH_CONFIG else f
+            return "config" + f[len(str(root)):].replace("\\", "/") if root == _config.PATH_CONFIG else f
     return f
 
 def first_sentence(comment, most=160):

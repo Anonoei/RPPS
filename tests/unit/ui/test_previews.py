@@ -84,6 +84,7 @@ def test_a_beacon_has_charts_of_what_it_does_when_asked_for():
 
 def test_a_beacons_build_can_be_given_up_on_in_the_middle():
     import time
+
     from rpps.ui import profiles
     calls = []
     def give_up(fraction, text):

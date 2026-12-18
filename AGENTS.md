@@ -130,6 +130,7 @@ Nothing under `src/` may import scipy (`test_numpy_only.py`).
   argument is `SENTINEL` (`docs/contributing.md`, Settings).
 - **Decoders return status, never keep it** (`decode(x, status=True)`), so one loaded code serves many threads.
 - **Read the standard** when a decode does not work, instead of guessing.
+- **Before pushing:** `ruff check`, `pyright` and the tests of every area touched pass on the final tree (after a squash or rebase too): CI runs them all, and a pushed break costs a 30-minute run.
 - **Statistical tests** assert with a margin measured over many seeds.
 - **No `out=` on a reduction or an accumulation** (`np.sum`, `max`, `mean`, `any`, `median`, `cumsum`, `cumprod`, `.reduce`,
   `.reduceat`, `.accumulate`): numpy 2.3.0 to 2.3.4 never free that array, and a long `rpps monitor` grows until it is

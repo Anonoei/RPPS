@@ -67,7 +67,7 @@ def _source(domain, name):
     """The definition as written: a file of its own as it is, one of several in a file as JSON"""
     file = _config.find(domain, name)
     if isinstance(file, Path) and file.is_file() and file.stem == name.split("/")[-1]:
-        return file.read_text()
+        return file.read_text(encoding="utf-8")
     return json.dumps(_config.expand(file), indent=1)
 
 def shown(ref):

@@ -25,7 +25,7 @@ def test_a_profile_is_its_chart_and_its_file():
     d = said["chart"]
     assert d["ref"] == "profile/adsb/mode_s" and d["link"]["access"] == ["random"]
     assert [s["id"] for s in d["steps"]][:3] == ["am", "shape", "preamble"]
-    assert said["source"] == _config.find("profile", "adsb/mode_s").read_text()
+    assert said["source"] == _config.find("profile", "adsb/mode_s").read_text(encoding="utf-8")
 
 def test_a_profile_comes_with_its_graph_and_a_definition_without():
     said = profiles.shown("profile/p25/channel")
